@@ -144,7 +144,7 @@ line. It decides whether you may read, and whether you may propose changes.
    first three lines, and send the header on every call (never print the token):
    ```bash
    C="<the address the Google Calendar skill gives>/api/google-calendar"
-   A="Authorization: Bearer $GOOGLE_WORKSPACE_CLI_TOKEN"
+   A="Authorization: Bearer $CABINET_SHARED_READ_TOKEN"
    eval "$(node calendar-brief/first-sort.mjs window)"
    curl -s -H "$A" --get "$C/agenda" --data-urlencode "from=$FROM0" --data-urlencode "to=$TO30" > calendar-brief/data/.work/events.json
    ```
