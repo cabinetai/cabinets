@@ -107,10 +107,11 @@ function countFile(spec) {
   const atSign = spec.lastIndexOf("@");
   const name = atSign > 0 ? spec.slice(0, atSign) : spec;
   // The 30-day counts are searched in windows of limit=200; any other search is 40 unless said.
-  const fallback = Object.values(CONFIG.counts || {}).includes(name) ? 200 : 40;
+  const fallback = Object.values(CONFIG.counts).includes(name) ? 200 : 40;
   const max = atSign > 0 ? Number(spec.slice(atSign + 1)) || fallback : fallback;
   let n = 0, more = false, capped = false;
   for (const p of pagesOf(name)) {
+    if (p && p.code && p.error) fail(`${name} holds a failed answer (${p.code}): run that search again and save it again`);
     let list = Array.isArray(p) ? p : p.results || p.messages || p.items || p.threads || p.events || [];
     if (!Array.isArray(list)) fail(`${name} has no list in it`);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
