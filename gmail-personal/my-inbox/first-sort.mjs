@@ -5,6 +5,7 @@
 //                                                   END7 FROM90 TO30 OFFSET TZ. Never type a date.
 //   node <app>/first-sort.mjs start                 new data/reading.json and data/.work/
 //   node <app>/first-sort.mjs count <file>...       the exact count in each saved answer
+//   node <app>/first-sort.mjs next <file>           the next page of a paged search's last answer, or nothing
 //   node <app>/first-sort.mjs push '<line>'         add one line (single quotes: "$" stays "$")
 //   node <app>/first-sort.mjs gift @<file>          the one thing for the owner, shown while you read:
 //                                                   {"kind":<one of CONFIG.gift.kinds>,"who","subject",
@@ -105,7 +106,7 @@ function timeZoneOf(name) { for (const p of pagesOf(name)) if (p && typeof p.tim
 function countFile(name) {
   let n = 0, more = false;
   for (const p of pagesOf(name)) {
-    if (p && p.code && p.error) fail(`${name} holds a failed answer (${p.code}): run that search again and save it again`);
+    if (p && p.error) fail(`${name} holds a failed answer (${p.code || p.error}): run that search again and save it again`);
     let list = Array.isArray(p) ? p : p.results || p.messages || p.items || p.threads || p.events || [];
     if (!Array.isArray(list)) fail(`${name} has no list in it`);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
@@ -402,6 +403,9 @@ if (cmd === "window") {
   console.log("reading started; save answers in " + path.relative(process.cwd(), workDir));
 } else if (cmd === "count") {
   for (const spec of args) { const c = countFile(spec); console.log(`${spec}: ${c.n}${c.more ? " (there is more than this)" : ""}`); }
+} else if (cmd === "next") {
+  const last = pagesOf(args[0]).pop();
+  process.stdout.write(last && last.next ? String(last.next) : "");
 } else if (cmd === "push") {
   lockReading();
   const r = fs.existsSync(readingFile) ? readJson(readingFile) : fail("run start first");

@@ -63,7 +63,7 @@ decides whether you may read. Routines only ever read.
    creator's own replies included (`fromMe: true`), so a thread whose newest message is
    `fromMe` is answered; `to` is an address only. To keep several answers in one file,
    add each with `>>`, then `echo >>` the file: one answer per line.
-   An answer with a `code` is a failure. `signed-out` or `password-refused`: stop, write
+   An answer with an `error` is a failure. `signed-out` or `password-refused`: stop, write
    the failed status with the why "Google needs you to sign in again. Press Connect Gmail
    again.", and add `NEEDS_CONNECTION: gmail | Google needs a new sign-in` to your
    cabinet block. `unreachable`: try once more, then give up. `not-connected`: Gmail is
@@ -166,11 +166,11 @@ a cap: say "at least", which `{count:}` does for you. Never guess a total.
 - the exact 30-day inbox count: one search, page by page, each answer one line of
   `inbox30.ndjson`, at most 10 pages:
   ```bash
-  F=brand-desk/data/.work/inbox30.ndjson; Q="in:inbox newer_than:30d"; P=
+  N=inbox30.ndjson; F=brand-desk/data/.work/$N; Q="in:inbox newer_than:30d"; P=
   for i in 1 2 3 4 5 6 7 8 9 10; do
     curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" \
       --data-urlencode "limit=200" --data-urlencode "page=$P" >> $F; echo >> $F
-    P=$(jq -rs 'last.next // empty' $F); [ -z "$P" ] && break
+    P=$(node brand-desk/first-sort.mjs next $N); [ -z "$P" ] && break
   done
   ```
   When the last line's `next` is not null, the helper says "at least". Push it
