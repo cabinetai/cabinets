@@ -140,37 +140,23 @@ line. It decides whether you may read, and whether you may propose changes.
    through Sign in with Google" or "- Google Calendar: connected by its secret address",
    with "This run may read events through the Google Calendar skill"): read through **the
    Google Calendar skill** (a skill named `Google Calendar`), the same way for both. Take
-   the address from the skill. Start every Bash call that reads the calendar with these
-   two lines, and send the header on every call, always (never print the token):
+   the address from the skill. Start every Bash call that reads the calendar with the
+   first three lines, and send the header on every call (never print the token):
    ```bash
    C="<the address the Google Calendar skill gives>/api/google-calendar"
    A="Authorization: Bearer $GOOGLE_WORKSPACE_CLI_TOKEN"
    eval "$(node calendar-brief/first-sort.mjs window)"
    curl -s -H "$A" --get "$C/agenda" --data-urlencode "from=$FROM0" --data-urlencode "to=$TO30" > calendar-brief/data/.work/events.json
    ```
-   `agenda` takes `from` and `to`: a date (`2026-12-01`, midnight in the calendar's zone)
-   or a date and time with its offset (`$FROM0`, `$TO30` from `window`; always send them
-   with `--data-urlencode`, so the `+` of the offset stays). `from` is included, `to` is
-   not, and they are at most 62 days apart; without them it reads the next 7 days. For a
-   longer stretch, ask in parts of at most 62 days and add each answer as one line of one
-   file (`>>`, then `echo >>` the same file), which the helper reads as one answer.
-   It answers `{"timeZone","from","to","calendars":[{"id","label","timeZone"}],"events":[...],"truncated"}`,
-   every calendar of the list in one answer, so there is no loop over calendars. Events
-   come sorted by start, repeating events already expanded, cancelled events already left
-   out. Each event has `calendarId`, `calendar` (its calendar's label), `title` (may be
-   empty), `startsAt` and `endsAt` (with the calendar's offset; for an all-day event plain
-   dates, `endsAt` the day after the last day), `allDay`, `location`, `description`,
-   `repeating`, and, when it has guests, `guests` (people only, never rooms, at most 50):
-   `{"name" (or null),"email","response"}`, `response` being `accepted`, `declined`,
-   `tentative`, `needs-action` or null. The person's own guest entry is the one whose
-   `email` is the event's `calendar` label: an event they declined is one where that entry
-   says `declined`, and they are never one of the `people`. The answer gives no organizer,
-   no link, and nothing on how an event shows (free or busy, out of office). With Sign in
-   with Google each event also has an `id`, the event a change card needs; with the secret
-   address only one calendar comes back and its events have no `id`, so no change to them
-   can be proposed. `"truncated": true` means there is more than it gave: the helper
-   counts it as "at least". A calendar in `calendars` with a `code` could not be read:
-   work from the others.
+   Send `from` and `to` with `--data-urlencode`, so the `+` of an offset stays. `from` is
+   included, `to` is not, at most 62 days apart; ask a longer stretch in parts, adding
+   each answer to one file with `>>` and then `echo >>` (one answer per line, which the
+   helper reads). The skill says what an answer holds; every calendar comes in one answer.
+   The person's own guest entry is the one whose `email` is the event's `calendar`: an
+   event they declined is one where it says `declined`, and they are never one of the
+   `people`. Only Sign in with Google gives an event its `id`, which a change card needs.
+   `"truncated": true` means there is more than it gave (the helper says "at least"). A
+   calendar in `calendars` with a `code` could not be read: work from the others.
    An answer with a `code` and an `error` is a failure. `signed-out`,
    `calendar-address-refused` or `key-missing`: stop, write the failed status with the why
    "Google needs you to connect Google Calendar again. Press Connect Google Calendar.", and
@@ -209,7 +195,7 @@ different folders, and the script will not find the file. Delete
 Never write `reading.json` or `profile.json` yourself, and never `push` in the call that writes
 `latest.json`.
 - `window` prints the dates to use (`eval "$(node calendar-brief/first-sort.mjs window)"`): `$FROM90`, `$NOW`, `$TO30`,
-  `$TODAY`, `$WEEK_END`, `$FROM0`, `$FROM45` and `$END7`. Use them for every agenda window and every date in a script; never type one.
+  `$TODAY`, `$WEEK_END` and `$FROM45`. Use them for every agenda window and every date in a script; never type one.
 - The helper works out `timeZone`, `nextFree` and `events90` itself: leave
   them out of your profile file. In a line, use `{free:events.json}` and `{count:<file>|event|events}`.
 - It refuses "all", "only", "none", "every" and the like in a line: those are facts nobody
@@ -218,7 +204,7 @@ Never write `reading.json` or `profile.json` yourself, and never `push` in the c
   sets `generatedAt`, `checkedAt`, `today`, `readThrough` and `timeZone` itself. Leave out
   cancelled and declined events in it too. It also copies `endDate` (a timed event that ends
   on a later day) onto each event from `events.json`; when you
-  write `latest.json` without the helper, your script copies them itself, as the job says.
+  write `latest.json` without the helper, your script copies it itself, as the job says.
 - One `push` at a time, never two in parallel calls. Never write over a saved answer a
   line already counted: save a new read under a new name.
 - Before `done`, `latest.json` and the report say the same things; fix a mistake by running
