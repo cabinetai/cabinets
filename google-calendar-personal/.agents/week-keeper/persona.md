@@ -69,12 +69,10 @@ line. It decides whether you may read, and whether you may propose changes.
 1. **A Google Calendar line that says it is connected** ("- Google Calendar: connected
    through Sign in with Google" or "- Google Calendar: connected by its secret address",
    with "This run may read events through the Google Calendar skill"): read through **the
-   Google Calendar skill** (a skill named `Google Calendar`), the same way for both. Take
-   the address from the skill. Start every Bash call that reads the calendar with the
-   first three lines, and send the header on every call (never print the token):
+   Google Calendar skill** (a skill named `Google Calendar`), the same way for both. Start
+   every Bash call that reads the calendar with the skill's `C=` and `A=` lines and the
+   `window` line below, and send the header on every call (never print the token):
    ```bash
-   C="<the address the Google Calendar skill gives>/api/google-calendar"
-   A="Authorization: Bearer $CABINET_SHARED_READ_TOKEN"
    eval "$(node calendar-brief/first-sort.mjs window)"
    curl -s -H "$A" --get "$C/agenda" --data-urlencode "from=$FROM0" --data-urlencode "to=$TO30" > calendar-brief/data/.work/events.json
    ```
@@ -84,10 +82,10 @@ line. It decides whether you may read, and whether you may propose changes.
    helper reads). The skill says what an answer holds; every calendar comes in one answer.
    The person's own guest entry is the one whose `email` is the event's `calendar`: an
    event they declined is one where it says `declined`, and they are never one of the
-   `people`. Only Sign in with Google gives an event its `id`, which a change card needs.
+   `people`. A change card needs the event's `id`, and not every event has one.
    `"truncated": true` means there is more than it gave (the helper says "at least"). A
    calendar in `calendars` with a `code` could not be read: work from the others.
-   An answer with a `code` and an `error` is a failure. `signed-out`,
+   An answer with an `error` is a failure. `signed-out`,
    `calendar-address-refused` or `key-missing`: stop, write the failed status with the why
    "Google needs you to connect Google Calendar again. Press Connect Google Calendar.", and
    add `NEEDS_CONNECTION: google-calendar | Google needs a new sign-in` to your cabinet
@@ -162,8 +160,8 @@ work out. Pick the first of these that their calendar backs:
 3. `free`: always possible when they have 3 free hours in a row on an evening or a
    weekend in the next 14 days.
 4. `calm`: only when the helper refuses `free` (evenings and weekend are full).
-Write `.work/gift.json` with the event ids only (an event with no `id`, as with the secret
-address, is named by its `startsAt`), and run `node calendar-brief/first-sort.mjs gift @gift.json`:
+Write `.work/gift.json` with the event ids only (an event with no `id` is named by its
+`startsAt`), and run `node calendar-brief/first-sort.mjs gift @gift.json`:
 `{"kind":"date","eventId":"<id>"}`, `{"kind":"clash","eventId":"<id>","eventId2":"<id>"}`,
 `{"kind":"free"}` or `{"kind":"calm"}`. The helper takes the titles, days and times from
 `events.json` itself, checks that a `date` is a birthday or an anniversary and that a
@@ -274,8 +272,7 @@ calendar in a few short sentences, with days, times and names written out.
   clear name, the schedule and a full prompt. The person approves it in the chat.
 
 The person may ask you to move or cancel an event, or to answer an invitation. Only when
-your Google Calendar line says this run may change events, and the event has an `id`
-(Sign in with Google gives one; the secret address does not):
+your Google Calendar line says this run may change events, and the event has an `id`:
 
 1. Say back exactly what will change.
 2. Propose it as the card your Google Calendar line shows for it (move, delete or answer,

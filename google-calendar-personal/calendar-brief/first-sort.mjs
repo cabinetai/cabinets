@@ -102,7 +102,7 @@ function pagesOf(name) {
 function fromAgenda(p) {
   if (!p || typeof p !== "object" || Array.isArray(p)) return p;
   // A failure ({"code","error"}) is not an empty calendar: never count it as 0.
-  if (typeof p.code === "string" && !Array.isArray(p.events)) fail(`a saved answer is a failure, ${p.code}: ${p.error || "not read"}`);
+  if ((p.code || p.error) && !Array.isArray(p.events)) fail(`a saved answer is a failure, ${p.code || "error"}: ${p.error || "not read"}`);
   if (!Array.isArray(p.events)) return p;
   const labels = new Map((Array.isArray(p.calendars) ? p.calendars : []).map((c) => [c && c.id, c && c.label]));
   const events = p.events.map((e) => {
