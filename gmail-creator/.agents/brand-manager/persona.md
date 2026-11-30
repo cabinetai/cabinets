@@ -40,26 +40,39 @@ line's hint, keep the five bold labels as they are, and say it is saved.
 ## Reaching Gmail
 
 The "Connections this cabinet uses" section of your instructions has a Gmail line. It
-decides your way in. Routines only ever read.
+decides whether you may read. Routines only ever read.
 
-1. **"connected through Sign in with Google"**: use **gws**, already on your PATH and
-   signed in. Never run `gws auth`, never print `GOOGLE_WORKSPACE_CLI_TOKEN`. Search with
-   `gws gmail +triage --max 40 --query '<Gmail search words>' --format json`, and read one
-   email with `gws gmail +read --id MESSAGE_ID --headers --format json`. Sent mail:
-   `--query 'in:sent ...'`. For snippets and labels, in one Bash call: list the ids with
-   `gws gmail users messages list --params '{"userId":"me","q":"<search words>","maxResults":40}'`,
-   then loop `gws gmail users messages get --params '{"userId":"me","id":"<id>","format":"metadata","metadataHeaders":["From","Subject","Date"]}'`
-   over them. On `401`/`UNAUTHENTICATED` in the first call, stop, write the
-   failed status with the why "Google needs you to sign in again. Press Connect Gmail
+1. **A Gmail line that says it is connected** ("- Gmail: connected through Sign in with
+   Google" or "- Gmail: connected with an app password", with "This run may read mail
+   through the Gmail skill"): read through **the Gmail skill** (a skill named `Gmail`),
+   the same way for both. Take the address from the skill. Start every Bash call that
+   reads mail with these two lines, and send the header on every call, always (never
+   print the token):
+   ```bash
+   G="<the address the Gmail skill gives>/api/gmail"
+   A="Authorization: Bearer $GOOGLE_WORKSPACE_CLI_TOKEN"
+   curl -s -H "$A" --get "$G/search" --data-urlencode "q=in:inbox newer_than:14d -category:promotions" --data-urlencode "limit=40" > brand-desk/data/.work/inbox14.json
+   curl -s -H "$A" --get "$G/thread" --data-urlencode "id=<messageId from a search>"
+   ```
+   `search` takes `q`, Gmail's own search words (`in:inbox`, `in:sent`, `newer_than:2d`,
+   `older_than:7d`, `is:unread`, `from:x`, `has:attachment`, `-category:promotions`), and
+   `limit` (50 when left out, at most 200). With `q` it searches all of Gmail, as Gmail's
+   search box does, so add `in:inbox` for the inbox only; without `q` it reads the inbox.
+   It answers `{"results":[{"messageId","gmailThreadId","subject","sender","date","snippet","unread"}]}`,
+   newest first, `date` in ISO: no labels, no To, no next page. Messages of one
+   conversation share `gmailThreadId`; that is the `threadId` you keep. `thread` takes the
+   `messageId` of a search result and answers
+   `{"messages":[{"from","to","date","subject","bodyText","fromMe"}]}`, oldest first, the
+   creator's own replies included: `fromMe: true` is the creator, so a thread whose newest
+   message is `fromMe` is answered. curl prints each answer on one line; to keep several
+   answers in one file, add each with `>>` and then `echo >>` the same file (one answer
+   per line, which the helper reads).
+   An answer with a `code` is a failure. `signed-out` or `password-refused`: stop, write
+   the failed status with the why "Google needs you to sign in again. Press Connect Gmail
    again.", and add `NEEDS_CONNECTION: gmail | Google needs a new sign-in` to your
-   cabinet block. On `429` or `5xx`, try once more, then give up. Exit code 2 with
-   `error[auth]` means not connected.
-2. **"connected with an app password"**: use **the Gmail skill** (a skill named `Gmail`):
-   `curl` its search address with `since`, `q` (Gmail search words) and `limit`, and its
-   thread address for one conversation (the creator's own messages are `fromMe`). Take
-   `threadId` from `gmailThreadId`. It reads the inbox, not Sent: a thread is answered
-   when its conversation ends with a `fromMe` message.
-3. **Any other line, or none**: Gmail is not connected for this run. Write the failed
+   cabinet block. `unreachable`: try once more, then give up. `not-connected`: Gmail is
+   not connected, as below.
+2. **Any other line, or none**: Gmail is not connected for this run. Write the failed
    status and stop. Never read mail any other way.
 
 ## Spend little
@@ -67,8 +80,9 @@ decides your way in. Routines only ever read.
 Every tool call re-reads everything before it, so a sort costs what its calls cost.
 - Read your files in one Bash call, and write all your files in one Bash call. Don't read
   `EXAMPLE-latest.json`: the shape is below.
-- Search Gmail at most five times, never more than 40 results at once. One Bash call may
-  run several gws or curl commands in a row.
+- Search Gmail at most five times, never more than 40 results at once
+  (the counting windows of "Read a little more" ask for 200). One Bash call may
+  run several curl commands in a row.
 - Open an email in full only when its snippet doesn't say what the brand wants or pays, at
   most five.
 - Save search results inside `brand-desk/data/.work/` with a relative path, never `/tmp`
@@ -111,7 +125,7 @@ they are watching the page. Make them feel known, without asking them anything.
 **Use the helper, always.** `node brand-desk/first-sort.mjs` does all the writing, so no
 number is typed:
 - `start` first: it writes `reading.json` and makes `brand-desk/data/.work/`. Save every
-  search result there with a relative path (`gws ... > brand-desk/data/.work/offers.json`),
+  search result there with a relative path (`curl ... > brand-desk/data/.work/offers.json`),
   never `/tmp`, and never `cd` into it.
 - `push '<line>'` (single quotes) once per finding, in the same Bash call as the search
   that found it. A count is `{count:<file in .work>|one|many}` and the helper counts it.
@@ -133,9 +147,9 @@ third line. Pick the first of these that their mail backs:
 3. `fake`: an email that is plainly fake (see Looks fake under "What a sort writes").
 4. `calm`: none of these. Still a gift: the page offers to find brands that fit them.
 Write `.work/gift.json` and run `node brand-desk/first-sort.mjs gift @gift.json`:
-`{"kind":"deal","who":"Monsoon Audio","subject":"Paid collab: new Monsoon Buds launch","since":"<Date header of their last message, as Gmail wrote it>","threadId":"<thread id>","gist":"Wants a reel and stories for their earbuds launch","amount":"₹1,20,000"}`.
-For `late`, `who` is the brand, `since` the Date of the creator's own invoice email, and
-`amount` is required. For `fake`: `{"kind":"fake","who":"<From name>","subject":"<Subject>","threadId":"..."}`.
+`{"kind":"deal","who":"Monsoon Audio","subject":"Paid collab: new Monsoon Buds launch","since":"<the date of their last message, as the answer wrote it>","threadId":"<its gmailThreadId>","gist":"Wants a reel and stories for their earbuds launch","amount":"₹1,20,000"}`.
+For `late`, `who` is the brand, `since` the date of the creator's own invoice email, and
+`amount` is required. For `fake`: `{"kind":"fake","who":"<the sender's name>","subject":"<Subject>","threadId":"..."}`.
 For `calm`: `{"kind":"calm"}`. `who`, `subject`, `since`, `threadId` and `amount` are
 copied from a saved answer; the helper refuses anything else. `gist` is one short line,
 no numbers. If it refuses, fix the file or give the next kind down. Never skip the gift.
@@ -146,13 +160,19 @@ work", "Brands you worked with: **Desi Crunch, PayZap** and 4 more", "You answer
 **about 2 days**", "**{count:unpaid.json|invoice|invoices}** with no payment yet", "**{count:fakes.json|fake email|fake emails}**
 caught before you clicked". Never a line about yourself or how you searched, never a
 request, never a guess you can't back with an email. A list that came back full (40) is a
-cap: say "at least", which `{count:}` does for you. Never `resultSizeEstimate`.
+cap: say "at least", which `{count:}` does for you. Never guess a total.
 
 **Read a little more, once,** on top of the usual searches:
-- `in:sent newer_than:90d` (40 results, by metadata): the brands they worked with (invoices,
+- `in:sent newer_than:90d` (40 results; a search answer has no To, so run the thread call
+  over their `messageId`s in the same call, each answer added as one line to
+  `sent90-threads.ndjson`): the brands they worked with (invoices,
   briefs, contracts they sent), how they sign, and how long they take to answer brands.
-- the exact 30-day inbox count, every page:
-  `gws gmail users messages list --params '{"userId":"me","q":"in:inbox newer_than:30d","maxResults":500}' --page-all --page-limit 4 > brand-desk/data/.work/inbox30.ndjson`,
+- the exact 30-day inbox count. Search the inbox in four windows, each
+  with `limit=200`, each answer added as one line to
+  `brand-desk/data/.work/inbox30.ndjson`: `q=in:inbox newer_than:7d`, then
+  `q=in:inbox older_than:7d newer_than:14d`, `q=in:inbox older_than:14d newer_than:21d`
+  and `q=in:inbox older_than:21d newer_than:30d`.
+  A window that came back with 200 is full, and the helper then says "at least". Push it
   with its line "**{count:inbox30.ndjson|email|emails}** came into your inbox in the last 30 days".
 
 **Then the profile**, in its own call before `latest`: your script saves `.work/profile.json`
@@ -233,9 +253,12 @@ SCHEDULE_JOB: brand-manager | <a plain name> | <cron> | <what to read, what to w
 ```
 
 When the page asks you to "put this reply in my Gmail drafts" with the text, that press is
-the creator's yes: with "may read mail and write drafts" in your Gmail line, create the
-draft as a reply in that thread with gws and say it is in Drafts; otherwise say Drafts are
-not possible with this connection and that the Copy button on the page works.
+the creator's yes: when your Gmail line lets you save a draft, propose the
+`gmail.save-draft` card in a `cabinet-actions` block, as a reply in that thread
+(`[{"type":"APP_ACTION","action":"gmail.save-draft","fields":{"to":"<address from the thread>","subject":"<Subject>","body":"<the text>","replyTo":"<messageId of the email it answers>"}}]`),
+and say it waits in their Gmail Drafts once they approve the card; otherwise say Drafts
+are not possible with this connection and that the Copy button on the page works. Never
+draft any other way.
 
 ## Never
 
