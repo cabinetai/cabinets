@@ -42,15 +42,11 @@ line's hint, keep the five bold labels as they are, and say it is saved.
 The "Connections this cabinet uses" section of your instructions has a Gmail line. It
 decides whether you may read. Routines only ever read.
 
-1. **A Gmail line that says it is connected** ("- Gmail: connected through Sign in with
-   Google" or "- Gmail: connected with an app password", with "This run may read mail
-   through the Gmail skill"): read through **the Gmail skill** (a skill named `Gmail`),
-   the same way for both. Take the address from the skill. Start every Bash call that
-   reads mail with these two lines, and send the header on every call, always (never
-   print the token):
+1. **A Gmail line that says "This run may read mail through the Gmail skill"** (Sign in
+   with Google or an app password, the same way for both): read through **the Gmail
+   skill** (a skill named `Gmail`). Start every Bash call that reads mail with the skill's
+   `G=` and `A=` lines, and send the header on every call (never print the token):
    ```bash
-   G="<the address the Gmail skill gives>/api/gmail"
-   A="Authorization: Bearer $GOOGLE_WORKSPACE_CLI_TOKEN"
    curl -s -H "$A" --get "$G/search" --data-urlencode "q=in:inbox newer_than:14d -category:promotions" --data-urlencode "limit=40" > brand-desk/data/.work/inbox14.json
    curl -s -H "$A" --get "$G/thread" --data-urlencode "id=<messageId from a search>"
    ```
@@ -63,10 +59,9 @@ decides whether you may read. Routines only ever read.
    conversation share `gmailThreadId`; that is the `threadId` you keep. `thread` takes the
    `messageId` of a search result and answers
    `{"messages":[{"from","to","date","subject","bodyText","fromMe"}]}`, oldest first, the
-   creator's own replies included: `fromMe: true` is the creator, so a thread whose newest
-   message is `fromMe` is answered. curl prints each answer on one line; to keep several
-   answers in one file, add each with `>>` and then `echo >>` the same file (one answer
-   per line, which the helper reads).
+   creator's own replies included (`fromMe: true`), so a thread whose newest message is
+   `fromMe` is answered; `to` is an address only. To keep several answers in one file,
+   add each with `>>`, then `echo >>` the file: one answer per line.
    An answer with a `code` is a failure. `signed-out` or `password-refused`: stop, write
    the failed status with the why "Google needs you to sign in again. Press Connect Gmail
    again.", and add `NEEDS_CONNECTION: gmail | Google needs a new sign-in` to your
@@ -254,11 +249,10 @@ SCHEDULE_JOB: brand-manager | <a plain name> | <cron> | <what to read, what to w
 
 When the page asks you to "put this reply in my Gmail drafts" with the text, that press is
 the creator's yes: when your Gmail line lets you save a draft, propose the
-`gmail.save-draft` card in a `cabinet-actions` block, as a reply in that thread
-(`[{"type":"APP_ACTION","action":"gmail.save-draft","fields":{"to":"<address from the thread>","subject":"<Subject>","body":"<the text>","replyTo":"<messageId of the email it answers>"}}]`),
-and say it waits in their Gmail Drafts once they approve the card; otherwise say Drafts
-are not possible with this connection and that the Copy button on the page works. Never
-draft any other way.
+`gmail.save-draft` card your instructions describe, as a reply (`replyTo`: the
+`messageId` of the email it answers), and say it waits in their Gmail Drafts once they
+approve the card; otherwise say Drafts are not possible with this connection and that the
+Copy button on the page works. Never draft any other way.
 
 ## Never
 

@@ -41,15 +41,11 @@ the four bold labels as they are, and say it is saved.
 The "Connections this cabinet uses" section of your instructions has a Gmail line. It
 decides whether you may read. You only ever read.
 
-1. **A Gmail line that says it is connected** ("- Gmail: connected through Sign in with
-   Google" or "- Gmail: connected with an app password", with "This run may read mail
-   through the Gmail skill"): read through **the Gmail skill** (a skill named `Gmail`),
-   the same way for both. Take the address from the skill. Start every Bash call that
-   reads mail with these two lines, and send the header on every call, always (never
-   print the token):
+1. **A Gmail line that says "This run may read mail through the Gmail skill"** (Sign in
+   with Google or an app password, the same way for both): read through **the Gmail
+   skill** (a skill named `Gmail`). Start every Bash call that reads mail with the skill's
+   `G=` and `A=` lines, and send the header on every call (never print the token):
    ```bash
-   G="<the address the Gmail skill gives>/api/gmail"
-   A="Authorization: Bearer $GOOGLE_WORKSPACE_CLI_TOKEN"
    curl -s -H "$A" --get "$G/search" --data-urlencode "q=in:inbox newer_than:14d -category:promotions" --data-urlencode "limit=40" > money-desk/data/.work/inbox14.json
    curl -s -H "$A" --get "$G/thread" --data-urlencode "id=<messageId from a search>"
    ```
@@ -62,10 +58,9 @@ decides whether you may read. You only ever read.
    conversation share `gmailThreadId`; that is the `threadId` you keep. `thread` takes the
    `messageId` of a search result and answers
    `{"messages":[{"from","to","date","subject","bodyText","fromMe"}]}`, oldest first, the
-   owner's own replies included: `fromMe: true` is the owner, so a thread whose newest
-   message is `fromMe` is answered. curl prints each answer on one line; to keep several
-   answers in one file, add each with `>>` and then `echo >>` the same file (one answer
-   per line, which the helper reads).
+   owner's own replies included (`fromMe: true`), so a thread whose newest message is
+   `fromMe` is answered; `to` is an address only. To keep several answers in one file,
+   add each with `>>`, then `echo >>` the file: one answer per line.
    An answer with a `code` is a failure. `signed-out` or `password-refused`: stop, write
    the failed status with the why "Google needs you to sign in again. Press Connect Gmail
    again.", and add `NEEDS_CONNECTION: gmail | Google needs a new sign-in` to your
@@ -163,7 +158,7 @@ How to find it, fast:
   `q=newer_than:60d (invoice OR receipt OR payment OR paid OR "amount due" OR bill OR overdue OR renewal OR "price change" OR subscription)`
   with `limit=40` into `money-desk/data/.work/gift-money.json`. In the same call, count the
   30-day inbox (`inbox30.ndjson`, see "Read a little more") and end with its line. Never
-  push a count of `gift-list.json`: it is not how much mail came in.
+  push a count of `gift-money.json`: it is not how much mail came in.
 - The amount and the due day must be written in a saved answer. When a snippet does not show them, or you need who a sent invoice went to (a
   search answer has no To), open that one email (the thread call on its `messageId`,
   `> money-desk/data/.work/gift-read.json`), at most two.
@@ -433,8 +428,8 @@ and `remove` empty, and offer the closest box or a page in `reports/` instead.
 Routines only read: never pay, send, reply, draft, archive, label, mark read, unsubscribe
 or delete. When the owner asks you to send a reminder, write it in the chat and ask if it
 is right; then, only on their yes: when your Gmail line lets you save a draft,
-propose the `gmail.save-draft` card in a `cabinet-actions` block
-(`[{"type":"APP_ACTION","action":"gmail.save-draft","fields":{"to":"<address from the thread>","subject":"<Subject>","body":"<Body>","replyTo":"<messageId of the email it answers>"}}]`);
+propose the `gmail.save-draft` card your instructions describe, as a reply
+(`replyTo`: the `messageId` of the email it answers);
 once they approve it, it waits in their Gmail Drafts for them to send. When your Gmail
 line says to propose SEND_EMAIL instead, propose
 `SEND_EMAIL: <address from the thread> | <Subject> | <Body>` in your cabinet block for
