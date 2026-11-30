@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The first sort's lines and profile, written only through here so every number is counted
 // from the saved Gmail or Calendar answers, never typed. Run it from anywhere:
-//   node <app>/first-sort.mjs window                shell lines to eval: NOW TODAY YESTERDAY WEEK_END
-//                                                   END7 FROM90 TO30 OFFSET TZ. Never type a date.
+//   node <app>/first-sort.mjs window                shell lines to eval: NOW FROM0 TODAY YESTERDAY WEEK_END
+//                                                   END7 FROM90 FROM45 TO30 OFFSET TZ. Never type a date.
 //   node <app>/first-sort.mjs start                 new data/reading.json and data/.work/
 //   node <app>/first-sort.mjs count <file>...       the exact count in each saved answer
 //   node <app>/first-sort.mjs push '<line>'         add one line (single quotes: "$" stays "$")
@@ -19,17 +19,18 @@
 //                                                   arrived and timeZone set here)
 //   node <app>/first-sort.mjs done                  mark the reading done, delete data/.work/
 // In a line, and in a string of the profile file:
-//   {count:<file>|one|many}  the exact count and its word ("1 event", "4 events"); a +triage list
-//                      asked for --max 20 is {count:<file>@20|..} (40 when left out), and a full
-//                      list says "at least".
+//   {count:<file>|one|many}  the exact count and its word ("1 event", "4 events"); a Gmail search
+//                      asked for limit=20 is {count:<file>@20|..} (40 when left out), and a full
+//                      list, or a calendar answer with "truncated": true, says "at least".
 //   {sum:<file>}       the sum of a JSON list of amounts your script saved, such as
 //                      ["₪289.00","₪200.00"]; each amount must be written in a saved answer.
 //   {free:<file>}      Calendar: the first free stretch of 3 hours or more from now.
 //   {evenings:<file>}  Calendar: free evenings (18:00 to 22:00) in the next 7 days.
 //   {dates:<file>|one|many}  Calendar: birthdays and anniversaries in the next 30 days.
 // A money amount typed straight into a line must be written, as it is, in a saved answer.
-// A <file> is relative to data/.work/: a saved +triage or messages list answer, a --page-all
-// answer (one JSON page per line), a calendar events answer, or empty (= 0).
+// A <file> is relative to data/.work/: a saved Gmail search answer ({"results":[...]}), a Google
+// Calendar skill agenda answer ({"timeZone","calendars","events":[...]}), several answers (one
+// JSON answer per line), or empty (= 0).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,8 +75,9 @@ function savedText() {
   return fs.readdirSync(workDir).filter((f) => !/^profile|^latest|\.(m?js|py|sh)$/i.test(f)).map((f) => {
     try {
       const t = fs.readFileSync(path.join(workDir, f), "utf8");
-      // Only what gws wrote: Gmail and Calendar answers carry these keys.
-      return /"(messages|snippet|payload|items|body)"\s*:/.test(t) ? t : "";
+      // Only what Gmail or Calendar answered: a search (results, snippet), a thread (messages,
+      // bodyText) or a calendar agenda (events, startsAt) carries these keys.
+      return /"(messages|results|snippet|bodyText|payload|items|body|events|startsAt)"\s*:/.test(t) ? t : "";
     } catch { return ""; }
   }).join("\n");
 }
@@ -89,23 +91,72 @@ function timesWritten(text, amount) {
 function pagesOf(name) {
   const raw = fs.readFileSync(workFile(name), "utf8").trim();
   if (!raw) return [];
-  try { return [JSON.parse(raw)]; } catch {
-    return raw.split(/\r?\n/).filter((l) => l.trim()).map((l) => { try { return JSON.parse(l); } catch { return fail(`${name} is not JSON: check the command that saved it`); } });
+  let pages;
+  try { pages = [JSON.parse(raw)]; } catch {
+    pages = raw.split(/\r?\n/).filter((l) => l.trim()).map((l) => { try { return JSON.parse(l); } catch { return fail(`${name} is not JSON: check the command that saved it`); } });
   }
+  return pages.map(fromAgenda);
+}
+/** A Google Calendar skill agenda answer, its events in the shape the rest of this helper reads:
+ *  `summary`, `start`/`end` as {dateTime} or, all day, {date}, and `attendees` where `self` is
+ *  the owner's own guest entry (its email is the event's calendar label). Repeating events come
+ *  expanded and cancelled ones left out; `id` is there only with Sign in with Google. */
+function fromAgenda(p) {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return p;
+  // A failure ({"code","error"}) is not an empty calendar: never count it as 0.
+  if (typeof p.code === "string" && !Array.isArray(p.events) && !Array.isArray(p.results)) fail(`a saved answer is a failure, ${p.code}: ${p.error || "not read"}`);
+  if (!Array.isArray(p.events)) return p;
+  const labels = new Map((Array.isArray(p.calendars) ? p.calendars : []).map((c) => [c && c.id, c && c.label]));
+  const events = p.events.map((e) => {
+    if (!e || typeof e !== "object" || !("startsAt" in e)) return e;
+    const own = String(e.calendar || labels.get(e.calendarId) || "").toLowerCase();
+    const whole = e.allDay === true;
+    return {
+      ...e,
+      summary: e.title || "",
+      start: whole ? { date: e.startsAt } : { dateTime: e.startsAt },
+      end: whole ? { date: e.endsAt } : { dateTime: e.endsAt },
+      attendees: (Array.isArray(e.guests) ? e.guests : []).filter((g) => g && typeof g === "object").map((g) => ({
+        email: g.email, displayName: g.name || undefined, responseStatus: g.response,
+        self: !!own && String(g.email || "").toLowerCase() === own,
+      })),
+    };
+  });
+  return { ...p, events };
 }
 const declined = (e) => Array.isArray(e.attendees) && e.attendees.some((a) => a && a.self && a.responseStatus === "declined");
 const allDay = (e) => !!(e.start && e.start.date && !e.start.dateTime);
 /** Shown as free in the calendar (and birthdays, working places): it takes no time. An
- *  out-of-office always does. */
-const showsFree = (e) => e.eventType !== "outOfOffice" && (e.transparency === "transparent" || e.eventType === "birthday" || e.eventType === "workingLocation");
+ *  out-of-office always does. The Google Calendar skill does not say how an event shows, so an
+ *  all-day event from it takes no time, as the page counts it. */
+const showsFree = (e) => e.eventType !== "outOfOffice" && (e.transparency === "transparent" || e.eventType === "birthday" || e.eventType === "workingLocation" || ("startsAt" in e && allDay(e)));
 /** A calendar day, "2026-10-14", as local midnight: new Date("2026-10-14") is midnight in UTC. */
 function localDay(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
   return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(NaN);
 }
 /** Calendar events that count: not cancelled, not declined. */
+const counts = (e) => e && e.status !== "cancelled" && !declined(e);
 function eventsOf(name) {
-  return pagesOf(name).flatMap((p) => p.items || p.events || []).filter((e) => e && e.status !== "cancelled" && !declined(e));
+  return pagesOf(name).flatMap((p) => p.items || p.events || []).filter(counts);
+}
+/** The event a gift names: by its `id`, or by its `startsAt` when it has no id (a calendar read
+ *  by its secret address). `not` is an event already named, so a clash names two. */
+let namedFrom = null;
+function eventNamed(v, not) {
+  namedFrom = namedFrom || eventsOf("events.json");
+  return namedFrom.find((x) => x && x !== not && (x.id ? x.id === v : x.startsAt === v)) || null;
+}
+/** The saved event a latest.json event with no id stands for: same day and start, the same title
+ *  first. */
+function sameSlot(list, ev) {
+  if (!ev || typeof ev.date !== "string") return null;
+  const hits = list.filter((e) => {
+    if (!e || e.id || !e.start) return false;
+    const s = allDay(e) ? localDay(e.start.date) : new Date(e.start.dateTime);
+    return ymd(s) === ev.date && (allDay(e) ? ev.allDay === true : hhmm(s) === ev.start);
+  });
+  return hits.find((e) => e.summary === ev.title) || hits[0] || null;
 }
 function timeZoneOf(name) { for (const p of pagesOf(name)) if (p && typeof p.timeZone === "string") return p.timeZone; return ""; }
 
@@ -116,14 +167,16 @@ function countFile(spec) {
   const max = atSign > 0 ? Number(spec.slice(atSign + 1)) || 40 : 40;
   let n = 0, more = false, capped = false;
   for (const p of pagesOf(name)) {
-    let list = Array.isArray(p) ? p : p.messages || p.items || p.threads || p.events || [];
+    let list = Array.isArray(p) ? p : p.results || p.messages || p.items || p.threads || p.events || [];
     if (!Array.isArray(list)) fail(`${name} has no list in it`);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
     list = list.filter((e) => !(e && typeof e === "object" && (e.status === "cancelled" || allDay(e) || declined(e))));
     n += list.length;
     more = !!(p && p.nextPageToken);
-    // gws gmail +triage stops at --max and says nothing more: a full list is a cap.
-    if (p && !Array.isArray(p) && "query" in p && list.length >= max) capped = true;
+    // A Gmail search stops at its limit and says nothing more: a full list is a cap.
+    if (p && !Array.isArray(p) && Array.isArray(p.results) && p.results.length >= max) capped = true;
+    // A calendar answer that hit its own cap says so: there is more than it gave.
+    if (p && !Array.isArray(p) && p.truncated === true) capped = true;
   }
   return { n, more: more || capped };
 }
@@ -360,12 +413,14 @@ function giftOf(g) {
     if (!/^\{count:[^}]+\}$/.test(typed)) fail(`${key} must be {count:<file>|one|many}, so the helper counts it`);
     out[key] = fill(typed, "the gift's " + key);
   }
-  // Calendar: name the event by its id; its title, time, place and guests come from the
-  // calendar's own answer, never typed.
+  // Calendar: name the event by its id (its startsAt when it has none); its title, time, place
+  // and guests come from the calendar's own answer, never typed.
+  const named = {};
   for (const [key, n] of [["eventId", ""], ["eventId2", "2"]]) {
     if (g[key] === undefined || g[key] === "") continue;
-    const e = eventsOf("events.json").find((x) => x && x.id === String(g[key]));
+    const e = eventNamed(String(g[key]), named.eventId);
     if (!e) fail(`refused, no event with id ${g[key]} in events.json (cancelled and declined ones do not count)`);
+    named[key] = e;
     const start = e.start && e.start.dateTime ? new Date(e.start.dateTime) : localDay(e.start && e.start.date);
     const end = e.end && e.end.dateTime ? new Date(e.end.dateTime) : e.end && e.end.date ? localDay(e.end.date) : start;
     if (end.getTime() <= Date.now() || start.getTime() > Date.now() + 31 * DAY) fail(`refused, ${e.summary || "that event"} is not coming up in the next 30 days`);
@@ -384,12 +439,12 @@ function giftOf(g) {
   if (kindNeeds(kind, "eventId2")) {
     // A clash: two timed events that really overlap.
     if (!out.end || !out.end2 || !(new Date(out.start) < new Date(out.end2) && new Date(out.start2) < new Date(out.end))) fail("refused, those two events do not overlap");
-    if (g.eventId === g.eventId2) fail("refused, a clash needs two different events");
+    if (!named.eventId2 || named.eventId === named.eventId2) fail("refused, a clash needs two different events");
   }
   if (kindNeeds(kind, "people") && !out.people && !out.morePeople) fail("refused, that event has no other guests");
   if (kindNeeds(kind, "birthday")) {
-    const e = eventsOf("events.json").find((x) => x && x.id === String(g.eventId));
-    if (!(e.eventType === "birthday" || /birthday|anniversary|יום הולדת/i.test(e.summary || ""))) fail("refused, that event is not a birthday or an anniversary");
+    const e = named.eventId;
+    if (!e || !(e.eventType === "birthday" || /birthday|anniversary|יום הולדת/i.test(e.summary || ""))) fail("refused, that event is not a birthday or an anniversary");
   }
   // The next free stretch, worked out by the helper from the calendar (3 hours or more).
   if (kindNeeds(kind, "free")) {
@@ -411,7 +466,7 @@ if (cmd === "window") {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   console.log([
     `NOW='${iso(n)}'`, `FROM0='${iso(dayStart(0))}'`, `TODAY='${ymd(dayStart(0))}'`, `YESTERDAY='${ymd(dayStart(-1))}'`, `WEEK_END='${ymd(dayStart(6))}'`,
-    `END7='${iso(dayStart(7))}'`, `FROM90='${iso(dayStart(-90))}'`, `TO30='${iso(dayStart(30))}'`, `OFFSET='${offsetOf(n)}'`, `TZ_NAME='${tz}'`,
+    `END7='${iso(dayStart(7))}'`, `FROM90='${iso(dayStart(-90))}'`, `FROM45='${iso(dayStart(-45))}'`, `TO30='${iso(dayStart(30))}'`, `OFFSET='${offsetOf(n)}'`, `TZ_NAME='${tz}'`,
   ].join("\n"));
 } else if (cmd === "start") {
   // Answers left from an earlier run are not this run's; ones saved in the last 15 minutes are.
@@ -502,10 +557,13 @@ if (cmd === "window") {
     // Each event as the calendar has it: cancelled and declined ones out, the guests counted,
     // the place filled in, and the names only the ones the calendar gives.
     if (hasEvents && Array.isArray(l.events)) {
-      const byId = new Map(eventsOf("events.json").map((e) => [e.id, e]));
-      const raw = new Map(pagesOf("events.json").flatMap((p) => p.items || p.events || []).map((e) => [e && e.id, e]));
-      l.events = l.events.filter((ev) => !ev || !ev.id || !raw.has(ev.id) || byId.has(ev.id)).map((ev) => {
-        const e = ev && ev.id ? byId.get(ev.id) : null;
+      const all = pagesOf("events.json").flatMap((p) => p.items || p.events || []);
+      const counted = all.filter(counts);
+      const byId = new Map(counted.filter((e) => e.id).map((e) => [e.id, e]));
+      const raw = new Map(all.filter((e) => e && e.id).map((e) => [e.id, e]));
+      // An event with no id (a secret address gives none) is matched by its day and start.
+      l.events = l.events.filter((ev) => !ev || (ev.id ? !raw.has(ev.id) || byId.has(ev.id) : !!sameSlot(counted, ev) || !sameSlot(all, ev))).map((ev) => {
+        const e = ev && ev.id ? byId.get(ev.id) : sameSlot(counted, ev);
         if (!e) return ev;
         const guests = (e.attendees || []).filter((a) => a && !a.self && !a.resource);
         const names = new Set(guests.map((a) => a.displayName).filter(Boolean));
