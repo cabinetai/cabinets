@@ -52,8 +52,9 @@ decides whether you may read. You only ever read.
    `older_than:7d`, `is:unread`, `from:x`, `has:attachment`, `-category:promotions`), and
    `limit` (50 when left out, at most 200). With `q` it searches all of Gmail, as Gmail's
    search box does, so add `in:inbox` for the inbox only; without `q` it reads the inbox.
-   It answers `{"results":[{"messageId","gmailThreadId","subject","sender","date","snippet","unread"}]}`,
-   newest first, `date` in ISO: no labels, no To, no next page. Messages of one
+   It answers `{"results":[{"messageId","gmailThreadId","subject","sender","to","date","snippet","unread"}],"next"}`,
+   newest first, `date` in ISO, `to` the first recipient's address, no labels. When `next`
+   is not null, the same search with `page=<next>` gives the matches after it. Messages of one
    conversation share `gmailThreadId`; that is the `threadId` you keep. `thread` takes the
    `messageId` of a search result and answers
    `{"messages":[{"from","to","date","subject","bodyText","fromMe"}]}`, oldest first, the
@@ -74,7 +75,7 @@ Every tool call re-reads everything before it, so a sort costs what its calls co
 - Read your files in one Bash call (`cat` them together), and write all your files in one
   Bash call. Don't read `EXAMPLE-latest.json`: the shape is below.
 - Search Gmail at most four times, and never ask for more than 40 results at once
-  (the counting windows of "Read a little more" ask for 200). On the
+  (the 30-day count of "Read a little more" asks for 200 a page). On the
   first sort, the searches of "The first sort" come on top of these four; always run its
   sent-mail one. One
   Bash call may run several curl commands in a row.
@@ -171,7 +172,7 @@ How to find it, fast:
 - Then write `.work/gift.json` and run `node front-desk/first-sort.mjs gift @gift.json`:
   `{"kind":"waiting","who":"Mike Alvarez","subject":"AC making a grinding noise again","since":"<the date of their last message, as the answer wrote it>","threadId":"<its gmailThreadId>","gist":"Wants a tech before Saturday, still under warranty"}`.
   For `quote`, `since` is the date of their own last message and `who` the person they wrote to.
-  For `noise`: `{"kind":"noise","who":"LinkedIn","count":"{count:gift-noise-all.json@100|email|emails}","unread":"{count:gift-noise-unread.json@100}"}` (`@100`: the search asked for 100).
+  For `noise`: `{"kind":"noise","who":"LinkedIn","count":"{count:gift-noise-all.json|email|emails}","unread":"{count:gift-noise-unread.json}"}`.
   For `calm`: `{"kind":"calm"}`.
 - `who` is the name as `sender` or the thread's `from` writes it (no address; for a
   `quote` with no message from them in the thread, the `to` address); `who`, `subject`,
@@ -202,10 +203,9 @@ notices), say what you did find about their inbox, plainly, and stop there.
 search result and computes the number from it; never type a number into a line by hand,
 and never reuse a number from an earlier run or an earlier call. Say what the number
 really is:
-- A list that came back full (40 results from `limit=40`) is a cap, not a count: never
-  write it as how many arrived. Say "the latest 40", or count the window with the
-  windowed searches of "Read a little more". The helper's `{count:...}` says "at least
-  40" for a full list.
+- A list whose `next` is not null is a cap, not a count: never write it as how many
+  arrived. Say "the latest 40", or count with the paged search of "Read a little more".
+  The helper's `{count:...}` then says "at least".
 - On the first sort, run each search in its own Bash call, ending with its `push`.
 - Check a line against these rules before you push it: a pushed line is final, and you
   never filter, remove or dedupe lines afterwards, not even a wrong one.
@@ -257,24 +257,25 @@ error file or a test.
 - If the 30-day count is bigger than the list you read, read the rest of
   `inbox30.ndjson` before you write that nobody is waiting or that nothing is owed;
   otherwise say who you did find.
-- A search answer has no To. For their own sent mail, search `q=in:sent newer_than:30d`,
-  then, in the same call, run the thread call over its `messageId`s, each answer added as
-  one line to `sent30-threads.ndjson`: the `fromMe` messages there carry To, and the
-  thread holds both times. Take the sign-off from the `bodyText` of one sent email; a
-  reply time only from threads where you have both times.
+- A sent result's `to` is who they wrote to. Take the sign-off from the `bodyText` of one
+  sent email; a reply time only from opened threads with both times (`gift-threads.ndjson`).
 
 **Read a little more, once.** On top of the usual searches, up to three more:
 - `in:sent newer_than:30d`, 40 results: their signature and how they sign (the last
   lines of their own messages), their business name and town, the people they write to
   most (the regulars, not suppliers or family), and the hours they send at.
-- the exact count of their inbox in the last 30 days. Search it in four windows, each
-  with `limit=200`, each answer added as one line to
-  `front-desk/data/.work/inbox30.ndjson`: `q=in:inbox newer_than:7d`, then
-  `q=in:inbox older_than:7d newer_than:14d`, `q=in:inbox older_than:14d newer_than:21d`
-  and `q=in:inbox older_than:21d newer_than:30d`. The helper adds up the `results` of
-  every line. A window that came back with 200 is full: the inbox holds more than you
-  counted, the helper's `{count:inbox30.ndjson}` says "at least", and `mail30` is left
-  out. The line names the window and the place: "**312 emails** came into your inbox in
+- the exact count of their inbox in the last 30 days: one search, page by page, each
+  answer one line of `inbox30.ndjson`, at most 10 pages:
+  ```bash
+  F=front-desk/data/.work/inbox30.ndjson; Q="in:inbox newer_than:30d"; P=
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" \
+      --data-urlencode "limit=200" --data-urlencode "page=$P" >> $F; echo >> $F
+    P=$(jq -rs 'last.next // empty' $F); [ -z "$P" ] && break
+  done
+  ```
+  The helper adds up the `results` of every line. When the last line's `next` is not
+  null, `{count:inbox30.ndjson}` says "at least" and `mail30` is left out. The line names the window and the place: "**312 emails** came into your inbox in
   the last 30 days".
 - one opened sent email, only when the signature is not in the snippets.
 

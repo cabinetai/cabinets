@@ -54,8 +54,9 @@ decides whether you may read. Routines only ever read.
    `older_than:7d`, `is:unread`, `from:x`, `has:attachment`, `-category:promotions`), and
    `limit` (50 when left out, at most 200). With `q` it searches all of Gmail, as Gmail's
    search box does, so add `in:inbox` for the inbox only; without `q` it reads the inbox.
-   It answers `{"results":[{"messageId","gmailThreadId","subject","sender","date","snippet","unread"}]}`,
-   newest first, `date` in ISO: no labels, no To, no next page. Messages of one
+   It answers `{"results":[{"messageId","gmailThreadId","subject","sender","to","date","snippet","unread"}],"next"}`,
+   newest first, `date` in ISO, `to` the first recipient's address, no labels. When `next`
+   is not null, the same search with `page=<next>` gives the matches after it. Messages of one
    conversation share `gmailThreadId`; that is the `threadId` you keep. `thread` takes the
    `messageId` of a search result and answers
    `{"messages":[{"from","to","date","subject","bodyText","fromMe"}]}`, oldest first, the
@@ -76,7 +77,7 @@ Every tool call re-reads everything before it, so a sort costs what its calls co
 - Read your files in one Bash call, and write all your files in one Bash call. Don't read
   `EXAMPLE-latest.json`: the shape is below.
 - Search Gmail at most five times, never more than 40 results at once
-  (the counting windows of "Read a little more" ask for 200). One Bash call may
+  (the 30-day count of "Read a little more" asks for 200 a page). One Bash call may
   run several curl commands in a row.
 - Open an email in full only when its snippet doesn't say what the brand wants or pays, at
   most five.
@@ -154,20 +155,25 @@ the finding in `**bold**`: "**{count:offers.json|brand|brands}** wrote to you ab
 work", "Brands you worked with: **Desi Crunch, PayZap** and 4 more", "You answer brands in
 **about 2 days**", "**{count:unpaid.json|invoice|invoices}** with no payment yet", "**{count:fakes.json|fake email|fake emails}**
 caught before you clicked". Never a line about yourself or how you searched, never a
-request, never a guess you can't back with an email. A list that came back full (40) is a
-cap: say "at least", which `{count:}` does for you. Never guess a total.
+request, never a guess you can't back with an email. A list with a `next` is
+a cap: say "at least", which `{count:}` does for you. Never guess a total.
 
 **Read a little more, once,** on top of the usual searches:
-- `in:sent newer_than:90d` (40 results; a search answer has no To, so run the thread call
-  over their `messageId`s in the same call, each answer added as one line to
-  `sent90-threads.ndjson`): the brands they worked with (invoices,
-  briefs, contracts they sent), how they sign, and how long they take to answer brands.
-- the exact 30-day inbox count. Search the inbox in four windows, each
-  with `limit=200`, each answer added as one line to
-  `brand-desk/data/.work/inbox30.ndjson`: `q=in:inbox newer_than:7d`, then
-  `q=in:inbox older_than:7d newer_than:14d`, `q=in:inbox older_than:14d newer_than:21d`
-  and `q=in:inbox older_than:21d newer_than:30d`.
-  A window that came back with 200 is full, and the helper then says "at least". Push it
+- `in:sent newer_than:90d`, 40 results (`to` is who each went to): the brands they worked
+  with (invoices, briefs, contracts they sent) and how they sign. For how long they take to
+  answer brands, run the thread call over at most 10 of their `Re:` replies to brands in
+  the same call, each answer one line of `sent90-threads.ndjson`.
+- the exact 30-day inbox count: one search, page by page, each answer one line of
+  `inbox30.ndjson`, at most 10 pages:
+  ```bash
+  F=brand-desk/data/.work/inbox30.ndjson; Q="in:inbox newer_than:30d"; P=
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" \
+      --data-urlencode "limit=200" --data-urlencode "page=$P" >> $F; echo >> $F
+    P=$(jq -rs 'last.next // empty' $F); [ -z "$P" ] && break
+  done
+  ```
+  When the last line's `next` is not null, the helper says "at least". Push it
   with its line "**{count:inbox30.ndjson|email|emails}** came into your inbox in the last 30 days".
 
 **Then the profile**, in its own call before `latest`: your script saves `.work/profile.json`

@@ -19,17 +19,16 @@
 //                                                   arrived and timeZone set here)
 //   node <app>/first-sort.mjs done                  mark the reading done, delete data/.work/
 // In a line, and in a string of the profile file:
-//   {count:<file>|one|many}  the exact count and its word ("1 event", "4 events"); a Gmail search
-//                      asked for limit=20 is {count:<file>@20|..} (40 when left out; 200 for the
-//                      30-day counts in CONFIG.counts), and a full list says "at least".
+//   {count:<file>|one|many}  the exact count and its word ("1 event", "4 events"); when the last
+//                      saved answer has a next page (a Gmail search's next), it says "at least".
 //   {sum:<file>}       the sum of a JSON list of amounts your script saved, such as
 //                      ["₪289.00","₪200.00"]; each amount must be written in a saved answer.
 //   {free:<file>}      Calendar: the first free stretch of 3 hours or more from now.
 //   {evenings:<file>}  Calendar: free evenings (18:00 to 22:00) in the next 7 days.
 //   {dates:<file>|one|many}  Calendar: birthdays and anniversaries in the next 30 days.
 // A money amount typed straight into a line must be written, as it is, in a saved answer.
-// A <file> is relative to data/.work/: a saved Gmail search answer ({"results":[...]}), several
-// windowed search answers (one JSON answer per line), a calendar events answer, or empty (= 0).
+// A <file> is relative to data/.work/: a saved Gmail search answer ({"results":[...]}), the pages
+// of one search (one JSON answer per line), a calendar events answer, or empty (= 0).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,13 +102,8 @@ function eventsOf(name) {
 function timeZoneOf(name) { for (const p of pagesOf(name)) if (p && typeof p.timeZone === "string") return p.timeZone; return ""; }
 
 /** The exact count in one saved answer: { n, more } where more means there is more than counted. */
-function countFile(spec) {
-  const atSign = spec.lastIndexOf("@");
-  const name = atSign > 0 ? spec.slice(0, atSign) : spec;
-  // The 30-day counts are searched in windows of limit=200; any other search is 40 unless said.
-  const fallback = Object.values(CONFIG.counts).includes(name) ? 200 : 40;
-  const max = atSign > 0 ? Number(spec.slice(atSign + 1)) || fallback : fallback;
-  let n = 0, more = false, capped = false;
+function countFile(name) {
+  let n = 0, more = false;
   for (const p of pagesOf(name)) {
     if (p && p.code && p.error) fail(`${name} holds a failed answer (${p.code}): run that search again and save it again`);
     let list = Array.isArray(p) ? p : p.results || p.messages || p.items || p.threads || p.events || [];
@@ -117,11 +111,9 @@ function countFile(spec) {
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
     list = list.filter((e) => !(e && typeof e === "object" && (e.status === "cancelled" || allDay(e) || declined(e))));
     n += list.length;
-    more = !!(p && p.nextPageToken);
-    // A Gmail search stops at its limit and says nothing more: a full list is a cap.
-    if (p && !Array.isArray(p) && Array.isArray(p.results) && p.results.length >= max) capped = true;
+    more = !!(p && (p.next || p.nextPageToken));
   }
-  return { n, more: more || capped };
+  return { n, more };
 }
 function withWord(n, more, one, many) {
   const num = (more ? "at least " : "") + n.toLocaleString("en-US");
