@@ -34,7 +34,6 @@ const LOGOS = {
   'sharepoint-policy-desk': app('logos/sharepoint.svg'),
   'sharepoint-week': app('logos/sharepoint.svg'),
   'teams-digest': app('logos/microsoft-teams.svg'),
-  'telegram-digest': app('logos/telegram.svg'),
   'tiktok-queue': app('logos/tiktok.svg'),
   'whatsapp-digest': icon('siWhatsapp'),
   'x-mentions': app('logos/x.svg'),
