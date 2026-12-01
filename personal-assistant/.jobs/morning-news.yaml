@@ -1,5 +1,5 @@
 id: morning-news
-name: Morning news
+name: Morning summary
 enabled: true
 schedule: 30 6 * * *
 provider: claude-code
@@ -11,10 +11,11 @@ ownerAgent: news-reader
 agentSlug: news-reader
 timeout: 900
 prompt: |-
-  Write this morning's edition. Your persona holds the rules.
-  1. Run node assistant/assistant.mjs show for the sites. If show starts with EXAMPLE, the list is the made-up example: run node assistant/assistant.mjs own, then stop and say in one sentence that there are no sites yet. If there are no sites, stop and say so in one sentence.
-  2. Read each site's front page and the articles you pick.
-  3. Write assistant/data/.work/news.json and run node assistant/assistant.mjs news @assistant/data/.work/news.json.
-  Finish in one sentence: how many stories, and any site that could not be read.
+  Write this morning's summary. Your persona holds the rules: every fact in the summary comes from the helper, never from memory.
+  1. Run node assistant/assistant.mjs show. If show starts with EXAMPLE, the list is the made-up example: run node assistant/assistant.mjs own, then stop and say in one sentence that there is nothing of the person's own yet.
+  2. If show lists news sites, read each site's front page and the articles you pick, write assistant/data/.work/news.json and run node assistant/assistant.mjs news @assistant/data/.work/news.json.
+  3. If the edition was saved, pick the 2 or 3 stories in it most worth reading today and write their links as { "stories": ["<link>", ...] } to assistant/data/.work/summary-news.json.
+  4. Run node assistant/assistant.mjs summary --news @assistant/data/.work/summary-news.json. When there are no sites, or no site could be read, run node assistant/assistant.mjs summary with no --news. Run it on a quiet day too.
+  Finish in one sentence: how many stories, any site that could not be read, and what needs the person today, as summary printed it.
 createdAt: '2026-11-24T00:00:00.000Z'
 updatedAt: '2026-11-24T00:00:00.000Z'

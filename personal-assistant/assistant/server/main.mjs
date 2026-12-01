@@ -49,7 +49,7 @@ const ROUTES = {
   "/start": (l) => ({ message: "Started your own list" }),
   "/refresh": () => ({ message: "Counted the days again" }),
   "/date-add": (l, b, p, now) => Object.assign(L.addDate(l, b, "hand", now), { message: "Added a date" }),
-  "/date-done": (l, b, p, now) => Object.assign(L.dateDone(l, id(b), !!b.undo, "hand", now), { message: b.undo ? "Put a date back" : "Marked a date handled" }),
+  "/date-done": (l, b, p, now) => Object.assign(L.dateDone(l, id(b), !!b.undo, "hand", now), { message: b.undo ? "Marked a date not done" : "Marked a date done" }),
   "/date-edit": (l, b) => { const x = {}; if ("when" in b) x.when = b.when; if ("what" in b) x.what = b.what; if ("who" in b) x.who = b.who; return Object.assign(L.dateEdit(l, id(b), x, "hand"), { message: "Changed a date" }); },
   "/date-remove": (l, b) => Object.assign(L.dateRemove(l, id(b)), { message: "Removed a date" }),
   "/statements": (l, b, p, now) => Object.assign(L.readStatements(l, L.STATEMENTS, now), { message: "Read your statements" }),
@@ -63,7 +63,7 @@ const ROUTES = {
   "/sub-asked": (l, b, p, now) => {
     const x = l.subs.list.find((s) => s.id === id(b));
     if (x && !b.cancel && x.mark && x.mark.kind !== "keep") return { error: "That one is not on your list of subscriptions." };
-    return Object.assign(L.setAsked(l.subs.list, id(b), p.name, !!b.cancel, now), { message: b.cancel ? "Took back a cancellation" : "Cancellation handed to the chat for approval" });
+    return Object.assign(L.setAsked(l.subs.list, id(b), p.name, !!b.cancel, now), { message: b.cancel ? "Took back a cancellation request" : "Sent a cancellation request to the chat to approve" });
   },
   "/site-add": (l, b) => Object.assign(L.siteAdd(l, b.site), { message: "Added a news site" }),
   "/site-remove": (l, b) => Object.assign(L.siteRemove(l, id(b)), { message: "Removed a news site" }),
@@ -78,7 +78,7 @@ const ROUTES = {
   "/habit-remove": (l, b) => Object.assign(L.habitRemove(l, id(b)), { message: "Removed a habit" }),
   "/habit-tick": (l, b, p, now) => { if (typeof b.on !== "boolean") return { error: "on is true or false." }; return Object.assign(L.habitTick(l, id(b), b.on, now, now), { message: b.on ? "Ticked a habit" : "Unticked a habit" }); },
   "/project-add": (l, b, p, now) => Object.assign(L.projectAdd(l, b, "hand", now), { message: "Started a project" }),
-  "/project-archive": (l, b, p, now) => Object.assign(L.projectArchive(l, id(b), !!b.undo, now), { message: b.undo ? "Opened a project again" : "Finished a project" }),
+  "/project-archive": (l, b, p, now) => Object.assign(L.projectArchive(l, id(b), !!b.undo, now), { message: b.undo ? "Reopened a project" : "Finished a project" }),
   "/step-add": (l, b) => Object.assign(L.stepAdd(l, String(b.project || ""), b, "hand"), { message: "Added a step" }),
   "/step-done": (l, b, p, now) => Object.assign(L.stepDone(l, String(b.project || ""), id(b), !!b.undo, now), { message: b.undo ? "Unticked a step" : "Ticked a step" }),
   "/step-date": (l, b) => Object.assign(L.stepDate(l, String(b.project || ""), id(b), b.day), { message: "Dated a step" }),
@@ -105,16 +105,16 @@ async function handle(req, res) {
   if (b.own === true && L.isExample(l)) l = L.own(l);
   else if (url.pathname === "/start" && L.hasList()) return json(res, 200, { ok: true, latest: L.build(l, now).l });
   const r = route(l, b, person, now);
-  if (r.missing) return refuse(res, 404, "That is not on the list any more. Reload and try again.");
+  if (r.missing) return refuse(res, 404, "That is no longer on your list. Reload the page and try again.");
   if (r.error) return refuse(res, r.code === "no-statements" || r.code === "no-charges" ? 409 : 400, r.error, r.code ? { code: r.code } : null);
   const { l: next, problems } = L.build(l, now);
-  if (problems.length) return refuse(res, 409, "The list could not be written: " + problems.join("; "));
+  if (problems.length) return refuse(res, 409, "That did not save. Your list could not be written: " + problems.join("; "));
   L.commit(next);
   changed(r.message);
   return json(res, 200, { ok: true, latest: next, note: r.note, id: r.item ? r.item.id : undefined });
 }
 
-const server = http.createServer((req, res) => { handle(req, res).catch((e) => { try { refuse(res, 500, "The server hit a snag: " + (e && e.message ? e.message : String(e))); } catch { } }); });
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => { try { refuse(res, 500, "That did not save because of an error: " + (e && e.message ? e.message : String(e))); } catch { } }); });
 server.listen(0, "127.0.0.1", () => { if (typeof process.send === "function") process.send({ type: "ready", port: server.address().port }); });
 process.on("message", () => { /* the host's replies; this server asks nothing */ });
 const stop = () => server.close(() => process.exit(0));

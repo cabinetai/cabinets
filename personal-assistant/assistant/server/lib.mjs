@@ -9,6 +9,7 @@
 //   todo      the person's own tasks, each with an optional day; the Assistant's suggestions wait until accepted
 //   projects  life projects (a trip, a move), each a short checklist whose steps can have a date
 //   habits    up to five daily habits, with the days they were done
+//   summary   the last morning summary: its day, when it was written, and the stories picked for it
 // What the person changed by hand is listed in each item's `hand` and is never overwritten by an agent.
 import fs from "node:fs";
 import path from "node:path";
@@ -20,6 +21,8 @@ export const root = path.dirname(appDir);
 export const dataDir = path.join(appDir, "data");
 const FILE = path.join(dataDir, "latest.json");
 export const STATEMENTS = path.join(root, "statements");
+// The morning summaries: one page a day in Files, under Daily summaries. A record only: the home never reads them.
+export const DAILY = path.join(root, "daily");
 
 export const DAY = /^\d{4}-\d\d-\d\d$/;
 export const HABITS_MAX = 5;
@@ -61,7 +64,7 @@ export function empty() {
   return { person: {}, settings: { currency: "USD" }, dates: [], subs: { read: null, list: [] }, news: { sites: [], day: null, stories: [] }, todo: [], projects: [], habits: [] };
 }
 // The words for a list that is there but cannot be read. Nothing is written over it: the person's records may still be in it.
-export const UNREADABLE = "The saved list could not be read, so nothing was changed. Reload the page. If it stays, ask your Assistant to look at the saved list.";
+export const UNREADABLE = "Your saved list could not be read, so nothing was changed. Reload the page. If this keeps happening, ask your Assistant to check the saved list.";
 const rowsOk = (v) => v == null || (Array.isArray(v) && v.every((x) => x && typeof x === "object" && !Array.isArray(x)));
 const objOk = (v) => v == null || (typeof v === "object" && !Array.isArray(v));
 // The list on disk. No file yet is an empty list. A file that is there but damaged (half written, not a list) throws:
@@ -183,7 +186,9 @@ export function build(given, now = today()) {
     p.next = dated[0] || open[0] || null;
   }
   l.projects.sort((a, b) => (!!a.archived - !!b.archived) || String(a.when || "~").localeCompare(String(b.when || "~")));
+  if (l.summary != null && !(typeof l.summary === "object" && !Array.isArray(l.summary) && realDay(l.summary.day))) delete l.summary;
   l.stats = { coming: coming(l, now), todo: { start: monday(now), end: addDays(monday(now), 6) } };
+  l.stats.today = todayOf(l, now);
   return { l, problems };
 }
 const rankSub = (x) => ({ up: 0, new: 1, active: 2, gone: 3, cancelled: 4, ignored: 5 })[x.state];
@@ -200,6 +205,91 @@ export function coming(l, now) {
   for (let i = 0; i < 14; i++) { const day = addDays(now, i); days.push({ day, items: items.filter((x) => x.day === day) }); }
   const charges = items.filter((x) => x.kind === "charge").reduce((n, x) => n + cents(x.amount), 0) / 100;
   return { from: now, to: end, days, count: items.length, charges, next: items.find((x) => x.kind === "date") || items[0] || null };
+}
+
+/* ── Today: what the morning summary and the home's Today box show. The page draws stats.today; the summary
+   command writes the same lists as a page in daily/. ── */
+// Due: open tasks for today or late (the page's "today's list"), dates in the next 3 days. Payments: charges expected in
+// the next 7 days, and every subscription that went up or is new. Waiting: suggested tasks, and the cancellations
+// waiting for the person's OK in the chat (the page's waitingInChat).
+export function todayOf(l, now) {
+  const end = addDays(now, 6);
+  const tasks = l.todo.filter((t) => !t.done && !t.state && t.day && realDay(t.day) && t.day <= now).map((t) => ({ id: t.id, what: t.what, day: t.day, late: t.late || 0 }));
+  const dates = l.dates.filter((d) => !d.done && d.in != null && d.in >= 0 && d.in <= 3).map((d) => ({ id: d.id, what: d.what, when: d.when, in: d.in, who: d.who || "" }));
+  const payments = l.subs.list.filter((x) => x.monthly > 0 && x.next && x.next >= now && x.next <= end)
+    .sort((a, b) => a.next.localeCompare(b.next) || a.id.localeCompare(b.id)).map((x) => ({ id: x.id, name: x.name, amount: x.amount, day: x.next }));
+  const changed = l.subs.list.filter((x) => x.look).map((x) => ({ id: x.id, name: x.name, state: x.state, amount: x.amount, from: x.from, every: x.every }));
+  const suggested = l.todo.filter((t) => t.state === "suggested").map((t) => ({ id: t.id, what: t.what, day: t.day || null }));
+  const asked = l.subs.list.filter((x) => x.asked).map((x) => ({ id: x.id, name: x.name }));
+  return { day: now, tasks, dates, payments, total: payments.reduce((n, x) => n + cents(x.amount), 0) / 100, changed, suggested, asked };
+}
+const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const wd = (day) => WEEKDAY[new Date(utc(day)).getUTCDay()];
+// "Tuesday, Dec 1": the page's title.
+export const dayTitle = (day) => `${wd(day)}, ${MONTH[+day.slice(5, 7) - 1]} ${+day.slice(8, 10)}`;
+const dayWord = (day, now) => { const n = daysBetween(now, day); return n === 0 ? "today" : n === 1 ? "tomorrow" : wd(day).slice(0, 3); };
+export const clock = (d) => `${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() < 12 ? "AM" : "PM"}`;
+const undemo = (v) => String(v == null ? "" : v).replace(/^\[DEMO\]\s*/, "");
+const mdText = (v) => undemo(v).replace(/([\\`*_[\]<>])/g, "\\$1");
+const EVERY = { week: "a week", month: "a month", year: "a year" };
+// The page in daily/, from the list and the stories picked. Plain lines, newest facts only, no section that is empty.
+export function summaryPage(l, now, at, created) {
+  const t = l.stats.today, cur = l.settings.currency, out = [];
+  const section = (title, lines) => { if (lines.length) out.push("", "## " + title, "", ...lines.map((x) => "- " + x)); };
+  section("Today", [
+    ...t.tasks.map((x) => mdText(x.what) + (x.late ? ", was due " + wd(x.day).slice(0, 3) : "")),
+    ...t.dates.map((x) => mdText(x.what) + ", " + dayWord(x.when, now) + (x.who ? ", " + mdText(x.who) : "")),
+  ]);
+  section("Payments this week", [
+    ...t.payments.map((x) => mdText(x.name) + ", " + money(x.amount, cur) + ", " + dayWord(x.day, now)),
+    ...(t.payments.length > 1 ? ["**" + money(t.total, cur) + "** in all"] : []),
+    ...t.changed.map((x) => mdText(x.name) + (x.state === "up" ? " went up to " + money(x.amount, cur) + " " + (EVERY[x.every] || "") + ", was " + money(x.from, cur) : " is new, " + money(x.amount, cur) + " " + (EVERY[x.every] || "")).trimEnd()),
+  ]);
+  section("Waiting for you", [
+    ...t.suggested.map((x) => "Suggested task: " + mdText(x.what)),
+    ...t.asked.map((x) => "Cancelling " + mdText(x.name) + ": the email waits for your OK in the chat"),
+  ]);
+  const n = l.summary && l.summary.news;
+  if (n && n.state === "read") section("Top news", n.stories.map((x) => `[${mdText(x.title)}](${x.url}), ${x.site}${x.note ? ". " + mdText(x.note) : ""}`));
+  else if (n && n.state === "unread") out.push("", "## Top news", "", "News could not be read today.");
+  if (!out.length) out.push("", "Nothing needs you today.");
+  const title = dayTitle(now);
+  return ["---", `title: ${title}`, `created: '${created || at.toISOString()}'`, `modified: '${at.toISOString()}'`, "tags: [daily-summary]",
+    // Newest first in Files: the order is the day, counted down.
+    `order: ${-Number(now.replace(/-/g, ""))}`, "---", `# ${title}`, ...out, "", `Written at ${clock(at)} from your saved list.`, ""].join("\n");
+}
+// The stories picked for the summary: 1 to 3, each from this morning's edition, by its link or its id.
+export function pickStories(l, picks, now) {
+  const list = Array.isArray(picks) ? picks : picks && Array.isArray(picks.stories) ? picks.stories : null;
+  if (!list || !list.length) return { error: "Give the stories as { \"stories\": [\"<link>\", ...] }, 2 or 3 of them." };
+  if (l.news.day !== now || !l.news.stories.length) return { error: "This morning's edition is not saved. Run news first, or run summary without --news." };
+  if (list.length > 3) return { error: "Pick 2 or 3 stories, not " + list.length + "." };
+  const out = [];
+  for (const p of list) {
+    const key = typeof p === "string" ? p.trim() : String((p && (p.url || p.id)) || "").trim();
+    const s = l.news.stories.find((x) => x.url === key || x.id === key);
+    if (!s) return { error: (key || "a story") + " is not in this morning's edition. Pick from the stories news saved." };
+    if (!out.includes(s)) out.push(s);
+  }
+  return { stories: out.map((s) => ({ title: s.title, url: s.url, site: s.site, note: s.note || "" })) };
+}
+// Writes today's page (a second run the same day writes over it) and keeps the summary's day and stories in the list.
+export function writeSummary(l, picks, now = today(), at = new Date()) {
+  let news;
+  if (picks !== undefined) { const r = pickStories(l, picks, now); if (r.error) return r; news = { state: "read", stories: r.stories }; }
+  else news = { state: l.news.sites.length ? "unread" : "none", stories: [] };
+  const rel = "daily/" + now + ".md", file = path.join(DAILY, now + ".md");
+  l.summary = { day: now, at: at.toISOString(), page: rel, news };
+  const { l: next, problems } = build(l, now);
+  if (problems.length) return { error: "the list could not be written: " + problems.join("; ") };
+  let created = null;
+  try { const m = /^created: '([^']+)'/m.exec(fs.readFileSync(file, "utf8")); if (m) created = m[1]; } catch { }
+  const text = summaryPage(next, now, at, created);
+  fs.mkdirSync(DAILY, { recursive: true });
+  const tmp = file + "." + process.pid + ".tmp";
+  fs.writeFileSync(tmp, text); fs.renameSync(tmp, file);
+  commit(next);
+  return { l: next, text, rel };
 }
 
 export function save(l, now = today()) {
@@ -221,7 +311,7 @@ export function addDate(l, raw, by, now = today()) {
 }
 export function dateDone(l, id, undo, by, now = today()) {
   const d = l.dates.find((x) => x.id === id); if (!d) return { missing: true };
-  if (undo) { if (!d.done) return { error: "That date is not marked handled." }; delete d.done; }
+  if (undo) { if (!d.done) return { error: "That date is not marked done." }; delete d.done; }
   else { if (d.done) return { note: "already handled" }; d.done = { on: now, by }; }
   if (by === "hand") handSet(d, "done");
   return { item: d };
@@ -319,7 +409,7 @@ const habitOf = (l, id) => l.habits.find((x) => x.id === id);
 export function habitAdd(l, name, now = today()) {
   const n = clean(name, 40); if (!n) return { error: "Name the habit, like: Walk 20 minutes." };
   if (l.habits.some((h) => slug(h.name) === slug(n))) return { note: "already one of your habits" };
-  if (l.habits.length >= HABITS_MAX) return { error: `${HABITS_MAX} habits at most. Take one off first.` };
+  if (l.habits.length >= HABITS_MAX) return { error: `You can keep up to ${HABITS_MAX} habits. Remove one first.` };
   const h = { id: uniqueId(l.habits, slug(n)), name: n, ticks: [], added: now };
   l.habits.push(h); return { item: h };
 }
@@ -351,7 +441,7 @@ export function projectAdd(l, raw, by, now = today()) {
 // A step belongs to an open project: a finished (archived) one is opened again before it changes.
 function openProject(l, pid) {
   const p = projectOf(l, pid); if (!p) return { missing: true };
-  if (p.archived) return { error: "That project is finished. Open it again to change it." };
+  if (p.archived) return { error: "That project is finished. Reopen it to change it." };
   return { p };
 }
 const stepOf = (p, sid) => p.steps.find((s) => s.id === sid);
@@ -422,10 +512,10 @@ export function merchant(desc) {
 const COLS = { date: /^(date|posted|posting date|transaction date|booking date)$/i, desc: /^(description|merchant|payee|name|details|narrative|memo)$/i, amount: /^(amount|value)$/i, debit: /^(debit|withdrawal|money out|paid out)$/i, credit: /^(credit|deposit|money in|paid in)$/i };
 export function chargesFromCsv(text, file) {
   const rows = csvRows(String(text || "").replace(/^﻿/, ""));
-  if (rows.length < 2) return { charges: [], error: `${file}: no rows` };
+  if (rows.length < 2) return { charges: [], error: `${file} is empty` };
   const head = rows[0].map((h) => h.trim()), col = {};
   for (const [k, re] of Object.entries(COLS)) col[k] = head.findIndex((h) => re.test(h));
-  if (col.date < 0 || col.desc < 0 || (col.amount < 0 && col.debit < 0)) return { charges: [], error: `${file}: needs Date, Description and Amount columns` };
+  if (col.date < 0 || col.desc < 0 || (col.amount < 0 && col.debit < 0)) return { charges: [], error: `${file} needs columns named Date, Description and Amount` };
   const charges = [];
   for (const r of rows.slice(1)) {
     const on = dateOf(r[col.date]); if (!on) continue;
@@ -445,7 +535,7 @@ export function readStatements(l, dir = STATEMENTS, now = today()) {
   if (!files.length) return { error: "There is no statement in the statements folder yet. Download a CSV from your bank and drop it there.", code: "no-statements" };
   const all = [], errors = [];
   for (const f of files) { const r = chargesFromCsv(fs.readFileSync(path.join(dir, f), "utf8"), f); all.push(...r.charges); if (r.error) errors.push(r.error); }
-  if (!all.length) return { error: "No charges could be read. " + (errors[0] || ""), code: "no-charges" };
+  if (!all.length) return { error: "No payments could be read. " + (errors[0] || ""), code: "no-charges" };
   const by = {};
   for (const c of all) { const k = slug(c.name); (by[k] = by[k] || []).push(c); }
   const through = all.reduce((m, c) => (c.on > m ? c.on : m), all[0].on);
@@ -466,7 +556,7 @@ export function readStatements(l, dir = STATEMENTS, now = today()) {
   for (const x of l.subs.list) if (x.source !== "statements" && !list.some((s) => s.id === x.id)) list.push(x);
   l.subs.list = list;
   l.subs.read = { on: now, files, through, charges: all.length };
-  return { note: `${list.length} recurring charges in ${files.length} ${files.length === 1 ? "statement" : "statements"}`, errors };
+  return { note: `${list.length} repeating payments in ${files.length} ${files.length === 1 ? "statement" : "statements"}`, errors };
 }
 const titleCase = (s) => String(s).toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\bTv\b/, "TV");
 export function subMark(l, id, kind, by, now = today()) {
@@ -501,7 +591,7 @@ export function siteOf(v) {
 export function siteAdd(l, v) {
   const host = siteOf(v); if (!host) return { error: "Type a site, like bbc.com." };
   if (l.news.sites.some((s) => s.id === host)) return { note: "already on your list" };
-  if (l.news.sites.length >= 12) return { error: "Twelve sites at most. Take one off first." };
+  if (l.news.sites.length >= 12) return { error: "You can follow up to 12 news sites. Remove one first." };
   l.news.sites.push({ id: host, added: today() }); return {};
 }
 export function siteRemove(l, id) { const i = l.news.sites.findIndex((s) => s.id === id); if (i < 0) return { missing: true }; l.news.sites.splice(i, 1); return {}; }
@@ -542,6 +632,8 @@ export function showText(l) {
   out.push(`\nSubscriptions: ${money(l.subs.monthly, cur)} a month${l.subs.read ? ", from statements through " + l.subs.read.through : ", no statement read yet"}.`);
   for (const x of l.subs.list) out.push(`  ${x.id}  ${x.state}${x.look ? " (needs a look)" : ""}  ${x.name}  ${money(x.amount, cur)} a ${x.every}${x.from != null ? ", was " + money(x.from, cur) : ""}${x.asked ? "  [waiting in the chat]" : ""}`);
   out.push(`\nNews sites: ${l.news.sites.map((x) => x.id).join(", ") || "none yet"}. Edition: ${l.news.day || "none yet"}, ${l.news.stories.length} stories.`);
+  if (l.news.day === l.asOf) for (const x of l.news.stories) out.push(`  ${x.url}  ${x.title}`);
+  out.push(`Morning summary: ${l.summary ? "written " + l.summary.day + ", " + l.summary.page : "none yet"}.`);
   const todoOpen = (l.todo || []).filter((t) => !t.done && !t.state), sug = (l.todo || []).filter((t) => t.state === "suggested");
   out.push(`\nTo-do (${todoOpen.length} open${sug.length ? ", " + sug.length + " suggested, waiting for the person" : ""}):`);
   for (const t of l.todo || []) if (t.state !== "dismissed") out.push(`  ${t.id}  ${t.day || "someday"}  ${t.what}${t.done ? "  [done]" : ""}${t.state ? "  [suggested]" : ""}${t.source ? "  [from: " + t.source + "]" : ""}${t.hand ? "  [changed by hand: " + t.hand.join(", ") + "]" : ""}`);
@@ -567,11 +659,14 @@ const USAGE = `node assistant/assistant.mjs <command>
   asked sub <id> --cancel               the card in the chat was declined or could not be made
   news @<file.json>                     this morning's edition: { day, stories: [{ title, url, note }], unreachable: ["site.com"] }
   tasks @<file.json>                    tasks you suggest from a paper or an email: [{ what, day, source, quote }]
-                                        they wait on the home until the person accepts them
+                                        they wait in To-do this week until the person adds them
   task-done <id>                        a task the person says is done
   habit-tick <id> [--day D]             a habit the person says they did (today, or day D)
   step-add <project> "<what>" [--day D] a step the person agreed to, in one of their projects
   step-done <project> <step>            a step the person says is done
+  summary [--news @<file.json>]         write today's summary page in daily/ from the saved list, after news:
+                                        { stories: ["<link>", ...] }, 2 or 3 from this morning's edition. Without
+                                        --news the page says the news could not be read. Again the same day rewrites it
   person [--name N] [--currency EUR]`;
 function args(argv) {
   const pos = [], opt = {};
@@ -631,6 +726,15 @@ export function cli(argv) {
       return done(setAsked(l.subs.list, pos[2], "agent", true, now), "taken back");
     }
     if (cmd === "news") return done(edition(l, fileArg(pos[1]), now), "edition written");
+    if (cmd === "summary") {
+      // The made-up example is never written to Files.
+      if (isExample(l)) { console.log("EXAMPLE: the list is the made-up example. No summary was written."); return; }
+      if (opt.news === true) return fail("give the stories as --news @path/to/file.json");
+      const r = writeSummary(l, opt.news ? fileArg(opt.news) : undefined, now);
+      if (r.error) return fail(r.error);
+      console.log("Wrote " + r.rel + (l.summary.news.state === "read" ? " with " + l.summary.news.stories.length + " stories" : l.summary.news.state === "unread" ? ", news could not be read" : "") + ".");
+      console.log(r.text.replace(/^---[\s\S]*?---\n/, "")); return;
+    }
     if (cmd === "tasks") { const r = suggestTasks(l, fileArg(pos[1]), now); if (r.problems.length) return fail(r.problems.join("; ")); return done(r, `tasks: ${r.added} suggested, ${r.updated} updated`); }
     if (cmd === "task-done") return done(taskDone(l, pos[1], false, now), "task done");
     if (cmd === "habit-tick") return done(habitTick(l, pos[1], true, opt.day || now, now), "habit ticked");

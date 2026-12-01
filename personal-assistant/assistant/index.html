@@ -24,7 +24,7 @@
   :root {
     --blue: #799eff; --mist: #eef2fd; --sky: #c9d6ff; --sky-2: #a9bfff;
     --canvas: color-mix(in srgb, var(--mist) 42%, #fff); --page: #fdfdff; --panel: var(--mist); --panel-2: #e7ecf8; --line: #e0e5ef; --line-2: #c6cedd;
-    --ink: #142244; --ink-2: #1c2a49; --ink-3: #34425c; --field-line: #727f96;
+    --ink: #0e1832; --ink-2: #15203c; --ink-3: #2a3651; --field-line: #727f96;
     --band: color-mix(in srgb, var(--blue) 59%, var(--ink)); --band-ink: #fff; --band-ink-2: #f3f6ff;
     --accent: #36559a; --accent-ink: #25417d; --accent-tint: #e7eeff;
     --strip: var(--panel); --strip-line: var(--line);
@@ -134,7 +134,7 @@
   .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 11px 20px; }
   .line .t { min-width: 0; }
   /* What people type can be in any script: each name and title takes its own direction. */
-  .line .t b, .c-what, .sug-line b, .hero h2 { unicode-bidi: plaintext; }
+  .line .t b, .c-what, .hero h2 { unicode-bidi: plaintext; }
   .line .t b, .line .t > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* An open row shows its whole name and line, however long: nothing is reachable only as an ellipsis. */
   .pick.on .line .t b, .pick.on .line .t > span { white-space: normal; overflow-wrap: anywhere; }
@@ -216,28 +216,35 @@
   /* An idea that acts on this box: one tap asks the agent; the answer comes in the chat. */
   .nudge.idea-row { background: var(--panel); }
 
-  /* My week and Habits: a tick is one click. */
+  /* To-do this week and Habits: a tick is one click. */
   .task { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; padding: 0 12px 0 8px; min-height: 48px; }
   .tick { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
   .tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
   .task button.row-main.line, .task .line { padding: 8px 8px 8px 2px; }
   .task.done .t b { color: var(--ink-3); font-weight: 500; text-decoration: line-through; }
-  /* A suggestion: one line, add or no thanks on the right; opened, the paper's words under it. */
-  .sug-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; padding: 0 10px 0 20px; }
-  .sug-line button.row-main b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-row); font-weight: 600; line-height: 44px; }
-  .sug.on .sug-line button.row-main b { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; padding: 11px 0; }
-  .sug .x-btn .icon { width: 18px; height: 18px; }
-  .sug .sug-add { color: var(--accent-ink); }
-  .sug-add:hover { background: var(--accent-tint); color: var(--accent-ink); }
+  /* What the Assistant found: a soft strip under the person's own list. Each: the task, where it came from, Add or Skip. */
+  .sugs { margin: 4px 12px 14px; padding: 12px 0 4px; border-radius: 14px; background: var(--mist); }
+  .sugs h4 { margin: 0; padding: 0 16px 4px; font-size: var(--t-meta); font-weight: 600; color: var(--ink-2); }
+  .sugs h4 span { font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .sug-list { list-style: none; margin: 0; padding: 0; }
+  .sug { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding-inline-end: 12px; }
+  .sug + .sug { background: linear-gradient(rgba(42, 54, 81, .12), rgba(42, 54, 81, .12)) top center / calc(100% - 32px) 1px no-repeat; }
+  .sug-main { display: block; min-width: 0; padding: 10px 0; padding-inline-start: 16px; border: 0; background: none; text-align: start; cursor: pointer; border-radius: 10px; }
+  .sug-main b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--t-row); font-weight: 600; line-height: 1.35; color: var(--ink); unicode-bidi: plaintext; }
+  .sug.on .sug-main b { display: block; }
+  .sug-main:hover b { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+  .sug-src { display: block; margin-top: 2px; font-size: var(--t-meta); color: var(--ink-3); overflow-wrap: anywhere; }
+  .sug-acts { display: flex; gap: 4px; }
+  .sug-acts .btn { box-shadow: none; }
+  .sug .acts-row { grid-column: 1 / -1; padding: 0 16px 12px; }
   .sug q { quotes: "\201C" "\201D"; font-style: italic; }
+  @container (max-width: 440px) { .sug { grid-template-columns: minmax(0, 1fr); padding-inline-end: 0; } .sug-main { padding-bottom: 6px; } .sug-acts { padding: 0 16px 12px; } .sug-acts .btn { min-height: 44px; min-width: 64px; } }
   #task-day { flex: 0 0 128px; } #task-line { flex-basis: 110px; }
-  .rows > li.sug { border-bottom-color: var(--line); }
   button.fold { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 10px 20px 6px; border: 0; background: none; font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); text-align: start; }
   button.fold:hover { color: var(--ink); }
   button.fold .icon { width: 15px; height: 15px; transition: transform .15s ease; }
   button.fold[aria-expanded="true"] .icon { transform: rotate(90deg); }
   .rows > li.subhead.foldhead { padding: 0; }
-  .sug .acts-row { padding-top: 0; }
   .marks { display: flex; gap: 3px; }
   .marks i { display: block; width: 7px; height: 16px; border-radius: 3px; background: var(--panel-2); }
   .marks i.on { background: var(--accent); }
@@ -261,6 +268,37 @@
   .starters input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); }
   .starters b { font-size: var(--t-row); } .starters span { grid-column: 2; font-size: var(--t-meta); color: var(--ink-3); }
   .panel { container-type: inline-size; }
+
+  /* Today: the morning summary. Four short lists side by side on a wide screen, one under the other on a phone. */
+  .td { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 32px; padding: 2px 20px 6px; }
+  .td-sec { min-width: 0; padding-bottom: 6px; }
+  .td-sec h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 8px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); }
+  .td-sec h4 b { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .td-list { list-style: none; margin: 0; padding: 0; }
+  .td-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .td-list li:last-child { border-bottom: 0; }
+  .td-what { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; font-size: var(--t-row); font-weight: 600; line-height: 1.35; unicode-bidi: plaintext; }
+  .td-aside { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .td-aside.later { color: var(--warn); font-weight: 600; }
+  .td-list a { display: contents; color: inherit; text-decoration: none; }
+  .td-list a:hover .td-what { text-decoration: underline; text-underline-offset: 3px; }
+  .td-list a:focus-visible .td-what { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .td-more { margin: 0; font-size: var(--t-meta); }
+  .td-more a { color: var(--accent-ink); font-weight: 600; text-underline-offset: 3px; }
+  .td-quiet { margin: 0; padding: 6px 20px 10px; font-size: var(--t-body); font-weight: 600; }
+  .td-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 20px 12px; border-top: 1px solid var(--line); }
+  .td-foot .btn.quiet { margin-inline-start: -10px; margin-inline-end: 6px; text-decoration: none; }
+  .td-foot .btn.quiet:hover { background: var(--accent-tint); }
+  .td-foot .td-at { margin-inline-start: auto; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .td-foot .fine { margin: 0; color: var(--ink-3); }
+  .td-first { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 6px 20px 16px; }
+  .td-first p { margin: 0; font-size: var(--t-body); font-weight: 600; }
+  .td-first p small { display: block; font-size: var(--t-meta); font-weight: 500; color: var(--ink-3); }
+  .td-first .btn .icon, .td-foot .btn .icon { width: 16px; height: 16px; }
+  @container (max-width: 520px) { .td-first { grid-template-columns: minmax(0, 1fr); } .td-first .btn { justify-self: start; } .td-foot .td-at { margin-inline-start: 0; flex-basis: 100%; } }
+  .box-move button.hide-box { padding-inline: 14px; }
+  .td-first .spinning, .td-foot .spinning { animation: spin 1.2s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .td-first .spinning, .td-foot .spinning { animation: none; } }
 
   /* ── Editing the layout ───────────────────────────────────────────────── */
   .editbar { position: sticky; top: 8px; z-index: 20; align-self: flex-end; display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow-2); }
@@ -292,6 +330,8 @@
   .grid.fine .box { margin-bottom: var(--gap); }
   @media (max-width: 860px) { .hl-main { grid-template-columns: minmax(0, 1fr); } .coming { padding: 16px 0 0; border-inline-start: 0; border-top: 1px solid var(--c-line); } }
   @media (max-width: 700px) {
+    .td, .td-quiet, .td-foot, .td-first { padding-inline: 16px; }
+    .td-more a { display: inline-flex; align-items: center; min-height: 44px; }
     .gbar { flex-wrap: wrap; gap: 10px 12px; } .gsearch { order: 3; flex-basis: 100%; height: 54px; } .gsearch .go { min-height: 44px; } .gbar-app { font-size: 18px; }
     .wrap { padding: 12px 16px 32px; } .main { gap: 20px; }
     .hero { padding: 18px 18px 20px; }
@@ -299,7 +339,7 @@
     .from { margin-inline-start: 20px; }
     .task { padding-inline: 4px 8px; }
     .line, button.row-main.line, a.row-main.line, .nums, .sites, .addline, .addrow, .acts-row, button.fold { padding-inline: 16px; }
-    .sug-line { padding-inline: 16px 6px; }
+    .sugs { margin-inline: 8px; } .sug-acts .btn { min-height: 44px; }
     .btn.small, .ribbon .btn, .editbar .btn, .addrow .btn, .foot .btn.quiet, select.field, .acts-row .field { min-height: 44px; }
     .site { min-height: 44px; } .site button { width: 44px; height: 44px; }
     .foot { flex-wrap: wrap; } .cab-sign { margin-inline-start: 30px; }
@@ -327,6 +367,7 @@
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
+  <symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M12 2.5v6M8.5 5.5L12 2.5l3.5 3M4.9 10.9l1.4 1.4M2.5 18h2M19.5 18h2M19.1 10.9l-1.4 1.4M2.5 21.5h19M16 18a4 4 0 0 0-8 0" /></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" /></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="5" rx="1.2" /><path d="M4.5 6.5l1 1 1.6-2" /><rect x="3" y="14" width="5" height="5" rx="1.2" /><path d="M11 6.5h10M11 16.5h10" /></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></symbol>
@@ -358,7 +399,8 @@
     <section class="hero" id="hero" aria-label="Your week"></section>
     <div class="editbar" id="editbar" role="region" aria-label="Editing your layout" hidden>
       <button type="button" class="btn" data-act="undo" id="undo-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo</button>
-      <button type="button" class="btn quiet" data-act="reset-layout">Reset to default</button>
+      <button type="button" class="btn quiet" data-act="show-box" data-box-id="today" id="show-today" hidden>Show Today</button>
+      <button type="button" class="btn quiet" data-act="reset-layout">Reset layout</button>
       <button type="button" class="btn dark" data-act="edit-done"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>Done</button>
     </div>
     <section class="grid" id="grid" aria-label="Your home"></section>
@@ -391,7 +433,7 @@
 </div>
 <div class="toast" id="say" role="status" aria-live="polite"></div>
 
-<script type="application/json" id="paper-sample">{"person":{"name":"[DEMO] Jess Moreno"},"settings":{"currency":"USD"},"dates":[{"id":"library-books-due-back","what":"Library books due back","when":"2026-11-23","who":"Lily","note":"Three books from the school library.","source":"papers/[DEMO] school-letter.txt","by":"agent","added":"2026-11-24","in":-2},{"id":"car-insurance-renews","what":"Car insurance renews","when":"2026-11-27","who":"The car","note":"Renewal is $612 a year, up from $548.","source":"papers/[DEMO] car-insurance-renewal.txt","by":"agent","added":"2026-11-24","in":2},{"id":"dentist-check-up","what":"Dentist check-up","when":"2026-11-30","who":"Jess","note":"Riverside Dental at 9:15.","source":"papers/[DEMO] dentist-reminder.txt","by":"agent","added":"2026-11-24","in":5},{"id":"smoke-alarm-batteries","what":"Smoke alarm batteries","when":"2026-12-01","who":"The house","note":"Told in the chat.","source":"","by":"agent","added":"2026-11-24","in":6},{"id":"boiler-service-due","what":"Boiler service due","when":"2026-12-03","who":"The house","note":"Book it, or the warranty lapses.","source":"papers/[DEMO] boiler-warranty.txt","by":"agent","added":"2026-11-24","in":8},{"id":"home-insurance-renews","what":"Home insurance renews","when":"2026-12-14","who":"The house","note":"Policy KH-88120.","source":"papers/[DEMO] home-insurance.txt","by":"agent","added":"2026-11-24","in":19},{"id":"spring-term-starts","what":"Spring term starts","when":"2027-01-05","who":"Lily","note":"","source":"papers/[DEMO] school-letter.txt","by":"agent","added":"2026-11-24","in":41},{"id":"lily-s-passport-expires","what":"Lily's passport expires","when":"2027-01-18","who":"Lily","note":"A renewal can take up to six weeks.","source":"papers/[DEMO] lily-passport.jpg.txt","by":"agent","added":"2026-11-24","in":54},{"id":"car-registration-renewal","what":"Car registration renewal","when":"2026-11-21","who":"The car","note":"","source":"papers/[DEMO] car-registration.txt","by":"agent","added":"2026-11-24","in":-4,"done":{"on":"2026-11-21","by":"hand"},"hand":["done"]}],"subs":{"read":{"on":"2026-11-24","files":["[DEMO] checking-aug-to-nov-2026.csv"],"through":"2026-11-20","charges":52},"list":[{"id":"streamline-tv","name":"Streamline TV","every":"month","charges":[{"on":"2026-08-14","amount":12.99},{"on":"2026-09-14","amount":12.99},{"on":"2026-10-14","amount":15.49},{"on":"2026-11-14","amount":15.49}],"source":"statements","amount":15.49,"last":"2026-11-14","first":"2026-08-14","count":4,"from":12.99,"next":"2026-12-14","state":"up","look":true,"monthly":15.49},{"id":"kidcode-club","name":"Kidcode Club","every":"month","charges":[{"on":"2026-10-12","amount":25},{"on":"2026-11-12","amount":25}],"source":"statements","amount":25,"last":"2026-11-12","first":"2026-10-12","count":2,"from":null,"next":"2026-12-12","state":"new","look":true,"monthly":25},{"id":"daily-ledger-digital","name":"Daily Ledger Digital","every":"month","charges":[{"on":"2026-10-05","amount":8},{"on":"2026-11-05","amount":8}],"source":"statements","amount":8,"last":"2026-11-05","first":"2026-10-05","count":2,"from":null,"next":"2026-12-05","state":"new","look":true,"monthly":8},{"id":"petguard-insurance","name":"Petguard Insurance","every":"month","charges":[{"on":"2026-08-09","amount":28.4},{"on":"2026-09-09","amount":28.4},{"on":"2026-10-09","amount":31.2},{"on":"2026-11-09","amount":31.2}],"source":"statements","amount":31.2,"last":"2026-11-09","first":"2026-08-09","count":4,"from":28.4,"next":"2026-12-09","state":"up","look":false,"monthly":31.2,"mark":{"kind":"keep","on":"2026-11-22","by":"hand","amount":31.2}},{"id":"fithouse-gym","name":"Fithouse Gym","every":"month","charges":[{"on":"2026-08-01","amount":49},{"on":"2026-09-01","amount":49},{"on":"2026-10-01","amount":49},{"on":"2026-11-01","amount":49}],"source":"statements","amount":49,"last":"2026-11-01","first":"2026-08-01","count":4,"from":null,"next":"2026-12-01","state":"active","look":false,"monthly":49},{"id":"brightcell-mobile","name":"Brightcell Mobile","every":"month","charges":[{"on":"2026-08-16","amount":45},{"on":"2026-09-16","amount":45},{"on":"2026-10-16","amount":45},{"on":"2026-11-16","amount":45}],"source":"statements","amount":45,"last":"2026-11-16","first":"2026-08-16","count":4,"from":null,"next":"2026-12-16","state":"active","look":false,"monthly":45},{"id":"tunebox-music","name":"Tunebox Music","every":"month","charges":[{"on":"2026-08-02","amount":10.99},{"on":"2026-09-02","amount":10.99},{"on":"2026-10-02","amount":10.99},{"on":"2026-11-02","amount":10.99}],"source":"statements","amount":10.99,"last":"2026-11-02","first":"2026-08-02","count":4,"from":null,"next":"2026-12-02","state":"active","look":false,"monthly":10.99},{"id":"cloudvault-storage","name":"Cloudvault Storage","every":"month","charges":[{"on":"2026-08-27","amount":2.99},{"on":"2026-09-27","amount":2.99},{"on":"2026-10-27","amount":2.99}],"source":"statements","amount":2.99,"last":"2026-10-27","first":"2026-08-27","count":3,"from":null,"next":"2026-11-27","state":"active","look":false,"monthly":2.99},{"id":"readwell-ebooks","name":"Readwell Ebooks","every":"month","charges":[{"on":"2026-08-18","amount":7.99},{"on":"2026-09-18","amount":7.99}],"source":"statements","amount":7.99,"last":"2026-09-18","first":"2026-08-18","count":2,"from":null,"next":"2026-10-18","state":"gone","look":false,"monthly":0},{"id":"homestead-property-rent","name":"Homestead Property Rent","every":"month","charges":[{"on":"2026-08-01","amount":1850},{"on":"2026-09-01","amount":1850},{"on":"2026-10-01","amount":1850},{"on":"2026-11-01","amount":1850}],"source":"statements","amount":1850,"last":"2026-11-01","first":"2026-08-01","count":4,"from":null,"next":"2026-12-01","state":"ignored","look":false,"monthly":0,"mark":{"kind":"ignore","on":"2026-11-21","by":"hand","amount":1850}}],"monthly":187.67,"yearly":2252.04,"crept":2.5},"news":{"sites":[{"id":"riverton-courier.example","added":"2026-11-24"},{"id":"worldwire.example","added":"2026-11-24"},{"id":"homeandmoney.example","added":"2026-11-24"}],"day":"2026-11-24","stories":[{"id":"riverton-school-board-approves-later-start-times-f","title":"Riverton school board approves later start times from fall","url":"https://riverton-courier.example/news/2026/11/24/school-start-times","site":"riverton-courier.example","note":"Elementary schools start at 8:45 from next September, middle schools at 9:00."},{"id":"water-rates-go-up-4-percent-in-january","title":"Water rates go up 4 percent in January","url":"https://riverton-courier.example/news/2026/11/23/water-rates","site":"riverton-courier.example","note":"The average household bill rises by about $3 a month."},{"id":"home-insurance-premiums-keep-climbing-nationwide","title":"Home insurance premiums keep climbing nationwide","url":"https://homeandmoney.example/insurance/2026/11/premiums-climb","site":"homeandmoney.example","note":"Premiums rose 9 percent this year; shopping around at renewal still saves most."},{"id":"storm-brings-first-snow-to-the-valley-this-weekend","title":"Storm brings first snow to the valley this weekend","url":"https://worldwire.example/weather/2026/11/24/valley-snow","site":"worldwire.example","note":"Up to four inches expected Saturday night."}],"unread":[]},"asOf":"2026-11-25","stats":{"coming":{"from":"2026-11-25","to":"2026-12-08","days":[{"day":"2026-11-25","items":[{"day":"2026-11-25","kind":"task","id":"borrow-two-folding-chairs-from-the-parks","label":"Borrow two folding chairs from the Parks"},{"day":"2026-11-25","kind":"task","id":"pick-up-the-turkey-from-hall-s-butcher","label":"Pick up the turkey from Hall's Butcher"}]},{"day":"2026-11-26","items":[]},{"day":"2026-11-27","items":[{"day":"2026-11-27","kind":"charge","id":"cloudvault-storage","label":"Cloudvault Storage","amount":2.99},{"day":"2026-11-27","kind":"date","id":"car-insurance-renews","label":"Car insurance renews","who":"The car"}]},{"day":"2026-11-28","items":[{"day":"2026-11-28","kind":"task","id":"call-mom-about-saturday-lunch","label":"Call Mom about Saturday lunch"}]},{"day":"2026-11-29","items":[]},{"day":"2026-11-30","items":[{"day":"2026-11-30","kind":"date","id":"dentist-check-up","label":"Dentist check-up","who":"Jess"}]},{"day":"2026-12-01","items":[{"day":"2026-12-01","kind":"charge","id":"fithouse-gym","label":"Fithouse Gym","amount":49},{"day":"2026-12-01","kind":"date","id":"smoke-alarm-batteries","label":"Smoke alarm batteries","who":"The house"},{"day":"2026-12-01","kind":"step","id":"trip-to-lisbon-in-march/s2","label":"Book the flights","project":"Trip to Lisbon in March"}]},{"day":"2026-12-02","items":[{"day":"2026-12-02","kind":"charge","id":"tunebox-music","label":"Tunebox Music","amount":10.99}]},{"day":"2026-12-03","items":[{"day":"2026-12-03","kind":"date","id":"boiler-service-due","label":"Boiler service due","who":"The house"}]},{"day":"2026-12-04","items":[]},{"day":"2026-12-05","items":[{"day":"2026-12-05","kind":"charge","id":"daily-ledger-digital","label":"Daily Ledger Digital","amount":8}]},{"day":"2026-12-06","items":[{"day":"2026-12-06","kind":"step","id":"trip-to-lisbon-in-march/s3","label":"Book the flat in Alfama","project":"Trip to Lisbon in March"}]},{"day":"2026-12-07","items":[]},{"day":"2026-12-08","items":[]}],"count":13,"charges":70.98,"next":{"day":"2026-11-27","kind":"date","id":"car-insurance-renews","label":"Car insurance renews","who":"The car"}},"todo":{"start":"2026-11-23","end":"2026-11-29"}},"generatedAt":"2026-11-25T15:18:42.231Z","todo":[{"id":"fix-the-squeaky-bedroom-door","what":"Fix the squeaky bedroom door","day":null,"by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"sort-the-summer-photos","what":"Sort the summer photos","day":null,"by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"drop-the-coats-at-the-dry-cleaner","what":"Drop the coats at the dry cleaner","day":"2026-11-23","by":"hand","added":"2026-11-23","hand":["what","day"],"late":0,"done":{"on":"2026-11-23"}},{"id":"email-lily-s-teacher-about-the-trip-form","what":"Email Lily's teacher about the trip form","day":"2026-11-24","by":"hand","added":"2026-11-24","hand":["what","day"],"late":0,"done":{"on":"2026-11-24"}},{"id":"pick-up-the-turkey-from-hall-s-butcher","what":"Pick up the turkey from Hall's Butcher","day":"2026-11-25","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"borrow-two-folding-chairs-from-the-parks","what":"Borrow two folding chairs from the Parks","day":"2026-11-25","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"call-riverside-dental-about-lily-s-bill","what":"Call Riverside Dental about Lily's bill","day":"2026-11-27","source":"papers/[DEMO] dentist-bill.txt","quote":"Please call us about this bill by December 4.","state":"suggested","by":"agent","added":"2026-11-25","late":0},{"id":"call-mom-about-saturday-lunch","what":"Call Mom about Saturday lunch","day":"2026-11-28","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0}],"projects":[{"id":"holiday-gifts","name":"Holiday gifts","when":"2026-12-25","starter":"blank","steps":[{"id":"s1","what":"Sam: a cast iron pan","day":null,"by":"hand"},{"id":"s2","what":"Lily: the big art set","day":null,"by":"hand","done":{"on":"2026-11-22"}},{"id":"s3","what":"Grandma Rosa: a photo book","day":null,"by":"hand"}],"by":"hand","added":"2026-11-20","doneN":1,"next":{"id":"s1","what":"Sam: a cast iron pan","day":null,"by":"hand"}},{"id":"trip-to-lisbon-in-march","name":"Trip to Lisbon in March","when":"2027-03-12","starter":"blank","steps":[{"id":"s1","what":"Choose the dates with Sam","day":null,"by":"hand","done":{"on":"2026-11-18"}},{"id":"s2","what":"Book the flights","day":"2026-12-01","by":"hand"},{"id":"s3","what":"Book the flat in Alfama","day":"2026-12-06","by":"hand"},{"id":"s4","what":"Ask Ana next door to feed the cat","day":null,"by":"hand"},{"id":"s5","what":"Make the packing list","day":null,"by":"hand"}],"by":"hand","added":"2026-11-15","doneN":1,"next":{"id":"s2","what":"Book the flights","day":"2026-12-01","by":"hand"}}],"habits":[{"id":"walk-20-minutes","name":"Walk 20 minutes","ticks":["2026-11-13","2026-11-14","2026-11-16","2026-11-17","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24"],"added":"2026-11-05","today":false,"streak":6,"days":[0,1,1,0,1,1,0,1,1,1,1,1,1,0]},{"id":"read-before-bed","name":"Read before bed","ticks":["2026-11-12","2026-11-15","2026-11-18","2026-11-19","2026-11-20","2026-11-22","2026-11-23","2026-11-24","2026-11-25"],"added":"2026-11-05","today":true,"streak":4,"days":[1,0,0,1,0,0,1,1,1,0,1,1,1,1]},{"id":"stretch-in-the-morning","name":"Stretch in the morning","ticks":["2026-11-16","2026-11-20","2026-11-22","2026-11-23","2026-11-25"],"added":"2026-11-05","today":true,"streak":1,"days":[0,0,0,0,1,0,0,0,1,0,1,1,0,1]}]}</script>
+<script type="application/json" id="paper-sample">{"person":{"name":"[DEMO] Jess Moreno"},"settings":{"currency":"USD"},"dates":[{"id":"library-books-due-back","what":"Library books due back","when":"2026-11-23","who":"Lily","note":"Three books from the school library.","source":"papers/[DEMO] school-letter.txt","by":"agent","added":"2026-11-24","in":-2},{"id":"car-insurance-renews","what":"Car insurance renews","when":"2026-11-27","who":"The car","note":"Renewal is $612 a year, up from $548.","source":"papers/[DEMO] car-insurance-renewal.txt","by":"agent","added":"2026-11-24","in":2},{"id":"dentist-check-up","what":"Dentist check-up","when":"2026-11-30","who":"Jess","note":"Riverside Dental at 9:15.","source":"papers/[DEMO] dentist-reminder.txt","by":"agent","added":"2026-11-24","in":5},{"id":"smoke-alarm-batteries","what":"Smoke alarm batteries","when":"2026-12-01","who":"The house","note":"Told in the chat.","source":"","by":"agent","added":"2026-11-24","in":6},{"id":"boiler-service-due","what":"Boiler service due","when":"2026-12-03","who":"The house","note":"Book it, or the warranty lapses.","source":"papers/[DEMO] boiler-warranty.txt","by":"agent","added":"2026-11-24","in":8},{"id":"home-insurance-renews","what":"Home insurance renews","when":"2026-12-14","who":"The house","note":"Policy KH-88120.","source":"papers/[DEMO] home-insurance.txt","by":"agent","added":"2026-11-24","in":19},{"id":"spring-term-starts","what":"Spring term starts","when":"2027-01-05","who":"Lily","note":"","source":"papers/[DEMO] school-letter.txt","by":"agent","added":"2026-11-24","in":41},{"id":"lily-s-passport-expires","what":"Lily's passport expires","when":"2027-01-18","who":"Lily","note":"A renewal can take up to six weeks.","source":"papers/[DEMO] lily-passport.jpg.txt","by":"agent","added":"2026-11-24","in":54},{"id":"car-registration-renewal","what":"Car registration renewal","when":"2026-11-21","who":"The car","note":"","source":"papers/[DEMO] car-registration.txt","by":"agent","added":"2026-11-24","in":-4,"done":{"on":"2026-11-21","by":"hand"},"hand":["done"]}],"subs":{"read":{"on":"2026-11-24","files":["[DEMO] checking-aug-to-nov-2026.csv"],"through":"2026-11-20","charges":52},"list":[{"id":"streamline-tv","name":"Streamline TV","every":"month","charges":[{"on":"2026-08-14","amount":12.99},{"on":"2026-09-14","amount":12.99},{"on":"2026-10-14","amount":15.49},{"on":"2026-11-14","amount":15.49}],"source":"statements","amount":15.49,"last":"2026-11-14","first":"2026-08-14","count":4,"from":12.99,"next":"2026-12-14","state":"up","look":true,"monthly":15.49},{"id":"kidcode-club","name":"Kidcode Club","every":"month","charges":[{"on":"2026-10-12","amount":25},{"on":"2026-11-12","amount":25}],"source":"statements","amount":25,"last":"2026-11-12","first":"2026-10-12","count":2,"from":null,"next":"2026-12-12","state":"new","look":true,"monthly":25},{"id":"daily-ledger-digital","name":"Daily Ledger Digital","every":"month","charges":[{"on":"2026-10-05","amount":8},{"on":"2026-11-05","amount":8}],"source":"statements","amount":8,"last":"2026-11-05","first":"2026-10-05","count":2,"from":null,"next":"2026-12-05","state":"new","look":true,"monthly":8},{"id":"petguard-insurance","name":"Petguard Insurance","every":"month","charges":[{"on":"2026-08-09","amount":28.4},{"on":"2026-09-09","amount":28.4},{"on":"2026-10-09","amount":31.2},{"on":"2026-11-09","amount":31.2}],"source":"statements","amount":31.2,"last":"2026-11-09","first":"2026-08-09","count":4,"from":28.4,"next":"2026-12-09","state":"up","look":false,"monthly":31.2,"mark":{"kind":"keep","on":"2026-11-22","by":"hand","amount":31.2}},{"id":"fithouse-gym","name":"Fithouse Gym","every":"month","charges":[{"on":"2026-08-01","amount":49},{"on":"2026-09-01","amount":49},{"on":"2026-10-01","amount":49},{"on":"2026-11-01","amount":49}],"source":"statements","amount":49,"last":"2026-11-01","first":"2026-08-01","count":4,"from":null,"next":"2026-12-01","state":"active","look":false,"monthly":49},{"id":"brightcell-mobile","name":"Brightcell Mobile","every":"month","charges":[{"on":"2026-08-16","amount":45},{"on":"2026-09-16","amount":45},{"on":"2026-10-16","amount":45},{"on":"2026-11-16","amount":45}],"source":"statements","amount":45,"last":"2026-11-16","first":"2026-08-16","count":4,"from":null,"next":"2026-12-16","state":"active","look":false,"monthly":45},{"id":"tunebox-music","name":"Tunebox Music","every":"month","charges":[{"on":"2026-08-02","amount":10.99},{"on":"2026-09-02","amount":10.99},{"on":"2026-10-02","amount":10.99},{"on":"2026-11-02","amount":10.99}],"source":"statements","amount":10.99,"last":"2026-11-02","first":"2026-08-02","count":4,"from":null,"next":"2026-12-02","state":"active","look":false,"monthly":10.99},{"id":"cloudvault-storage","name":"Cloudvault Storage","every":"month","charges":[{"on":"2026-08-27","amount":2.99},{"on":"2026-09-27","amount":2.99},{"on":"2026-10-27","amount":2.99}],"source":"statements","amount":2.99,"last":"2026-10-27","first":"2026-08-27","count":3,"from":null,"next":"2026-11-27","state":"active","look":false,"monthly":2.99},{"id":"readwell-ebooks","name":"Readwell Ebooks","every":"month","charges":[{"on":"2026-08-18","amount":7.99},{"on":"2026-09-18","amount":7.99}],"source":"statements","amount":7.99,"last":"2026-09-18","first":"2026-08-18","count":2,"from":null,"next":"2026-10-18","state":"gone","look":false,"monthly":0},{"id":"homestead-property-rent","name":"Homestead Property Rent","every":"month","charges":[{"on":"2026-08-01","amount":1850},{"on":"2026-09-01","amount":1850},{"on":"2026-10-01","amount":1850},{"on":"2026-11-01","amount":1850}],"source":"statements","amount":1850,"last":"2026-11-01","first":"2026-08-01","count":4,"from":null,"next":"2026-12-01","state":"ignored","look":false,"monthly":0,"mark":{"kind":"ignore","on":"2026-11-21","by":"hand","amount":1850}}],"monthly":187.67,"yearly":2252.04,"crept":2.5},"news":{"sites":[{"id":"riverton-courier.example","added":"2026-11-24"},{"id":"worldwire.example","added":"2026-11-24"},{"id":"homeandmoney.example","added":"2026-11-24"}],"day":"2026-11-24","stories":[{"id":"riverton-school-board-approves-later-start-times-f","title":"Riverton school board approves later start times from fall","url":"https://riverton-courier.example/news/2026/11/24/school-start-times","site":"riverton-courier.example","note":"Elementary schools start at 8:45 from next September, middle schools at 9:00."},{"id":"water-rates-go-up-4-percent-in-january","title":"Water rates go up 4 percent in January","url":"https://riverton-courier.example/news/2026/11/23/water-rates","site":"riverton-courier.example","note":"The average household bill rises by about $3 a month."},{"id":"home-insurance-premiums-keep-climbing-nationwide","title":"Home insurance premiums keep climbing nationwide","url":"https://homeandmoney.example/insurance/2026/11/premiums-climb","site":"homeandmoney.example","note":"Premiums rose 9 percent this year; shopping around at renewal still saves most."},{"id":"storm-brings-first-snow-to-the-valley-this-weekend","title":"Storm brings first snow to the valley this weekend","url":"https://worldwire.example/weather/2026/11/24/valley-snow","site":"worldwire.example","note":"Up to four inches expected Saturday night."}],"unread":[]},"asOf":"2026-11-25","stats":{"coming":{"from":"2026-11-25","to":"2026-12-08","days":[{"day":"2026-11-25","items":[{"day":"2026-11-25","kind":"task","id":"borrow-two-folding-chairs-from-the-parks","label":"Borrow two folding chairs from the Parks"},{"day":"2026-11-25","kind":"task","id":"pick-up-the-turkey-from-hall-s-butcher","label":"Pick up the turkey from Hall's Butcher"}]},{"day":"2026-11-26","items":[]},{"day":"2026-11-27","items":[{"day":"2026-11-27","kind":"charge","id":"cloudvault-storage","label":"Cloudvault Storage","amount":2.99},{"day":"2026-11-27","kind":"date","id":"car-insurance-renews","label":"Car insurance renews","who":"The car"}]},{"day":"2026-11-28","items":[{"day":"2026-11-28","kind":"task","id":"call-mom-about-saturday-lunch","label":"Call Mom about Saturday lunch"}]},{"day":"2026-11-29","items":[]},{"day":"2026-11-30","items":[{"day":"2026-11-30","kind":"date","id":"dentist-check-up","label":"Dentist check-up","who":"Jess"}]},{"day":"2026-12-01","items":[{"day":"2026-12-01","kind":"charge","id":"fithouse-gym","label":"Fithouse Gym","amount":49},{"day":"2026-12-01","kind":"date","id":"smoke-alarm-batteries","label":"Smoke alarm batteries","who":"The house"},{"day":"2026-12-01","kind":"step","id":"trip-to-lisbon-in-march/s2","label":"Book the flights","project":"Trip to Lisbon in March"}]},{"day":"2026-12-02","items":[{"day":"2026-12-02","kind":"charge","id":"tunebox-music","label":"Tunebox Music","amount":10.99}]},{"day":"2026-12-03","items":[{"day":"2026-12-03","kind":"date","id":"boiler-service-due","label":"Boiler service due","who":"The house"}]},{"day":"2026-12-04","items":[]},{"day":"2026-12-05","items":[{"day":"2026-12-05","kind":"charge","id":"daily-ledger-digital","label":"Daily Ledger Digital","amount":8}]},{"day":"2026-12-06","items":[{"day":"2026-12-06","kind":"step","id":"trip-to-lisbon-in-march/s3","label":"Book the flat in Alfama","project":"Trip to Lisbon in March"}]},{"day":"2026-12-07","items":[]},{"day":"2026-12-08","items":[]}],"count":13,"charges":70.98,"next":{"day":"2026-11-27","kind":"date","id":"car-insurance-renews","label":"Car insurance renews","who":"The car"}},"todo":{"start":"2026-11-23","end":"2026-11-29"},"today":{"day":"2026-11-25","tasks":[{"id":"pick-up-the-turkey-from-hall-s-butcher","what":"Pick up the turkey from Hall's Butcher","day":"2026-11-25","late":0},{"id":"borrow-two-folding-chairs-from-the-parks","what":"Borrow two folding chairs from the Parks","day":"2026-11-25","late":0}],"dates":[{"id":"car-insurance-renews","what":"Car insurance renews","when":"2026-11-27","in":2,"who":"The car"}],"payments":[{"id":"cloudvault-storage","name":"Cloudvault Storage","amount":2.99,"day":"2026-11-27"},{"id":"fithouse-gym","name":"Fithouse Gym","amount":49,"day":"2026-12-01"}],"total":51.99,"changed":[{"id":"streamline-tv","name":"Streamline TV","state":"up","amount":15.49,"from":12.99,"every":"month"},{"id":"kidcode-club","name":"Kidcode Club","state":"new","amount":25,"from":null,"every":"month"},{"id":"daily-ledger-digital","name":"Daily Ledger Digital","state":"new","amount":8,"from":null,"every":"month"}],"suggested":[{"id":"call-riverside-dental-about-lily-s-bill","what":"Call Riverside Dental about Lily's bill","day":"2026-11-27"}],"asked":[]}},"generatedAt":"2026-11-25T15:18:42.231Z","todo":[{"id":"fix-the-squeaky-bedroom-door","what":"Fix the squeaky bedroom door","day":null,"by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"sort-the-summer-photos","what":"Sort the summer photos","day":null,"by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"drop-the-coats-at-the-dry-cleaner","what":"Drop the coats at the dry cleaner","day":"2026-11-23","by":"hand","added":"2026-11-23","hand":["what","day"],"late":0,"done":{"on":"2026-11-23"}},{"id":"email-lily-s-teacher-about-the-trip-form","what":"Email Lily's teacher about the trip form","day":"2026-11-24","by":"hand","added":"2026-11-24","hand":["what","day"],"late":0,"done":{"on":"2026-11-24"}},{"id":"pick-up-the-turkey-from-hall-s-butcher","what":"Pick up the turkey from Hall's Butcher","day":"2026-11-25","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"borrow-two-folding-chairs-from-the-parks","what":"Borrow two folding chairs from the Parks","day":"2026-11-25","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"call-riverside-dental-about-lily-s-bill","what":"Call Riverside Dental about Lily's bill","day":"2026-11-27","source":"papers/[DEMO] dentist-bill.txt","quote":"Please call us about this bill by December 4.","state":"suggested","by":"agent","added":"2026-11-25","late":0},{"id":"call-mom-about-saturday-lunch","what":"Call Mom about Saturday lunch","day":"2026-11-28","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0}],"projects":[{"id":"holiday-gifts","name":"Holiday gifts","when":"2026-12-25","starter":"blank","steps":[{"id":"s1","what":"Sam: a cast iron pan","day":null,"by":"hand"},{"id":"s2","what":"Lily: the big art set","day":null,"by":"hand","done":{"on":"2026-11-22"}},{"id":"s3","what":"Grandma Rosa: a photo book","day":null,"by":"hand"}],"by":"hand","added":"2026-11-20","doneN":1,"next":{"id":"s1","what":"Sam: a cast iron pan","day":null,"by":"hand"}},{"id":"trip-to-lisbon-in-march","name":"Trip to Lisbon in March","when":"2027-03-12","starter":"blank","steps":[{"id":"s1","what":"Choose the dates with Sam","day":null,"by":"hand","done":{"on":"2026-11-18"}},{"id":"s2","what":"Book the flights","day":"2026-12-01","by":"hand"},{"id":"s3","what":"Book the flat in Alfama","day":"2026-12-06","by":"hand"},{"id":"s4","what":"Ask Ana next door to feed the cat","day":null,"by":"hand"},{"id":"s5","what":"Make the packing list","day":null,"by":"hand"}],"by":"hand","added":"2026-11-15","doneN":1,"next":{"id":"s2","what":"Book the flights","day":"2026-12-01","by":"hand"}}],"habits":[{"id":"walk-20-minutes","name":"Walk 20 minutes","ticks":["2026-11-13","2026-11-14","2026-11-16","2026-11-17","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24"],"added":"2026-11-05","today":false,"streak":6,"days":[0,1,1,0,1,1,0,1,1,1,1,1,1,0]},{"id":"read-before-bed","name":"Read before bed","ticks":["2026-11-12","2026-11-15","2026-11-18","2026-11-19","2026-11-20","2026-11-22","2026-11-23","2026-11-24","2026-11-25"],"added":"2026-11-05","today":true,"streak":4,"days":[1,0,0,1,0,0,1,1,1,0,1,1,1,1]},{"id":"stretch-in-the-morning","name":"Stretch in the morning","ticks":["2026-11-16","2026-11-20","2026-11-22","2026-11-23","2026-11-25"],"added":"2026-11-05","today":true,"streak":1,"days":[0,0,0,0,1,0,0,0,1,0,1,1,0,1]}]}</script>
 <script src="family-b.js"></script>
 <script src="family.js"></script>
 <script>
@@ -401,7 +443,7 @@
   var APP = "assistant", PA = "assistant", NR = "news-reader", HERE = null, ROLE = "owner";
   // S.d is the list (data/latest.json) as the helper wrote it, with its counts in S.d.stats.
   var S = { d: null, sample: false, ready: false, open: null, busy: false, refreshed: false, adding: null, showDone: false,
-    layout: null, editing: false, undo: [], ideas: false, expanded: {}, need: {}, px: {}, sheet: null, habitEdit: null };
+    layout: null, hidden: {}, editing: false, undo: [], ideas: false, expanded: {}, need: {}, px: {}, sheet: null, habitEdit: null };
 
   function pad(n) { return ("0" + n).slice(-2); }
   function localToday() { var n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()); }
@@ -482,7 +524,7 @@
     askForm: "askform", askInput: "q", askPlaceholders: ["Ask your Assistant anything", "Ask…"],
     load: load, render: function () { render(); },
     beforeRun: function () { if (S.peek) endPeek(); return true; },
-    reading: { title: "Checking your papers and dates", fine: "Nothing is sent." }
+    reading: { title: "Checking for new dates and payments", fine: "Nothing is sent." }
   });
   function syncLayout() {
     updateState.sample = S.sample;
@@ -531,7 +573,7 @@
     var first = dates().filter(function (d) { return !d.done && d.in <= 7; })[0];
     if (first) return { id: first.id, text: dateSentence(first) };
     var n = openToday().length;
-    if (n) return { id: null, text: plural(n, "thing", "things") + " on today's list" };
+    if (n) return { id: null, text: plural(n, "task", "tasks") + " on today's list" };
     // Nothing dated this week: the most urgent real thing still leads, never "a quiet week" while something waits.
     var sub = subs().list.filter(function (x) { return x.look; })[0];
     if (sub) return { id: null, kind: "subs", text: plain(sub.name) + (sub.state === "up" ? " went up to " + money(sub.amount) : " is a new subscription") };
@@ -560,18 +602,18 @@
     var acts = '<div class="hl-extra">' + (S.peek ? '<button type="button" class="btn primary" data-act="peek-end">Back to my page</button>' : "") + '<button type="button" class="btn" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button></div>";
     var chip = chipHtml(), top = chip ? '<div class="hl-top">' + chip + "</div>" : "";
     if (!anything() && S.readFailed) {
-      $("hero").innerHTML = top + '<div class="hl-main"><div class="hl-left">' + hello() + '<h2 id="fact">Your list did not load</h2><p class="lead" id="lead">It is still saved. Press Try again above.</p></div></div>';
+      $("hero").innerHTML = top + '<div class="hl-main"><div class="hl-left">' + hello() + '<h2 id="fact">Your saved list did not load</h2><p class="lead" id="lead">Nothing was changed. Press Try again above.</p></div></div>';
       return;
     }
     if (!anything()) {
       // First run: what this page is for, the ways to fill it, and an example to look at first. Nothing is written.
       var ways = [["i-folder", "Drop a letter, bill or renewal in the <b>papers</b> folder. Your Assistant finds the date that matters."],
-        ["i-repeat", "Drop a bank statement, as a CSV file, in the <b>statements</b> folder. It finds what you pay every month."]];
-      if (B.canConnect()) ways.push(["i-mail", "Or connect <b>Gmail</b> or <b>Google Drive</b> above, so it reads renewals in your mail and papers in Drive."]);
+        ["i-repeat", "Drop a bank statement, as a CSV file, in the <b>statements</b> folder. Your Assistant finds the payments that repeat."]];
+      if (B.canConnect()) ways.push(["i-mail", "Or connect <b>Gmail</b> or <b>Google Drive</b> above. Your Assistant then reads renewals in your mail and papers in your Drive folder."]);
       if (ROLE !== "viewer") ways.push(["i-plus", "Or add a task, a date or a habit yourself, below."]);
       var then = B.canRun() ? '<p class="c-later">Then press <b>Update now</b> at the top. Your Assistant reads them and fills this page.</p>' : "";
       $("hero").innerHTML = top + '<div class="hl-main"><div class="hl-left">' + hello() + '<h2 id="fact">Your household, in one place</h2>' +
-        '<p class="lead" id="lead">Your Assistant keeps your week, the dates hidden in household papers and the subscriptions on your bank statement. Nothing is here yet.</p>' +
+        '<p class="lead" id="lead">Your Assistant keeps your week, the dates in your household papers and the subscriptions on your bank statements. Nothing is here yet.</p>' +
         '<div class="hl-extra">' + (writable() ? '<button type="button" class="btn primary" data-act="first">Set up in the chat</button>' : "") +
         '<button type="button" class="btn quiet" data-act="peek">See an example</button></div></div>' +
         '<aside class="coming" id="coming" aria-labelledby="start-title"><div class="c-top"><h3 id="start-title">' + icon("i-flag") + "Ways to start</h3></div>" +
@@ -605,7 +647,7 @@
   /* ── The boxes ────────────────────────────────────────────────────────── */
   // A box header: its icon and title, and at most one quiet action on the right. No counts: the hero says them.
   // Each box's icon takes one hue from the banner: blue, teal or violet.
-  var TINT = { week: "blue", dates: "teal", subs: "violet", habits: "teal", projects: "violet", news: "blue" };
+  var TINT = { today: "teal", week: "blue", dates: "teal", subs: "violet", habits: "teal", projects: "violet", news: "blue" };
   function headHtml(id, title, ic, act) {
     return '<div class="lane-head"><span class="lane-icon" data-tint="' + (TINT[id] || "blue") + '" aria-hidden="true">' + icon(ic) + '</span><h3 id="h-' + id + '" tabindex="-1">' + esc(title) + "</h3>" + (act || "") + "</div>";
   }
@@ -631,14 +673,86 @@
       '<button type="button" class="btn small" data-act="idea" data-idea="' + id + '"' + (noAsk() ? " disabled" : "") + ">" + icon("i-send") + "Ask your Assistant</button></div>";
   }
 
+  /* Today: the morning summary, short. The lists are the helper's (stats.today), the same ones the page in Files has;
+     the stories are the ones picked for this morning's summary. Up to 3 lines each; "and N more" goes to the box with the rest. */
+  var TD_N = 3, writingSince = 0;
+  function summary() { return (S.d && S.d.summary) || null; }
+  // A page in Files, as Cabinet addresses it. Only the owner's frame may open it (Cabinet seals the frame for anyone else).
+  function filesHref(rel) {
+    var c = HERE && HERE.cabinetPath; if (!cab || ROLE !== "owner" || !c) return "";
+    return "/workspace/" + ((c === "." ? "" : c + "/") + rel).split("/").filter(Boolean).map(encodeURIComponent).join("/");
+  }
+  function clockOf(iso) { var t = new Date(iso); return isNaN(t) ? "" : t.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
+  function tdRow(what, aside, cls, href) {
+    var inner = '<span class="td-what" title="' + esc(what) + '">' + esc(what) + "</span>" + (aside ? '<span class="td-aside' + (cls ? " " + cls : "") + '" title="' + esc(aside) + '"><span class="sr">, </span>' + esc(aside) + "</span>" : "<span></span>");
+    return "<li>" + (href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + inner + "</a>" : inner) + "</li>";
+  }
+  function tdSection(id, title, rows, jumpTo, head) {
+    if (!rows.length) return "";
+    var more = rows.length - TD_N, to = typeof jumpTo === "function" ? jumpTo() : jumpTo;
+    return '<section class="td-sec" aria-labelledby="td-' + id + '"><h4 id="td-' + id + '"><span>' + esc(title) + "</span>" + (head || "") + '</h4><ul class="td-list">' + rows.slice(0, TD_N).join("") + "</ul>" +
+      (more > 0 ? '<p class="td-more"><a href="#box-' + to + '" data-jump="' + to + '">and ' + more + " more" + (to === "week" ? " in To-do this week" : "") + "</a></p>" : "") + "</section>";
+  }
+  function writeBtn() {
+    if (!B.canRun()) return "";
+    return writingSince ? '<button type="button" class="btn small" disabled>' + icon("i-refresh").replace('class="icon"', 'class="icon spinning"') + "Writing…</button>"
+      : '<button type="button" class="btn small" data-act="write-summary" data-viewer-off>Write it now</button>';
+  }
+  function drawToday() {
+    var h = headHtml("today", "Today", "i-sunrise"), t = st().today, sm = summary(), ex = S.sample || isDemo();
+    if (writingSince && sm && Date.parse(sm.at) >= writingSince - 60000) writingSince = 0;
+    // Before the first summary: when it comes, and a way to write it now.
+    if (!ex && !sm) {
+      var now = new Date(), early = now.getHours() * 60 + now.getMinutes() < 390;
+      return h + '<div class="box-body"><div class="td-first"><p>Your first summary arrives ' + (early ? "this morning" : "tomorrow") + " at 6:30." +
+        "<small>What needs you today, the payments this week, what waits for your OK, and the top news.</small></p>" + writeBtn() + "</div></div>";
+    }
+    if (!t) return h + '<div class="box-body"><p class="lane-empty">Today shows here once your page is updated.</p></div>';
+    var due = t.tasks.map(function (x) { return tdRow(plain(x.what), x.late ? "Was due " + dayName(x.day, "short") : "Today", x.late ? "later" : ""); })
+      .concat(t.dates.map(function (x) { return tdRow(plain(x.what), (x.in === 0 ? "Today" : x.in === 1 ? "Tomorrow" : dayName(x.when, "short")) + (x.who ? ", " + plain(x.who) : "")); }));
+    var pays = t.payments.map(function (x) { return tdRow(plain(x.name), money(x.amount) + ", " + (x.day === today() ? "today" : dayName(x.day, "short"))); })
+      .concat(t.changed.map(function (x) { return tdRow(plain(x.name) + (x.state === "up" ? " went up" : " is new"), money(x.amount) + " " + every(x)); }));
+    var wait = t.suggested.map(function (x) { return tdRow(plain(x.what), "Suggested"); })
+      .concat(t.asked.map(function (x) { return tdRow("Cancel " + plain(x.name), "In the chat"); }));
+    // The stories picked this morning; the example shows its first ones.
+    var n = ex ? { state: news().stories.length ? "read" : "none", stories: news().stories.slice(0, 3) } : sm.day === today() ? sm.news || { state: "none" } : { state: "none" };
+    var top = n.state === "read" ? (n.stories || []).map(function (x) { return tdRow(plain(x.title), x.site, "", x.url); }) : [];
+    var body = tdSection("due", "Due soon", due, function () { return t.tasks.length > TD_N ? "week" : "dates"; }) +
+      tdSection("pay", "Payments this week", pays, "subs", t.payments.length > 1 ? "<b>" + money(t.total) + "</b>" : "") +
+      tdSection("wait", "Waiting for you", wait, function () { return t.suggested.length > TD_N || !t.asked.length ? "week" : "subs"; }) +
+      (n.state === "unread" ? '<section class="td-sec" aria-labelledby="td-news"><h4 id="td-news"><span>Top news</span></h4><p class="fine" style="margin:8px 0">News could not be read today.</p></section>' : tdSection("news", "Top news", top, "news"));
+    h += '<div class="box-body">' + (body ? '<div class="td">' + body + "</div>" : '<p class="td-quiet">Nothing needs you today.</p>') + "</div>";
+    // The footer: today's page and the earlier ones in Files, and when it was written.
+    var foot = "";
+    if (ex) foot = '<p class="fine">An example. Your own summary arrives each morning at 6:30.</p>';
+    else {
+      var page = filesHref(sm.page || "daily/" + sm.day + ".md"), all = filesHref("daily"), fresh = sm.day === today();
+      if (page) foot += (fresh ? '<a class="btn quiet small" href="' + esc(page.replace(/\.md$/, "")) + '" target="_top">Open today\'s page</a>' : "") + '<a class="btn quiet small" href="' + esc(all) + '" target="_top">Earlier days</a>';
+      else foot += '<p class="fine">Each day\'s summary is in Files, under Daily summaries.</p>';
+      if (!fresh) foot += writeBtn();
+      foot += '<span class="td-at">' + (fresh ? "Written at " + esc(clockOf(sm.at)) : "Last written " + esc(shortDay(sm.day))) + "</span>";
+    }
+    return h + '<div class="td-foot">' + foot + "</div>";
+  }
+  function writeNow() {
+    if (!B.canRun() || writingSince) return;
+    var at = Date.now(), stop = function () { setTimeout(function () { if (writingSince === at) { writingSince = 0; render(); } }, 15 * 60000); };
+    writingSince = at; render();
+    cab.jobs.run("morning-news").then(stop, function (e) {
+      if (e && e.code === "busy") { say("Your morning summary is being written now."); stop(); return; }
+      writingSince = 0; render(); say((e && e.message) || "The summary did not start. Try again.");
+    });
+  }
+
   // Dates to handle: what is due, soonest first, each with a small calendar tile; handled ones under them.
   // A countdown only within the week; further out, the tile says it.
-  function soonPill(d) { return d.in < 0 ? '<span class="tag bad">late</span>' : d.in <= 7 ? '<span class="tag hot">' + inWords(d.in) + "</span>" : ""; }
+  function soonPill(d) { return d.in < 0 ? '<span class="tag bad">' + upFirst(lateWords(d.in)) + "</span>" : d.in <= 7 ? '<span class="tag hot">' + upFirst(inWords(d.in)) + "</span>" : ""; }
+  function upFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function dateTile(day) { return '<span class="dt-tile" aria-hidden="true"><small>' + esc(fmt(day, { month: "short" })) + "</small>" + (+day.slice(8)) + "</span>"; }
   function drawDates() {
     var all = dates(), open = all.filter(function (d) { return !d.done; }), done = all.filter(function (d) { return d.done; });
     var papers = '<button type="button" class="btn quiet small head-act" data-act="papers" data-viewer-off>Read my papers</button>';
-    var h = headHtml("dates", "Dates to handle", "i-folder", papers) + fromHtml(all.length ? "From your papers folder, your mail, and dates you added" : "") + (B.stoppedLine("gmail") + B.stoppedLine("google-drive")) + '<div class="box-body"><ul class="rows" id="datelist">';
+    var h = headHtml("dates", "Dates to handle", "i-folder", papers) + fromHtml(all.length ? "From your papers" + (all.some(function (d) { return d.source && !/\.[A-Za-z0-9]{2,5}$/.test(d.source); }) ? ", your mail" : "") + " and dates you add" : "") + (B.stoppedLine("gmail") + B.stoppedLine("google-drive")) + '<div class="box-body"><ul class="rows" id="datelist">';
     var row = function (d) {
       var on = isOpen("dates", d.id), x;
       if (d.done) x = rowBtn("dates", d.id, keepWords(esc(plain(d.what))), "Done " + short(d.done.on), "", " done");
@@ -662,7 +776,7 @@
   function every(x) { return { week: "a week", month: "a month", year: "a year" }[x.every] || ""; }
   function drawSubs() {
     var s = subs(), list = s.list;
-    var h = headHtml("subs", "Subscriptions", "i-repeat") + fromHtml(s.read ? "From your bank statements, up to " + short(s.read.through) : "") + '<div class="box-body">';
+    var h = headHtml("subs", "Subscriptions", "i-repeat") + fromHtml(s.read ? "From your statements, up to " + short(s.read.through) : "") + '<div class="box-body">';
     if (s.list.length) h += '<div class="nums" id="subnums"><div><span>A month</span><b>' + money(s.monthly) + '</b></div><div class="then"><span>A year</span><b>' + money(s.yearly) + "</b></div></div>";
     h += '<ul class="rows" id="sublist">' + list.map(function (x) {
       var tag = SUB[x.state], sub = (tag[0] ? '<span class="tag ' + tag[1] + '">' + tag[0] + "</span> " : "") + (x.state === "up" ? "was " + money(x.from) + ", " : "") + (x.state === "gone" ? "last paid " + short(x.last) : x.state === "cancelled" ? "cancelled " + short(x.mark.on) : x.next && x.state !== "ignored" ? "next " + short(x.next) : "");
@@ -677,8 +791,8 @@
         r += "</div>";
       }
       return r + "</li>";
-    }).join("") + "</ul>" + (list.length ? "" : '<p class="lane-empty">' + (s.read ? "No payment repeats in your statements yet." : "No statement read yet. Download one from your bank as a CSV file and drop it in the statements folder.") + "</p>") + "</div>" + moreHtml("subscription", "subscriptions");
-    h += nudgeHtml("i-repeat", s.read ? "Added a new statement?" : "Statement in the folder?", s.read ? "Last read " + short(s.read.on) + ", " + plural(s.read.files.length, "file", "files") : "A CSV file from your bank", "statements", "Read my statements");
+    }).join("") + "</ul>" + (list.length ? "" : '<p class="lane-empty">' + (s.read ? "No payment repeats in your statements yet." : "No statement read yet. Download a statement from your bank as a CSV file and drop it in the statements folder.") + "</p>") + "</div>" + moreHtml("subscription", "subscriptions");
+    h += nudgeHtml("i-repeat", s.read ? "Added a new statement?" : "Statement in the folder?", s.read ? "Last read " + short(s.read.on) + ", " + plural(s.read.files.length, "file", "files") : "A CSV file from your bank or card", "statements", "Read my statements");
     if (list.length) h += ideaRow("trim");
     return h;
   }
@@ -686,17 +800,17 @@
   // News: the stories read from your sites, each a link to the article; the sites under them.
   function drawNews() {
     var n = news(), when = n.day ? (n.day === today() ? "this morning" : short(n.day)) : "";
-    var h = headHtml("news", "News", "i-news") + fromHtml(n.day ? "From your " + plural(n.sites.length, "site", "sites") + ", " + when : "") + '<div class="box-body"><ul class="rows" id="stories">' +
+    var h = headHtml("news", "News", "i-news") + fromHtml(n.day ? "From your " + plural(n.sites.length, "news site", "news sites") + ", " + when : "") + '<div class="box-body"><ul class="rows" id="stories">' +
       n.stories.map(function (x) { return '<li class="pick"><a class="row-main line" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer"><span class="t"><b>' + esc(plain(x.title)) + "</b><span>" + esc(x.site) + (x.note ? ", " + esc(plain(x.note)) : "") + '</span></span><span class="out" aria-hidden="true">' + icon("i-out") + "</span></a></li>"; }).join("") +
-      "</ul>" + (n.stories.length ? "" : '<p class="lane-empty">' + (n.sites.length ? "Your News Reader reads your sites each morning at 6:30." : "Add a news site you read. Each morning your News Reader picks its main stories for you.") + "</p>") + "</div>" + moreHtml("story", "stories");
-    h += '<div class="sites" id="sites" aria-label="Your sites">' + n.sites.map(function (x) { var off = (n.unread || []).indexOf(x.id) >= 0; return '<span class="site' + (off ? " off" : "") + '"' + (off ? ' title="Could not be read this morning"' : "") + '><span class="site-name" title="' + esc(x.id) + '">' + esc(x.id) + "</span>" + (writable() ? '<button type="button" data-site-remove="' + esc(x.id) + '" aria-label="Remove ' + esc(x.id) + '">' + icon("i-x") + "</button>" : "") + "</span>"; }).join("") + "</div>";
-    h += addHtml("site", "Add a site", '<input class="field" id="site-line" maxlength="120" autocomplete="off" aria-label="Add a site" placeholder="apnews.com" />');
-    if (n.sites.length) h += nudgeHtml("i-news", "Want the news now?", "Your News Reader reads your sites at 6:30 each morning.", "read-news", "Read the news now");
+      "</ul>" + (n.stories.length ? "" : '<p class="lane-empty">' + (n.sites.length ? "Your News Reader reads your news sites at 6:30 each morning. The stories show here." : "Add a news site you read. Each morning your News Reader picks its main stories for you.") + "</p>") + "</div>" + moreHtml("story", "stories");
+    h += '<div class="sites" id="sites" aria-label="Your news sites">' + n.sites.map(function (x) { var off = (n.unread || []).indexOf(x.id) >= 0; return '<span class="site' + (off ? " off" : "") + '"' + (off ? ' title="Could not be read this morning"' : "") + '><span class="site-name" title="' + esc(x.id) + '">' + esc(x.id) + "</span>" + (writable() ? '<button type="button" data-site-remove="' + esc(x.id) + '" aria-label="Remove ' + esc(x.id) + '">' + icon("i-x") + "</button>" : "") + "</span>"; }).join("") + "</div>";
+    h += addHtml("site", "Add a news site", '<input class="field" id="site-line" maxlength="120" autocomplete="off" aria-label="News site address" placeholder="apnews.com" />');
+    if (n.sites.length) h += nudgeHtml("i-news", "Want the news now?", "Your News Reader reads your news sites at 6:30 each morning.", "read-news", "Read the news now");
     return h;
   }
 
-  // My week: the person's own tasks by day, what the Assistant suggests waiting at the top until accepted. Days already
-  // past fold into "Done this week". A tick is one click; a row opens to move or remove.
+  // To-do this week: the person's own tasks by day, then what the Assistant found, waiting in a strip until added. Days
+  // already past fold into "Done this week". A tick is one click; a row opens to move or remove.
   function dayChoices(cur) {
     var t = today(), out = [[t, "Today"], [addDay(t, 1), "Tomorrow"]];
     for (var i = 2; i < 14; i++) { var d = addDay(t, i); out.push([d, dayName(d, "short") + ", " + short(d)]); }
@@ -709,37 +823,67 @@
   function srcName(src) { var v = plain(String(src || "")); return /\.[A-Za-z0-9]{2,5}$/.test(v) ? plain(v.split("/").pop()) : v; }
   function fromWord(src) { var v = srcName(src), file = /\.[A-Za-z0-9]{2,5}$/.test(v); return file ? v.replace(/\.(txt|pdf|jpe?g|png|docx?|eml|md|csv)(\.txt)?$/i, "").replace(/[-_]+/g, " ") : v; }
   function taskRow(x) {
-    var on = isOpen("week", x.id), sub = x.late ? '<span class="later">From ' + esc(dayName(x.day, "short")) + "</span>" : x.source ? "From " + esc(fromWord(x.source)) : "";
+    var on = isOpen("week", x.id), sub = x.late ? '<span class="later">Was due ' + esc(dayName(x.day, "short")) + "</span>" : x.source ? "From " + esc(fromWord(x.source)) : "";
     var r = '<li class="pick' + (on ? " on" : "") + '" data-row="' + esc(x.id) + '"><div class="task' + (x.done ? " done" : "") + '"><label class="tick"><input type="checkbox" data-task="' + esc(x.id) + '"' + (x.done ? " checked" : "") + (writable() ? "" : " disabled") + ' aria-label="' + esc(plain(x.what)) + ' done" /></label>' +
       '<button type="button" class="row-main line" data-open="week:' + esc(x.id) + '" aria-expanded="' + on + '"><span class="t"><b>' + esc(plain(x.what)) + "</b>" + (sub ? "<span>" + sub + "</span>" : "") + "</span></button></div>";
     if (on && writable()) r += '<div class="acts-row"><label class="sr" for="day-' + esc(x.id) + '">Move to</label><select class="field" id="day-' + esc(x.id) + '" data-task-day>' + dayChoices(x.day) + '</select><button type="button" class="btn quiet small" data-task-act="remove">Remove</button></div>';
     return r + "</li>";
   }
+  // Where a suggestion came from, in plain words: "Email from Harbor Finch Co-op", "Paper: Dentist bill". The helper keeps
+  // one source (a paper's path or a mail's subject); a tag before a "|", a test stamp and a file ending never show.
+  function plainSource(x) {
+    var v = plain(String(x.source || "")).split("|").pop().replace(/\bQA \d{6,8}\b/gi, "").replace(/\[[^\]]*\]\s*/g, "").trim();
+    var file = /\.[A-Za-z0-9]{2,5}$/.test(v), name = file ? v.split("/").pop() : v;
+    var mail = !file || /\.eml$/i.test(name) || /^mail\s*[-:]\s/i.test(name) || /mail/i.test(String(x.kind || ""));
+    if (file) name = name.replace(/(\.[A-Za-z0-9]{2,5})+$/, "");
+    name = name.replace(/^mail\s*[-:]\s*/i, "").replace(/_+/g, " ").trim();
+    if (!/\s/.test(name)) name = name.replace(/-+/g, " ");
+    if (!mail) return name ? "Paper: " + upFirst(name) : "A paper";
+    var from = x.from ? plain(String(x.from)).replace(/\s*<[^>]*>\s*$/, "").trim() : senderOf(name, x);
+    return from ? "Email from " + from : "An email";
+  }
+  // A subject that starts with a name ("Harbor Finch Co-op, interview") names its sender, when the task names it too.
+  function senderOf(subject, x) {
+    var words = subject.replace(/^(re|fwd?|fw)\s*:\s*/i, "").split(/\s+/), out = [];
+    for (var i = 0; i < words.length && out.length < 4; i++) {
+      var w = words[i], stop = /[,:;]$/.test(w); w = w.replace(/[,:;]$/, "");
+      if (!/^\p{Lu}/u.test(w) || /^\d/.test(w)) break;
+      out.push(w); if (stop) break;
+    }
+    if (!out.length || /^(the|your|my|our|a|an|please|reminder|invoice|notice|new)$/i.test(out[0])) return "";
+    return (String(x.what || "") + " " + String(x.quote || "")).toLowerCase().indexOf(out[0].toLowerCase()) >= 0 ? out.join(" ") : "";
+  }
+  // "by Tue" within the coming week, else the date; nothing without a day.
+  function byDay(d) { if (!d) return ""; var n = Math.round((utc(d) - utc(today())) / 864e5); return "by " + (n >= 0 && n < 7 ? dayName(d, "short") : short(d)); }
+  function sugItem(x) {
+    var on = isOpen("sug", x.id), what = plain(x.what), by = byDay(x.day);
+    return '<li class="sug' + (on ? " on" : "") + '" data-row="' + esc(x.id) + '"><button type="button" class="sug-main" data-open="sug:' + esc(x.id) + '" aria-expanded="' + on + '" title="' + esc(what) + '">' +
+      '<b>' + keepWords(esc(what)) + '</b><span class="sug-src">' + esc(plainSource(x)) + (by ? " · " + esc(by) : "") + "</span></button>" +
+      (writable() ? '<span class="sug-acts"><button type="button" class="btn dark small" data-sug="accept" aria-label="Add ' + esc(what) + ' to my list">Add</button><button type="button" class="btn quiet small" data-sug="dismiss" aria-label="Skip ' + esc(what) + '">Skip</button></span>' : "") +
+      (on ? '<div class="acts-row">' + (x.quote ? '<p class="fine"><q>' + esc(plain(x.quote)) + "</q></p>" : "") + '<p class="fine">From ' + esc(fromWord(x.source)) + (x.day ? ", for " + esc(shortDay(x.day)) : "") + "</p></div>" : "") + "</li>";
+  }
   function drawWeek() {
     var all = todo(), t = today(), wk = st().todo || {}, start = wk.start || t, end = wk.end || addDay(t, 6);
     var sug = all.filter(function (x) { return x.state === "suggested"; }), list = all.filter(function (x) { return !x.state; });
-    var h = headHtml("week", "My week", "i-list") + '<div class="box-body"><ul class="rows" id="tasks">';
-    // What the Assistant suggests: one line each, add or no thanks. The paper's words show when the row is opened.
-    if (sug.length) h += '<li class="subhead">Your Assistant suggests</li>' + sug.map(function (x) {
-      var on = isOpen("sug", x.id), what = plain(x.what);
-      return '<li class="sug pick' + (on ? " on" : "") + '" data-row="' + esc(x.id) + '"><div class="sug-line"><button type="button" class="row-main" data-open="sug:' + esc(x.id) + '" aria-expanded="' + on + '" title="' + esc(what) + '"><b>' + esc(what) + "</b></button>" +
-        (writable() ? '<button type="button" class="x-btn sug-add" data-sug="accept" aria-label="Add to my list" title="Add to my list">' + icon("i-check") + '</button><button type="button" class="x-btn" data-sug="dismiss" aria-label="No thanks" title="No thanks">' + icon("i-x") + "</button>" : "") + "</div>" +
-        (on ? '<div class="acts-row">' + (x.quote ? '<p class="fine"><q>' + esc(plain(x.quote)) + "</q></p>" : "") + '<p class="fine">From ' + esc(fromWord(x.source)) + (x.day ? ", for " + esc(shortDay(x.day)) : "") + "</p></div>" : "") + "</li>";
-    }).join("");
+    var h = headHtml("week", "To-do this week", "i-list") + '<div class="box-body"><ul class="rows" id="tasks">';
     // The days already past this week hold only what was done (a late task moves to today), so they fold into one line.
     var past = [], groups = [];
     for (var i = 0; i < 7; i++) {
       var d = addDay(start, i), rows = list.filter(function (x) { return x.day === d && !(x.late && d < t && !x.done); });
       if (d < t) { past = past.concat(rows); continue; }
       if (d === t) rows = list.filter(function (x) { return x.late && !x.done; }).concat(rows);
-      if (rows.length || d === t) groups.push([d === t ? "Today, " + dayName(d) : dayName(d), rows, d]);
+      groups.push([d === t ? "Today, " + dayName(d) : dayName(d), rows]);
     }
     if (past.length) h += '<li class="subhead foldhead"><button type="button" class="fold" data-act="fold-done" aria-expanded="' + !!S.showDone + '">' + icon("i-chev") + "Done this week (" + past.length + ")</button></li>" + (S.showDone ? past.map(taskRow).join("") : "");
     groups.push(["Later", list.filter(function (x) { return x.day && x.day > end; })]);
     groups.push(["Someday", list.filter(function (x) { return !x.day; })]);
-    if (all.length) groups.forEach(function (g) { if (!g[1].length && g[2] !== t) return; h += '<li class="subhead">' + esc(g[0]) + "</li>" + (g[1].length ? g[1].map(taskRow).join("") : '<li><p class="fine" style="padding:8px 20px 10px">Nothing on today yet.</p></li>'); });
-    h += "</ul>" + (all.length ? "" : '<p class="lane-empty">No tasks yet. Add one for any day this week, and your Assistant suggests some from your papers.</p>') + "</div>" + moreHtml("task", "tasks");
+    // Only the days that hold a task; Today too only when it does.
+    groups = groups.filter(function (g) { return g[1].length; });
+    groups.forEach(function (g) { h += '<li class="subhead">' + esc(g[0]) + "</li>" + g[1].map(taskRow).join(""); });
+    h += "</ul>" + (groups.length ? "" : '<p class="lane-empty">Nothing on your list yet.</p>') + "</div>" + moreHtml("task", "tasks");
     h += addHtml("task", "Add a task", '<input class="field" id="task-line" maxlength="90" autocomplete="off" aria-label="Add a task" placeholder="Call the plumber" /><label class="sr" for="task-day">When</label><select class="field" id="task-day">' + dayChoices(t) + "</select>");
+    // Under the person's own list, what the Assistant found: add or skip each. Tapping one shows the words it came from.
+    if (sug.length) h += '<section class="sugs" aria-labelledby="h-sugs"><h4 id="h-sugs">Found in your mail and papers <span>(' + sug.length + ')</span></h4><ul class="sug-list">' + sug.map(sugItem).join("") + "</ul></section>";
     return h;
   }
 
@@ -796,7 +940,7 @@
           '<div class="line"><span class="t"><b>' + esc(plain(x.what)) + "</b>" + (w ? "" : "<span>" + (x.day ? esc(shortDay(x.day)) : "No date") + "</span>") + "</span></div>" +
           (w ? '<input class="field" type="date" data-step-day="' + esc(x.id) + '" value="' + (x.day || "") + '" aria-label="Date for ' + esc(plain(x.what)) + '" /><button type="button" class="x-btn" data-step-remove="' + esc(x.id) + '" aria-label="Remove ' + esc(plain(x.what)) + '">' + icon("i-x") + "</button>" : "") + "</div></li>";
       }).join("") + "</ul>" + (p.steps.length ? "" : '<p class="fine">No steps yet. Add the first one.</p>');
-      if (w) body += '<form class="addline" id="step-add" autocomplete="off"><input class="field" id="step-line" maxlength="90" aria-label="Add a step" placeholder="Add a step: book the flights" /><input class="field" id="step-day" type="date" aria-label="Date for the step" /><button class="btn small" type="submit">Add</button></form>' +
+      if (w) body += '<form class="addline" id="step-add" autocomplete="off"><input class="field" id="step-line" maxlength="90" aria-label="Add a step" placeholder="Add a step: book the flights" /><input class="field" id="step-day" type="date" aria-label="Date for the new step" /><button class="btn small" type="submit">Add</button></form>' +
         '<div class="sheet-acts"><button type="button" class="btn dark small" data-act="project-ask"' + (noAsk() ? " disabled" : "") + ">" + icon("i-send") + 'Suggest next steps</button><button type="button" class="btn small" data-act="project-archive">' + icon("i-check") + "Mark finished</button></div>";
       else if (writable()) body += '<p class="fine">Finished projects keep their steps. Reopen it to change anything.</p><div class="sheet-acts"><button type="button" class="btn small" data-act="project-reopen">Reopen</button></div>';
     }
@@ -825,16 +969,19 @@
 
   /* ── Layout: a 12 column grid, kept per person in cabinet.mine, as on the front desk ── */
   var COLS = 12, ROW = 64, GAP = 16, FINE = (ROW + GAP) / 4, PHONE_ROWS = 3, KEY = "personal-assistant-layout@1";
-  // Desktop: the main tool first and biggest; o is the order on a phone. My week, Subscriptions and Projects in the wide
+  // Desktop: the main tool first and biggest; o is the order on a phone. To-do this week, Subscriptions and Projects in the wide
   // column, Dates, Habits and News in the narrow one: the two columns end close together whether the page is new or full.
-  // On a phone: the hero, My week, Dates to handle, then the rest. A layout saved with a box the page no longer has
+  // On a phone: the hero, To-do this week, Dates to handle, then the rest. A layout saved with a box the page no longer has
   // (Meals or Job hunt, before they were dropped) keeps the rest; that box is left out.
-  var DEFAULT_LAYOUT = [
-    { id: "week", x: 0, y: 0, w: 7, h: 9, o: 0 }, { id: "dates", x: 7, y: 0, w: 5, h: 9, o: 1 }, { id: "habits", x: 7, y: 9, w: 5, h: 5, o: 2 },
-    { id: "subs", x: 0, y: 9, w: 7, h: 12, o: 3 }, { id: "projects", x: 0, y: 21, w: 7, h: 5, o: 4 }, { id: "news", x: 7, y: 14, w: 5, h: 8, o: 5 }
+  // Today, the morning summary, spans the width above them all and comes first on a phone.
+  var TODAY_H = 4, DEFAULT_LAYOUT = [
+    { id: "today", x: 0, y: 0, w: 12, h: TODAY_H, o: 0 },
+    { id: "week", x: 0, y: 4, w: 7, h: 9, o: 1 }, { id: "dates", x: 7, y: 4, w: 5, h: 9, o: 2 }, { id: "habits", x: 7, y: 13, w: 5, h: 5, o: 3 },
+    { id: "subs", x: 0, y: 13, w: 7, h: 12, o: 4 }, { id: "projects", x: 0, y: 25, w: 7, h: 5, o: 5 }, { id: "news", x: 7, y: 18, w: 5, h: 8, o: 6 }
   ];
   var BOXES = {
-    week: { title: "My week", draw: drawWeek }, dates: { title: "Dates to handle", draw: drawDates }, habits: { title: "Habits", draw: drawHabits },
+    today: { title: "Today", draw: drawToday },
+    week: { title: "To-do this week", draw: drawWeek }, dates: { title: "Dates to handle", draw: drawDates }, habits: { title: "Habits", draw: drawHabits },
     subs: { title: "Subscriptions", draw: drawSubs }, projects: { title: "Projects", draw: drawProjects },
     news: { title: "News", draw: drawNews }
   };
@@ -843,6 +990,8 @@
     if (!Array.isArray(v)) return null;
     var seen = {}, out = v.filter(function (b) { var ok = b && BOXES[b.id] && !seen[b.id] && whole(b.x) && whole(b.y) && whole(b.w) && whole(b.h) && b.w >= 1 && b.h >= 1 && b.x + b.w <= COLS && b.h <= 40; if (ok) seen[b.id] = 1; return ok; }).map(copyEntry);
     if (!out.length) return null;
+    // A layout saved before Today existed: everything moves down one box, and Today goes on top (and first on a phone).
+    if (!seen.today) { seen.today = 1; out.forEach(function (b) { b.y += TODAY_H; if (whole(b.o)) b.o++; }); out.unshift(copyEntry(DEFAULT_LAYOUT[0])); }
     DEFAULT_LAYOUT.forEach(function (b) { if (!seen[b.id]) out.push(copyEntry(b)); });
     return out;
   }
@@ -851,7 +1000,7 @@
   function placed(src, pinId) {
     var out = [];
     function hits(b, y, h) { return out.some(function (o) { return b.x < o.x + o.w && o.x < b.x + b.w && y < o.y + o.h && o.y < y + h; }); }
-    var boxes = (src || layout()).slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    var boxes = shown(src || layout()).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
     boxes.forEach(function (b) { if (b.id === pinId) out.push(copyEntry(b)); });
     boxes.forEach(function (b) {
       if (b.id === pinId) return;
@@ -864,10 +1013,19 @@
     return out.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
   }
 
+  // A hidden box (only Today can be hidden) is left out of the grid; Edit layout brings it back. Kept per person.
+  var HIDE_KEY = "personal-assistant-hidden@1";
+  function shown(l) { return l.filter(function (b) { return !S.hidden[b.id]; }); }
+  function setHidden(id, on) {
+    S.hidden[id] = on; if (!on) delete S.hidden[id];
+    if (cab && cab.mine && typeof cab.mine.set === "function") cab.mine.set(HIDE_KEY, Object.keys(S.hidden)).catch(function () { say("That could not be kept. It comes back next time."); });
+    drawn = {}; render();
+  }
   familyGrid({ S: S, BOXES: BOXES, DEFAULT_LAYOUT: DEFAULT_LAYOUT, COLS: COLS, ROW: ROW, GAP: GAP, KEY: KEY, paintGrid: paintGrid, paintEditbar: paintEditbar, fitBox: fitBox, placed: placed });
   var drawn = {};
   function placeBoxes() {
     var grid = $("grid"), stack = phone(), spots = stack ? phoneOrder(placed()) : placed();
+    Object.keys(S.hidden).forEach(function (id) { if (boxEls[id] && boxEls[id].parentNode) boxEls[id].remove(); });
     grid.classList.toggle("stack", stack); grid.classList.toggle("editing", S.editing); grid.classList.toggle("fine", !stack && !S.editing);
     spots.forEach(function (s, i) {
       var el = boxEl(s.id);
@@ -888,9 +1046,10 @@
   /** Draws one box, only when its content changed. Where the focus was survives a redraw. */
   function drawBox(el) {
     var id = el.getAttribute("data-box"), stack = phone(), order = stack ? phoneOrder(placed()).map(function (s) { return s.id; }) : [];
-    var html = undemo(BOXES[id].draw());
+    var html = undemo(BOXES[id].draw()), hide = id === "today" ? '<button type="button" class="hide-box" data-act="hide-box" aria-label="Hide ' + esc(BOXES[id].title) + '">Hide</button>' : "";
+    if (S.editing && hide && !stack) html += '<div class="box-move">' + hide + "</div>";
     if (S.editing) html += stack
-      ? '<div class="box-move"><button type="button" data-act="move-up" aria-label="Move ' + esc(BOXES[id].title) + ' up"' + (order[0] === id ? " disabled" : "") + '>Up</button><button type="button" data-act="move-down" aria-label="Move ' + esc(BOXES[id].title) + ' down"' + (order[order.length - 1] === id ? " disabled" : "") + ">Down</button></div>"
+      ? '<div class="box-move">' + hide + '<button type="button" data-act="move-up" aria-label="Move ' + esc(BOXES[id].title) + ' up"' + (order[0] === id ? " disabled" : "") + '>Up</button><button type="button" data-act="move-down" aria-label="Move ' + esc(BOXES[id].title) + ' down"' + (order[order.length - 1] === id ? " disabled" : "") + ">Down</button></div>"
       : '<span class="box-resize" title="Drag to resize" aria-hidden="true"></span>';
     if (drawn[id] === html) { fitBox(el); return; }
     var previousBody = el.querySelector(".box-body"), scrollTop = previousBody ? previousBody.scrollTop : 0;
@@ -957,7 +1116,7 @@
 
   function startEdit() { S.editing = true; S.undo = []; S.expanded = {}; S.open = null; S.adding = null; S.habitEdit = null; render(); document.querySelector('[data-act="edit-done"]').focus(); say(phone() ? "Press Up or Down on a box to move it." : "Drag a box to move it. Pull its corner to change its size."); }
   function doneEdit() { S.editing = false; S.undo = []; render(); var b = document.querySelector('[data-act="edit-start"]'); if (b) b.focus(); }
-  function paintEditbar() { $("editbar").hidden = !S.editing; $("undo-btn").disabled = !S.undo.length; }
+  function paintEditbar() { $("editbar").hidden = !S.editing; $("undo-btn").disabled = !S.undo.length; $("show-today").hidden = !S.hidden.today; }
 
   /* ── Rendering ────────────────────────────────────────────────────────── */
   function render() {
@@ -1017,20 +1176,20 @@
   }
   document.addEventListener("submit", function (e) {
     var f = e.target; e.preventDefault();
-    if (f.id === "askform") { var q = $("q").value.trim(); if (!q) return; if (noAsk()) { say(noAsk()); return; } ask(q, "Asked your Assistant. The answer is in the chat.").then(function (ok) { if (ok) $("q").value = ""; }); return; }
+    if (f.id === "askform") { var q = $("q").value.trim(); if (!q) return; if (noAsk()) { say(noAsk()); return; } ask(q, "Asked your Assistant. The answer comes in the chat.").then(function (ok) { if (ok) $("q").value = ""; }); return; }
     if (f.id === "date-add") {
       var w = $("date-what").value.trim(), d = $("date-when").value;
       if (!w || !d) { say(!w ? "Type what is due first." : "Pick the date first."); (w ? $("date-when") : $("date-what")).focus(); return; }
-      change("date-add", { what: w, when: d }, function () { $("date-what").value = ""; $("date-when").value = ""; say(w + ", " + short(d) + "."); refocus("date-what"); }); return;
+      change("date-add", { what: w, when: d }, function () { $("date-what").value = ""; $("date-when").value = ""; say("Added: " + w + ", " + short(d) + "."); refocus("date-what"); }); return;
     }
-    if (f.id === "site-add") { var sv = $("site-line").value.trim(); if (!sv) return; change("site-add", { site: sv }, function (j) { $("site-line").value = ""; say(j.note ? "Already on your list." : "Added. Your News Reader reads it tomorrow morning."); refocus("site-line"); }); return; }
-    if (f.id === "task-add") { var tw = $("task-line").value.trim(), td = $("task-day").value; if (!tw) { say("Type the task first."); return; } change("task-add", { what: tw, day: td || null }, function () { $("task-line").value = ""; say(tw + ", " + (td ? (td === today() ? "today" : shortDay(td)) : "someday") + "."); refocus("task-line"); }); return; }
+    if (f.id === "site-add") { var sv = $("site-line").value.trim(); if (!sv) return; change("site-add", { site: sv }, function (j) { $("site-line").value = ""; say(j.note ? "That site is already on your list." : "Added. Your News Reader reads it tomorrow morning."); refocus("site-line"); }); return; }
+    if (f.id === "task-add") { var tw = $("task-line").value.trim(), td = $("task-day").value; if (!tw) { say("Type the task first."); return; } change("task-add", { what: tw, day: td || null }, function () { $("task-line").value = ""; say("Added: " + tw + ", " + (td ? (td === today() ? "today" : shortDay(td)) : "someday") + "."); refocus("task-line"); }); return; }
     if (f.id === "habit-add") { var hn = $("habit-line").value.trim(); if (!hn) return; change("habit-add", { name: hn }, function (j) { if ($("habit-line")) $("habit-line").value = ""; if (habits().length >= 5) S.adding = null; say(j.note ? "That is already one of your habits." : "Added. Tick it on the days you do it."); refocus("habit-line"); }); return; }
     if (f.id === "step-add") { var sw = $("step-line").value.trim(), sd = $("step-day").value; if (!sw) { say("Type the step first."); return; } change("step-add", { project: S.sheet.id, what: sw, day: sd || null }, function () { $("step-line").value = ""; $("step-day").value = ""; $("step-line").focus(); }); return; }
     if (f.id === "project-new") {
       var stv = (f.querySelector('input[name="starter"]:checked') || {}).value || "blank", pn = $("proj-name").value.trim(), pw = $("proj-when").value;
       if (stv === "blank" && !pn) { say("Name the project first."); $("proj-name").focus(); return; }
-      change("project-add", { name: pn, when: pw || null, starter: stv }, function (j) { if (j.id) { S.sheet = { kind: "project", id: j.id }; setTimeout(function () { var q = $("sheet").querySelector(".panel"); if (q) q.focus(); }, 0); } say("Started. Tick, date or change any step."); });
+      change("project-add", { name: pn, when: pw || null, starter: stv }, function (j) { if (j.id) { S.sheet = { kind: "project", id: j.id }; setTimeout(function () { var q = $("sheet").querySelector(".panel"); if (q) q.focus(); }, 0); } say("Project started. Tick a step when it is done, or give it a date."); });
       return;
     }
   });
@@ -1075,7 +1234,7 @@
   }
   function closeAdd(key) { S.adding = null; render(); var b = document.querySelector('[data-add="' + key + '"]'); if (b) b.focus(); }
   document.addEventListener("click", function (e) {
-    if (S.editing && e.target.closest("#grid")) return;
+    if (S.editing && e.target.closest("#grid") && !e.target.closest(".box-move")) return;
     var t = e.target;
     var jp = t.closest("[data-jump]");
     if (jp) {
@@ -1094,8 +1253,8 @@
       var id = rowId(da), a = da.getAttribute("data-date-act"), d = find(dates(), id); if (!d) return;
       if (a === "done") change("date-done", { id: id }, function () { S.open = null; say(plain(d.what) + ": done."); });
       else if (a === "undo") change("date-done", { id: id, undo: true }, function () { say(plain(d.what) + " is back on the list."); });
-      else if (a === "move") { var v = da.parentNode.querySelector("[data-when]").value; if (!v || v === d.when) { say("Pick the new date first."); return; } change("date-edit", { id: id, when: v }, function () { say(plain(d.what) + ": " + short(v) + "."); }); }
-      else if (a === "remove") change("date-remove", { id: id }, function () { S.open = null; say(plain(d.what) + " is off the list."); });
+      else if (a === "move") { var v = da.parentNode.querySelector("[data-when]").value; if (!v || v === d.when) { say("Pick the new date first."); return; } change("date-edit", { id: id, when: v }, function () { say(plain(d.what) + " moved to " + short(v) + "."); }); }
+      else if (a === "remove") change("date-remove", { id: id }, function () { S.open = null; say("Removed " + plain(d.what) + "."); });
       return;
     }
     var sa = t.closest("[data-sub-act]");
@@ -1104,12 +1263,12 @@
       if (sk === "keep") change("sub-mark", { id: sid, kind: "keep" }, function () { S.open = null; say("Kept " + plain(x.name) + " at " + money(x.amount) + "."); });
       else if (sk === "ignore") change("sub-mark", { id: sid, kind: "ignore" }, function () { S.open = null; say(plain(x.name) + " no longer counts in your total."); });
       else if (sk === "back") change("sub-mark", { id: sid, kind: "" }, function () { say(plain(x.name) + " is back on the list."); });
-      else if (sk === "unask") change("sub-asked", { id: sid, cancel: true }, function () { say("Taken back. Close the card in the chat too."); });
+      else if (sk === "unask") change("sub-asked", { id: sid, cancel: true }, function () { say("Request taken back. Close the card in the chat too, so it is not sent by mistake."); });
       else if (sk === "cancel") askThenMark("Help me cancel " + plain(x.name) + " (" + money(x.amount) + " " + every(x) + ", " + sid + " in my subscriptions). Find how to cancel it, and if it is done by email, draft the email for me to approve. Send nothing without my OK.", "sub-asked", sid, "In the chat. Nothing is sent until you approve it there.");
       return;
     }
     var pj = t.closest("[data-project]"); if (pj) { openSheet({ kind: "project", id: pj.getAttribute("data-project") }); return; }
-    var ta = t.closest("[data-task-act]"); if (ta) { var tid2 = rowId(ta), tx = find(todo(), tid2); if (tx) change("task-remove", { id: tid2 }, function () { S.open = null; say(plain(tx.what) + " is off the list."); }); return; }
+    var ta = t.closest("[data-task-act]"); if (ta) { var tid2 = rowId(ta), tx = find(todo(), tid2); if (tx) change("task-remove", { id: tid2 }, function () { S.open = null; say("Removed " + plain(tx.what) + "."); }); return; }
     var sg = t.closest("[data-sug]");
     if (sg) { var sid2 = rowId(sg), acc = sg.getAttribute("data-sug") === "accept", sx = find(todo(), sid2); if (sx) change(acc ? "task-accept" : "task-dismiss", { id: sid2 }, function () { say(acc ? plain(sx.what) + " is on your list." : "Left it out. It will not be suggested again."); }); return; }
     var ha = t.closest("[data-habit-act]");
@@ -1117,16 +1276,16 @@
       var hid = rowId(ha), hk2 = ha.getAttribute("data-habit-act"), hx = find(habits(), hid); if (!hx) return;
       if (hk2 === "rename") { S.habitEdit = hid; render(); var hn2 = $("habit-name"); if (hn2) { hn2.focus(); hn2.select(); } }
       else if (hk2 === "save") saveHabit();
-      else if (hk2 === "remove") change("habit-remove", { id: hid }, function () { S.open = null; S.habitEdit = null; say(plain(hx.name) + " is off your habits."); });
+      else if (hk2 === "remove") change("habit-remove", { id: hid }, function () { S.open = null; S.habitEdit = null; say("Removed " + plain(hx.name) + " from your habits."); });
       return;
     }
     var srm = t.closest("[data-step-remove]"); if (srm) { change("step-remove", { project: S.sheet.id, id: srm.getAttribute("data-step-remove") }); return; }
-    var sr = t.closest("[data-site-remove]"); if (sr) { var host = sr.getAttribute("data-site-remove"); change("site-remove", { id: host }, function () { say(host + " is off your list."); }); return; }
+    var sr = t.closest("[data-site-remove]"); if (sr) { var host = sr.getAttribute("data-site-remove"); change("site-remove", { id: host }, function () { say("Removed " + host + " from your news sites."); }); return; }
     var b = t.closest("[data-act]"); if (!b) return;
     var act = b.getAttribute("data-act");
     if (act === "sheet-close") { if (e.target === b || b.tagName === "BUTTON") closeSheet(); return; }
     if (act === "project-new") { if (!canWrite()) return; openSheet({ kind: "new" }); return; }
-    if (act === "project-archive" || act === "project-reopen") { var pid = S.sheet && S.sheet.id; change("project-archive", { id: pid, undo: act === "project-reopen" }, function () { say(act === "project-reopen" ? "Reopened." : "Well done. It moves to Finished."); }); return; }
+    if (act === "project-archive" || act === "project-reopen") { var pid = S.sheet && S.sheet.id; change("project-archive", { id: pid, undo: act === "project-reopen" }, function () { say(act === "project-reopen" ? "Reopened. You can change its steps again." : "Well done. It moves to Finished."); }); return; }
     if (act === "project-ask") {
       var pp = find(projects(), S.sheet && S.sheet.id); if (!pp || noAsk()) { if (noAsk()) say(noAsk()); return; }
       ask("Suggest the next 3 steps for my project \"" + plain(pp.name) + "\" (" + pp.id + (pp.when ? ", on " + pp.when : "") + "). It has these steps now: " + pp.steps.map(function (x) { return plain(x.what) + (x.done ? " (done)" : ""); }).join("; ") + ". Show them in the chat, short. Add only the ones I agree to, with node assistant/assistant.mjs step-add " + pp.id + " \"<step>\" and --day YYYY-MM-DD when it has a date. Send nothing.", "Asked your Assistant. The steps come in the chat.");
@@ -1138,7 +1297,7 @@
     if (act === "fold-done") { S.showDone = !S.showDone; render(); return; }
     if (act === "more-rows") { var box = b.closest(".box").getAttribute("data-box"); S.expanded[box] = !S.expanded[box]; fitBox(boxEls[box]); return; }
     if (act === "own") {
-      if (!cab) { say("Open this in Cabinet to use your own."); return; }
+      if (!cab) { say("Open this in Cabinet to start your own page."); return; }
       if (ROLE === "viewer") { say("Only the cabinet's owner and editors can start your own."); return; }
       S.sample = false; post("start", {}).then(function (j) { if (!j) { S.sample = true; } render(); });
       return;
@@ -1146,15 +1305,18 @@
     if (act === "retry-data") { load(); return; }
     if (act === "peek") { startPeek(); return; }
     if (act === "peek-end") { endPeek(); return; }
-    if (act === "statements") { change("statements", {}, function (j) { say(j.note ? "Read: " + j.note + "." : "Read."); }); return; }
+    if (act === "statements") { change("statements", {}, function (j) { say(j.note ? "Read your statements: " + j.note + "." : "Read your statements."); }); return; }
     if (noAsk() && ["papers", "read-news", "first"].indexOf(act) >= 0) { say(noAsk()); return; }
-    if (act === "papers") { ask("Read the new papers in the papers folder, find the dates that matter, and add them through the helper. When a paper asks me to do something, suggest it as a task with its words quoted. Tell me what you added in the chat.", "Your Assistant is reading. The answer is in the chat."); return; }
-    if (act === "read-news") { ask("Read my sites now and write this morning's edition through the helper. Tell me the headlines in the chat.", "Your News Reader is reading. The stories come here.", NR); return; }
-    if (act === "first") { ask("Set me up: ask me at most three short questions (my name, who lives with me, and the currency I pay in), then read my papers and statements folders.", "Your Assistant is in the chat.", PA); return; }
+    if (act === "papers") { ask("Read the new papers in the papers folder, find the dates that matter, and add them through the helper. When a paper asks me to do something, suggest it as a task with its words quoted. Tell me what you added in the chat.", "Your Assistant is reading your papers. The answer comes in the chat."); return; }
+    if (act === "read-news") { ask("Read my news sites now and write this morning's edition through the helper. Tell me the headlines in the chat.", "Your News Reader is reading your news sites. The stories show here when it is done.", NR); return; }
+    if (act === "first") { ask("Set me up: ask me at most three short questions (my name, who lives with me, and the currency I pay in), then read my papers and statements folders.", "Your Assistant asks you a few questions in the chat.", PA); return; }
     if (act === "edit-start") { startEdit(); return; }
     if (act === "edit-done") { doneEdit(); return; }
     if (act === "undo") { if (S.undo.length) { S.layout = S.undo.pop(); saveLayout(); paintGrid(); paintEditbar(); } return; }
-    if (act === "reset-layout") { changeLayout(copyLayout(DEFAULT_LAYOUT)); say("Back to the original layout. Press Undo to get yours back."); return; }
+    if (act === "write-summary") { writeNow(); return; }
+    if (act === "hide-box") { var hb = b.closest(".box").getAttribute("data-box"); setHidden(hb, true); say(BOXES[hb].title + " is hidden. Press Show " + BOXES[hb].title + " to bring it back."); var sb = $("show-" + hb); if (sb) sb.focus(); return; }
+    if (act === "show-box") { var shb = b.getAttribute("data-box-id"); setHidden(shb, false); say(BOXES[shb].title + " is back."); return; }
+    if (act === "reset-layout") { if (S.hidden.today) setHidden("today", false); changeLayout(copyLayout(DEFAULT_LAYOUT)); say("Back to the original layout. Press Undo to get yours back."); return; }
     if (act === "move-up" || act === "move-down") { var bx = b.closest(".box").getAttribute("data-box"); moveInStack(bx, act === "move-up" ? -1 : 1); var again = boxEls[bx].querySelector('[data-act="' + act + '"]'); if (again && !again.disabled) again.focus(); else boxEls[bx].focus(); return; }
   });
   (PHONE.addEventListener ? PHONE.addEventListener.bind(PHONE, "change") : PHONE.addListener.bind(PHONE))(function () { drawn = {}; render(); });
@@ -1212,7 +1374,7 @@
       if (n !== loadN) return;
       S.ready = true; render();
       // A new day changes what is due and what is late: count again, once.
-      if (cab && !S.sample && !S.readFailed && !S.refreshed && ROLE !== "viewer" && S.d.asOf && S.d.asOf !== localToday()) { S.refreshed = true; post("refresh", {}, true).then(function (j) { if (j) render(); }); }
+      if (cab && !S.sample && !S.readFailed && !S.refreshed && ROLE !== "viewer" && S.d.asOf && (S.d.asOf !== localToday() || !st().today)) { S.refreshed = true; post("refresh", {}, true).then(function (j) { if (j) render(); }); }
     });
   }
   // The agents write through the helper; the page follows the file, unless the person is in the middle of something.
@@ -1221,6 +1383,7 @@
   if (!cab) { load(); return; }
   (cab.ready || Promise.resolve()).then(function () {
     if (cab.mine && typeof cab.mine.get === "function") { try { S.layout = cleanLayout(cab.mine.get(KEY)); } catch (e) { S.layout = null; } }
+    try { var hid = cab.mine && cab.mine.get ? cab.mine.get(HIDE_KEY) : null; if (Array.isArray(hid)) hid.forEach(function (id) { if (id === "today") S.hidden[id] = true; }); } catch (e) { }
     var copied = cleanLayout(savedCopy()); if (copied) { S.layout = copied; toSave = { layout: copied }; flushLayout(); } else keepCopy(undefined);
     return cab.here().then(function (h) { HERE = h || {}; ROLE = HERE.role || "owner"; if (HERE.appPath) APP = HERE.appPath; }, function () { }).then(load).then(function () {
       B.observe(cab);
