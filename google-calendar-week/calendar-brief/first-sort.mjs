@@ -135,8 +135,15 @@ function localDay(s) {
 }
 /** Calendar events that count: not cancelled, not declined. */
 const counts = (e) => e && e.status !== "cancelled" && !declined(e);
+/** The list in one saved answer. An answer with no list (an empty object, an outside error) is a
+ *  failure, never zero; {"items":[]} is an empty calendar. */
+function listOf(p, name) {
+  const list = Array.isArray(p) ? p : p && (p.messages || p.items || p.threads || p.events);
+  if (!Array.isArray(list)) fail(`${name} has no list in it: run that read again and save it again`);
+  return list;
+}
 function eventsOf(name) {
-  return pagesOf(name).flatMap((p) => p.items || p.events || []).filter(counts);
+  return pagesOf(name).flatMap((p) => listOf(p, name)).filter(counts);
 }
 /** The saved event a latest.json event with no id stands for: same day and start, the same title
  *  first. */
@@ -158,8 +165,7 @@ function countFile(spec) {
   const max = atSign > 0 ? Number(spec.slice(atSign + 1)) || 40 : 40;
   let n = 0, more = false, capped = false;
   for (const p of pagesOf(name)) {
-    let list = Array.isArray(p) ? p : p.messages || p.items || p.threads || p.events || [];
-    if (!Array.isArray(list)) fail(`${name} has no list in it`);
+    let list = listOf(p, name);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
     list = list.filter((e) => !(e && typeof e === "object" && (e.status === "cancelled" || allDay(e) || declined(e))));
     n += list.length;
@@ -550,7 +556,7 @@ if (cmd === "window") {
     // Each event as the calendar has it: cancelled and declined ones out, the guests counted,
     // the place filled in, and the names only the ones the calendar gives.
     if (hasEvents && Array.isArray(l.events)) {
-      const all = pagesOf("events.json").flatMap((p) => p.items || p.events || []);
+      const all = pagesOf("events.json").flatMap((p) => listOf(p, "events.json"));
       const counted = all.filter(counts);
       const byId = new Map(counted.filter((e) => e.id).map((e) => [e.id, e]));
       const raw = new Map(all.filter((e) => e && e.id).map((e) => [e.id, e]));
