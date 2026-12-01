@@ -1,0 +1,24 @@
+id: sunday-check
+name: Sunday check
+enabled: true
+schedule: 0 18 * * 0
+provider: claude-code
+adapterType: claude_local
+adapterConfig:
+  model: sonnet
+  effort: low
+ownerAgent: assistant
+agentSlug: assistant
+timeout: 900
+prompt: |-
+  Do the Sunday check. Your persona holds the rules: every number comes from the helper, nothing is sent, and what the person did by hand stays.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md if it is there, and run node assistant/assistant.mjs show. In that same call run node assistant/progress.mjs start, so the page can show what you find as you go.
+  2. If show starts with EXAMPLE, run node assistant/assistant.mjs own before anything else. From then on save only what came from the person's own papers, statements and connected services. Skip every file and item tagged [DEMO]. Leave a list empty when you found nothing for it.
+  3. Papers: list papers/ and, when Google Drive is connected, the Drive folder notes.md names. Do this on every run: your notes from last time cannot tell you whether a paper was added. Read each paper that is not yet a source in show, save its dates through the helper, and suggest a task (quoting the sentence) when a paper asks the person to do something. A copy of a paper already saved is the same date: pass its id.
+  4. Statements: if statements/ holds a CSV that is not tagged [DEMO], run node assistant/assistant.mjs statements.
+  5. Gmail, when it is connected: run the search yourself on this run, inside what notes.md allows (with no notes.md: the last 30 days). Do it even when papers/ already holds mail saved as files and even when nothing else is new: a saved file never stands in for the search. Look for renewal, expiry and price change notices, and for mail that asks the person to do something by a day. Open each mail you have not saved yet and save it through the helper with its exact subject as the source. A mail that is also a file in papers/ is one record: pass the id it already has.
+  6. Run node assistant/assistant.mjs show again, even when nothing is new.
+  After each source you read (the papers folder, the Drive folder, statements, Gmail), in the same call, push one short factual line with node assistant/progress.mjs push 'line' (single quotes), even when it held nothing new. If a connected source could not be read, say so in its line and in your last words. Last, after the final save, run node assistant/progress.mjs done.
+  Never send or propose a message in this run. Finish in two sentences: what is due in the next 14 days, and what changed in the subscriptions, as the helper printed them.
+createdAt: '2026-11-24T00:00:00.000Z'
+updatedAt: '2026-11-24T00:00:00.000Z'
