@@ -97,17 +97,15 @@ function pagesOf(name) {
 }
 /** A Google Calendar skill agenda answer, its events in the shape the rest of this helper reads:
  *  `summary`, `start`/`end` as {dateTime} or, all day, {date}, and `attendees` where `self` is
- *  the owner's own guest entry (its email is the event's calendar label). Repeating events come
+ *  the owner's own guest entry (the skill marks it `self: true`). Repeating events come
  *  expanded and cancelled ones left out; `id` is there only with Sign in with Google. */
 function fromAgenda(p) {
   if (!p || typeof p !== "object" || Array.isArray(p)) return p;
   // A failure ({"code","error"}) is not an empty calendar: never count it as 0.
   if ((p.code || p.error) && !Array.isArray(p.events)) fail(`a saved answer is a failure, ${p.code || "error"}: ${p.error || "not read"}`);
   if (!Array.isArray(p.events)) return p;
-  const labels = new Map((Array.isArray(p.calendars) ? p.calendars : []).map((c) => [c && c.id, c && c.label]));
   const events = p.events.map((e) => {
     if (!e || typeof e !== "object" || !("startsAt" in e)) return e;
-    const own = String(e.calendar || labels.get(e.calendarId) || "").toLowerCase();
     const whole = e.allDay === true;
     return {
       ...e,
@@ -116,7 +114,7 @@ function fromAgenda(p) {
       end: whole ? { date: e.endsAt } : { dateTime: e.endsAt },
       attendees: (Array.isArray(e.guests) ? e.guests : []).filter((g) => g && typeof g === "object").map((g) => ({
         email: g.email, displayName: g.name || undefined, responseStatus: g.response,
-        self: !!own && String(g.email || "").toLowerCase() === own,
+        self: g.self === true,
       })),
     };
   });

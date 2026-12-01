@@ -150,7 +150,7 @@ line. It decides whether you may read, and whether you may propose changes.
    included, `to` is not, at most 62 days apart; ask a longer stretch in parts, adding
    each answer to one file with `>>` and then `echo >>` (one answer per line, which the
    helper reads). The skill says what an answer holds; every calendar comes in one answer.
-   The person's own guest entry is the one whose `email` is the event's `calendar`: an
+   The person's own guest entry is the one with `"self": true`: an
    event they declined is one where it says `declined`, and they are never one of the
    `people`. A change card needs the event's `id`, and not every event has one.
    `"truncated": true` means there is more than it gave (the helper says "at least"). A
