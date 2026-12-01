@@ -268,12 +268,15 @@ error file or a test.
   answer one line of `inbox30.ndjson`, at most 10 pages:
   ```bash
   N=inbox30.ndjson; F=front-desk/data/.work/$N; Q="in:inbox newer_than:30d"; P=
+  get() { curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" --data-urlencode "limit=200" --data-urlencode "page=$P"; }
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" \
-      --data-urlencode "limit=200" --data-urlencode "page=$P" >> $F; echo >> $F
+    R=$(get); case "$R" in *'"results"'*) ;; *) R=$(get) ;; esac
+    [ -n "$R" ] || R='{"error":"no answer"}'; echo "$R" >> $F
     P=$(node front-desk/first-sort.mjs next $N); [ -z "$P" ] && break
   done
   ```
+  A failed page is asked once more; one that fails again stays in the file as a failure,
+  so the helper refuses the count. Then write the failed status, never a smaller number.
   The helper adds up the `results` of every line. When the last line's `next` is not
   null, `{count:inbox30.ndjson}` says "at least" and `mail30` is left out. The line names the window and the place: "**312 emails** came into your inbox in
   the last 30 days".

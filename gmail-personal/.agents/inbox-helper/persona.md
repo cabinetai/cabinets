@@ -281,12 +281,15 @@ error file or a test.
   search each, page by page, each answer one line of its file, at most 10 pages:
   ```bash
   N=inbox30.ndjson; F=my-inbox/data/.work/$N; Q="in:inbox newer_than:30d"; P=
+  get() { curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" --data-urlencode "limit=200" --data-urlencode "page=$P"; }
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" \
-      --data-urlencode "limit=200" --data-urlencode "page=$P" >> $F; echo >> $F
+    R=$(get); case "$R" in *'"results"'*) ;; *) R=$(get) ;; esac
+    [ -n "$R" ] || R='{"error":"no answer"}'; echo "$R" >> $F
     P=$(node my-inbox/first-sort.mjs next $N); [ -z "$P" ] && break
   done
   ```
+  A failed page is asked once more; one that fails again stays in the file as a failure,
+  so the helper refuses the count. Then write the failed status, never a smaller number.
   Then the same with `N=noise30.ndjson` and
   `Q="in:inbox newer_than:30d (category:promotions OR category:social)"`. The helper adds
   up the `results` of every line. When the last line's `next` is not null, its
