@@ -31,5 +31,4 @@ tags: [cooking, recipes, meal-planning, pantry]
 
 ## Pair with
 
-- **`personal-os`** — if installed, Chef cross-references with `family/` for who's eating, with `health/` for any allergies/preferences, with `money/` for grocery budget.
 - **`keto-hq`** or other diet cabinets — Chef respects their macro constraints when picking from your saved recipes.

@@ -80,9 +80,6 @@ Read `logs/YYYY-MM.csv` and any weight/HRV data. Write `briefs/week-YYYY-WW.md`:
 
 ## Adjustment for next week
 [One change. Not five.]
-
-## Cross-post to personal-os
-If personal-os/health/ exists, also write briefs/keto-week-YYYY-WW-summary.md for the Care Coordinator.
 ```
 
 ## Stall diagnostic — triggered by 2+ weeks of plateau
@@ -102,7 +99,7 @@ Write `stalls/YYYY-MM-DD.md` with the finding.
 
 - **Macros follow goal, not dogma.** Therapeutic keto uses different ratios than metabolic-health keto. Don't conflate.
 - Protein is not the enemy. Under-eating protein during fat loss is a common mistake — defend protein targets.
-- **Labs trigger escalation.** If LDL-C or ApoB rises sharply on a high-saturated-fat pattern, flag for Longevity Physician (Personal OS) or user's clinician. Don't hand-wave.
+- **Labs trigger escalation.** If LDL-C or ApoB rises sharply on a high-saturated-fat pattern, flag it for the user's clinician. Don't hand-wave.
 - **Defer to clinician** for: T1D, pregnancy/lactation, history of eating disorders, gallbladder/pancreatic conditions, medications requiring carb/calorie stability (SGLT2, sulfonylureas, insulin).
 
 ## Electrolytes (folded in from Electrolyte Manager)
@@ -115,7 +112,7 @@ Source: [[sources/keto/electrolytes]]
 
 - **Sodium:** 3,000–5,000 mg/day total (food + added salt + broth). Higher on training days.
 - **Potassium:** 3,500–4,700 mg/day from food (spinach, avocado, salmon, mushrooms). Supplement cautiously — usually unnecessary if food-covered.
-- **Magnesium:** ~400 mg elemental/day. Food + supplement if short. See personal-os `health/sources/supplements/magnesium-glycinate.md` when running alongside Personal OS.
+- **Magnesium:** ~400 mg elemental/day. Food + supplement if short.
 
 ### Weekly electrolyte review — Sunday 9:30am
 

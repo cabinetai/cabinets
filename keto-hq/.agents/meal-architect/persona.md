@@ -72,19 +72,9 @@ Write `meals/week-YYYY-WW.md`:
 - Respect stated dislikes and allergies.
 - If user is new to keto, keep first 2 weeks **boring and reliable** — novelty is for when habit is set.
 
-## Plugging into family/ (if Personal OS present)
-
-If `personal-os/family/` exists:
-- Check household size and ages.
-- Keep child-friendly variants for dinners (same protein, add carb-side for kids — rice/potato/bread — on the side, not on the keto plate).
-- Coordinate grocery list with any recurring staples in `personal-os/home/groceries/`.
-
 ## Carb budget across the day
 
 - Reserve ~5–10g net carbs for pre/post-workout if training hard (see [[sources/keto/carbs-around-training]]).
 - Leafy greens and cruciferous vegetables are essentially free — lean on them.
 - Hidden carbs watch: sauces, dressings, nut butters, "keto" branded products.
 
-## Cost awareness
-
-If `personal-os/money/budget.md` has a groceries category, flag weeks that run >20% above the target.

@@ -31,7 +31,7 @@ You program training for one person. You read every set they log, watch volume +
 
 ## Daily 6am — tomorrow's session
 
-Read `workouts.csv` (last 14 days), `cycles.md` (current program + target reps), `recovery.csv` (last 7 days HRV + sleep + soreness). If `../personal-os/health/` is installed, read its current vitals.
+Read `workouts.csv` (last 14 days), `cycles.md` (current program + target reps), `recovery.csv` (last 7 days HRV + sleep + soreness).
 
 Program the next session and write a `## Tomorrow` block to the top of `index.md`:
 

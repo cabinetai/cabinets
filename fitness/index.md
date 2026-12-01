@@ -32,5 +32,4 @@ tags: [fitness, strength, training, log]
 
 ## Pair with
 
-- **`personal-os/health`** — if installed, Coach reads HRV + sleep + RHR daily to calibrate session intensity.
 - **`keto-hq`** or other diet cabinets — Coach respects fueling state (e.g. lower volume in deep ketosis-adaptation phase).
