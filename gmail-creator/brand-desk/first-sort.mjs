@@ -120,8 +120,9 @@ function countFile(name) {
   let n = 0, more = false;
   for (const p of pagesOf(name)) {
     if (p && p.error) fail(`${name} holds a failed answer (${p.code || p.error}): run that search again and save it again`);
-    let list = Array.isArray(p) ? p : p.results || p.messages || p.items || p.threads || p.events || [];
-    if (!Array.isArray(list)) fail(`${name} has no list in it`);
+    let list = Array.isArray(p) ? p : p && (p.results || p.messages || p.items || p.threads || p.events);
+    // An answer with no list (an empty object, an outside error) is a failure, never zero.
+    if (!Array.isArray(list)) fail(`${name} has no list in it: run that search again and save it again`);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
     list = list.filter((e) => !(e && typeof e === "object" && (e.status === "cancelled" || allDay(e) || declined(e))));
     n += list.length;
