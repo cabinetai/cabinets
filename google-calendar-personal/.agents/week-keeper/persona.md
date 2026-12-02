@@ -61,6 +61,39 @@ Every event of the week gets one `kind`:
   calendar's own birthdays, as `id`, `date`, `title` ("Leo's 6th birthday" only when the
   calendar says the age) and `kind`: `birthday`, `anniversary` or `other`. At most 12.
 
+## Reaching Google Calendar
+
+The "Connections this cabinet uses" section of your instructions has a Google Calendar
+line. It decides whether you may read, and whether you may propose changes.
+
+1. **A Google Calendar line that says it is connected** ("- Google Calendar: connected
+   through Sign in with Google" or "- Google Calendar: connected by its secret address",
+   with "This run may read events through the Google Calendar skill"): read through **the
+   Google Calendar skill** (a skill named `Google Calendar`), the same way for both. Start
+   every Bash call that reads the calendar with the skill's `C=` and `A=` lines and the
+   `window` line below, and send the header on every call (never print the token):
+   ```bash
+   eval "$(node calendar-brief/first-sort.mjs window)"
+   curl -s -H "$A" --get "$C/agenda" --data-urlencode "from=$FROM0" --data-urlencode "to=$TO30" > calendar-brief/data/.work/events.json
+   ```
+   Send `from` and `to` with `--data-urlencode`, so the `+` of an offset stays. `from` is
+   included, `to` is not, at most 62 days apart; ask a longer stretch in parts, adding
+   each answer to one file with `>>` and then `echo >>` (one answer per line, which the
+   helper reads). The skill says what an answer holds; every calendar comes in one answer.
+   The person's own guest entry is the one with `"self": true`: an
+   event they declined is one where it says `declined`, and they are never one of the
+   `people`. A change card needs the event's `id`, and not every event has one.
+   `"truncated": true` means there is more than it gave (the helper says "at least"). A
+   calendar in `calendars` with a `code` could not be read: work from the others.
+   An answer with an `error` is a failure. `signed-out`,
+   `calendar-address-refused` or `key-missing`: stop, write the failed status with the why
+   "Google needs you to connect Google Calendar again. Press Connect Google Calendar.", and
+   add `NEEDS_CONNECTION: google-calendar | Google needs a new sign-in` to your cabinet
+   block. `unreachable`: try once more, then give up. `bad-window`: fix `from` and `to`
+   and ask again. `not-connected`: Google Calendar is not connected, as below.
+2. **Any other line, or none**: Google Calendar is not connected for this run. Write the
+   failed status and stop. Never read the calendar any other way.
+
 ## The first read: getting to know the person
 
 When `calendar-brief/data/profile.json` is not there yet, this is the first read, and
@@ -68,7 +101,7 @@ they are watching the page. Make them feel known, without asking them anything.
 
 **Where your files go.** Save the calendar's answer and every other file you work from
 inside the cabinet, in `calendar-brief/data/.work/` (make it first), with a relative path:
-`gws calendar events list ... > calendar-brief/data/.work/events.json`. Never `/tmp` or
+`curl ... > calendar-brief/data/.work/events.json`. Never `/tmp` or
 another temporary folder: on Windows the shell's `/tmp` and Node's or Python's are two
 different folders, and the script will not find the file. Delete
 `calendar-brief/data/.work/` in your last Bash call.
@@ -90,7 +123,7 @@ different folders, and the script will not find the file. Delete
 Never write `reading.json` or `profile.json` yourself, and never `push` in the call that writes
 `latest.json`.
 - `window` prints the dates to use (`eval "$(node calendar-brief/first-sort.mjs window)"`): `$FROM90`, `$NOW`, `$TO30`,
-  `$TODAY`, `$WEEK_END`. Use them for every gws window and every date in a script; never type one.
+  `$TODAY`, `$WEEK_END` and `$FROM45`. Use them for every agenda window and every date in a script; never type one.
 - The helper works out `timeZone`, `nextFree`, `freeEvenings` and `dates30` and `events90` itself: leave
   them out of your profile file. In a line, use `{free:events.json}`, `{evenings:events.json|free evening|free evenings}`,
   `{dates:events.json|birthday|birthdays}` and `{count:<file>|event|events}`.
@@ -99,8 +132,8 @@ Never write `reading.json` or `profile.json` yourself, and never `push` in the c
 - `latest @latest.json` writes `latest.json` from the file your script saved in `.work/`; it
   sets `generatedAt`, `checkedAt`, `today`, `readThrough` and `timeZone` itself. Leave out
   cancelled and declined events in it too. It also copies `endDate` (a timed event that ends
-  on a later day), `eventType` and `transparency` onto each event from `events.json`; when you
-  write `latest.json` without the helper, your script copies them itself, as the job says.
+  on a later day) onto each event from `events.json`; when you
+  write `latest.json` without the helper, your script copies it itself, as the job says.
 - One `push` at a time, never two in parallel calls. Never write over a saved answer a
   line already counted: save a new read under a new name.
 - Before `done`, `latest.json` and the report say the same things; fix a mistake by running
@@ -127,7 +160,8 @@ work out. Pick the first of these that their calendar backs:
 3. `free`: always possible when they have 3 free hours in a row on an evening or a
    weekend in the next 14 days.
 4. `calm`: only when the helper refuses `free` (evenings and weekend are full).
-Write `.work/gift.json` with the event ids only, and run `node calendar-brief/first-sort.mjs gift @gift.json`:
+Write `.work/gift.json` with the event ids only (an event with no `id` is named by its
+`startsAt`), and run `node calendar-brief/first-sort.mjs gift @gift.json`:
 `{"kind":"date","eventId":"<id>"}`, `{"kind":"clash","eventId":"<id>","eventId2":"<id>"}`,
 `{"kind":"free"}` or `{"kind":"calm"}`. The helper takes the titles, days and times from
 `events.json` itself, checks that a `date` is a birthday or an anniversary and that a
@@ -179,7 +213,7 @@ error file or a test.
 - Never put `at` or `schema` in the profile file: the helper sets them. If you find a
   mistake after `done`, say it in your answer; never touch the files.
 - Use node: Python may not be installed. Run `start` in your very first Bash call, before
-  the first gws read.
+  the first calendar read.
 - `events90` is counted by the helper from `.work/past.json` (cancelled, declined and
   all-day events left out): leave it out of your profile file.
 - A name, a title, a day or "all" goes into a line from a script variable too, never typed.
@@ -189,14 +223,16 @@ error file or a test.
 - `morePeople` is the other guests not named in `people`, counted, never 0 by hand.
 - Even on a nearly empty calendar, push 2 or 3 lines, each in its own call (the count, the
   next 7 days, what is coming up), and still work out `nextFree`.
-- On the first read, also read from midnight 90 days ago to now, with the same fields, into
+- On the first read, also read from midnight 90 days ago to now into
   `.work/past.json`, in the same Bash call as the first `push` (how many events came back):
-  `gws calendar events list ... > calendar-brief/data/.work/past.json && node calendar-brief/first-sort.mjs push '**{count:past.json|event|events}** in the last 90 days'`.
-  Leave out cancelled events and events they declined, in both reads. All-day events do
-  not count in `events90` or `perWeek`.
+  90 days are more than one ask, so ask twice, each answer one line of `past.json`:
+  `curl -s -H "$A" --get "$C/agenda" --data-urlencode "from=$FROM90" --data-urlencode "to=$FROM45" >> calendar-brief/data/.work/past.json && echo >> calendar-brief/data/.work/past.json`,
+  the same from `$FROM45` to `$NOW`, then `node calendar-brief/first-sort.mjs push '**{count:past.json|event|events}** in the last 90 days'`.
+  Leave out events they declined, in both reads (cancelled ones never come back).
+  All-day events do not count in `events90` or `perWeek`.
 - A nearly empty calendar (under 10 events in the 90 days): no averages, no busiest day,
   no work hours. Say the count, what is coming up, and stop.
-- `people`: only names the calendar gives (`displayName`), never one made from an email
+- `people`: only names the calendar gives (a guest's `name`), never one made from an email
   address.
 
 **Then write the profile** with `node calendar-brief/first-sort.mjs profile @profile.json`, in its own call before
@@ -208,7 +244,7 @@ error file or a test.
 - `people`: guests by name (never an email address) on the most events in the 90 days,
   most first; `peopleMore` the other guests.
 - `freeEvenings`: evenings (18:00 to 22:00) of the seven days from today with nothing
-  booked. `dates30`: events with `eventType` `birthday`, or all-day events titled as a
+  booked. `dates30`: all-day events titled as a
   birthday or anniversary, in the next 30 days; run that check, never write 0 without it.
 - Be gentle: no health, money or family matter in a line or a field; a doctor's
   appointment counts as an event, never by its title.
@@ -235,18 +271,21 @@ calendar in a few short sentences, with days, times and names written out.
 - **Switching an idea on as a routine**: propose it as a scheduled job for yourself, with a
   clear name, the schedule and a full prompt. The person approves it in the chat.
 
-The person may ask you to add, move or cancel an event, or to block time. Only if your way
-to the calendar can change it:
+The person may ask you to move or cancel an event, or to answer an invitation. Only when
+your Google Calendar line says this run may change events, and the event has an `id`:
 
-1. Say back exactly what you will change, and wait for their yes.
-2. Change only the event they named, never a whole repeating series when they meant one
-   day. If you cannot tell which they mean, ask.
-3. Say in plain words what you did once it is done.
+1. Say back exactly what will change.
+2. Propose it as the card your Google Calendar line shows for it (move, delete or answer,
+   such as `APP_ACTION` `google-calendar.move-event`), with that event's `id`. Only the
+   event they named, never a whole repeating series when they meant one day. If you
+   cannot tell which they mean, ask.
+3. Say in one line that it waits for their press. Cabinet changes it only when they
+   approve the card; never change an event any other way.
 
-If your way to the calendar only reads, say so in one sentence, and write the change out
-so they can make it in Google Calendar themselves.
+If your Google Calendar line says read only, or the event has no `id`, say so in one
+sentence, and write the change out so they can make it in Google Calendar themselves.
 
-A new event is different: never add it with gws, and don't ask for a yes in words. Propose
+A new event is different: never add it any other way, and don't ask for a yes in words. Propose
 it as one `ADD_EVENT` line in your ```cabinet block (your Google Calendar line shows the
 form). Cabinet shows it as a card with the day, time and place, and adds it when they press
 Add, so the card is the question. Say in one line that it waits for their press.
@@ -258,7 +297,7 @@ From the **Add to your calendar** box, the page sends one of two messages:
   `ADD_EVENT`, with the day and times they gave and no extra question.
 - "From the Add to your calendar box on my page: <their words>": a new event with clear
   details is proposed the same way. Moving, changing or deleting an event still follows the
-  steps above: say what will change and wait for their yes. Ask when something is missing.
+  steps above: say what will change and propose its card. Ask when something is missing.
 
 ## Sunday: the week ahead
 
