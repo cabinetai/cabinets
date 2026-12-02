@@ -5,6 +5,7 @@
 //                                                   END7 FROM90 TO30 OFFSET TZ. Never type a date.
 //   node <app>/first-sort.mjs start                 new data/reading.json and data/.work/
 //   node <app>/first-sort.mjs count <file>...       the exact count in each saved answer
+//   node <app>/first-sort.mjs next <file>           the next page of a paged search's last answer, or nothing
 //   node <app>/first-sort.mjs push '<line>'         add one line (single quotes: "$" stays "$")
 //   node <app>/first-sort.mjs gift @<file>          the one thing for the owner, shown while you read (here: deal, late, fake, calm):
 //                                                   {"kind":<one of CONFIG.gift.kinds>,"who","subject",
@@ -19,17 +20,16 @@
 //                                                   arrived and timeZone set here)
 //   node <app>/first-sort.mjs done                  mark the reading done, delete data/.work/
 // In a line, and in a string of the profile file:
-//   {count:<file>|one|many}  the exact count and its word ("1 event", "4 events"); a +triage list
-//                      asked for --max 20 is {count:<file>@20|..} (40 when left out), and a full
-//                      list says "at least".
+//   {count:<file>|one|many}  the exact count and its word ("1 event", "4 events"); when the last
+//                      saved answer has a next page (a Gmail search's next), it says "at least".
 //   {sum:<file>}       the sum of a JSON list of amounts your script saved, such as
 //                      ["₪289.00","₪200.00"]; each amount must be written in a saved answer.
 //   {free:<file>}      Calendar: the first free stretch of 3 hours or more from now.
 //   {evenings:<file>}  Calendar: free evenings (18:00 to 22:00) in the next 7 days.
 //   {dates:<file>|one|many}  Calendar: birthdays and anniversaries in the next 30 days.
 // A money amount typed straight into a line must be written, as it is, in a saved answer.
-// A <file> is relative to data/.work/: a saved +triage or messages list answer, a --page-all
-// answer (one JSON page per line), a calendar events answer, or empty (= 0).
+// A <file> is relative to data/.work/: a saved Gmail search answer ({"results":[...]}), the pages
+// of one search (one JSON answer per line), a calendar events answer, or empty (= 0).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,8 +74,9 @@ function savedText() {
   return fs.readdirSync(workDir).filter((f) => !/^profile|^latest|\.(m?js|py|sh)$/i.test(f)).map((f) => {
     try {
       const t = fs.readFileSync(path.join(workDir, f), "utf8");
-      // Only what gws wrote: Gmail and Calendar answers carry these keys.
-      return /"(messages|snippet|payload|items|body)"\s*:/.test(t) ? t : "";
+      // Only what Gmail or Calendar answered: a search (results, snippet), a thread (messages,
+      // bodyText) or a calendar answer (items) carries these keys.
+      return /"(messages|results|snippet|bodyText|payload|items|body)"\s*:/.test(t) ? t : "";
     } catch { return ""; }
   }).join("\n");
 }
@@ -115,22 +116,19 @@ function eventsOf(name) {
 function timeZoneOf(name) { for (const p of pagesOf(name)) if (p && typeof p.timeZone === "string") return p.timeZone; return ""; }
 
 /** The exact count in one saved answer: { n, more } where more means there is more than counted. */
-function countFile(spec) {
-  const atSign = spec.lastIndexOf("@");
-  const name = atSign > 0 ? spec.slice(0, atSign) : spec;
-  const max = atSign > 0 ? Number(spec.slice(atSign + 1)) || 40 : 40;
-  let n = 0, more = false, capped = false;
+function countFile(name) {
+  let n = 0, more = false;
   for (const p of pagesOf(name)) {
-    let list = Array.isArray(p) ? p : p.messages || p.items || p.threads || p.events || [];
-    if (!Array.isArray(list)) fail(`${name} has no list in it`);
+    if (p && p.error) fail(`${name} holds a failed answer (${p.code || p.error}): run that search again and save it again`);
+    let list = Array.isArray(p) ? p : p && (p.results || p.messages || p.items || p.threads || p.events);
+    // An answer with no list (an empty object, an outside error) is a failure, never zero.
+    if (!Array.isArray(list)) fail(`${name} has no list in it: run that search again and save it again`);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
     list = list.filter((e) => !(e && typeof e === "object" && (e.status === "cancelled" || allDay(e) || declined(e))));
     n += list.length;
-    more = !!(p && p.nextPageToken);
-    // gws gmail +triage stops at --max and says nothing more: a full list is a cap.
-    if (p && !Array.isArray(p) && "query" in p && list.length >= max) capped = true;
+    more = !!(p && (p.next || p.nextPageToken));
   }
-  return { n, more: more || capped };
+  return { n, more };
 }
 function withWord(n, more, one, many) {
   const num = (more ? "at least " : "") + n.toLocaleString("en-US");
@@ -316,7 +314,7 @@ function giftOf(g) {
   }
   if (out.since) {
     const d = gmailDate(out.since);
-    if (!d) fail(`since "${out.since}" is not a date: copy the Date header or internalDate`);
+    if (!d) fail(`since "${out.since}" is not a date: copy the date as the saved answer wrote it`);
     if (d.getTime() > Date.now() + 5 * 60000 || d.getTime() < Date.now() - 60 * DAY) fail("since must be a day in the last 60 days");
     out.since = iso(d);
   }
@@ -415,6 +413,9 @@ if (cmd === "window") {
   console.log("reading started; save answers in " + path.relative(process.cwd(), workDir));
 } else if (cmd === "count") {
   for (const spec of args) { const c = countFile(spec); console.log(`${spec}: ${c.n}${c.more ? " (there is more than this)" : ""}`); }
+} else if (cmd === "next") {
+  const last = pagesOf(args[0]).pop();
+  process.stdout.write(last && last.next ? String(last.next) : "");
 } else if (cmd === "push") {
   lockReading();
   const r = fs.existsSync(readingFile) ? readJson(readingFile) : fail("run start first");
