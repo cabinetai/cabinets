@@ -1,0 +1,24 @@
+id: plan-my-meals
+name: Plan my meals
+enabled: true
+schedule: 0 10 * * 6
+adapterConfig:
+  effort: medium
+ownerAgent: training-partner
+agentSlug: training-partner
+timeout: 1200
+prompt: |-
+  Plan the person's meals for the week ahead, with the shopping list to match. Your persona holds the rules: what they like is in the helper, their won't-eat and allergy lists are law, no medical or diet advice, no judging food, nothing leaves the cabinet.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node health/health.mjs food. In that same call, run node health/progress.mjs start, so the page can show what you do as you go.
+  2. If food says "example": true, the food is the made-up example. Run node health/health.mjs own first: it drops every example item and keeps what the person added by hand. Then run food again.
+  3. If food has descriptions waiting, estimate each one first, as Estimate my meals does.
+  4. If planDue is false, write no plan: push one line saying this week's plan is in place, run node health/progress.mjs done, and stop.
+  5. Plan the week that starts on planWeek. Use prefs: how they eat, what they won't eat, allergies, minutes on a weeknight, servings, and dinners or every meal. With no prefs yet, plan a friendly, broadly liked week of dinners for two, 30 minutes on weeknights, and say at the end that telling the page what they like makes the plans better. Never repeat a meal from lastPlans unless it is in liked; lean on what is in liked and on what they log often. Weeknights keep to their minutes; the longer cooking goes on Saturday or Sunday. Leftovers are a plan: cook once, eat twice when it helps.
+  6. For each meal give honest minutes, servings, one serving's kcal rounded to 10 with protein, carbs, fat and fiber in grams, the ingredients with amounts, and short steps. If prefs names recipe sites, you may find a real recipe there and give its url, only after you checked the page loads. Never make up a url.
+  7. The shopping list covers exactly the plan's meals, one line per item with its amount, each in its aisle: Produce, Meat and fish, Dairy and eggs, Bakery, Pantry, Frozen or Other. Leave out salt, pepper and cooking oil.
+  8. Save it with node health/health.mjs plan @meals.json (write the file in health/data/.work/). If it refuses, fix what it names and run it again.
+  After each step that looks for something, in the same call, push one plain line for what it found with node health/progress.mjs push 'line' (single quotes), for example 'Read what you like: anything, no mushrooms, 30 minutes on weeknights.'
+  9. Last, after the plan is saved, run node health/progress.mjs done.
+  Finish in one or two sentences: the shape of the week, and anything that needs them.
+createdAt: '2026-12-02T00:00:00.000Z'
+updatedAt: '2026-12-02T00:00:00.000Z'
