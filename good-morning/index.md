@@ -1,7 +1,7 @@
 ---
 title: Morning Brief
 created: '2026-08-13T00:00:00Z'
-modified: '2026-10-29T00:00:00Z'
+modified: '2026-12-01T00:00:00Z'
 tags: [morning, briefing, email, calendar, generic, flagship]
 order: 1
 ---
@@ -11,11 +11,12 @@ One morning page from the apps you pick: mail, calendar, money, whatever you add
 
 ## What you get
 
-The first time you open the **Report** app, it lists every app you connected to
-Cabinet and you pick the ones you want. At 07:00 a routine reads those apps and writes
-one page with a short section per app: what arrived in your mail, what today holds
-in your calendar, what happened to your money, what moved in your repos or channels.
-Each section ends in one honest line. Most of them, most days, say "nothing needs you."
+The first time you open the **Report** app, it lists the apps you connected to
+Cabinet, already ticked. **Show more** lists every other app Cabinet can connect, each
+with a Connect button. At 07:00 a routine reads the apps you picked and writes one page
+with a short section per app: what arrived in your mail, what today holds in your
+calendar, what happened to your money, what moved in your repos or channels. Each
+section holds only what matters. Most of them, most days, say "Nothing needs you."
 
 The page grows with you. Connect something new and the page names it with an
 **Add to my mornings** button; tick it and tomorrow's report has one more section.
@@ -36,8 +37,8 @@ morning takes its place.
 
 ## Connecting things
 
-Everything connects from Integrations in Cabinet. Each app has its own page there that
-says what it needs and walks you through it, and you do each one once. The report only
+Connect an app from the list on the Report page, or from Integrations in Cabinet. Cabinet
+walks you through each one, and you do each one once. The report only
 ever includes apps you picked that are actually connected, and its last section always says in
 one line what it looked at and what it couldn't reach, so a quiet report is never hiding
 a broken connection.
