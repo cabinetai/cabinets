@@ -1,0 +1,1183 @@
+<!doctype html>
+<!--
+  Job Hunt: the page the cabinet opens on.
+
+  For one person looking for a job: the jobs ready to apply to, their applications by stage, the replies and quiet
+  applications that need a follow-up, interviews with a company brief and their own prep notes, and the job links they
+  saved. Two pages: Home (the family home: the next job to apply to in the hero, then boxes) and CV (their own CV beside
+  the one tailored for a job, line by line, each line with the lines it came from, and the post's gaps listed).
+
+  Where the data comes from: hunt/data/latest.json, written by the Job Coach through node hunt/hunt.mjs and by the
+  person through hunt/server/main.mjs. The page never sends anything: an email goes out from the chat, after an OK there.
+  family-b.css, family-b.js: Layout B (top row, strip, example or own, Update now), copied from .github/family (edit there).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Job Hunt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="family-b.css" />
+<link rel="stylesheet" href="family-kit.css" />
+<style>
+  /* Job Hunt's theme: a warm stone desk with a touch of plum, a deep plum band, one plum accent through band and boxes.
+     Status colors carry meaning only: amber waits, rose is a gap or a line that needs you, plum is met or done. */
+  :root {
+    --serif: "Newsreader", Georgia, "Times New Roman", serif;
+    --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --cab-serif: "Instrument Serif", Georgia, serif;
+    --canvas: #ece8e6; --page: #ffffff; --panel: #f6f2f1; --panel-2: #efe9e8; --line: #e9e5dc; --line-2: #d8d0ce;
+    --ink: #221a1f; --ink-2: #43373e; --ink-3: #65585f;
+    --band-top: #2a1726; --band-low: #3b2236; --band-ink: #f7eff4; --band-ink-2: #dccbd6;
+    --accent: #7d3a64; --accent-ink: #662e51; --accent-tint: #f5e7ef; --accent-light: #f2b9d8;
+    --wait: #7d5205; --wait-tint: #f8ecd4; --bad: #9b2c1f; --bad-tint: #f8e3dd;
+    --cab: #7d3a64;
+    --shadow-1: 0 1px 2px rgba(42, 23, 38, .05), 0 6px 18px -12px rgba(42, 23, 38, .2);
+    --shadow-2: 0 2px 4px rgba(42, 23, 38, .05), 0 16px 34px -18px rgba(42, 23, 38, .3);
+    --radius: 20px;
+  }
+
+
+
+  /* The top row, the strip, the run line and the reading view are the family's (family-b.css). Job Hunt keeps its own
+     few differences: the ask pill and tabs size as before, shadows in its plum, reading ticks in its accent. */
+  .gsearch { flex: 1; }
+  .gsearch:focus-within { box-shadow: 0 1px 1px rgba(42, 23, 38, .25), 0 1px 3px 1px rgba(42, 23, 38, .12); }
+  .pages { min-width: auto; }
+  .cchip, .upd { box-shadow: 0 1px 2px rgba(42, 23, 38, .08); }
+  .read-lines li .icon { color: var(--accent); }
+
+  /* ── Hero band (Home only) ── */
+  .hero { position: relative; overflow: hidden; padding: 24px clamp(20px, 2.6vw, 36px) 26px; border-radius: 24px; color: var(--band-ink); background: linear-gradient(168deg, var(--band-top) 0%, var(--band-low) 100%); }
+  .hero .btn.ghost { min-height: 44px; padding: 10px 16px; font-size: 15px; background: rgba(255, 255, 255, .12); border-color: transparent; color: #fff; }
+  .hero .btn.primary:hover:not([disabled]) { background: #f7cfe4; border-color: #f7cfe4; }
+  /* The left column (greeting, headline, summary, the one action); the job on the right. */
+  .hl-main { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.45fr); gap: 0 44px; align-items: start; }
+  .hl-main.solo { grid-template-columns: minmax(0, 1fr); }
+  .hl-main.solo .lead { max-width: 60ch; }
+  .hl-left { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .hero h2 { margin: 0; font-family: var(--serif); font-size: clamp(34px, 3.6vw, 50px); line-height: 1.04; font-weight: 600; letter-spacing: -.02em; font-variation-settings: "opsz" 120; }
+  .hero h2 em { font-style: normal; color: inherit; }
+  .hero .lead { margin: 12px 0 0; max-width: 40ch; font-size: 17px; color: var(--band-ink-2); }
+  .hl-go { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* The next job, flat on the band: its title, company and close, then what the post asks for, met or a gap. */
+  .job-obj { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .jo-top { display: flex; align-items: center; gap: 12px; margin: 0; }
+  .jo-top .who { min-width: 0; }
+  .jo-top .who b { display: block; font-size: 16px; color: #fff; }
+  .jo-top .who > span { display: block; font-size: 14px; color: var(--band-ink-2); }
+  .jo-top .pos { margin-inline-start: auto; font-size: 13.5px; font-weight: 600; color: var(--band-ink-2); white-space: nowrap; }
+  .hero .ini { background: rgba(242, 185, 216, .16); color: var(--accent-light); }
+  .jo-title { margin: 2px 0 0; font: 600 clamp(22px, 2.1vw, 27px)/1.25 var(--serif); letter-spacing: -.01em; color: #fff; }
+  .jo-label { margin: 6px 0 0; font-size: 13.5px; font-weight: 700; color: var(--band-ink-2); }
+  .musts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .musts li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px 8px; padding: 9px 0; box-shadow: inset 0 -1px 0 rgba(247, 239, 244, .12); }
+  .musts li:last-child { box-shadow: none; }
+  .musts .mk { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: rgba(242, 185, 216, .18); color: var(--accent-light); }
+  .musts .mk .icon { width: 16px; height: 16px; stroke-width: 2.4; }
+  .musts .gap .mk { background: rgba(242, 165, 151, .2); color: #f4b0a3; }
+  .musts b { font-size: 15.5px; font-weight: 700; color: #fff; }
+  .musts .d { display: flex; gap: 5px; font-size: 14px; color: var(--band-ink-2); min-width: 0; }
+  .musts .d > span { flex: none; }
+  .musts .d .linkb { min-width: 0; }
+  .linkb { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-align: start; }
+  .hero .linkb { color: var(--band-ink); font-weight: 600; }
+  .jo-src { margin: 0; font-size: 13.5px; color: var(--band-ink-2); }
+  .jo-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .jo-empty { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 16px; color: var(--band-ink-2); }
+  .jo-empty b { color: var(--band-ink); }
+  .jo-empty .icon { flex: none; width: 44px; height: 44px; padding: 11px; border-radius: 12px; background: rgba(242, 185, 216, .16); color: var(--accent-light); }
+
+  /* ── Shared pieces ── */
+  .ini { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--accent-tint); color: var(--accent-ink); font-size: 14px; font-weight: 800; letter-spacing: .02em; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: var(--panel-2); color: var(--ink-2); }
+  .tag.ok { background: var(--accent-tint); color: var(--accent-ink); }
+  .tag.wait { background: var(--wait-tint); color: var(--wait); }
+  .tag.bad { background: var(--bad-tint); color: var(--bad); }
+  .dtile { display: grid; place-items: center; width: 40px; height: 44px; flex: none; border-radius: 10px; background: var(--panel); line-height: 1; }
+  .dtile.soon { background: var(--accent-tint); } .dtile.soon small, .dtile.soon b { color: var(--accent-ink); }
+  textarea.field { resize: vertical; line-height: 1.5; }
+  select.field { width: auto; min-height: 38px; padding: 6px 30px 6px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; appearance: none; background: var(--page) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2365585f' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
+
+  /* ── The grid of boxes (Home) ── */
+  .lane-head h3 { margin: 0; font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: -.015em; white-space: nowrap; }
+  .prow { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 20px; }
+  .prow:hover { background: var(--panel); }
+  .prow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 0; }
+  .t { flex: 1; min-width: 0; }
+  .t b, .t > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .t b { font-size: 15.5px; font-weight: 700; }
+  .t > span { font-size: 14px; color: var(--ink-3); }
+  .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 20px; min-height: 64px; }
+  .line .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+  .line .btn { min-height: 38px; padding: 6px 13px; font-size: 14px; border-radius: 10px; }
+  .t > span.two { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  @container (max-width: 470px) { .line { grid-template-columns: auto minmax(0, 1fr); } .line > .acts { grid-column: 2; justify-content: flex-start; } }
+  .more { display: flex; justify-content: flex-start; padding: 4px 12px 12px; }
+  .more button { min-height: 40px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--accent-ink); font-size: 14px; font-weight: 700; }
+  .more button:hover { background: var(--accent-tint); }
+  /* Applications: the stages as one bar, from the jobs' own stages */
+  .stagebar { padding: 4px 20px 10px; }
+  .sb-track { display: flex; gap: 3px; height: 10px; border-radius: 999px; overflow: hidden; background: var(--panel-2); }
+  .sb-track i { display: block; min-width: 4px; }
+  .sb-track .s-applied { background: #9a5f86; } .sb-track .s-interview { background: var(--accent); } .sb-track .s-offer { background: #3f1d33; } .sb-track .s-closed { background: #857a80; }
+  .sb-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
+  .sb-key li { display: inline-flex; align-items: center; gap: 6px; }
+  .sb-key i { width: 10px; height: 10px; border-radius: 3px; }
+  .sb-key b { font-weight: 700; color: var(--ink); }
+  .rows .closed .t b { color: var(--ink-3); }
+  /* Interviews: a row opens its brief and prep notes */
+  .iv-open { padding: 0 20px 16px 72px; display: flex; flex-direction: column; gap: 10px; }
+  .iv-open h4 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
+  .brief { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .brief li { font-size: 14.5px; color: var(--ink); }
+  .brief a { color: var(--accent-ink); font-weight: 600; font-size: 13.5px; text-underline-offset: 3px; display: inline-block; padding: 2px 0; }
+  .prep { min-height: 110px; }
+  .stat { font-size: 13px; color: var(--ink-3); min-height: 18px; }
+  /* Saved listings: paste a link */
+  .paste { display: flex; gap: 8px; padding: 2px 20px 10px; }
+  .paste .field { flex: 1; min-width: 0; }
+
+  /* ── CV page: a title on the desk, what the post asks for, then her CV beside the tailored one, line by line ── */
+  .page-head .ph { flex: 1 1 360px; min-width: 0; }
+  .page-head .sub { margin: 6px 0 0; color: var(--ink-2); font-size: 15.5px; max-width: 70ch; }
+  .jobpick { display: flex; flex-wrap: wrap; gap: 6px; }
+  .jobpick button { min-height: 40px; padding: 6px 14px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .6); color: var(--ink-2); font-size: 14px; font-weight: 600; }
+  .jobpick button:hover { background: var(--page); color: var(--ink); }
+  .jobpick button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .sheet { border-radius: var(--radius); background: var(--page); box-shadow: var(--shadow-1); overflow: hidden; scroll-margin-top: 16px; }
+  .sheet-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 18px 20px 6px; }
+  .sheet-head h2 { margin: 0; font: 600 21px/1.2 var(--serif); letter-spacing: -.015em; }
+  .sheet-head .sp { flex: 1; }
+  .sheet-head p { margin: 0; flex-basis: 100%; font-size: 13.5px; color: var(--ink-3); }
+  .asks { list-style: none; margin: 0; padding: 4px 20px 16px; display: grid; gap: 0; }
+  .asks li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .asks li:last-child { border-bottom: 0; }
+  .asks .mk { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--accent-tint); color: var(--accent-ink); }
+  .asks .gap .mk { background: var(--bad-tint); color: var(--bad); }
+  .asks .mk .icon { width: 16px; height: 16px; stroke-width: 2.4; }
+  .asks b { font-weight: 700; font-size: 15.5px; }
+  .asks .d { font-size: 14px; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  .asks .d .linkb { color: var(--accent-ink); font-weight: 600; min-height: 28px; }
+  .pair-head, .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 24px; padding: 0 20px; }
+  .pair-head { padding-top: 8px; padding-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--ink-3); }
+  .sec-name { margin: 0; padding: 14px 20px 4px; font: 600 17px/1.2 var(--serif); color: var(--ink-2); border-top: 1px solid var(--line); }
+  .pair { padding-top: 8px; padding-bottom: 8px; scroll-margin-top: 80px; transition: background .4s ease; }
+  .pair.hl { background: var(--accent-tint); }
+  .src { margin: 0; padding: 7px 0; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; color: var(--ink-2); }
+  .src span { display: block; }
+  .src small { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+  .mine { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .ed { width: 100%; min-width: 0; margin: 0; padding: 7px 10px; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); font-size: 15.5px; line-height: 1.55; display: block; resize: none; overflow: hidden; min-height: 44px; transition: background .15s ease; }
+  .ed:hover { background: var(--panel-2); }
+  .ed:focus { outline: 2px solid var(--accent); outline-offset: 0; background: var(--page); }
+  .ro { display: block; padding: 7px 10px; font-size: 15.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .lnote { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; color: var(--ink-3); padding-inline-start: 10px; }
+  .lnote .flag { color: var(--bad); font-weight: 600; }
+  .unused { list-style: none; margin: 0; padding: 2px 20px 16px; }
+  .unused li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; color: var(--ink-2); }
+  .unused li:last-child { border-bottom: 0; }
+  .unused small { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+  .sendbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 16px 20px; }
+  .sendbar p { margin: 0; flex: 1 1 280px; font-size: 14.5px; color: var(--ink-2); }
+  .sheet-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 20px 22px 22px; color: var(--ink-2); }
+  .sheet-empty p { margin: 0; flex: 1 1 260px; }
+
+  /* ── Editing the layout ── */
+  .editbar { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 5px 5px 16px; border-radius: 999px; background: #f3eaee; border: 1px solid #dccbd4; box-shadow: var(--shadow-2); }
+  .grid.editing .box { position: relative; overflow: visible; cursor: grab; user-select: none; outline: 2px dashed #bfaeb7; outline-offset: 5px; box-shadow: 0 14px 30px -18px rgba(42, 23, 38, .32); }
+  .box.lifted { z-index: 30; box-shadow: 0 26px 50px -18px rgba(42, 23, 38, .42); }
+
+  /* ── Footer ── */
+
+  /* ── Ideas ── */
+  .drawer { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: flex-end; background: rgba(34, 20, 30, .4); }
+  .panel { width: min(460px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--page); box-shadow: -24px 0 60px -24px rgba(34, 20, 30, .4); outline: none; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; padding: 10px 12px 10px 18px; border-radius: 12px; font-weight: 600; font-size: 15px; box-shadow: var(--shadow-2); transition: opacity .2s ease, transform .2s ease; z-index: 50; max-width: calc(100% - 40px); pointer-events: none; }
+  .toast.show:has(button) { pointer-events: auto; }
+  .toast button { min-height: 36px; padding: 4px 12px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .16); color: #fff; font-weight: 700; }
+  .toast button:hover { background: rgba(255, 255, 255, .26); }
+  @media (prefers-reduced-motion: no-preference) { #page.enter > * { animation: rise .24s cubic-bezier(.23, 1, .32, 1); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* ── On a phone: one column ── */
+  @media (max-width: 860px) {
+    .hl-main { grid-template-columns: minmax(0, 1fr); row-gap: 20px; }
+    .pair-head { display: none; } .pair { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .src { padding: 4px 0 0; } .src small::before { content: "From your CV: "; }
+  }
+  @media (max-width: 720px) {
+    .wrap { padding: 12px 16px 110px; } .main { gap: 18px; }
+    .foot-link { display: none; }
+    .hero { padding: 18px 18px 20px; } .hero h2 { font-size: 31px; } .hero .lead { font-size: 16px; margin-top: 8px; }
+    .hl-go { margin-top: 16px; width: 100%; } .hl-go .btn { flex: 1 1 100%; white-space: normal; text-align: center; }
+    .jo-title { font-size: 20px; } .job-obj { gap: 8px; } .jo-top .pos { display: none; }
+    .musts .d { white-space: normal; } .musts .linkb { display: inline-block; min-height: 44px; padding: 10px 0; margin: -10px 0; }
+    .jo-acts .btn { flex: 1 1 auto; }
+    .from { margin-inline-start: 20px; }
+    .prow, .line { padding-inline: 16px; }
+    .line { grid-template-columns: auto minmax(0, 1fr); } .line > .acts { grid-column: 1 / -1; justify-content: flex-start; padding-inline-start: 52px; }
+    .btn, .btn.small, .line .btn, .lane-head .btn, .more button, .jobpick button, .toast button, select.field { min-height: 44px; }
+    .paste { padding-inline: 16px; flex-wrap: wrap; } .paste .btn { flex: 1 1 100%; }
+    .iv-open { padding-inline: 16px; } .brief a { min-height: 44px; padding: 12px 0; }
+    .stagebar { padding-inline: 16px; }
+    .foot { flex-wrap: wrap; } .cab-sign { margin-inline-start: 30px; }
+    .page-head h1 { font-size: 30px; } .pair, .pair-head, .sec-name { padding-inline: 16px; } .asks, .unused { padding-inline: 16px; }
+    .asks .d .linkb { min-height: 44px; min-width: 44px; padding-inline: 4px; } .sendbar { padding-inline: 16px; } .sendbar .btn { flex: 1 1 100%; }
+    .toast { bottom: 92px; }
+  }
+  .cv-pick { display: grid; gap: 4px; max-width: min(100%, 28rem); min-width: 0; }
+  .cv-pick select { width: 100%; min-width: 0; }
+  .more.row-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+  .row-pages span { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .row-pages button:disabled { opacity: .45; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cab" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M5 9h14M5 15h14M10.5 6h3M10.5 12h3M10.5 18h3" /></symbol>
+  <symbol id="i-brief" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18" /></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5L12 13l8.5-6.5" /></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" /></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4M9 12h7M9 16h5" /></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+  <symbol id="i-gap" viewBox="0 0 24 24"><path d="M6 12h12" /></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" /></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10.5 13.5" /><path d="M21 3l-6.5 18-4-7.5L3 9.5z" /></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4.3L3 9" /><path d="M3 4v5h5" /><path d="M4 13a8 8 0 0 0 14.7 4.3L21 15" /><path d="M21 20v-5h-5" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></symbol>
+</svg>
+
+<div class="wrap">
+  <main class="main">
+    <header class="gbar" id="gbar">
+      <span class="gbar-brand"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg><span class="gbar-app">Job Hunt</span></span>
+      <nav class="pages" id="pages" aria-label="Job Hunt pages"></nav>
+      <div class="header-actions">
+        <form class="gsearch" id="ask" autocomplete="off">
+          <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+          <label for="askText" class="sr">Ask the Job Coach about a job</label>
+          <input id="askText" maxlength="300" placeholder="Ask about a job" />
+          <button type="submit" class="go">Ask</button>
+        </form>
+        <div class="runbox" id="runbox" data-cabinet-pdf="skip"></div>
+      </div>
+    </header>
+    <div class="strip" id="strip" hidden>
+      <div class="st-main" id="st-main"></div>
+      
+    </div>
+    <div class="runline bad" id="read-problem" role="status" hidden><span id="read-problem-text"></span> <button type="button" class="btn" data-act="retry-data">Retry loading</button></div>
+    <p class="runline" id="runline" role="status" aria-live="polite" hidden></p>
+    <section class="reading" id="reading" aria-live="polite" hidden></section>
+    <section class="hero" id="hero" aria-label="Your job hunt today"></section>
+    <div class="editbar" id="editbar" role="region" aria-label="Editing your layout" hidden>
+      <p class="hint" id="edit-hint">Drag a box to move it. Pull its corner to change its size.</p>
+      <button type="button" class="btn" data-act="undo" id="undo-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo</button>
+      <button type="button" class="btn quiet" data-act="reset-layout">Reset to default</button>
+      <button type="button" class="btn primary" data-act="edit-done"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>Done</button>
+    </div>
+    <section class="grid" id="grid" aria-label="Your job hunt"></section>
+    <div id="page" hidden></div>
+    <footer class="foot">
+      <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+      <p>Nothing is sent without your OK.</p>
+      <button type="button" class="foot-link" id="edit-start" data-act="edit-start">Edit layout</button>
+      <span class="cab-sign"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg>made in your <span class="cab-word">cabinet</span></span>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer" id="drawer" data-act="ideas-close" hidden>
+  <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="ideas-title" tabindex="-1">
+    <div class="panel-head">
+      <div><h3 id="ideas-title">Ideas for your applications</h3><p>One tap asks the Job Coach. The answer comes in the chat.</p></div>
+      <button type="button" class="x" data-act="ideas-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
+    </div>
+    <div class="panel-body" id="ideas-body"></div>
+  </aside>
+</div>
+<div class="toast" id="say" role="status" aria-live="polite"></div>
+<script type="application/json" id="sample-data">
+{"sample":true,"anchor":"2026-11-26","note":"The Sample. The page moves every day in it to this week; nothing here is saved.","person":{"name":"Maya Chen [DEMO]","city":"Chicago"},"cv":{"from":"Your Google Drive: Maya Chen CV","lines":[{"id":"c1","section":"Summary","text":"Operations coordinator with eight years in shipping and office operations in Chicago."},{"id":"c2","section":"Experience","text":"Operations Coordinator, Lakeshore Parcel Co. [DEMO], Chicago. March 2021 to now."},{"id":"c3","section":"Experience","text":"Coordinate daily schedules for 3 warehouse teams of 40 people across two shifts."},{"id":"c4","section":"Experience","text":"Ran the move of our returns desk to a new building in 6 weeks, with no missed pickups."},{"id":"c5","section":"Experience","text":"Built the team's shared project tracker in a spreadsheet; 12 managers use it every week."},{"id":"c6","section":"Experience","text":"Lead weekly calls with 9 vendors and keep the notes and follow-ups."},{"id":"c7","section":"Experience","text":"Cut late pickups from 14 a month to 3 by reworking the driver schedule with dispatch."},{"id":"c8","section":"Experience","text":"Office Coordinator, Harlow Office Supply [DEMO], Chicago. June 2018 to February 2021."},{"id":"c9","section":"Experience","text":"Ordered supplies and booked rooms for an office of 60."},{"id":"c10","section":"Experience","text":"Planned the yearly sales meeting for 120 people, on budget two years running."},{"id":"c11","section":"Experience","text":"Trained 5 new front desk staff."},{"id":"c12","section":"Skills","text":"Scheduling, vendor management, budgets, spreadsheets, meeting notes, process write-ups."},{"id":"c13","section":"Skills","text":"Spanish, conversational."},{"id":"c14","section":"Education","text":"B.A. in Communications, Midland State University [DEMO], 2018."},{"id":"c15","section":"Education","text":"Project management certificate, Lakeview Community College [DEMO], 2024."}],"imported":"2026-10-14T14:00:00.000Z"},"notes":[{"id":"n1","text":"I want to move from operations into project management."},{"id":"n2","text":"I kept the budget for the returns desk move myself, and we finished under it."},{"id":"n3","text":"I volunteer as the scheduling lead for a neighborhood food pantry on Saturdays, since 2022."}],"jobs":[{"id":"gable-reed-coord","company":"Gable & Reed Insurance [DEMO]","title":"Project Coordinator","city":"Chicago","stage":"closed","saved":"2026-10-14T15:00:00Z","link":"https://careers.gablereed.example/jobs/project-coordinator","applied":"2026-10-14","from":"Saved from the web","stageBy":"Maya Chen [DEMO]","stageOn":"2026-11-06"},{"id":"saltbox-studios-pm","company":"Saltbox Studios [DEMO]","title":"Production Project Manager","city":"Chicago","stage":"applied","saved":"2026-10-20T16:00:00Z","link":"https://saltboxstudios.example/careers/production-project-manager","applied":"2026-10-20","from":"Saved from the web"},{"id":"fenwick-bay-events","company":"Fenwick Bay Events [DEMO]","title":"Event Project Coordinator","city":"Chicago","stage":"interview","saved":"2026-10-26T14:00:00Z","link":"https://fenwickbay.example/jobs/event-project-coordinator","applied":"2026-10-26","from":"Saved from the web","stageBy":"Maya Chen [DEMO]","stageOn":"2026-11-13"},{"id":"prairie-line-ops","company":"Prairie Line Transit [DEMO]","title":"Operations Project Manager","city":"Chicago","stage":"interview","saved":"2026-10-29T15:30:00Z","link":"https://prairielinetransit.example/careers/operations-project-manager","applied":"2026-10-29","from":"Saved from the web"},{"id":"marlow-finch-coord","company":"Marlow & Finch Architects [DEMO]","title":"Project Coordinator","city":"Chicago","stage":"applied","saved":"2026-11-02T15:00:00Z","link":"https://marlowfinch.example/studio/jobs/project-coordinator","applied":"2026-11-02","from":"Saved from the web"},{"id":"quarry-hill-pm","company":"Quarry Hill Foods [DEMO]","title":"Project Manager","city":"Chicago","stage":"applied","saved":"2026-11-10T16:00:00Z","link":"https://quarryhillfoods.example/careers/project-manager","applied":"2026-11-10","from":"Saved from the web"},{"id":"larkspur-dental-ops","company":"Larkspur Dental Group [DEMO]","title":"Office Operations Lead","city":"Evanston","stage":"applied","saved":"2026-11-19T15:00:00Z","link":"https://larkspurdental.example/jobs/office-operations-lead","applied":"2026-11-19","from":"Saved from the web"},{"id":"riverbend-health-pm","company":"Riverbend Health [DEMO]","title":"Project Manager, Patient Operations","city":"Chicago","stage":"saved","saved":"2026-11-19T18:00:00Z","link":"https://jobs.riverbendhealth.example/openings/project-manager-patient-operations","closes":"2026-12-04","applyTo":"careers@riverbendhealth.example","from":"Saved from the web","post":{"text":"Project Manager, Patient Operations\nRiverbend Health [DEMO], Chicago, on site\nWe are looking for a project manager to run projects across our clinics' front desks, scheduling and supply teams.\nWhat you will do\nPlan and run projects from kickoff to close, with clear timelines.\nKeep vendors, clinic leads and staff on the same page.\nReport progress to the operations director every week.\nWhat you need\n3+ years coordinating projects across several teams\nExperience keeping a shared project plan or tracker up to date\nExperience in a healthcare setting\nNice to have\nA project management certificate\nSpanish\nHow to apply\nSend your CV and a short cover letter to careers@riverbendhealth.example by Friday, December 4.","must":[{"id":"m1","text":"3+ years coordinating projects across several teams"},{"id":"m2","text":"Experience keeping a shared project plan or tracker up to date"},{"id":"m3","text":"Experience in a healthcare setting"}]},"cv":{"made":"2026-11-20T15:10:00.000Z","lines":[{"id":"s1","text":"Operations coordinator moving into project management, with eight years of keeping teams, vendors and schedules on track in Chicago.","from":["c1","n1"],"section":"Summary","check":[]},{"id":"e1","text":"Operations Coordinator, Lakeshore Parcel Co. [DEMO], Chicago. March 2021 to now.","from":["c2"],"section":"Experience","check":[]},{"id":"e2","text":"Ran the move of our returns desk to a new building in 6 weeks with no missed pickups, and kept its budget.","from":["c4","n2"],"section":"Experience","check":[]},{"id":"e3","text":"Keep the shared project tracker for our site; 12 managers use it every week.","from":["c5"],"section":"Experience","hand":{"by":"Maya Chen [DEMO]","on":"2026-11-24"},"check":[]},{"id":"e4","text":"Coordinate daily schedules for 3 warehouse teams of 40 people across two shifts.","from":["c3"],"section":"Experience","check":[]},{"id":"e5","text":"Lead weekly calls with 9 vendors, with the notes and follow-ups after each call.","from":["c6"],"section":"Experience","check":[]},{"id":"e6","text":"Cut late pickups from 14 a month to 3 by reworking the driver schedule.","from":["c7"],"section":"Experience","check":[]},{"id":"e7","text":"Office Coordinator, Harlow Office Supply [DEMO], Chicago. June 2018 to February 2021.","from":["c8"],"section":"Experience","check":[]},{"id":"e8","text":"Planned the yearly sales meeting for 120 people, on budget two years running.","from":["c10"],"section":"Experience","check":[]},{"id":"k1","text":"Project tracking, scheduling, vendor management, budgets and process write-ups.","from":["c12","c5"],"section":"Skills","check":[]},{"id":"k2","text":"Spanish, conversational.","from":["c13"],"section":"Skills","check":[]},{"id":"d1","text":"Project management certificate, Lakeview Community College [DEMO], 2024.","from":["c15"],"section":"Education","check":[]},{"id":"d2","text":"B.A. in Communications, Midland State University [DEMO], 2018.","from":["c14"],"section":"Education","check":[]}],"letter":[{"id":"p1","text":"I am applying for the Project Manager, Patient Operations role at Riverbend Health, as I move from operations into project management.","from":["n1","post"],"check":[]},{"id":"p2","text":"At Lakeshore Parcel Co. I coordinate daily schedules for 3 warehouse teams, and I ran the move of our returns desk in 6 weeks with no missed pickups.","from":["c2","c3","c4"],"check":[]},{"id":"p3","text":"I keep the shared project tracker that 12 managers use every week, and I lead weekly calls with 9 vendors.","from":["c5","c6"],"check":[]},{"id":"p4","text":"I have not worked in a clinic yet. I would bring the same care for schedules and people to your front desks and supply teams.","from":["n1","c3"],"check":[]}],"matches":[{"must":"m1","from":["c3","c4"]},{"must":"m2","from":["c5"]}]}},{"id":"kestrel-lane-coord","company":"Kestrel Lane Logistics [DEMO]","title":"Project Coordinator","city":"Chicago, hybrid","stage":"saved","saved":"2026-11-23T16:00:00Z","link":"https://kestrellane.example/careers/project-coordinator","closes":"2026-12-11","applyTo":"jobs@kestrellane.example","from":"Saved from the web","post":{"text":"Project Coordinator\nKestrel Lane Logistics [DEMO], Chicago, hybrid\nOur regional team moves freight for stores across the Midwest. We need a coordinator to keep our projects on schedule.\nWhat you will do\nKeep project schedules and budgets up to date.\nRun the weekly vendor meeting and send the notes.\nSpot delays early and help fix them.\nWhat you need\n2+ years in logistics or shipping\nComfortable running vendor meetings\nStrong spreadsheet skills\nHow to apply\nEmail your CV and a cover letter to jobs@kestrellane.example before December 11.","must":[{"id":"m1","text":"2+ years in logistics or shipping"},{"id":"m2","text":"Comfortable running vendor meetings"},{"id":"m3","text":"Strong spreadsheet skills"}]},"cv":{"made":"2026-11-23T17:00:00.000Z","lines":[{"id":"s1","text":"Operations coordinator with eight years in shipping and office operations in Chicago.","from":["c1"],"section":"Summary","check":[]},{"id":"e1","text":"Operations Coordinator, Lakeshore Parcel Co. [DEMO], Chicago. March 2021 to now.","from":["c2"],"section":"Experience","check":[]},{"id":"e2","text":"Lead weekly calls with 9 vendors and keep the notes and follow-ups.","from":["c6"],"section":"Experience","check":[]},{"id":"e3","text":"Cut late pickups from 14 a month to 3 by reworking the driver schedule with dispatch.","from":["c7"],"section":"Experience","check":[]},{"id":"e4","text":"Coordinate daily schedules for 3 warehouse teams of 40 people across two shifts.","from":["c3"],"section":"Experience","check":[]},{"id":"e5","text":"Built the team's shared project tracker in a spreadsheet, used by 12 managers every week.","from":["c5"],"section":"Experience","check":[]},{"id":"e6","text":"Office Coordinator, Harlow Office Supply [DEMO], Chicago. June 2018 to February 2021.","from":["c8"],"section":"Experience","check":[]},{"id":"k1","text":"Spreadsheets, scheduling, vendor management, budgets and meeting notes.","from":["c12"],"section":"Skills","check":[]},{"id":"d1","text":"Project management certificate, Lakeview Community College [DEMO], 2024.","from":["c15"],"section":"Education","check":[]},{"id":"d2","text":"B.A. in Communications, Midland State University [DEMO], 2018.","from":["c14"],"section":"Education","check":[]}],"letter":[{"id":"p1","text":"I am applying for the Project Coordinator role at Kestrel Lane Logistics.","from":["n1","post"],"check":[]},{"id":"p2","text":"At Lakeshore Parcel Co. I cut late pickups from 14 a month to 3 by reworking the driver schedule.","from":["c2","c7"],"check":[]},{"id":"p3","text":"I lead weekly calls with 9 vendors and keep the notes and follow-ups.","from":["c6"],"check":[]}],"matches":[{"must":"m1","from":["c2","c3"]},{"must":"m2","from":["c6"]},{"must":"m3","from":["c5","c12"]}]}},{"id":"tallgrass-civic-pm","company":"Tallgrass Civic Fund [DEMO]","title":"Program Project Manager","city":"Chicago","stage":"saved","saved":"2026-11-24T17:00:00Z","link":"https://tallgrassfund.example/about/jobs/program-project-manager","applyTo":"hiring@tallgrassfund.example","from":"Saved from the web","post":{"text":"Program Project Manager\nTallgrass Civic Fund [DEMO], Chicago\nWe fund neighborhood programs across Chicago and help them run well.\nWhat you will do\nPlan our yearly grantee gathering and our spring workshops.\nKeep each program's plan, budget and dates in one place.\nWrite the quarterly report for our funders.\nWhat you need\nExperience planning events or programs for 100+ people\nExperience managing a budget\nGrant reporting experience\nNice to have\nVolunteer experience in the community\nHow to apply\nSend your CV and a one page letter to hiring@tallgrassfund.example. Open until filled.","must":[{"id":"m1","text":"Experience planning events or programs for 100+ people"},{"id":"m2","text":"Experience managing a budget"},{"id":"m3","text":"Grant reporting experience"}]},"cv":{"made":"2026-11-24T18:00:00.000Z","lines":[{"id":"s1","text":"Operations coordinator moving into project management, with eight years of planning and running work in Chicago.","from":["c1","n1"],"section":"Summary","check":[]},{"id":"e1","text":"Planned the yearly sales meeting for 120 people, on budget two years running.","from":["c10"],"section":"Experience","check":[]},{"id":"e2","text":"Kept the budget for our returns desk move and finished under it.","from":["n2"],"section":"Experience","check":[]},{"id":"e3","text":"Operations Coordinator, Lakeshore Parcel Co. [DEMO], Chicago. March 2021 to now.","from":["c2"],"section":"Experience","check":[]},{"id":"e4","text":"Built the team's shared project tracker; 12 managers use it every week.","from":["c5"],"section":"Experience","check":[]},{"id":"e5","text":"Office Coordinator, Harlow Office Supply [DEMO], Chicago. June 2018 to February 2021.","from":["c8"],"section":"Experience","check":[]},{"id":"v1","text":"Scheduling lead for a neighborhood food pantry on Saturdays, since 2022.","from":["n3"],"section":"Volunteering","check":[]},{"id":"d1","text":"Project management certificate, Lakeview Community College [DEMO], 2024.","from":["c15"],"section":"Education","check":[]}],"letter":[{"id":"p1","text":"I am applying for the Program Project Manager role at Tallgrass Civic Fund.","from":["n1","post"],"check":[]},{"id":"p2","text":"I planned the yearly sales meeting for 120 people, on budget two years running.","from":["c10"],"check":[]},{"id":"p3","text":"Since 2022 I have been the scheduling lead for a neighborhood food pantry on Saturdays.","from":["n3"],"check":[]}],"matches":[{"must":"m1","from":["c10"]},{"must":"m2","from":["c10","n2"]}]}},{"id":"oriel-home-ops","company":"Oriel Home Goods [DEMO]","title":"Operations Project Manager","city":"Remote, US","stage":"saved","saved":"2026-11-25T19:00:00Z","link":"https://orielhome.example/jobs/operations-project-manager","closes":"2026-12-18","applyTo":"talent@orielhome.example","from":"Saved from the web","post":{"text":"Operations Project Manager\nOriel Home Goods [DEMO], Remote, US\nWe sell furniture and home goods online and ship from two warehouses.\nWhat you will do\nRun projects that make our warehouses faster.\nWork with carriers on delivery times.\nLead a small team of coordinators.\nWhat you need\n5+ years in operations\nExperience with online order fulfillment\nExperience leading a team\nHow to apply\nSend your CV to talent@orielhome.example by December 18.","must":[{"id":"m1","text":"5+ years in operations"},{"id":"m2","text":"Experience with online order fulfillment"},{"id":"m3","text":"Experience leading a team"}]}}],"mail":[{"id":"quarry-reply","job":"quarry-hill-pm","kind":"reply","who":"Lucia Benton [DEMO]","subject":"Phone screen next week?","at":"2026-11-24T21:30:00.000Z","text":"Thanks for applying. Could you do a 30 minute phone screen next week? Send two or three times that work.","from":"Your Gmail"},{"id":"prairie-invite","job":"prairie-line-ops","kind":"invite","who":"Sam Okafor [DEMO]","subject":"Interview for Operations Project Manager","at":"2026-11-19T19:05:00.000Z","text":"Could you meet us on a video call on Tuesday, December 1 at 10 AM?","from":"Your Gmail"},{"id":"larkspur-confirm","job":"larkspur-dental-ops","kind":"confirmation","who":"Larkspur Dental Group [DEMO]","subject":"Your application","at":"2026-11-19T15:10:00.000Z","text":"Thanks for applying. We review applications every two weeks.","from":"Your Gmail"},{"id":"saltbox-no","job":"saltbox-studios-pm","kind":"rejection","who":"Saltbox Studios [DEMO]","subject":"About your application","at":"2026-11-18T14:40:00.000Z","text":"Thank you for your time. We moved forward with other candidates for this role.","from":"Your Gmail"},{"id":"fenwick-invite","job":"fenwick-bay-events","kind":"invite","who":"Rhea Castillo [DEMO]","subject":"Second interview at our office","at":"2026-11-12T17:20:00.000Z","text":"We would like you to meet the team in person on Thursday, December 3.","from":"Your Gmail"},{"id":"quarry-confirm","job":"quarry-hill-pm","kind":"confirmation","who":"Quarry Hill Foods [DEMO]","subject":"Application received","at":"2026-11-10T16:30:00.000Z","text":"We received your application for Project Manager.","from":"Your Gmail"},{"id":"marlow-confirm","job":"marlow-finch-coord","kind":"confirmation","who":"Marlow & Finch Architects [DEMO]","subject":"Thanks for applying","at":"2026-11-02T15:20:00.000Z","text":"We received your application for Project Coordinator.","from":"Your Gmail"},{"id":"saltbox-confirm","job":"saltbox-studios-pm","kind":"confirmation","who":"Saltbox Studios [DEMO]","subject":"Application received","at":"2026-10-20T16:10:00.000Z","text":"Thank you for applying. Our team reads every application.","from":"Your Gmail"},{"id":"gable-confirm","job":"gable-reed-coord","kind":"confirmation","who":"Gable & Reed Insurance [DEMO]","subject":"We got your application","at":"2026-10-14T15:05:00.000Z","text":"Thanks for applying for Project Coordinator. We will be in touch.","from":"Your Gmail"}],"interviews":[{"id":"prairie-line-video","job":"prairie-line-ops","at":"2026-12-01T16:00:00.000Z","kind":"video","with":"Sam Okafor [DEMO], operations director","where":"Video call, link in the invite","from":"Your Google Calendar","brief":[{"text":"Prairie Line Transit runs bus routes across the north and west suburbs from four depots.","url":"https://prairielinetransit.example/about","site":"About Prairie Line Transit"},{"text":"The role reports to the operations director and runs projects between planning and the depots.","url":"https://prairielinetransit.example/careers/operations-project-manager","site":"The job post"},{"text":"It is opening a fifth depot next spring and is moving its schedules to a new planning system.","url":"https://prairielinetransit.example/news/new-depot","site":"News: a fifth depot"}],"prep":"Ask how projects move from planning to the depots.\nBring the returns desk move as my main story.\nAsk what the first 90 days look like.","prepBy":"Maya Chen [DEMO]","prepOn":"2026-11-24"},{"id":"fenwick-bay-office","job":"fenwick-bay-events","at":"2026-12-03T15:30:00.000Z","kind":"in person","with":"Rhea Castillo [DEMO] and the events team","where":"Fenwick Bay Events [DEMO], 3rd floor, Hollis Avenue","from":"Your Google Calendar","brief":[],"prep":""}]}
+</script>
+<script src="family-b.js"></script>
+<script>
+(function () {
+  "use strict";
+  var cab = window.cabinet && window.cabinet.files ? window.cabinet : null;
+  var APP = "hunt", AGENT = "job-coach", HERE = null, ROLE = "owner";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // Demo files keep their [DEMO] tag on disk; on screen the Example chip says it. Only text between tags changes.
+  function undemo(h) { return String(h).replace(/(^|>)([^<]*)/g, function (m, a, t) { return a + t.replace(/\s*\[DEMO\]\s*/g, function (x) { return /^\s/.test(x) && /\s$/.test(x) ? " " : ""; }); }); }
+  var plain = function (x) { return String(x || "").replace(/\s*\[DEMO\]\s*/g, " ").replace(/\s+([,.])/g, "$1").trim(); };
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function icon(id) { return '<svg class="icon" aria-hidden="true"><use href="#' + id + '" /></svg>'; }
+  function initials(name) { return plain(name).replace(/&/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0] || ""; }).join("").toUpperCase(); }
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  /* Days are YYYY-MM-DD strings; the sums are done at noon UTC so no clock change moves a day. */
+  function today() { var n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function at(d) { return new Date(d + "T12:00:00Z"); }
+  function addDays(d, n) { return new Date(at(d).getTime() + n * 86400000).toISOString().slice(0, 10); }
+  function weekday(d) { return (at(d).getUTCDay() + 6) % 7; }
+  function monday(d) { return addDays(d, -weekday(d)); }
+  function between(a, b) { return Math.round((at(b) - at(a)) / 86400000); }
+  function localDay(iso) { var t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  var FMT_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  var FMT_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  var FMT_CLOCK = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+  function short(d) { return (d.slice(0, 4) === today().slice(0, 4) ? FMT_DAY : FMT_YEAR).format(at(d)); }
+  function dshort(d) { return DAYS[weekday(d)] + ", " + short(d); }
+  /** "today", "yesterday", "Monday" this week, or the date. */
+  function dayWord(iso) { var d = localDay(iso), n = today(); return d === n ? "today" : d === addDays(n, -1) ? "yesterday" : d >= monday(n) ? LONG[weekday(d)] : dshort(d); }
+  /** When a post closes: "today", "tomorrow", a weekday within the week, or the date. */
+  function closeWord(d) { var n = between(today(), d); return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 && n <= 6 ? LONG[weekday(d)] : dshort(d); }
+  function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+
+  var S = { person: { name: "" }, cv: { lines: [] }, notes: [], hunt: [], mail: [], interviews: [], sample: true, loaded: false, exampleData: false, ownView: false, lastTry: null,
+    reading: null, readShown: 0, readStartedAt: null, sawReading: false, conns: null, running: false, runErr: "", sawRun: false, runFrom: 0, readFloor: 0, updated: null,
+    page: "home", jid: "", cvj: "", land: "", editing: false, layout: null, undo: [], need: {}, px: {}, ideas: false, route: null, openIv: {}, busy: false };
+  var SAMPLE = JSON.parse($("sample-data").textContent);
+
+  function canWrite() { return !!cab && !S.sample && ROLE !== "viewer"; }
+  /** Why the Job Coach can't be asked from here, or "" when it can. */
+  function noAsk() { return S.sample ? "This is the sample. Press Update now to read your own." : !cab ? "Open this in Cabinet to ask the Job Coach." : ROLE === "viewer" ? "Only the owner and editors can ask the Job Coach." : ""; }
+  function apply(l) { S.updated = l.updated || null; S.person = l.person || { name: "" }; S.cv = l.cv && Array.isArray(l.cv.lines) ? l.cv : { lines: [] }; ["notes", "mail", "interviews"].forEach(function (k) { S[k] = Array.isArray(l[k]) ? l[k] : []; }); S.hunt = Array.isArray(l.jobs) ? l.jobs : []; }
+  /* The sample is written for the week of its anchor; every day moves to this week, and nothing past lands after now. */
+  var DAY_KEYS = { closes: 1, applied: 1, stageOn: 1, followedOn: 1, prepOn: 1, on: 1 }, TIME_KEYS = { saved: 1, at: 1, made: 1, imported: 1, updated: 1, done: 1 };
+  function useSample() {
+    var shift = between(monday(SAMPLE.anchor), monday(today())), now = Date.now();
+    var l = JSON.parse(JSON.stringify(SAMPLE));
+    (function walk(o, inIv) {
+      if (Array.isArray(o)) { o.forEach(function (x) { walk(x, inIv); }); return; }
+      if (!o || typeof o !== "object") return;
+      Object.keys(o).forEach(function (k) {
+        var v = o[k];
+        if (typeof v === "string" && DAY_KEYS[k] && /^\d{4}-\d\d-\d\d$/.test(v)) o[k] = addDays(v, shift);
+        else if (typeof v === "string" && (TIME_KEYS[k] || (k === "on" && v.length > 10)) && !Number.isNaN(Date.parse(v))) { var m = Date.parse(v) + shift * 86400000; o[k] = new Date(inIv && k === "at" ? m : Math.min(m, now - 60000)).toISOString(); }
+        else if (v && typeof v === "object") walk(v, inIv || k === "interviews");
+      });
+    })(l, false);
+    S.sample = true; apply(l);
+  }
+
+  var sayTimer, undoFn = null;
+  function say(text, undo) {
+    var el = $("say"); undoFn = undo || null;
+    el.innerHTML = "<span>" + esc(text) + "</span>" + (undo ? '<button type="button" id="say-undo">Undo</button>' : "");
+    el.classList.add("show"); clearTimeout(sayTimer); sayTimer = setTimeout(function () { el.classList.remove("show"); undoFn = null; }, undo ? 9000 : 5000);
+  }
+  $("say").addEventListener("click", function (e) { if (e.target.id === "say-undo" && undoFn) { var f = undoFn; undoFn = null; $("say").classList.remove("show"); f(); } });
+
+  /* The page's own server (hunt/server/main.mjs) writes what the person does by hand. */
+  function serverUrl(route) { var p = ((HERE && HERE.cabinetPath) || "") + "/" + APP; return "/api/app-server/run/" + p.split("/").map(encodeURIComponent).join("/") + "/~/" + route; }
+  function send(route, body) {
+    // keepalive: a save already sent still lands when the page reloads or closes under it.
+    return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; }, function () { return { ok: false, j: {} }; }); })
+      .then(function (x) {
+        if (x.ok) return x.j;
+        if (x.j.code === "app-not-allowed" && window.parent !== window) window.parent.postMessage({ cabinet: "app-not-allowed" }, location.origin);
+        say(x.j.code === "app-not-allowed" ? "Cabinet needs permission to run this template. Open the Allow banner above the template. If it is missing, reload Cabinet and try again." : x.j.error || "That did not save. Try again.");
+        return null;
+      }, function () { say("That did not save. Try again."); return false; });
+  }
+  // One write at a time, in the order pressed: a press made while the last one is still answering waits its turn.
+  var queue = Promise.resolve();
+  function post(route, body) {
+    if (!canWrite()) return Promise.resolve(false);
+    var mine = queue.then(function () { S.busy = true; return send(route, body); }).then(function (j) { S.busy = false; if (j && j.latest) { apply(j.latest); return true; } return false; }, function () { S.busy = false; return false; });
+    queue = mine; return mine;
+  }
+  /* Asks go to the Job Coach in the chat. The page claims only that it asked. Resolves true once it is in a chat. */
+  function ask(text, done) {
+    var why = noAsk(); if (why) { say(why); return Promise.resolve(false); }
+    return cab.ask(text, { agent: AGENT }).then(function (r) { var sent = !!(r && r.conversationId); say(sent ? done : "It is in the chat box. Press Send there."); return sent; }, function (e) { say((e && e.message) || "The chat did not open. Try again."); return false; });
+  }
+
+  /* ── The hunt, the same way the helper works it out ── */
+  function job(id) { return S.hunt.filter(function (j) { return j.id === id; })[0] || null; }
+  function source(id) { return id === "post" ? null : (id[0] === "c" ? S.cv.lines : S.notes).filter(function (x) { return x.id === id; })[0] || null; }
+  function srcLabel(id) { return id === "post" ? "The job post" : (id[0] === "c" ? "Line " : "Your note ") + id.slice(1); }
+  function ready() { var d = today(); return S.hunt.filter(function (j) { return j.stage === "saved" && j.post && j.cv && j.cv.lines.length && !j.asked && !(j.closes && j.closes < d); }).sort(function (a, b) { return (a.closes || "9999").localeCompare(b.closes || "9999") || String(a.saved).localeCompare(String(b.saved)); }); }
+  function gapsOf(j) { return !j || !j.post ? [] : j.post.must.filter(function (m) { return !(j.cv && j.cv.matches.some(function (x) { return x.must === m.id; })); }); }
+  function matchOf(j, mid) { return j.cv && j.cv.matches.filter(function (x) { return x.must === mid; })[0]; }
+  function lastWord(j) { var d = j.applied || localDay(j.saved); S.mail.forEach(function (m) { if (m.job === j.id && localDay(m.at) > d) d = localDay(m.at); }); if (j.followedOn && j.followedOn > d) d = j.followedOn; return d; }
+  function followUps() {
+    var rows = [], d = today();
+    S.mail.forEach(function (m) {
+      if (m.done) return; var j = job(m.job); if (!j || j.stage === "closed") return;
+      if (m.kind === "reply") rows.push({ kind: "reply", id: m.id, job: j, mail: m, at: m.at });
+      else if (m.kind === "invite" && !S.interviews.some(function (v) { return v.job === j.id && Date.parse(v.at) >= Date.parse(m.at); })) rows.push({ kind: "invite", id: m.id, job: j, mail: m, at: m.at });
+      else if (m.kind === "rejection") rows.push({ kind: "rejection", id: m.id, job: j, mail: m, at: m.at });
+    });
+    S.hunt.forEach(function (j) {
+      if (j.stage !== "applied" || rows.some(function (r) { return r.job === j; })) return;
+      var from = lastWord(j), q = between(from, d);
+      if (q >= 14) rows.push({ kind: "quiet", id: j.id, job: j, days: q, since: from, asked: !!(j.follow && localDay(j.follow.on) >= from) });
+    });
+    var order = { rejection: 0, invite: 1, reply: 2, quiet: 3 };
+    return rows.sort(function (a, b) { return order[a.kind] - order[b.kind] || String(b.at || "").localeCompare(String(a.at || "")) || (b.days || 0) - (a.days || 0); });
+  }
+  function upcoming() { var now = Date.now(); return S.interviews.filter(function (v) { return Date.parse(v.at) >= now; }).sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); }); }
+
+  /* ── Layout B, shared with every template (family-b.js): the top row, the strip, example or own, Update now ──
+     None of this template's connections is needed (all are better-with), so nothing has to be connected first: the
+     routine also reads dropped files. The entries follow .cabinet; a needed entry's key would go in `needs`. The data
+     loads through this page's own load() (below): in the own view the person's own CV and what they added stay. The
+     person's jobs are S.hunt; S.jobs is family-b's list of Cabinet routines. */
+  var B = FamilyB({
+    S: S, cab: function () { return cab; }, app: function () { return APP; }, role: function () { return ROLE; },
+    page: function () { return S.page; }, render: function () { render(); }, say: function (t) { say(t); },
+    tabs: [["home", "Home"], ["cv", "CV"]],
+    askForm: "ask", askInput: "askText", askPlaceholders: ["Ask about a job", "Ask…"],
+    ownKey: "job-hunt-own@1", job: "read-job-mail", needs: [],
+    connect: [
+      { key: "mail", ids: ["gmail", "outlook"] },
+      { key: "cal", ids: ["google-calendar"] },
+      { key: "drive", ids: ["google-drive"] },
+    ],
+    names: { gmail: "Gmail", outlook: "Outlook", "google-calendar": "Google Calendar", "google-drive": "Google Drive" },
+    exampleName: function () { return plain(S.sample ? SAMPLE.person && SAMPLE.person.name : S.person.name); }, exampleWords: "a made-up job seeker.",
+    load: function () { return load(); },
+    reading: { title: "Reading your job mail", lead: "Replies, invites and interviews from what you connected. About a minute. You don't need to do anything." },
+  });
+  function example() { return B.example(); }
+  function goOwn() { B.goOwn(); }
+  function canRun() { return B.canRun(); }
+  function failureInfo() { return B.failure(); }
+  function failButtons(primary) { return B.failButtons(primary); }
+  /** The hunt without the example's items, as node hunt/hunt.mjs own leaves it. */
+  function ownOnly(l) {
+    var tagged = function (o) { return /\[DEMO\]/.test(JSON.stringify(o || "")); };
+    var jobs = (l.jobs || []).filter(function (j) { return !tagged(j); }), ids = {}; jobs.forEach(function (j) { ids[j.id] = 1; });
+    var mine = !tagged(l.cv);
+    return { updated: null, person: { name: "" }, cv: mine && l.cv ? l.cv : { lines: [] }, notes: mine ? l.notes || [] : [], jobs: jobs,
+      mail: (l.mail || []).filter(function (m) { return !tagged(m) && ids[m.job]; }), interviews: (l.interviews || []).filter(function (v) { return !tagged(v) && ids[v.job]; }) };
+  }
+
+  function hello() { var h = new Date().getHours(); return '<p class="hello"><b>Good ' + (h < 12 ? "morning" : h < 18 ? "afternoon" : "evening") + ".</b> " + dshort(today()) + ".</p>"; }
+  /** The job in the hero: the one opened with Next, else the ready one closing first. */
+  function heroJob() { var r = ready(), j = S.jid && job(S.jid); return j && r.indexOf(j) >= 0 ? j : r[0] || null; }
+  function paintHero() {
+    var r = ready(), j = heroJob(), interview = upcoming()[0], title, lead, go = "", solo = false, fail = example() && canRun() ? failureInfo() : null;
+    // A first update from the example that did not work is the page's main fact until it is tried again.
+    if (fail) { solo = true; r = []; j = null; title = esc(fail.head); lead = esc(fail.why) + " The example stays until an update works."; go = '<div class="hl-go">' + failButtons(true) + "</div>"; }
+    else if (!S.sample && !S.cv.lines.length && !S.hunt.length) {
+      // Their own hunt with nothing in it yet: every line the Job Coach writes comes from their CV, so that comes first.
+      solo = true; title = "Your CV is not in yet";
+      lead = "Drop it in the cv folder, or name the file in your Google Drive. Every line the Job Coach writes for a job comes from it.";
+      if (canWrite()) go = '<div class="hl-go"><button type="button" class="btn primary" data-act="import-cv">' + icon("i-doc") + "Bring in my CV</button></div>";
+    } else if (r.length) {
+      title = "<em>" + plural(r.length, "job is", "jobs are") + "</em> ready to apply to";
+      lead = j.closes ? esc(plain(j.company)) + "'s post closes <b>" + esc(closeWord(j.closes)) + "</b>." : esc(plain(j.company)) + "'s post has no closing date.";
+      go = '<div class="hl-go"><button type="button" class="btn primary" data-act="review" data-job="' + esc(j.id) + '">' + icon("i-doc") + "Review the CV for " + esc(plain(j.company)) + "</button></div>";
+    } else if (interview && job(interview.job)) {
+      var employer = job(interview.job);
+      solo = true;
+      title = "Interview with <em>" + esc(plain(employer.company)) + "</em>";
+      lead = esc([plain(employer.title), dshort(localDay(interview.at)) + " at " + FMT_CLOCK.format(new Date(interview.at)),
+        interview.with ? "With " + plain(interview.with) : "", interview.where].filter(Boolean).join(". ")) + ".";
+      go = '<div class="hl-go"><button type="button" class="btn primary" data-act="show-interview" data-id="' + esc(interview.id) + '">' + icon("i-cal") + "Review interview</button></div>";
+    } else {
+      var waiting = S.hunt.filter(function (x) { return x.stage === "saved" && !x.asked; }).length;
+      title = "Nothing is ready to apply to yet";
+      lead = waiting ? plural(waiting, "saved job is", "saved jobs are") + " waiting for a tailored CV." : "Paste a job link in Saved listings to start.";
+      if (canWrite() && !waiting) go = '<div class="hl-go"><button type="button" class="btn primary" data-act="paste-focus">' + icon("i-link") + "Paste a job link</button></div>";
+    }
+    var h = '<div class="hl-main' + (solo ? " solo" : "") + '"><div class="hl-left">' + hello() + "<h2>" + title + '</h2><p class="lead" id="lead">' + lead + "</p>" + go + "</div>" + (solo ? "" : objHtml(j, r)) + "</div>";
+    var a = document.activeElement, inHero = a && $("hero").contains(a), keep = inHero ? a.getAttribute("data-act") : null;
+    h = undemo(h); if (h === paintHero.last && $("hero").innerHTML) return;
+    $("hero").innerHTML = h; paintHero.last = h;
+    if (keep) { var b = $("hero").querySelector('[data-act="' + keep + '"]'); if (b) b.focus(); }
+  }
+  function objHtml(j, r) {
+    if (!j) return '<p class="jo-empty" id="obj">' + icon("i-doc") + "<span><b>No job is ready yet.</b> A job shows here with what its post asks for once its CV is tailored.</span></p>";
+    var pos = r.indexOf(j) + 1;
+    var h = '<article class="job-obj" id="obj" data-id="' + esc(j.id) + '" aria-label="' + esc(plain(j.title) + " at " + plain(j.company)) + '">' +
+      '<p class="jo-top"><span class="ini" aria-hidden="true">' + esc(initials(j.company)) + '</span><span class="who"><b>' + esc(j.company) + "</b><span>" + esc(j.city || "") + "</span></span>" +
+      (r.length > 1 ? '<span class="pos">' + pos + " of " + r.length + "</span>" : "") + "</p>" +
+      '<h3 class="jo-title" id="obj-title">' + esc(j.title) + "</h3>" +
+      '<p class="jo-label">What the post asks for</p><ul class="musts" id="obj-musts">' + j.post.must.map(function (m) {
+        var mt = matchOf(j, m.id), s = mt && source(mt.from[0]);
+        return mt ? '<li class="met" data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="In your CV">' + icon("i-check") + "</span><b>" + esc(m.text) + '</b><span class="d"><span>Your CV:</span><button type="button" class="linkb" data-act="cv-src" data-job="' + esc(j.id) + '" data-id="' + esc(mt.from[0]) + '">' + esc(s ? s.text : srcLabel(mt.from[0])) + "</button></span></li>"
+          : '<li class="gap" data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="A gap">' + icon("i-gap") + "</span><b>" + esc(m.text) + '</b><span class="d">A gap. It is not in your CV or notes, so it stays out.</span></li>';
+      }).join("") + "</ul>" +
+      '<p class="jo-src">From the post you saved.</p>';
+    if (r.length > 1) h += '<div class="jo-acts"><button type="button" class="btn ghost" data-act="job-next">Next job' + icon("i-right") + "</button></div>";
+    return h + "</article>";
+  }
+
+  /* ── The boxes (Home) ── */
+  function headHtml(id, title, ic, count, extra) {
+    return '<div class="lane-head"><span class="lane-icon" aria-hidden="true">' + icon(ic) + '</span><h3 id="h-' + id + '">' + esc(title) + "</h3>" +
+      (count == null ? "" : '<span class="count">' + count + "</span>") + '<span class="sp"></span>' + (extra || "") + "</div>";
+  }
+  function fromHtml(t) { return '<p class="from">' + esc(t) + "</p>"; }
+  /** An empty box says what fills it; while that service is not connected (or stopped connecting), it says so instead. */
+  function fillLine(key, filled) { return B.fillLine(key, filled); }
+  function emptyHtml(text, btn) { return '<div class="box-body"><div class="empty-state"><p>' + text + "</p>" + (btn || "") + "</div></div>"; }
+  var STAGE = { saved: "Saved", applied: "Applied", interview: "Interview", offer: "Offer", closed: "Closed" }, ORDER = { offer: 0, interview: 1, applied: 2, closed: 3 };
+  function apps() { return S.hunt.filter(function (j) { return j.stage !== "saved"; }).sort(function (a, b) { return ORDER[a.stage] - ORDER[b.stage] || String(b.applied || "").localeCompare(String(a.applied || "")); }); }
+  function stageSelect(j, w) {
+    return '<label class="sr" for="stage-' + esc(j.id) + '">Stage for ' + esc(plain(j.company)) + '</label><select class="field" id="stage-' + esc(j.id) + '" data-stage="' + esc(j.id) + '"' + (w ? "" : " disabled") + ">" +
+      ["applied", "interview", "offer", "closed"].map(function (s) { return '<option value="' + s + '"' + (j.stage === s ? " selected" : "") + ">" + STAGE[s] + "</option>"; }).join("") + "</select>";
+  }
+  var rowPages = Object.create(null);
+  function rowPage(rows, key, size) {
+    size = size || 6;
+    var start = Math.min(rowPages[key] || 0, Math.max(0, Math.ceil(rows.length / size) - 1)) * size;
+    rowPages[key] = start / size;
+    function button(label, direction, disabled) {
+      return '<button type="button" data-act="turn-page" data-list="' + esc(key) + '" data-step="' + direction + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+    }
+    return {
+      items: rows.slice(start, start + size),
+      controls: rows.length <= size ? '' : '<div class="more row-pages">' + button('Previous', -1, start === 0) +
+        '<span>' + (start + 1) + '–' + Math.min(start + size, rows.length) + ' of ' + rows.length + '</span>' +
+        button('Next', 1, start + size >= rows.length) + '</div>'
+    };
+  }
+  function drawApps() {
+    var list = apps(), w = canWrite();
+    var h = headHtml("apps", "Applications", "i-brief", list.length ? "(" + list.length + ")" : null, '<button type="button" class="btn" data-act="ideas" aria-haspopup="dialog" data-viewer-off>' + icon("i-bulb") + "Ideas</button>") + fromHtml("From your Gmail and the stages you set");
+    if (!list.length) return h + emptyHtml("No applications yet. A saved job moves here when you apply.");
+    var by = {}; ["applied", "interview", "offer", "closed"].forEach(function (s) { by[s] = list.filter(function (j) { return j.stage === s; }).length; });
+    var bar = '<div class="stagebar"><div class="sb-track" role="img" aria-label="' + esc(["applied", "interview", "offer", "closed"].map(function (s) { return STAGE[s] + " " + by[s]; }).join(", ")) + '">' + ["applied", "interview", "offer", "closed"].filter(function (s) { return by[s]; }).map(function (s) { return '<i class="s-' + s + '" style="flex:' + by[s] + '"></i>'; }).join("") + "</div>" +
+      '<ul class="sb-key" id="sb-key">' + ["applied", "interview", "offer", "closed"].map(function (s) { return '<li data-stage-n="' + s + '"><i class="s-' + s + '" style="background:' + { applied: "#9a5f86", interview: "var(--accent)", offer: "#3f1d33", closed: "#857a80" }[s] + '"></i>' + STAGE[s] + " <b>" + by[s] + "</b></li>"; }).join("") + "</ul></div>";
+    var page = rowPage(list, "apps", 6);
+    return h + '<div class="box-body">' + bar + '<ul class="rows">' + page.items.map(function (j) {
+      var d = j.applied ? "Applied " + short(j.applied) : "";
+      return '<li data-row="' + esc(j.id) + '"' + (j.stage === "closed" ? ' class="closed"' : "") + '><div class="line"><span class="ini" aria-hidden="true">' + esc(initials(j.company)) + '</span><div class="t"><b>' + esc(j.company) + "</b><span>" + esc(j.title) + ". " + esc(d.replace(/\. $/, "")) + '</span></div><div class="acts" data-viewer-off>' + stageSelect(j, w) + "</div></div></li>";
+    }).join("") + "</ul>" + page.controls + "</div>";
+  }
+  function drawFollow() {
+    var rows = followUps(), w = canWrite();
+    var h = headHtml("follow", "Follow-ups", "i-mail", rows.length ? "(" + rows.length + ")" : null) + fromHtml("From your Gmail, about the jobs you applied to");
+    if (!rows.length) return h + emptyHtml("Nothing needs a follow-up. " + fillLine("mail", "Replies, invites and applications quiet for two weeks show here."));
+    var page = rowPage(rows, "follow", 6);
+    return h + '<div class="box-body"><ul class="rows">' + page.items.map(function (r) {
+      var j = r.job, m = r.mail, t, act = "";
+      if (r.kind === "rejection") { t = "Said no " + dayWord(m.at) + ": " + m.text; act = w ? '<button type="button" class="btn" data-act="close-job" data-job="' + esc(j.id) + '">Move to closed</button>' : ""; }
+      else if (r.kind === "quiet") { t = "Quiet for " + r.days + " days, since " + short(r.since) + "."; act = w ? (r.asked ? '<span class="tag wait">In the chat for your OK</span><button type="button" class="btn" data-act="take-back" data-kind="follow" data-id="' + esc(j.id) + '">Take it back</button>' : '<button type="button" class="btn" data-act="draft-follow" data-id="' + esc(j.id) + '">' + icon("i-pen") + "Draft a follow-up</button>") : ""; }
+      else { t = plain(m.who) + (r.kind === "invite" ? " invited you " : " replied ") + dayWord(m.at) + ": " + m.text; act = w ? (m.asked ? '<span class="tag wait">In the chat for your OK</span><button type="button" class="btn" data-act="take-back" data-kind="reply" data-id="' + esc(m.id) + '">Take it back</button>' : '<button type="button" class="btn" data-act="draft-reply" data-id="' + esc(m.id) + '">' + icon("i-pen") + "Draft a reply</button>") : ""; }
+      return '<li data-row="' + esc(r.id) + '" data-kind="' + r.kind + '"><div class="line"><span class="ini" aria-hidden="true">' + esc(initials(j.company)) + '</span><div class="t"><b>' + esc(j.company) + '</b><span class="two">' + esc(t) + '</span></div><div class="acts" data-viewer-off>' + act + "</div></div></li>";
+    }).join("") + "</ul>" + page.controls + "</div>";
+  }
+  function dtile(d) { var n = between(today(), d); return '<span class="dtile' + (n >= 0 && n <= 7 ? " soon" : "") + '" role="img" aria-label="' + esc(dshort(d)) + '"><small>' + (d.slice(0, 7) === today().slice(0, 7) || n <= 7 ? DAYS[weekday(d)] : MON[at(d).getUTCMonth()]) + "</small><b>" + at(d).getUTCDate() + "</b></span>"; }
+  var MEET = { video: "Video call", phone: "Phone call", "in person": "In person" };
+  function drawInterviews() {
+    var list = upcoming(), w = canWrite();
+    var h = headHtml("interviews", "Interviews", "i-cal", list.length ? "(" + list.length + ")" : null) + fromHtml("From your Google Calendar (read-only) and the web");
+    if (!list.length) return h + emptyHtml("No interviews yet. " + fillLine("cal", "Your calendar fills this, each with a company brief."));
+    var page = rowPage(list, "interviews", 6);
+    return h + '<div class="box-body"><ul class="rows">' + page.items.map(function (v) {
+      var j = job(v.job) || { company: "", title: "" }, o = !!S.openIv[v.id], d = localDay(v.at);
+      var row = '<button type="button" class="prow" data-act="iv" data-id="' + esc(v.id) + '" aria-expanded="' + o + '" aria-controls="iv-' + esc(v.id) + '">' + dtile(d) + '<span class="t"><b>' + esc(j.company) + "</b><span>" + esc(cap(dayWord(v.at))) + " at " + FMT_CLOCK.format(new Date(v.at)) + ". " + esc(MEET[v.kind] || v.kind) + "</span></span>" + (v.brief.length ? '<span class="tag ok">Brief ready</span>' : '<span class="tag">No brief yet</span>') + "</button>";
+      var key = "p|" + v.id + "|prep", panel = "";
+      if (o) {
+        panel = '<div class="iv-open" id="iv-' + esc(v.id) + '"><p class="fine">' + esc(j.title) + '. With ' + esc(v.with) + (v.where ? ". " + esc(v.where) : "") + ".</p><h4>Company brief</h4>" +
+          (v.brief.length ? '<ul class="brief">' + v.brief.map(function (b) { return "<li>" + esc(b.text) + ' <a href="' + esc(b.url) + '" target="_blank" rel="noopener noreferrer">' + esc(b.site) + "</a></li>"; }).join("") + "</ul>"
+            : '<p class="fine">No brief yet.</p>' + (w ? '<button type="button" class="btn small" data-act="brief" data-id="' + esc(v.id) + '" data-viewer-off>' + icon("i-search") + "Ask for a brief</button>" : "")) +
+          '<h4><label for="prep-' + esc(v.id) + '">Your prep notes</label></h4>' + (w ? '<textarea class="field prep" id="prep-' + esc(v.id) + '" data-edit="' + esc(key) + '" maxlength="4000" placeholder="What to ask, the story to tell.">' + esc(val(key, v.prep)) + '</textarea><span class="stat" data-stat="p|' + esc(v.id) + '|" data-done="' + (v.prepBy ? "Saved" : "") + '" role="status" aria-live="polite"></span>' : '<p class="fine">' + (v.prep ? esc(v.prep) : "None yet.") + "</p>") + "</div>";
+      }
+      return '<li data-row="' + esc(v.id) + '">' + row + panel + "</li>";
+    }).join("") + "</ul>" + page.controls + "</div>";
+  }
+  function savedJobs() { return S.hunt.filter(function (j) { return j.stage === "saved"; }).sort(function (a, b) { return String(b.saved).localeCompare(String(a.saved)); }); }
+  function drawSaved() {
+    var list = savedJobs(), w = canWrite();
+    var h = headHtml("saved", "Saved listings", "i-mark", list.length ? "(" + list.length + ")" : null) + fromHtml("Job links you saved. Each post read from the web");
+    var form = w ? '<form class="paste" id="paste" autocomplete="off" novalidate><label for="paste-url" class="sr">Paste a job link</label><input class="field" id="paste-url" type="url" maxlength="500" placeholder="Paste a job link, https://..." /><button type="submit" class="btn">' + icon("i-link") + "Save link</button></form>" : "";
+    if (!list.length) return h + '<div class="box-body">' + form + '<div class="empty-state"><p>No saved jobs. Paste a link and the Job Coach saves the post.</p></div></div>';
+    var page = rowPage(list, "saved", 6);
+    return h + '<div class="box-body">' + form + '<ul class="rows">' + page.items.map(function (j) {
+      var tag = j.pending || !j.post ? ["wait", "Reading the post"] : j.asked ? ["wait", "In the chat for your OK"] : j.closes && j.closes < today() ? ["", "Closed"] : j.cv ? ["ok", "CV ready"] : ["", "No CV yet"];
+      var acts = "";
+      if (j.post && j.cv) acts += '<button type="button" class="btn" data-act="review" data-job="' + esc(j.id) + '">Open the CV</button>';
+      else if (j.post && w) acts += '<button type="button" class="btn" data-act="tailor" data-job="' + esc(j.id) + '">' + icon("i-pen") + "Tailor my CV</button>";
+      if (w && j.post && !j.cv && !j.asked) acts += '<button type="button" class="btn" data-act="applied" data-job="' + esc(j.id) + '">I applied</button>';
+      var name = j.company || (j.link || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0];
+      var d = j.post ? esc(j.title) + ". " + (j.closes ? "Closes " + esc(dshort(j.closes)) : "No closing date") : "Saved " + esc(dayWord(j.saved)) + ". The Job Coach reads the post.";
+      return '<li data-row="' + esc(j.id) + '"><div class="line"><span class="ini" aria-hidden="true">' + esc(initials(name)) + '</span><div class="t"><b>' + esc(name) + ' <span class="tag ' + tag[0] + '">' + tag[1] + '</span></b><span class="two">' + d + '</span></div><div class="acts">' + acts + "</div></div></li>";
+    }).join("") + "</ul>" + page.controls + "</div>";
+  }
+
+  /* ── Layout: a 12 column grid, kept per person in cabinet.mine, as on the front desk ── */
+  var COLS = 12, ROW = 64, GAP = 16, KEY = "job-hunt-layout@1";
+  var DEFAULT_LAYOUT = [
+    { id: "apps", x: 0, y: 0, w: 7, h: 7 }, { id: "follow", x: 7, y: 0, w: 5, h: 6 }, { id: "saved", x: 0, y: 7, w: 7, h: 6 }, { id: "interviews", x: 7, y: 6, w: 5, h: 5 }
+  ];
+  var BOXES = {
+    apps: { title: "Applications", draw: drawApps }, follow: { title: "Follow-ups", draw: drawFollow },
+    saved: { title: "Saved listings", draw: drawSaved }, interviews: { title: "Interviews", draw: drawInterviews }
+  };
+  // A layout saved under the plan's first box names keeps its spots.
+  var RENAMED = { applications: "apps", tracker: "apps", followups: "follow", mail: "follow", listings: "saved", calendar: "interviews" };
+  var MIN = { w: 3, h: 3 };
+  var PHONE = matchMedia("(max-width: 720px)");
+  function phone() { return PHONE.matches; }
+  function whole(n) { return typeof n === "number" && n === Math.floor(n) && n >= 0; }
+  function copyEntry(b) { var o = { id: b.id, x: b.x, y: b.y, w: b.w, h: b.h }; if (whole(b.o)) o.o = b.o; return o; }
+  function copyLayout(l) { return l.map(copyEntry); }
+  function layout() { return S.layout || DEFAULT_LAYOUT; }
+  /** A saved layout keeps only boxes the page has, on the grid; a box missing from it goes back where it starts. */
+  function cleanLayout(v) {
+    if (!Array.isArray(v)) return null;
+    var seen = {}, out = v.map(function (b) { return b && RENAMED[b.id] && !v.some(function (x) { return x && x.id === RENAMED[b.id]; }) ? Object.assign({}, b, { id: RENAMED[b.id] }) : b; }).filter(function (b) { var ok = b && BOXES[b.id] && !seen[b.id] && whole(b.x) && whole(b.y) && whole(b.w) && whole(b.h) && b.w >= 1 && b.h >= 1 && b.x + b.w <= COLS && b.h <= 40; if (ok) seen[b.id] = 1; return ok; }).map(copyEntry);
+    DEFAULT_LAYOUT.forEach(function (b) { if (!seen[b.id]) out.push(copyEntry(b)); });
+    return out;
+  }
+  function placed(source, pinId) {
+    var out = [];
+    function hits(b, y, h) { return out.some(function (o) { return b.x < o.x + o.w && o.x < b.x + b.w && y < o.y + o.h && o.y < y + h; }); }
+    var boxes = (source || layout()).slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    boxes.forEach(function (b) { if (b.id === pinId) out.push(copyEntry(b)); });
+    boxes.forEach(function (b) {
+      if (b.id === pinId) return;
+      var h = Math.max(b.h, S.need[b.id] || 0), y = b.y;
+      while (hits(b, y, h)) y++;
+      while (y > 0 && !hits(b, y - 1, h)) y--;
+      out.push({ id: b.id, x: b.x, y: y, w: b.w, h: h });
+    });
+    return out.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+  }
+  function phoneOrder(spots) {
+    var at2 = {}; layout().forEach(function (b) { at2[b.id] = b; });
+    return spots.slice().sort(function (a, b) { var oa = whole(at2[a.id].o) ? at2[a.id].o : 1e6, ob = whole(at2[b.id].o) ? at2[b.id].o : 1e6; return oa - ob || a.y - b.y || a.x - b.x; });
+  }
+  function spotIn(spots, id) { for (var i = 0; i < spots.length; i++) if (spots[i].id === id) return spots[i]; return null; }
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  var boxEls = {}, drawn = {};
+  var sizeWatch = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { if (e.target.isConnected && !drag) fitBox(e.target); }); }) : null;
+  function boxEl(id) {
+    if (!boxEls[id]) { var el = document.createElement("section"); el.className = "box"; el.id = "box-" + id; el.setAttribute("data-box", id); boxEls[id] = el; if (sizeWatch) sizeWatch.observe(el); }
+    return boxEls[id];
+  }
+  function packed(spots) {
+    var out = [], U = 4, gap = GAP / U;
+    spots.forEach(function (s) {
+      var top = 0, h = Math.ceil((S.px[s.id] || s.h * (ROW + GAP) - GAP) / U);
+      out.forEach(function (o) { if (s.x < o.x + o.w && o.x < s.x + s.w) top = Math.max(top, o.top + o.h + gap); });
+      out.push({ id: s.id, x: s.x, w: s.w, top: top, h: h });
+    });
+    return out;
+  }
+  function placeBoxes() {
+    var grid = $("grid"), stack = phone(), spots = stack ? phoneOrder(placed()) : placed(), pack = !stack && !S.editing;
+    var rows = {}; if (pack) packed(spots).forEach(function (p) { rows[p.id] = p.top + 1 + " / span " + p.h; });
+    grid.classList.toggle("stack", stack); grid.classList.toggle("editing", S.editing); grid.classList.toggle("packed", pack);
+    spots.forEach(function (s, i) {
+      var el = boxEl(s.id);
+      if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
+      el.style.gridColumn = stack ? "" : s.x + 1 + " / span " + s.w;
+      el.style.gridRow = stack ? "" : pack ? rows[s.id] : s.y + 1 + " / span " + s.h;
+      if (S.editing) { el.tabIndex = 0; el.removeAttribute("aria-labelledby"); el.setAttribute("aria-label", BOXES[s.id].title + ". Arrow keys move it. Shift and arrow keys change its size."); }
+      else { el.removeAttribute("tabindex"); el.removeAttribute("aria-label"); el.setAttribute("aria-labelledby", "h-" + s.id); }
+    });
+    return spots;
+  }
+  function paintGrid() { placeBoxes().forEach(function (s) { drawBox(boxEl(s.id)); }); }
+  function drawBox(el) {
+    var id = el.getAttribute("data-box"), html = undemo(BOXES[id].draw());
+    if (S.editing) html += '<span class="box-resize" title="Drag to resize" aria-hidden="true"></span>';
+    if (drawn[id] === html) { fitBox(el); return; }
+    var active = document.activeElement, focusKey = null;
+    if (active && el.contains(active) && active.matches("input, textarea")) return; // never redraw under someone typing
+    if (active && el.contains(active)) focusKey = [active.getAttribute("data-act") || "", active.getAttribute("data-id") || active.getAttribute("data-job") || "", active.getAttribute("data-stage") || ""];
+    el.innerHTML = html; drawn[id] = html; paintStat();
+    if (focusKey) { var b = focusKey[2] ? el.querySelector('[data-stage="' + focusKey[2] + '"]') : el.querySelector('[data-act="' + focusKey[0] + '"]' + (focusKey[1] ? '[data-id="' + focusKey[1] + '"],[data-act="' + focusKey[0] + '"][data-job="' + focusKey[1] + '"]' : "")); if (b) b.focus(); }
+    fitBox(el);
+  }
+  function rowsHeight(body) {
+    var bottom = 0;
+    [].forEach.call(body.children, function (c) { if (!c.hidden) bottom = Math.max(bottom, c.offsetTop + c.offsetHeight + (parseFloat(getComputedStyle(c).marginBottom) || 0)); });
+    return bottom + (parseFloat(getComputedStyle(body).paddingBottom) || 0);
+  }
+  function fitBox(el) {
+    var id = el.getAttribute("data-box"), body = el.querySelector(".box-body");
+    if (!body || !el.offsetWidth || phone()) return;
+    var others = 0; [].forEach.call(el.children, function (c) { if (c === body || c.hidden || c.matches(".box-resize")) return; var cs = getComputedStyle(c); others += c.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0); });
+    var px = Math.ceil(others + rowsHeight(body) + 2), need = Math.ceil((px + GAP) / (ROW + GAP));
+    if ((S.need[id] || 0) !== need || S.px[id] !== px) { S.need[id] = need; S.px[id] = px; if (!drag) placeBoxes(); }
+  }
+
+  /* Editing the layout: every change is kept at once in cabinet.mine, one save in flight, the newest change. Until Cabinet
+     answers, the change is also kept in this browser, so a reload straight after a move keeps it and sends it again. */
+  var UNSAVED = KEY + ".unsaved", toSave = null, saving = false;
+  function keepCopy(l) { try { if (l === undefined) localStorage.removeItem(UNSAVED); else localStorage.setItem(UNSAVED, JSON.stringify({ layout: l })); } catch (e) { } }
+  function savedCopy() { try { var t = localStorage.getItem(UNSAVED), v = t ? JSON.parse(t) : null; return v && v.layout; } catch (e) { return null; } }
+  function saveLayout() { if (!cab || !cab.mine || typeof cab.mine.set !== "function") { say("Open this in Cabinet to keep your layout."); return; } toSave = { layout: S.layout }; keepCopy(S.layout); flushLayout(); }
+  function flushLayout() {
+    if (saving || !toSave || !cab || !cab.mine || typeof cab.mine.set !== "function") return;
+    var next = toSave.layout; toSave = null; saving = true;
+    var done = function (ok) { saving = false; if (!toSave) keepCopy(undefined); if (!ok) say("Your layout could not be saved. It goes back to how it was next time."); flushLayout(); };
+    cab.mine.set(KEY, next).then(function () { done(true); }, function () { done(false); });
+  }
+  window.addEventListener("pagehide", flushLayout);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushLayout(); });
+  function changeLayout(next) { S.undo.push(copyLayout(layout())); if (S.undo.length > 30) S.undo.shift(); S.layout = next; saveLayout(); paintGrid(); paintEditbar(); }
+  function startEdit() { if (phone()) return; S.editing = true; S.undo = []; render(); document.querySelector('[data-act="edit-done"]').focus(); }
+  function doneEdit() { S.editing = false; S.undo = []; render(); var b = $("edit-start"); if (b) b.focus(); }
+  function paintEditbar() { $("editbar").hidden = !S.editing || S.page !== "home"; $("undo-btn").disabled = !S.undo.length; }
+  function previewWith(id, x, y, w, h) { return placed(copyLayout(layout()).map(function (b) { if (b.id === id) { b.x = x; b.y = y; b.w = w; b.h = h; } return b; }), id); }
+  function showSpots(spots) { spots.forEach(function (s) { var el = boxEls[s.id]; el.style.gridColumn = s.x + 1 + " / span " + s.w; el.style.gridRow = s.y + 1 + " / span " + s.h; }); }
+  function keepSpots(spots, pinId) {
+    var at2 = {}; spots.forEach(function (s) { at2[s.id] = s; });
+    var before = copyLayout(layout()), next = copyLayout(before).map(function (b) { var s = at2[b.id]; if (s) { b.x = s.x; b.y = s.y; if (b.id === pinId) { b.w = s.w; b.h = s.h; } } return b; });
+    var shown = function (l) { return JSON.stringify(placed(l).map(function (s) { return [s.id, s.x, s.y, s.w, s.h]; })); };
+    if (shown(next) === shown(before)) { paintGrid(); return false; }
+    var fin = placed(next); next.forEach(function (b) { b.y = spotIn(fin, b.id).y; });
+    changeLayout(next); return true;
+  }
+  function keyMove(el, d, resize) {
+    var id = el.getAttribute("data-box"); if (phone()) return;
+    var s = spotIn(placed(), id); if (!s) return;
+    if (resize) { var e0 = spotIn(layout(), id); if (keepSpots(previewWith(id, s.x, s.y, clamp(e0.w + d[0], MIN.w, COLS - s.x), clamp(e0.h + d[1], MIN.h, 40)), id)) { el.focus(); say(BOXES[id].title + " resized."); } return; }
+    for (var step = 1; step <= 40; step++) {
+      var x = clamp(s.x + d[0] * step, 0, COLS - s.w), y = Math.max(0, s.y + d[1] * step);
+      if (x === s.x && y === s.y) return;
+      if (keepSpots(previewWith(id, x, y, spotIn(layout(), id).w, spotIn(layout(), id).h), id)) { el.focus(); say(BOXES[id].title + " moved."); return; }
+      if (d[0]) return;
+    }
+  }
+  var drag = null, press = null;
+  function metrics() { var r = $("grid").getBoundingClientRect(); return { left: r.left, top: r.top, col: (r.width + GAP) / COLS, row: ROW + GAP }; }
+  function dropSpot(s) { var g = $("grid"), el = g.querySelector(".drop-spot"); if (!el) { el = document.createElement("div"); el.className = "drop-spot"; el.setAttribute("aria-hidden", "true"); g.appendChild(el); } el.style.gridColumn = s.x + 1 + " / span " + s.w; el.style.gridRow = s.y + 1 + " / span " + s.h; }
+  function beginDrag(kind, el, x, y) {
+    var id = el.getAttribute("data-box"), r = el.getBoundingClientRect(), s = spotIn(placed(), id), e0 = spotIn(layout(), id);
+    drag = { kind: kind, id: id, el: el, x0: x, y0: y, sy0: scrollY, sx: s.x, sy: s.y, w: e0.w, h: e0.h, ph: s.h, gx: x - r.left, gy: y - r.top, spots: null };
+    el.classList.add("lifted"); document.body.classList.add(kind === "size" ? "is-sizing" : "is-moving");
+    moveDrag(x, y);
+  }
+  function moveDrag(x, y) {
+    var m = metrics(), id = drag.id, tx, ty, w = drag.w, h = drag.h;
+    if (drag.kind === "move") {
+      var left = x - drag.gx, top = y - drag.gy;
+      tx = clamp(Math.round((left - m.left) / m.col), 0, COLS - w); ty = Math.max(0, Math.round((top - m.top) / m.row));
+      if (!drag.spots || drag.tx !== tx || drag.ty !== ty) { drag.tx = tx; drag.ty = ty; drag.spots = previewWith(id, tx, ty, w, h); showSpots(drag.spots); dropSpot(spotIn(drag.spots, id)); }
+      drag.el.style.transform = "translate(" + (left - (m.left + tx * m.col)) + "px," + (top - (m.top + ty * m.row)) + "px)";
+    } else {
+      w = clamp(Math.round((drag.w * m.col + x - drag.x0) / m.col), MIN.w, COLS - drag.sx);
+      h = clamp(Math.round((drag.ph * m.row + y - drag.y0 + scrollY - drag.sy0) / m.row), MIN.h, 40);
+      if (!drag.spots || drag.nw !== w || drag.nh !== h) { drag.nw = w; drag.nh = h; drag.spots = previewWith(id, drag.sx, drag.sy, w, h); showSpots(drag.spots); dropSpot(spotIn(drag.spots, id)); }
+    }
+  }
+  function endDrag(cancel) {
+    var d = drag; drag = null; if (!d) return;
+    var spot = $("grid").querySelector(".drop-spot"); if (spot) spot.remove();
+    d.el.classList.remove("lifted"); d.el.style.transform = ""; document.body.classList.remove("is-moving", "is-sizing");
+    if (cancel || !d.spots) { paintGrid(); return; }
+    if (keepSpots(d.spots, d.id)) say(BOXES[d.id].title + (d.kind === "size" ? " resized." : " moved."));
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (!S.editing || drag || e.button !== 0 || phone()) return;
+    var el = e.target.closest && e.target.closest("#grid > .box"); if (!el) return;
+    if (e.target.closest(".box-resize")) { e.preventDefault(); beginDrag("size", el, e.clientX, e.clientY); return; }
+    press = { el: el, x: e.clientX, y: e.clientY };
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (drag) { moveDrag(e.clientX, e.clientY); return; }
+    if (press && Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 10) { var p = press; press = null; beginDrag("move", p.el, p.x, p.y); moveDrag(e.clientX, e.clientY); }
+  });
+  document.addEventListener("pointerup", function () { press = null; if (drag) endDrag(false); });
+  document.addEventListener("pointercancel", function () { press = null; if (drag) endDrag(true); });
+
+  /* ── Typing in place: a tailored line, a letter line, prep notes. Each change is saved at once, one save in flight, the
+     newest value of each field. What the person typed is kept by its item's id until Cabinet has it, so a redraw from
+     an agent's change never wipes it, and a reload straight after typing sends it again. ── */
+  var EDITS = {}, PEND = {}, INFLIGHT = null, EKEY = "job-hunt.edits";
+  function val(key, saved) { return Object.prototype.hasOwnProperty.call(EDITS, key) ? EDITS[key] : saved; }
+  function keepEdits() { try { var all = Object.assign({}, INFLIGHT || {}, PEND); if (Object.keys(all).length) localStorage.setItem(EKEY, JSON.stringify({ at: (HERE && HERE.cabinetPath) || "", edits: all })); else localStorage.removeItem(EKEY); } catch (e) { } }
+  function edit(key, value) { if (!canWrite()) return; EDITS[key] = value; PEND[key] = value; keepEdits(); paintStat(); pump(); }
+  // A tailored line needs words; prep notes may be emptied.
+  function ready2(k, v) { return k[0] === "p" || String(v).trim() !== ""; }
+  function nextGroup() { var keys = Object.keys(PEND).filter(function (k) { return ready2(k, PEND[k]); }); if (!keys.length) return null; var g = keys[0].split("|").slice(0, 2).join("|") + "|"; return keys.filter(function (k) { return k.indexOf(g) === 0; }); }
+  function request(keys) {
+    var p = keys[0].split("|");
+    if (p[0] === "p") return { route: "prep", body: { id: p[1], text: PEND[keys[0]] } };
+    var set = {}; keys.forEach(function (k) { set[k.split("|")[2]] = PEND[k]; }); return { route: "line", body: { job: p[1], set: set } };
+  }
+  function pump() {
+    if (INFLIGHT) return;
+    var keys = nextGroup(); if (!keys) { paintStat(); return; }
+    var req = request(keys); INFLIGHT = {}; keys.forEach(function (k) { INFLIGHT[k] = PEND[k]; delete PEND[k]; });
+    keepEdits(); paintStat();
+    send(req.route, req.body).then(function (j) {
+      var sent = INFLIGHT; INFLIGHT = null;
+      // No answer at all (the page is closing, or the network dropped): keep it waiting, here and in this browser.
+      if (j === false) { Object.keys(sent).forEach(function (k) { if (!(k in PEND)) PEND[k] = sent[k]; }); keepEdits(); paintStat(); return; }
+      if (j && j.latest) apply(j.latest);
+      // Saved, or refused: either way the screen shows what is on disk now, unless the person typed again since.
+      Object.keys(sent).forEach(function (k) { if (EDITS[k] === sent[k] && !(k in PEND) && k !== typing()) delete EDITS[k]; });
+      keepEdits(); render(); pump();
+    });
+  }
+  // Leaving the page sends what is still waiting: every change names its item, so sending it twice is safe.
+  function flushEdits() {
+    if (!Object.keys(PEND).length || !cab) return;
+    var left = Object.keys(PEND), g;
+    while ((g = nextGroup())) { var req = request(g); try { fetch(serverUrl(req.route), { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(req.body) }); } catch (e) { } g.forEach(function (k) { delete PEND[k]; }); }
+    left.forEach(function (k) { if (!(k in PEND)) PEND[k] = EDITS[k]; });
+  }
+  window.addEventListener("pagehide", flushEdits);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushEdits(); });
+  function resumeEdits() {
+    // Only a viewer's leftovers are dropped; while the hunt is still loading they wait for the next load.
+    try { var v = JSON.parse(localStorage.getItem(EKEY) || "null"); if (!v || v.at !== ((HERE && HERE.cabinetPath) || "") || !v.edits) return; if (ROLE === "viewer") { localStorage.removeItem(EKEY); return; } if (!canWrite()) return; Object.keys(v.edits).forEach(function (k) { if (!(k in EDITS)) { EDITS[k] = v.edits[k]; PEND[k] = v.edits[k]; } }); render(); pump(); } catch (e) { }
+  }
+  function paintStat() {
+    [].forEach.call(document.querySelectorAll("[data-stat]"), function (el) {
+      var pre = el.getAttribute("data-stat"), mine = function (k) { return k.indexOf(pre) === 0; };
+      var keys = Object.keys(PEND).filter(mine), stuck = keys.filter(function (k) { return !ready2(k, PEND[k]); }), busy = INFLIGHT && Object.keys(INFLIGHT).some(mine);
+      el.textContent = busy || keys.length > stuck.length ? "Saving…" : stuck.length ? "Not saved yet: a line needs words." : el.getAttribute("data-done") || "";
+    });
+  }
+  function typing() { var a = document.activeElement; return a && a.getAttribute ? a.getAttribute("data-edit") : null; }
+  function settle(key) { if (key && !(key in PEND) && !(INFLIGHT && key in INFLIGHT) && key in EDITS) { delete EDITS[key]; render(); } }
+
+  /* ── CV page: her CV beside the one for a job, line by line ── */
+  function cvJobs() { return S.hunt.filter(function (j) { return j.cv && j.cv.lines.length; }).sort(function (a, b) { return (a.stage === "saved" ? 0 : 1) - (b.stage === "saved" ? 0 : 1) || (a.closes || "9999").localeCompare(b.closes || "9999"); }); }
+  function cvJob() { var j = S.cvj && job(S.cvj); return j || heroJob() || cvJobs()[0] || null; }
+  function srcHtml(ids, j) {
+    return '<div class="src">' + ids.map(function (id) { var s = source(id); return '<span><small>' + esc(srcLabel(id)) + "</small>" + (id === "post" ? esc(plain(j.company) + ", " + plain(j.title)) : s ? esc(s.text) : '<span class="flag">No longer in your CV</span>') + "</span>"; }).join("") + "</div>";
+  }
+  function noteHtml(ln) {
+    var bits = [];
+    if (ln.hand) bits.push('<span class="tag ok">Your words</span><span>Edited ' + esc(short(ln.hand.on)) + "</span>");
+    if (ln.check && ln.check.length) bits.push('<span class="flag">' + (ln.check[0] === "source" ? "The line it came from changed. Ask for a new version." : "Not in your CV or notes: " + esc(ln.check.join(", ")) + ".") + "</span>");
+    return bits.length ? '<p class="lnote">' + bits.join("") + "</p>" : "";
+  }
+  function pairHtml(j, part, ln, w) {
+    var key = "l|" + j.id + "|" + part + ":" + ln.id, locked = !!j.asked || j.stage !== "saved";
+    var mine = w && !locked ? '<textarea class="ed" rows="1" data-edit="' + esc(key) + '" aria-label="' + esc((part === "cv" ? "CV line " : "Letter line ") + "from " + ln.from.map(srcLabel).join(" and ")) + '" maxlength="400">' + esc(val(key, ln.text)) + "</textarea>" : '<span class="ro">' + esc(ln.text) + "</span>";
+    return '<div class="pair" id="row-' + part + "-" + esc(ln.id) + '" data-from="' + esc(ln.from.join(" ")) + '">' + srcHtml(ln.from, j) + '<div class="mine">' + mine + noteHtml(ln) + "</div></div>";
+  }
+  function cvPage() {
+    var list = cvJobs(), j = cvJob(), w = canWrite();
+    if (!j || !j.cv) {
+      var h0 = '<div class="page-head"><div class="ph"><h1>Your CV for a job</h1><p class="sub">Your CV beside the one for a job, line by line. Every line names the line of your CV it came from.</p></div></div>';
+      var want = S.cvj && job(S.cvj);
+      return h0 + '<section class="sheet"><div class="sheet-empty"><p>' + (want ? "No CV for " + esc(plain(want.company)) + " yet." : S.cv.lines.length ? "No tailored CV yet. Save a job link on Home, then press Tailor my CV." : "Your CV is not in yet. Drop it in the cv folder, or name the file in Google Drive.") + "</p>" +
+        (w ? (want && want.post ? '<button type="button" class="btn primary" data-act="tailor" data-job="' + esc(want.id) + '">' + icon("i-pen") + "Tailor my CV</button>" : !S.cv.lines.length ? '<button type="button" class="btn primary" data-act="import-cv">' + icon("i-send") + "Ask to bring it in</button>" : "") : "") + "</div></section>";
+    }
+    var used = {}; j.cv.lines.concat(j.cv.letter).forEach(function (ln) { ln.from.forEach(function (id) { used[id] = 1; }); });
+    var locked = !!j.asked || j.stage !== "saved";
+    var h = '<div class="page-head"><div class="ph"><h1 id="cv-title">Your CV for ' + esc(j.company) + '</h1><p class="sub">' + esc(j.title) + ". Your CV beside this job's, line by line" + (w && !locked ? ". Edit any line in place." : ".") + "</p></div>" +
+      (list.length > 6 ? '<label class="cv-pick">Choose a job<select class="field" id="cv-job-select">' +
+        list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x === j ? ' selected' : '') + '>' + esc(plain(x.company) + " · " + plain(x.title)) + '</option>'; }).join('') + '</select></label>' : list.length > 1 ? '<div class="jobpick" role="group" aria-label="Pick a job">' + list.map(function (x) { return '<button type="button" data-act="cv-job" data-job="' + esc(x.id) + '" aria-pressed="' + (x === j) + '">' + esc(plain(x.company)) + "</button>"; }).join("") + "</div>" : "") + "</div>";
+    // What the post asks for: each must-have, met by a line of her CV or a gap.
+    h += '<section class="sheet" id="asks" aria-labelledby="asks-h"><div class="sheet-head"><h2 id="asks-h">What the post asks for</h2><p>From the post you saved.</p></div><ul class="asks">' + j.post.must.map(function (m) {
+      var mt = matchOf(j, m.id);
+      return mt ? '<li data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="In your CV">' + icon("i-check") + "</span><b>" + esc(m.text) + '</b><span class="d"><span>Shown by</span>' + mt.from.map(function (id) { return '<button type="button" class="linkb" data-act="cv-src" data-job="' + esc(j.id) + '" data-id="' + esc(id) + '">' + esc(srcLabel(id)) + "</button>"; }).join("") + "</span></li>"
+        : '<li class="gap" data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="A gap">' + icon("i-gap") + "</span><b>" + esc(m.text) + '</b><span class="d">A gap. It is not in your CV or notes, so it stays out.</span></li>';
+    }).join("") + "</ul></section>";
+    var secs = []; j.cv.lines.forEach(function (ln) { var s = secs.filter(function (x) { return x.name === ln.section; })[0]; if (!s) secs.push((s = { name: ln.section, lines: [] })); s.lines.push(ln); });
+    var head = '<div class="pair-head" aria-hidden="true"><span>From your CV</span><span>For ' + esc(plain(j.company)) + "</span></div>";
+    h += '<section class="sheet" id="cv-sheet" aria-labelledby="cv-h"><div class="sheet-head"><h2 id="cv-h">CV</h2><span class="sp"></span><span class="stat" data-stat="l|' + esc(j.id) + '|" data-done="All changes saved" role="status" aria-live="polite"></span></div>' + head +
+      secs.map(function (s) { return '<h3 class="sec-name">' + esc(s.name) + "</h3>" + s.lines.map(function (ln) { return pairHtml(j, "cv", ln, w); }).join(""); }).join("") + "</section>";
+    if (j.cv.letter.length) h += '<section class="sheet" id="letter-sheet" aria-labelledby="letter-h"><div class="sheet-head"><h2 id="letter-h">Cover letter</h2><p>The same rule: each line names the lines of your CV or notes it came from.</p></div>' + head + j.cv.letter.map(function (ln) { return pairHtml(j, "letter", ln, w); }).join("") + "</section>";
+    var left = S.cv.lines.concat(S.notes).filter(function (s) { return !used[s.id]; });
+    if (left.length) h += '<section class="sheet" id="unused" aria-labelledby="unused-h"><div class="sheet-head"><h2 id="unused-h">Left out for this job</h2><p>From your CV and notes, not used here. Nothing is lost.</p></div><ul class="unused">' + left.map(function (s) { return "<li><small>" + esc(srcLabel(s.id)) + "</small>" + esc(s.text) + "</li>"; }).join("") + "</ul></section>";
+    // Sending: through the chat, after an OK there.
+    var bar = "";
+    if (j.stage !== "saved") bar = "<p>You applied " + (j.applied ? "on " + esc(dshort(j.applied)) : "") + ". This CV is kept as it was sent.</p>";
+    else if (j.asked) bar = "<p>In the chat for your OK. Nothing is sent until you give it.</p>" + (w ? '<button type="button" class="btn" data-act="take-back" data-kind="application" data-id="' + esc(j.id) + '">Take it back</button>' : "");
+    else if (!w) bar = "<p>" + (S.sample ? "This is the sample. Press Update now to start with your own." : "Only the owner and editors send an application.") + "</p>";
+    else if (!j.applyTo) bar = "<p>The post gives no email to apply to. Apply on their site, then mark it applied.</p>" + '<button type="button" class="btn" data-act="applied" data-job="' + esc(j.id) + '">I applied</button>';
+    else bar = "<p>Goes to " + esc(j.applyTo) + " with your CV and cover letter, only after your OK in the chat.</p>" + '<button type="button" class="btn" data-act="redo" data-job="' + esc(j.id) + '">Ask for a new version</button><button type="button" class="btn primary" data-act="send-app" data-job="' + esc(j.id) + '">' + icon("i-send") + "Send for approval</button>";
+    return h + '<section class="sheet"><div class="sendbar" id="sendbar">' + bar + "</div></section>";
+  }
+  function grow() { [].forEach.call($("page").querySelectorAll("textarea.ed"), function (t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }); }
+  function paintPage() {
+    var h = cvPage(), a = document.activeElement, inside = a && $("page").contains(a), ek = inside && a.getAttribute("data-edit"), keep = null, sel = null;
+    if (inside && !ek) keep = [a.getAttribute("data-act"), a.getAttribute("data-id") || a.getAttribute("data-job") || ""];
+    if (ek) { try { sel = [a.selectionStart, a.selectionEnd]; } catch (e) { } }
+    var html = undemo(h);
+    if (html === paintPage.last && $("page").innerHTML) { paintStat(); return; }
+    $("page").innerHTML = html; paintPage.last = html; paintStat(); grow();
+    if (ek) { var same = $("page").querySelector('[data-edit="' + ek + '"]'); if (same) { same.focus({ preventScroll: true }); if (sel && sel[0] != null) try { same.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
+    if (keep && keep[0]) { var b = $("page").querySelector('[data-act="' + keep[0] + '"]' + (keep[1] ? '[data-id="' + keep[1] + '"],[data-act="' + keep[0] + '"][data-job="' + keep[1] + '"]' : "")); if (b) b.focus(); }
+  }
+
+  /* ── Rendering ── */
+  function render() {
+    document.documentElement.setAttribute("data-role", ROLE === "viewer" ? "viewer" : "editor");
+    var home = S.page === "home";
+    B.paint();
+    $("read-problem").hidden = !readFailed;
+    if (readFailed) {
+      $("read-problem-text").textContent = "Cabinet couldn’t load your job records." + (hadRecords ? " Showing the last records loaded in this tab." : "");
+      if (!hadRecords) {
+        ["hero", "grid", "page", "reading", "editbar", "edit-start", "strip", "runline"].forEach(function (id) { $(id).hidden = true; });
+        return;
+      }
+    }
+    $("edit-start").hidden = !home; $("hero").hidden = !home; $("grid").hidden = !home; $("page").hidden = home;
+    if (home) { paintHero(); paintGrid(); } else paintPage();
+    paintEditbar();
+    if (S.ideas) paintIdeas();
+  }
+  /* Each place you open is a step in the browser's history, so Back returns to it and a reload reopens it. */
+  function where() { return S.page === "cv" ? "cv" + (S.cvj ? "/" + S.cvj + (S.land ? "/" + S.land : "") : "") : S.jid ? "job/" + S.jid : ""; }
+  // The place is also kept for this tab, because Cabinet reloads the page without its address.
+  var PLACE = "job-hunt.place";
+  function keepPlace() { try { sessionStorage.setItem(PLACE, S.route || ""); } catch (e) { } }
+  function route(push) { var r = where(), url = location.pathname + location.search + (r ? "#" + r : ""); S.route = r; try { if (push) history.pushState({ y: 0 }, "", url); else history.replaceState({ y: scrollY }, "", url); } catch (e) { } keepPlace(); }
+  function remember() { try { history.replaceState({ y: scrollY }, "", location.href); } catch (e) { } }
+  function visit(page, opts) {
+    opts = opts || {};
+    if (S.editing) { S.editing = false; S.undo = []; }
+    remember(); flushEdits();
+    var was = S.page;
+    S.page = page;
+    if (page === "cv") { S.cvj = opts.job || ""; S.land = opts.land || ""; }
+    route(true); render();
+    if (page === "cv") { $("page").classList.add("enter"); clearTimeout(visit.t); visit.t = setTimeout(function () { $("page").classList.remove("enter"); }, 320); }
+    land(was !== page);
+  }
+  /** Brings the opened thing into view: a line of the CV, or the top of a page. */
+  function land(top) {
+    if (S.page === "cv" && S.land) {
+      var row = [].filter.call($("page").querySelectorAll(".pair"), function (r) { return (" " + r.getAttribute("data-from") + " ").indexOf(" " + S.land + " ") >= 0; })[0];
+      if (row) { row.scrollIntoView({ block: "center" }); row.classList.add("hl"); setTimeout(function () { row.classList.remove("hl"); }, 1600); var f = row.querySelector("textarea, .ro"); if (f) { if (!f.matches("textarea")) f.tabIndex = -1; f.focus({ preventScroll: true }); } return; }
+    }
+    if (top) scrollTo(0, 0);
+    if (S.page === "cv") { var h1 = $("page").querySelector("h1"); if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); } }
+  }
+  function fromHash() {
+    var p = (location.hash || "").replace(/^#/, "").split("/");
+    if (p[0] === "cv") { S.page = "cv"; S.cvj = p[1] || ""; S.land = p[2] || ""; }
+    else { S.page = "home"; S.jid = p[0] === "job" ? p[1] || "" : ""; }
+  }
+
+  /* Ideas: a few real asks about the applications, one tap each. The answer comes in the chat; the page claims nothing. */
+  function noCv() { return S.hunt.filter(function (j) { return j.stage === "saved" && j.post && !j.cv; }); }
+  function gapWords() { var out = []; ready().forEach(function (j) { gapsOf(j).forEach(function (m) { out.push(m.text); }); }); return out; }
+  var IDEAS = [
+    { id: "tailor-all", icon: "i-pen", title: "Tailor a CV for each saved job", text: "A CV and a cover letter for every saved job that has none, each line from your own CV.",
+      today: function () { var n = noCv().length; return n ? plural(n, "saved job has", "saved jobs have") + " no CV yet." : "Every saved job has a CV."; },
+      ask: function () { var l = noCv(); return "Tailor my CV and a cover letter for each saved job with none yet" + (l.length ? ": " + l.map(function (j) { return plain(j.company) + " (" + j.id + ")"; }).join(", ") : "") + ". Use only my CV and notes, name the lines each line comes from, and list the gaps."; } },
+    { id: "gaps", icon: "i-gap", title: "Look at my gaps together", text: "What the jobs you are ready for ask that your CV does not show, and what would close each gap.",
+      today: function () { var g = gapWords(); return g.length ? plural(g.length, "gap", "gaps") + " across your ready jobs." : "No gaps in your ready jobs."; },
+      ask: function () { var g = gapWords(); return "Look at the gaps in the jobs I am ready to apply to" + (g.length ? ": " + g.join("; ") : "") + ". Tell me which come up most and what real experience could close them. Do not add anything to my CV."; } },
+    { id: "mail", icon: "i-mail", title: "Read my job mail now", text: "Reads replies, invites and rejections now, without waiting for the morning.",
+      today: function () { return ""; },
+      ask: function () { return "Read my job mail now: replies, interview invites and rejections from the employers on my list. Save them, and tell me what needs me."; } },
+    { id: "similar", icon: "i-search", title: "Find jobs like the ones I saved", text: "Five similar posts to look at. Nothing is saved until you pick.",
+      today: function () { return ""; },
+      ask: function () { return "Find five job posts like the ones I saved, in my city or remote. Show each with its link and why it is similar. Save nothing until I pick."; } }
+  ];
+  function paintIdeas() {
+    var why = noAsk();
+    $("ideas-body").innerHTML = undemo((why ? '<p class="fine">' + esc(why) + "</p>" : "") + IDEAS.map(function (idea) {
+      var t = idea.today();
+      return '<article class="idea"><span class="ic" aria-hidden="true">' + icon(idea.icon) + "</span><h4>" + esc(idea.title) + "</h4><p>" + esc(idea.text) + "</p>" + (t ? '<p class="today">' + esc(t) + "</p>" : "") +
+        '<button type="button" class="btn primary small" data-act="idea" data-idea="' + idea.id + '"' + (why ? " disabled" : "") + ">" + icon("i-send") + "Ask the Job Coach</button></article>";
+    }).join(""));
+  }
+  var ideasFrom = null;
+  function openIdeas() { ideasFrom = document.activeElement; S.ideas = true; paintIdeas(); $("drawer").hidden = false; $("drawer").querySelector(".panel").focus(); }
+  function closeIdeas() { if (!S.ideas) return; S.ideas = false; $("drawer").hidden = true; if (ideasFrom && document.contains(ideasFrom)) ideasFrom.focus(); }
+
+  /* ── Presses ── */
+  function moveStage(j, stage, then) {
+    var was = j.stage, name = plain(j.company);
+    post("stage", { job: j.id, stage: stage }).then(function (ok) {
+      if (!ok) { render(); return; }
+      render(); if (then) then();
+      say(name + " moved to " + STAGE[stage] + ".", function () { post("stage", { job: j.id, stage: was }).then(function (ok2) { if (ok2) { render(); say(name + " is back in " + STAGE[was] + "."); } }); });
+    });
+  }
+  function sendApplication(j) {
+    var letter = j.cv.letter.map(function (x) { return x.text; }).join("\n\n");
+    var text = "Send my application for " + plain(j.title) + " at " + plain(j.company) + " to " + j.applyTo + ", but only after I OK it here. Job id " + j.id + ".\n\nFirst run node hunt/hunt.mjs export " + j.id + " to make the CV and cover letter files. Attach the CV, and put the cover letter in the email, word for word:\n\n" + plain(letter) + "\n\nShow me the exact email first. After my OK, send it once, then run node hunt/hunt.mjs applied " + j.id + ".";
+    ask(text, "In the chat for your OK. Nothing is sent until you give it.").then(function (sent) {
+      if (!sent) return;
+      post("asked", { kind: "application", id: j.id }).then(function (ok) { if (ok) { render(); var b = $("sendbar") && $("sendbar").querySelector("button"); if (b) b.focus(); } });
+    });
+  }
+  function saveLink(url) {
+    var u = String(url || "").trim();
+    if (!/^https?:\/\/[^\s/]+\.[^\s]+$/.test(u)) { say("Paste the job's web address, starting with https://"); return; }
+    if (S.hunt.some(function (j) { return j.link === u; })) { say("You saved that one already."); return; }
+    var id = "listing-" + Date.now().toString(36);
+    ask("Save the job post at " + u + " as listing " + id + " in Job Hunt. Open it yourself on the web, and save its company, title, closing day, the email to apply to, its text and its must-haves with node hunt/hunt.mjs save. Change nothing else.", "Saved. The Job Coach reads the post and fills it in here.").then(function (sent) {
+      if (!sent) return;
+      post("listing", { id: id, url: u }).then(function (ok) { if (ok) { var f = $("paste-url"); if (f) f.value = ""; render(); } });
+    });
+  }
+  $("ask").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = $("askText").value.trim();
+    if (!text) return say("Write your question first.");
+    ask(text, "Asked. The Job Coach answers in the chat.").then(function (ok) { if (ok) $("askText").value = ""; });
+  });
+  document.addEventListener("submit", function (e) { if (e.target.id === "paste") { e.preventDefault(); saveLink($("paste-url").value); } });
+  document.addEventListener("change", function (e) {
+    if (e.target.id === "cv-job-select") { visit("cv", { job: e.target.value }); return; }
+    var t = e.target, id = t.getAttribute && t.getAttribute("data-stage"); if (!id) return;
+    var j = job(id); if (j && t.value !== j.stage) moveStage(j, t.value, function () { var s = document.querySelector('[data-stage="' + id + '"]'); if (s) s.focus(); });
+  });
+  document.addEventListener("input", function (e) {
+    var t = e.target, key = t.getAttribute && t.getAttribute("data-edit"); if (!key) return;
+    if (t.classList.contains("ed")) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
+    edit(key, t.value);
+  });
+  document.addEventListener("focusout", function (e) { var key = e.target.getAttribute && e.target.getAttribute("data-edit"); if (key) setTimeout(function () { if (typing() !== key) settle(key); }, 0); });
+  document.addEventListener("keydown", function (e) {
+    if (S.ideas) {
+      if (e.key === "Escape") { closeIdeas(); return; }
+      if (e.key !== "Tab") return;
+      var f = [].slice.call($("drawer").querySelectorAll("button:not([disabled])")), a = f[0], z = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+      else if (!$("drawer").contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+      return;
+    }
+    var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (S.editing && !drag && ARROWS[e.key] && document.activeElement && document.activeElement.matches("#grid > .box")) { e.preventDefault(); keyMove(document.activeElement, ARROWS[e.key], e.shiftKey); }
+  });
+
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-act]"); if (!t) return;
+    var act = t.getAttribute("data-act"), id = t.getAttribute("data-id"), jid = t.getAttribute("data-job"), j = jid ? job(jid) : null;
+    if (act === "retry-data") { load(); return; }
+    if (act === "turn-page") {
+      var key = t.dataset.list;
+      rowPages[key] = Math.max(0, (rowPages[key] || 0) + Number(t.dataset.step));
+      render();
+      var controls = Array.from(document.querySelectorAll('[data-act="turn-page"]:enabled')).filter(function (b) { return b.dataset.list === key; });
+      var focus = controls.find(function (b) { return b.dataset.step === t.dataset.step; }) || controls[0];
+      if (focus) focus.focus({preventScroll: true});
+      return;
+    }
+    if (act === "ideas-close") { if (e.target === t || t.tagName === "BUTTON") closeIdeas(); return; }
+    if (act === "go") { visit(t.getAttribute("data-page"), {}); return; }
+    if (act === "review") { visit("cv", { job: jid }); return; }
+    if (act === "cv-job") { visit("cv", { job: jid }); return; }
+    if (act === "cv-src") { if (S.page === "cv" && S.cvj === jid) { S.land = id; route(true); land(false); } else visit("cv", { job: jid, land: id }); return; }
+    if (act === "job-next") { var r = ready(), cur = heroJob(), i = r.indexOf(cur); if (r.length) { S.jid = r[(i + 1) % r.length].id; route(); paintHero(); var nb = $("hero").querySelector('[data-act="job-next"]'); if (nb) nb.focus(); } return; }
+    if (act === "paste-focus") { var pf = $("paste-url"); if (pf) { pf.scrollIntoView({ block: "center" }); pf.focus(); } return; }
+    if (act === "show-interview") {
+      rowPages.interviews = 0;
+      S.openIv[id] = true;
+      paintGrid();
+      var interviewRow = Array.from($("box-interviews").querySelectorAll('[data-act="iv"]')).find(function (b) { return b.dataset.id === id; });
+      if (interviewRow) { interviewRow.focus(); interviewRow.scrollIntoView({block: "center"}); }
+      return;
+    }
+    if (act === "iv") { S.openIv[id] = !S.openIv[id]; paintGrid(); return; }
+    if (act === "close-job") { if (j) moveStage(j, "closed", function () { var h = $("h-follow"); if (h) { h.tabIndex = -1; h.focus(); } }); return; }
+    if (act === "applied") { if (j) moveStage(j, "applied", function () { var h = $("h-saved") || $("cv-title"); if (h) { h.tabIndex = -1; h.focus(); } }); return; }
+    if (act === "draft-reply") {
+      var m = S.mail.filter(function (x) { return x.id === id; })[0], mj = m && job(m.job); if (!m || !mj) return;
+      ask("Draft a reply to " + plain(m.who) + " at " + plain(mj.company) + " about my application for " + plain(mj.title) + " (mail id " + m.id + '). Their email: "' + m.text + '"\n\nShow me the exact email first. Nothing is sent without my OK. After my OK, send it once, then run node hunt/hunt.mjs replied ' + m.id + ".", "In the chat for your OK. Nothing is sent until you give it.").then(function (sent) { if (sent) post("asked", { kind: "reply", id: m.id }).then(function (ok) { if (ok) render(); }); });
+      return;
+    }
+    if (act === "draft-follow") {
+      var fj = job(id); if (!fj) return;
+      ask("Draft a short, polite follow-up email about my application for " + plain(fj.title) + " at " + plain(fj.company) + " (job id " + fj.id + "). It has been quiet since " + dshort(lastWord(fj)) + ". Two or three sentences from my own CV and notes, nothing new about me and no money. Show me the exact email first. After my OK, send it once, then run node hunt/hunt.mjs followed " + fj.id + ".", "In the chat for your OK. Nothing is sent until you give it.").then(function (sent) { if (sent) post("asked", { kind: "follow", id: fj.id }).then(function (ok) { if (ok) render(); }); });
+      return;
+    }
+    if (act === "take-back") { post("asked", { kind: t.getAttribute("data-kind"), id: id, back: true }).then(function (ok) { if (ok) { render(); say("Taken back. Decline the card in the chat if it is still there."); } }); return; }
+    if (act === "tailor") { if (j) ask("Tailor my CV and a cover letter for " + plain(j.title) + " at " + plain(j.company) + " (job id " + j.id + "). Use only my CV and notes, name the lines each line comes from, and list the gaps. Save it with node hunt/hunt.mjs tailor.", "Asked. The CV shows on the CV page once it is saved."); return; }
+    if (act === "redo") { if (j) ask("Tailor my CV for " + plain(j.title) + " at " + plain(j.company) + " (job id " + j.id + ") again, from my CV and notes as they are now. Keep the lines I edited, and list the gaps.", "Asked. The new version shows here once it is saved."); return; }
+    if (act === "send-app") { if (j) sendApplication(j); return; }
+    if (act === "brief") { var v = S.interviews.filter(function (x) { return x.id === id; })[0], vj = v && job(v.job); if (v && vj) ask("Brief me on " + plain(vj.company) + " before my interview on " + dshort(localDay(v.at)) + " (interview id " + v.id + "). Three or four short points from their own site and recent news, each with its link. Save them with node hunt/hunt.mjs save.", "Asked. The brief shows here once it is saved."); return; }
+    if (act === "import-cv") { ask("Bring in my CV. Ask me where it is if notes.md does not say, read it line by line, and save it with node hunt/hunt.mjs import-cv.", "Asked. Your CV shows here once it is in."); return; }
+    if (act === "ideas") { openIdeas(); return; }
+    if (act === "idea") { var idea = IDEAS.filter(function (x) { return x.id === t.getAttribute("data-idea"); })[0]; if (idea) { closeIdeas(); ask(idea.ask(), "Asked. The Job Coach answers in the chat."); } return; }
+    if (act === "edit-start") { startEdit(); return; }
+    if (act === "edit-done") { doneEdit(); return; }
+    if (act === "undo") { if (S.undo.length) { S.layout = S.undo.pop(); saveLayout(); paintGrid(); paintEditbar(); } return; }
+    if (act === "reset-layout") { changeLayout(copyLayout(DEFAULT_LAYOUT)); say("Back to the first layout. Undo brings yours back."); return; }
+  });
+  (PHONE.addEventListener ? PHONE.addEventListener.bind(PHONE, "change") : PHONE.addListener.bind(PHONE))(function () { if (phone() && S.editing) { S.editing = false; S.undo = []; } drawn = {}; render(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { Object.keys(boxEls).forEach(function (id) { if (boxEls[id].isConnected) fitBox(boxEls[id]); }); grow(); });
+
+  /* ── Loading: the person's own hunt when there is one; else the Sample, until Update now writes their own ── */
+  var readVersion = 0, readFailed = false, hadRecords = false;
+  function readSnapshot() {
+    if (!cab) return Promise.resolve(null);
+    return cab.files.read(APP + "/data/latest.json").then(JSON.parse, function (error) {
+      if (error && (error.code === "not-found" || error.code === "no-file") && !hadRecords) return undefined;
+      if (!error || error.code !== "too-big") throw error;
+      // Cabinet also serves this app's assets to its current reader. Large JSON files exceed the text bridge limit.
+      return fetch("data/latest.json", {credentials: "same-origin", cache: "no-store"}).then(function (response) {
+        if (!response.ok) throw new Error("Snapshot unavailable");
+        return response.json();
+      });
+    }).then(function (value) {
+      if (value === undefined) return null;
+      var validRows = function (rows) {
+        return Array.isArray(rows) && rows.every(function (row) { return row && typeof row === "object" && !Array.isArray(row); });
+      };
+      if (!value || !(Array.isArray(value.jobs) || (value.cv && Array.isArray(value.cv.lines))) ||
+          ["notes", "jobs", "mail", "interviews"].some(function (key) { return value[key] !== undefined && !validRows(value[key]); }) ||
+          (value.cv != null && !validRows(value.cv.lines))) throw new Error("Invalid snapshot");
+      return value;
+    });
+  }
+  function load() {
+    var version = ++readVersion;
+    return Promise.all([readSnapshot(), B.readJson("data/last-try.json")]).then(function (got) {
+      if (version !== readVersion) return;
+      var l = got[0];
+      readFailed = false;
+      S.lastTry = got[1] && typeof got[1] === "object" ? got[1] : null;
+      if (!cab) useSample();
+      else if (!l) { if (S.ownView) { S.sample = false; S.exampleData = false; apply({}); } else useSample(); }
+      else {
+        // Demo files carry [DEMO] in the person's name. Data without it is the person's own, and so is the page from then on.
+        S.sample = false; S.exampleData = /\[DEMO\]/.test((l.person && l.person.name) || "");
+        if (S.exampleData) {
+          var clean = ownOnly(l);
+          if (clean.jobs.length || clean.cv.lines.length || clean.notes.length) { l = clean; S.exampleData = false; }
+        }
+        if (!S.exampleData) goOwn();
+        apply(S.ownView && S.exampleData ? ownOnly(l) : l);
+        if (S.exampleData) S.updated = null;
+      }
+      if (l && !S.exampleData && !S.sample) hadRecords = true;
+      if (S.jid && !job(S.jid)) { S.jid = ""; route(); }
+      S.loaded = true; render(); if (HERE) resumeEdits();
+      if (!load.landed) { load.landed = true; if (S.page === "cv") land(false); }
+    }, function () {
+      if (version !== readVersion) return;
+      readFailed = true;
+      render();
+    });
+  }
+  if (!location.hash) { try { var kept = sessionStorage.getItem(PLACE); if (kept) history.replaceState(null, "", location.pathname + location.search + "#" + kept); } catch (e) { } }
+  fromHash(); S.route = where();
+  window.addEventListener("popstate", function (e) { var st = e.state || {}; flushEdits(); fromHash(); S.route = where(); keepPlace(); render(); if (S.page === "cv" && S.land) land(false); else scrollTo(0, st.y || 0); });
+  window.addEventListener("hashchange", function () { if ((location.hash || "").replace(/^#/, "") === S.route) return; fromHash(); S.route = where(); keepPlace(); render(); land(false); });
+  // Opened in its own tab, Cabinet never answers: after a second the page shows the sample. Inside Cabinet's frame a slow
+  // bridge is waited for, so the person never sees the sample flash before their own hunt (family-b.js).
+  B.start({
+    bridge: function (c) { cab = c; },
+    ready: function (c) {
+      if (c.mine && typeof c.mine.get === "function") S.layout = cleanLayout(c.mine.get(KEY));
+      var copied = cleanLayout(savedCopy()); if (copied) { S.layout = copied; toSave = { layout: copied }; flushLayout(); } else keepCopy(undefined);
+    },
+    here: function (h) { HERE = h; if (h.appPath) APP = h.appPath; if (h.role) ROLE = h.role; },
+    hold: function () { return !!drag; },
+  });
+})();
+</script>
+</body>
+</html>
