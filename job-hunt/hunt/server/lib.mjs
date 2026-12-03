@@ -36,7 +36,39 @@ const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().
 const text = (v, max) => String(v == null ? "" : v).replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim().slice(0, max);
 const plain = (s) => String(s || "").replace(/\s*\[DEMO\]/g, "");
 
-export function empty() { return { person: { name: "" }, cv: { from: "", lines: [] }, notes: [], jobs: [], mail: [], interviews: [] }; }
+export function empty() { return { person: { name: "" }, cv: { from: "", lines: [] }, notes: [], jobs: [], mail: [], interviews: [], search: blankSearch() }; }
+
+/* ── The job search: what they want, and the openings the Job Coach found for them to save or skip ──
+   Nothing here applies anywhere. A saved match becomes a saved job, and goes on like a link they pasted. */
+const SOURCES = ["web", "linkedin", "alert"];
+export function blankSearch() { return { prefs: null, matches: [], skipped: [], log: [] }; }
+function cleanSearch(g, cvIds, problems) {
+  const o = blankSearch(), src = g || {};
+  if (src.prefs && typeof src.prefs === "object") {
+    const p = src.prefs, n = Number(p.perWeek);
+    o.prefs = { roles: line(p.roles, 200), places: line(p.places, 200), remote: p.remote === true, salary: line(p.salary, 60), level: line(p.level, 60), skip: line(p.skip, 200), perWeek: Number.isInteger(n) && n >= 1 && n <= 30 ? n : 10 };
+    if (p.by) { o.prefs.by = line(p.by, 60); o.prefs.on = isDay(p.on) ? p.on : today(); }
+    if (!o.prefs.roles) problems.push("Job search: say at least one kind of role");
+  }
+  const seen = new Set();
+  for (const m of (src.matches || []).slice(-60)) {
+    const name = `Match ${m && m.id}`;
+    if (!m || !/^m-[a-z0-9][a-z0-9-]{0,40}$/.test(m.id || "") || seen.has(m.id)) { problems.push(`${name}: ids are m-<word>, each used once`); continue; }
+    seen.add(m.id);
+    const x = { id: m.id, company: line(m.company, 80), title: line(m.title, 120), city: line(m.city, 120), link: String(m.link || "").trim().slice(0, 500), source: m.source, found: m.found || new Date().toISOString(), lines: (m.lines || []).filter((id) => cvIds.has(id)).slice(0, 6), gaps: Number.isInteger(m.gaps) && m.gaps >= 0 && m.gaps <= 20 ? m.gaps : 0, why: line(m.why, 240) };
+    if (!x.company || !x.title) problems.push(`${name}: it needs the company and the role`);
+    if (!/^https?:\/\/[^\s/]+\.[^\s]+$/.test(x.link)) problems.push(`${name}: "link" is the post's full web address`);
+    if (!SOURCES.includes(x.source)) problems.push(`${name}: "source" is web, linkedin or alert`);
+    if (DASH.test(x.why)) problems.push(`${name}: "why" uses a dash as a break. Write two sentences instead`);
+    for (const k of Object.keys(m)) if (JUDGE.test(k)) problems.push(`${name}: "${k}" is not kept. Job Hunt never scores or rates how well someone fits`);
+    o.matches.push(x);
+  }
+  o.skipped = (src.skipped || []).map((u) => String(u).slice(0, 500)).filter(Boolean).slice(-300);
+  o.log = (src.log || []).filter(isDay).slice(-120);
+  return o;
+}
+/** How many more matches this week may bring, under the number they chose. */
+export function room(l, day = today()) { const s = l.search || blankSearch(), from = addDays(day, -6); return Math.max(0, ((s.prefs && s.prefs.perWeek) || 10) - s.log.filter((d) => d >= from).length); }
 export function current() {
   try {
     const l = JSON.parse(fs.readFileSync(FILE, "utf8"));
@@ -131,6 +163,7 @@ export function build(given) {
   const l = { person: { name: line(g.person && g.person.name, 80), city: line(g.person && g.person.city, 60) }, updated: g.updated || null,
     cv: { from: line(g.cv && g.cv.from, 120), lines: [] }, notes: [], jobs: [], mail: [], interviews: [] };
   if (g.cv && g.cv.imported) l.cv.imported = g.cv.imported;
+  l.search = cleanSearch(g.search, new Set(((g.cv && g.cv.lines) || []).map((c) => c && c.id)), problems);
   const seen = new Set(), uniq = (k) => { if (seen.has(k)) return false; seen.add(k); return true; };
   for (const c of (g.cv && g.cv.lines) || []) {
     if (!c || !/^c\d{1,3}$/.test(c.id || "") || !uniq("src:" + c.id)) { problems.push(`CV line ${c && c.id}: ids are c1, c2 ... each used once`); continue; }
@@ -390,6 +423,9 @@ export function own(cur, name = "") {
   out.interviews = out.interviews.filter((v) => !tagged(v) && ids.has(v.job));
   // The example CV comes with its notes; a CV of their own (no [DEMO] in it) stays, with theirs.
   if (tagged(out.cv)) { out.cv = { from: "", lines: [] }; out.notes = []; }
+  const sr = out.search || blankSearch();
+  // What the example person wanted is theirs, not the real person's: the search starts empty, with nothing found yet.
+  out.search = { prefs: null, matches: (sr.matches || []).filter((m) => !tagged(m)), skipped: [], log: [] };
   return out;
 }
 const no = (status, message) => Object.assign(new Error(message), { status });
@@ -440,6 +476,26 @@ export function apply(route, b, by) {
     if (same) throw no(409, `You saved that one already${same.company ? ": " + plain(same.company) : ""}.`);
     cur.jobs.push({ id: b.id, company: "", title: "", link: url, stage: "saved", saved: now, from: "Pasted by you", pending: true });
     message = `${who} saved a job link`;
+  } else if (route === "search-prefs") {
+    const p = b.prefs && typeof b.prefs === "object" ? b.prefs : null;
+    if (!p || !line(p.roles, 200)) throw no(400, "Say at least one kind of role you want.");
+    for (const k of ["roles", "places", "skip"]) if (String(p[k] || "").length > 200) throw no(400, "Keep each answer to 200 characters.");
+    const n = Number(p.perWeek || 10);
+    if (!Number.isInteger(n) || n < 1 || n > 30) throw no(400, "Matches a week is 1 to 30.");
+    cur.search = cur.search || blankSearch();
+    cur.search.prefs = { roles: p.roles, places: p.places, remote: p.remote === true, salary: p.salary, level: p.level, skip: p.skip, perWeek: n, by: who, on: today() };
+    message = `${who} changed what jobs to look for`;
+  } else if (route === "match-skip" || route === "match-save") {
+    const sr = cur.search || blankSearch(), m = sr.matches.find((x) => x.id === b.id);
+    if (!m) throw no(404, "That match is not here any more. Reload and try again.");
+    sr.matches = sr.matches.filter((x) => x !== m);
+    if (route === "match-skip") { sr.skipped.push(m.link); message = `${who} skipped ${plain(m.company)}`; }
+    else {
+      if (!ID.test(b.job || "")) throw no(400, "The listing needs an id.");
+      if (cur.jobs.some((x) => x.link === m.link || x.id === b.job)) throw no(409, "That job is saved already.");
+      cur.jobs.push({ id: b.job, company: m.company, title: m.title, city: m.city, link: m.link, stage: "saved", saved: now, from: "Found by the Job Coach", pending: true });
+      message = `${who} saved ${plain(m.company)} from the job search`;
+    }
   } else if (route === "asked") {
     const back = b.back === true;
     if (b.kind === "application") {
@@ -495,8 +551,9 @@ const readArg = (v) => (v && v.startsWith("@") ? fs.readFileSync(path.resolve(v.
 const out = (o) => console.log(JSON.stringify(o, null, 1));
 const fail = (msg, more) => { out(Object.assign({ ok: false, error: msg }, more || {})); process.exitCode = 1; };
 const json = (v, shape) => { try { const j = JSON.parse(readArg(v || "")); if (!j || typeof j !== "object") throw 0; return j; } catch { return fail("Give it as JSON: " + shape), null; } };
-const USAGE = 'Commands: show, own ["Their name"], sources, counts, trace "<line>" --from c1,n2 [--job <id> --letter], check @hunt.json, save @hunt.json, tailor @cv.json, import-cv @cv.json, export <job>, applied <job>, replied <mail>, followed <job>';
+const USAGE = 'Commands: show, own ["Their name"], sources, counts, trace "<line>" --from c1,n2 [--job <id> --letter], check @hunt.json, save @hunt.json, tailor @cv.json, import-cv @cv.json, export <job>, applied <job>, replied <mail>, followed <job>, matches @matches.json';
 
+//   matches @matches.json        openings found for their search: { matches: [{ id, company, title, city, link, source, lines, gaps, why }] }
 //   show                         what needs her: jobs by stage, ready to apply to, follow-ups, interviews; what is hers
 //   own ["Their name"]           the first real run: drops every example item, keeps their own CV and hand-added jobs
 //   sources                      her CV lines and notes, with ids (c1, n1 ...). Every tailored line names these
@@ -519,6 +576,7 @@ export function cli(argv) {
     return out({ ok: true, today: d, example: isExample(cur), person: cur.person,
       jobs: cur.jobs.map((j) => Object.assign({}, j, { post: j.post ? { must: j.post.must, chars: j.post.text.length } : null, gaps: gaps(j).map((m) => m.id), lastWord: lastWord(cur, j) })),
       ready: ready(cur).map((j) => j.id), followUps: followUps(cur), interviews: cur.interviews.filter((v) => Date.parse(v.at) >= Date.now()),
+      search: { prefs: (cur.search || {}).prefs || null, room: room(cur), known: [...cur.jobs.map((j) => j.link), ...((cur.search || {}).matches || []).map((m) => m.link), ...((cur.search || {}).skipped || [])].filter(Boolean) },
       note: (isExample(cur) ? "This is the made-up example. Run own first: it drops every example item, then add only what you found. " : "") + "A stage under stageBy, a line under hand, prep notes, and anything asked are hers. The helper keeps them." });
   }
   if (cmd === "own") {
@@ -526,6 +584,23 @@ export function cli(argv) {
     return save(own(cur, rest.join(" ")), { note: "Every example item is gone. Their own CV and the jobs they added stay. Add only what you found in connected services, their own files or your own web search." });
   }
   if (cmd === "sources") return out({ ok: true, cv: cur.cv, notes: cur.notes });
+  if (cmd === "matches") {
+    const inc = json(rest[0], 'matches @hunt/data/.work/matches.json, shaped { "matches": [{ id, company, title, city, link, source, lines, gaps, why }] }'); if (!inc) return;
+    const sr = cur.search || blankSearch();
+    if (!sr.prefs) return fail("They have not said what jobs to look for yet. Nothing was saved.");
+    const known = new Set([...cur.jobs.map((j) => j.link), ...sr.matches.map((m) => m.link), ...sr.skipped]), skip = sr.prefs.skip.toLowerCase().split(/\s*,\s*/).filter(Boolean);
+    // Checked on the way in only, so a match saved before these rules never blocks a later save.
+    const words = (inc.matches || []).flatMap((m) => [/\b[cn]\d{1,3}\b/.test(String((m && m.why) || "")) ? `Match ${m.id}: "why" is read by them: say what their CV shows in words, never line ids like c4 (those go in "lines")` : null, String((m && m.city) || "").length > 60 ? `Match ${m.id}: "city" is the place in a few words, like "Tel Aviv" or "Remote"` : null]).filter(Boolean);
+    if (words.length) return fail("Nothing was saved.", { problems: words });
+    let left = room(cur), added = 0; const passed = [];
+    for (const m of inc.matches || []) {
+      const why = !m || !m.link ? "no link" : known.has(String(m.link).trim()) ? "already saved, matched or skipped" : skip.some((c) => String(m.company || "").toLowerCase().includes(c)) ? "a company they skip" : !left ? "over the number a week they chose" : null;
+      if (why) { passed.push(`${(m && m.company) || "?"}: ${why}`); continue; }
+      sr.matches.push(Object.assign({}, m, { found: new Date().toISOString() })); sr.log.push(today()); known.add(String(m.link).trim()); left--; added++;
+    }
+    cur.search = sr;
+    return save(cur, { added, passed, room: left });
+  }
   if (cmd === "counts") return out(Object.assign({ ok: true }, counts(cur)));
   if (cmd === "trace") {
     const t = rest[0], from = String(opt("--from") || "").split(",").map((s) => s.trim()).filter(Boolean), j = opt("--job") ? cur.jobs.find((x) => x.id === opt("--job")) : null;

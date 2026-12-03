@@ -33,8 +33,18 @@ Only through the helper. Never edit `hunt/data/latest.json` by hand.
 - `node hunt/hunt.mjs import-cv @hunt/data/.work/cv.json` brings in their CV and notes: `{ from, lines: [{ section, text }], notes: [{ text }] }`, one line per bullet or line of the file, in order. It lists the jobs whose tailored CV named a line that changed; tailor those again.
 - `node hunt/hunt.mjs save @hunt/data/.work/hunt.json` adds or updates `jobs`, `mail` and `interviews`. A job: `id`, `company`, `title`, `city`, `link`, `stage` (saved, applied, interview, offer or closed), `saved` (ISO time), `closes` (YYYY-MM-DD or null), `applyTo` (the email the post says to apply to), `post: { text, must: [{ id, text }] }` with the post's text as saved and its must-haves, at most three to five, each word for word from the post. A mail: `id`, `job`, `kind` (reply, invite, rejection or confirmation), `who`, `subject`, `at`, `text` (one plain line), `from`. An interview: `id`, `job`, `at`, `kind` (video, phone or in person), `with`, `where`, `from`, `brief: [{ text, url, site }]`.
 - `node hunt/hunt.mjs tailor @hunt/data/.work/cv.json` saves a tailored CV and cover letter for one saved job: `{ job, lines: [{ id, section, text, from }], letter: [{ id, text, from }], matches: [{ must, from }] }`. Run `node hunt/hunt.mjs trace "<line>" --from c3,c4` on a line first if unsure.
+- `node hunt/hunt.mjs matches @hunt/data/.work/matches.json` adds openings you found for their job search (Find jobs): `{ matches: [{ id, company, title, city, link, source, lines, gaps, why }] }`. It skips links they saved, matched or skipped, companies they skip, and anything past the number a week they chose, and says which.
 - `node hunt/hunt.mjs export <job>` writes the CV and letter as files for the application email.
 - `applied <job>`, `replied <mail>` and `followed <job>` only after they OK'd it in the chat and it went out.
+
+## The job search: you find, they pick
+- `show` gives `search.prefs` (the roles, places, remote, salary, level and companies to skip they set on the page), `search.room` (how many more matches this week) and `search.known` (links never to add again).
+- You list openings. They press Save or Skip on the page. Never save a job, apply, or write to an employer on your own.
+- LinkedIn is read only, in Cabinet's browser where they are signed in: never press Apply or Easy Apply, never fill its forms, never message or follow anyone there.
+- A match's `why` and its `lines` say what the post asks for that their CV shows. Never a score, a percentage or "a strong fit".
+
+## Filling in an application form
+When they ask you to fill in a job's form on the company's site: open it in Cabinet's browser, fill each field only from their CV lines, their notes and that job's tailored CV and letter, and stop before the last button (Submit, Send, Apply). Never press it. Never on LinkedIn. Leave a field empty when nothing of theirs answers it, and list those fields in your reply. Then tell them it is ready for them to check and send themselves.
 
 ## Tailoring a CV: their own words, never new facts
 - Every line names the line or lines of their CV or notes it came from, in `from`. Reword, shorten, reorder and lead with what the post asks for. That is all.

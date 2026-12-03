@@ -5,6 +5,9 @@
 //   POST /prep    { id, text }                      her prep notes for an interview
 //   POST /listing { id, url }                       a job link she pasted; the Job Coach saves the post
 //   POST /asked   { kind, id, back? }               application, reply or follow: in the chat for her OK, or taken back
+//   POST /search-prefs { prefs }                    what jobs to look for: roles, places, remote, salary, level, skip, perWeek
+//   POST /match-save { id, job }                    a match the Job Coach found, saved as a job; it reads the post next
+//   POST /match-skip { id }                         a match skipped; it never comes back
 // Nothing here sends anything. An application, a reply or a follow-up goes out only from the chat, after her OK there.
 import http from "node:http";
 import { apply } from "./lib.mjs";
@@ -12,7 +15,7 @@ import { apply } from "./lib.mjs";
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
 const LIMIT = 64 * 1024;
-const ROUTES = ["/stage", "/line", "/prep", "/listing", "/asked"];
+const ROUTES = ["/stage", "/line", "/prep", "/listing", "/asked", "/search-prefs", "/match-save", "/match-skip"];
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 function who(req) {
