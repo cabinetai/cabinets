@@ -102,7 +102,6 @@ const CABINET_ICONS = {
   'obsidian-kb':              { object: 'a faceted gemstone on a stand with three small notes linked to it by thin threads', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'sharepoint-week':          { object: 'a round table with four document tiles arranged evenly around its center', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'teams-digest':             { object: 'two overlapping speech bubbles of different sizes on a small stand', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
-  'telegram-digest':          { object: 'a paper airplane banking into a gentle curve, suspended on a thin stand', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'tiktok-queue':             { object: 'a musical eighth-note standing on a small round stage with two ripple arcs behind it', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'whatsapp-digest':          { object: 'a vintage telephone handset cradled inside a rounded speech bubble', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'x-mentions':               { object: 'a small brass bell with one tiny speech-bubble tag hanging from its handle', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
@@ -121,7 +120,6 @@ const CABINET_ICONS = {
 // touching the shared bgHex/bgName used by the other two styles.
 const VIVID_COLOR_OVERRIDES = {
   'gmail-inbox':      { hex: '#e4634b', name: 'warm coral-red' },
-  'telegram-digest':  { hex: '#165db8', name: 'vivid sky blue' },
   'phone-line':       { hex: '#ff6a2b', name: 'vivid tangerine orange' },
 };
 
