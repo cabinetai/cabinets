@@ -51,7 +51,7 @@ They may be watching the page while you work. Use `node hunt/progress.mjs`, neve
 - `start` first, in the same call as `show`.
 - `push 'one plain line'` (single quotes) right after each search, in that same call, for what it found, even "No new replies from employers in the mail." The first line goes out within seconds. Never save lines up for one write.
 - `done` last, after the hunt is saved.
-Write every file a command reads (`cv.json`, `hunt.json`) in `hunt/data/.work/`, and anything else you keep on the way; `done` deletes the folder.
+The helper's commands and what they print are all you need: never read its code or open `hunt/data/latest.json` yourself (`show` and `sources` give what is in it, smaller), and the shapes are here. Write every file a command reads (`cv.json`, `hunt.json`) in `hunt/data/.work/`, and anything else you keep on the way; `done` deletes the folder.
 
 ## Their changes are theirs
 A stage they moved by hand, a line they edited, their prep notes, and anything they sent for approval: leave them alone. The helper keeps them even if you try, and tells you what it kept. Do not work around it.
