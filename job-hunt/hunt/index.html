@@ -498,6 +498,11 @@
       lead = waiting ? plural(waiting, "saved job is", "saved jobs are") + " waiting for a tailored CV." : "Paste a job link in Saved listings to start.";
       if (canWrite() && !waiting) go = '<div class="hl-go"><button type="button" class="btn primary" data-act="paste-focus">' + icon("i-link") + "Paste a job link</button></div>";
     }
+    // Ideas sits in the banner, next to its main button: what to try is a banner-level question, not one box's.
+    if (ROLE !== "viewer") {
+      var ideasB = '<button type="button" class="btn ghost" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button>";
+      go = go ? go.replace(/<\/div>$/, ideasB + "</div>") : '<div class="hl-go">' + ideasB + "</div>";
+    }
     var h = '<div class="hl-main' + (solo ? " solo" : "") + '"><div class="hl-left">' + hello() + "<h2>" + title + '</h2><p class="lead" id="lead">' + lead + "</p>" + go + "</div>" + (solo ? "" : objHtml(j, r)) + "</div>";
     var a = document.activeElement, inHero = a && $("hero").contains(a), keep = inHero ? a.getAttribute("data-act") : null;
     h = undemo(h); if (h === paintHero.last && $("hero").innerHTML) return;
@@ -553,7 +558,7 @@
   }
   function drawApps() {
     var list = apps(), w = canWrite();
-    var h = headHtml("apps", "Applications", "i-brief", list.length ? "(" + list.length + ")" : null, '<button type="button" class="btn" data-act="ideas" aria-haspopup="dialog" data-viewer-off>' + icon("i-bulb") + "Ideas</button>") + fromHtml("From your Gmail and the stages you set");
+    var h = headHtml("apps", "Applications", "i-brief", list.length ? "(" + list.length + ")" : null) + fromHtml("From your Gmail and the stages you set");
     if (!list.length) return h + emptyHtml("No applications yet. A saved job moves here when you apply.");
     var by = {}; ["applied", "interview", "offer", "closed"].forEach(function (s) { by[s] = list.filter(function (j) { return j.stage === s; }).length; });
     var bar = '<div class="stagebar"><div class="sb-track" role="img" aria-label="' + esc(["applied", "interview", "offer", "closed"].map(function (s) { return STAGE[s] + " " + by[s]; }).join(", ")) + '">' + ["applied", "interview", "offer", "closed"].filter(function (s) { return by[s]; }).map(function (s) { return '<i class="s-' + s + '" style="flex:' + by[s] + '"></i>'; }).join("") + "</div>" +
