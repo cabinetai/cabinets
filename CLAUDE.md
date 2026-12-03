@@ -31,6 +31,7 @@ Single-name sources (e.g. `npx cabinets add agency`) resolve to `cabinetai/cabin
 - Jobs are YAML at `.jobs/<name>.yaml`
 - Child cabinets are nested directories that also contain a `.cabinet` file
 - `.cabinet-state/` is for runtime state only — keep empty with `.gitkeep`
+- Files named `family*` inside a page folder (`family.css`, `family-b.js`, `family-progress.mjs`, ...) are copies. Their source is `.github/family/`. Edit there, then run `node .github/scripts/sync-family.mjs`; CI fails when a copy differs (`--check`). Each template keeps its own copy because it installs alone.
 - Do NOT add website code here — the website lives in the separate `cabinets-website` repo
 - Do NOT add the CLI tool code here — it lives in the separate `cabinets-tool` repo
 
