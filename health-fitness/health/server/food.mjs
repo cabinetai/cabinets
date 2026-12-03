@@ -67,12 +67,16 @@ export function cleanJpeg(buf) {
     if (len < 2 || i + 2 + len > buf.length) return null;
     if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m) && len >= 7) { h = buf.readUInt16BE(i + 5); w = buf.readUInt16BE(i + 7); }
     if (!(m === 0xe1 || (m >= 0xe3 && m <= 0xef) || m === 0xfe)) out.push(buf.subarray(i, i + 2 + len));
-    if (m === 0xda) return w && h ? { buf: Buffer.concat(out.concat(buf.subarray(i + 2 + len))), w, h } : null;
+    if (m === 0xda) {
+      // Whatever a file carries after its last end marker is not the picture, so it is not kept.
+      const end = buf.lastIndexOf(EOI);
+      return w && h && end > i ? { buf: Buffer.concat(out.concat(buf.subarray(i + 2 + len, end + 2))), w, h } : null;
+    }
     i += 2 + len;
   }
   return null;
 }
-const MAX_PHOTO = 4 * 1024 * 1024, photoUploads = new Map();
+const MAX_PHOTO = 4 * 1024 * 1024, photoUploads = new Map(), EOI = Buffer.from([0xff, 0xd9]);
 /** A photo from the page, in parts (base64, the way an export comes): { upload, part, parts, size, data }. The page
     shrinks it to 1600px as a JPEG first; here it is checked, its metadata dropped, and kept. Returns [status, body]. */
 export function photoPart(b) {
@@ -83,7 +87,12 @@ export function photoPart(b) {
   if (size > MAX_PHOTO) return [413, { error: "That photo is over 4 MB. Add it again: the page makes it smaller first." }];
   if (typeof b.data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(b.data)) return [400, { error: "The photo was not readable. Add it again." }];
   let u = photoUploads.get(id);
-  if (part === 0) { u = { bufs: [], got: 0, next: 0, size, parts }; photoUploads.set(id, u); }
+  if (part === 0) {
+    // A photo left half sent (the page was closed) is let go: after ten idle minutes, and past 8 waiting at once.
+    for (const [k, v] of photoUploads) if (Date.now() - v.at > 10 * 60000 || photoUploads.size >= 8) photoUploads.delete(k);
+    u = { bufs: [], got: 0, next: 0, size, parts }; photoUploads.set(id, u);
+  }
+  if (u) u.at = Date.now();
   if (!u || u.next !== part || u.parts !== parts || u.size !== size) return [409, { error: "The photo's parts are out of order. Add it again." }];
   const buf = Buffer.from(b.data, "base64");
   if (u.got + buf.length > size) { photoUploads.delete(id); return [400, { error: "The photo was bigger than it said. Add it again." }]; }
@@ -426,6 +435,7 @@ export function applyFood(route, b, l, who, day, theirs) {
     const m = find(f.plan.meals, b.id, "meal");
     const d = b.day || m.day, meal = b.meal || m.meal;
     dayOk(d, day); mealOk(meal);
+    if (pool(f.entries).length >= MAXF.entries) throw no(409, "That is a lot of food. Remove some old days first.");
     const e = mark({ id: newId("f"), day: d, meal, name: m.name, unit: "1 serving", amount: 1, per: clone(m.per), from: "plan", by: who });
     f.entries.push(e);
     m.logged = [...new Set((m.logged || []).concat(d))].sort();
@@ -496,6 +506,7 @@ export function estimate(l, id, items) {
     out.push({ id: newId("f"), day: w.day, meal: w.meal, name, unit: x.portion ? line(x.portion, 40) : undefined, amount: 1, per: Object.assign({ kcal }, g), from: "words", est: true, src: src || undefined, text: w.text || undefined, photo: w.photo, url: w.url, code: w.code, by: "Training Partner", mine: w.mine || undefined });
   });
   if (out.reduce((a, e) => a + e.per.kcal, 0) > 6000) p.push("The meal adds up to more than 6,000 kcal. Look at the portions again");
+  if (f.entries.length + out.length > MAXF.entries) p.push("The food diary is full, so this was not added. Tell them to remove some old days first");
   if (p.length) return { problems: p };
   f.waiting = f.waiting.filter((x) => x !== w);
   f.entries.push(...out.map((e) => JSON.parse(JSON.stringify(e))));
@@ -512,7 +523,8 @@ export function unclear(l, id, question) {
   return { f, problems: [] };
 }
 const terms = (s) => String(s || "").toLowerCase().split(/[,;\n/]|\band\b|\bor\b/).map((t) => t.replace(/^\s*(no|not|any|none|nothing)\s+/, "").replace(/[^a-zÀ-ɏ' ]/g, " ").replace(/\s+/g, " ").trim()).filter((t) => t.length >= 3 && !/^(none|nothing|no|n\/a)$/.test(t));
-const has = (text, t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:e?s)?\\b`, "i").test(text);
+// Hyphens read as spaces on both sides, so "tree-nut mix" has "tree nuts". A guard for plain matches, not a promise.
+const has = (text, t) => new RegExp(`\\b${t.replace(/-/g, " ").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/s$/i, "")}(?:e?s)?\\b`, "i").test(text.replace(/-/g, " "));
 /** plan: { week, headline, meals: [{ day, meal, name, minutes, servings, kcal, p, c, f, fb, note, url, ingredients, steps }], shop: [{ item, qty, aisle }] } */
 export function planProblems(l, plan, day = today()) {
   const f = l.food || blankFood(), prefs = f.prefs || {}, p = [];

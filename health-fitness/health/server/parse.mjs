@@ -52,7 +52,7 @@ export async function readExport(file, { tz } = {}) {
     else {
       const t = head.toString("utf8").replace(/^﻿/, "");
       if (/<HealthData\b|<!DOCTYPE HealthData/.test(t)) out = await apple(fs.createReadStream(file));
-      else if (/^[^\n]*Activity Date/.test(t)) out = strava(fs.readFileSync(file, "utf8"), tz);
+      else if (/^[^\n]*Activity Date/.test(t)) { if (st.size > 200 * 1024 * 1024) no("That activities file is too big to read."); out = strava(fs.readFileSync(file, "utf8"), tz); }
       else no(NOT_EXPORT);
     }
     out.hash = await hashOf(file);

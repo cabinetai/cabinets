@@ -529,6 +529,7 @@ export function merge(cur, inc) {
       continue;
     }
     if (e.by === "hand" || e.hand) { const diff = ["what", "when", "with", "note"].filter((k) => g[k] !== undefined && g[k] !== e[k]); if (diff.length) kept.push(`${e.id}: the person's own words and date are kept (${diff.join(", ")})`); continue; }
+    if (g.what !== undefined && !line(g.what, 60)) { refused.push(`${e.id}: a checkup needs what it is`); continue; }
     if (e.asked || e.booked || e.done) { if (g.when !== undefined && g.when !== e.when) kept.push(`${e.id}: ${e.done ? "done" : e.booked ? "on the calendar" : "waiting for an OK"}, its date is kept`); for (const k of ["what", "with", "note"]) if (g[k] !== undefined) e[k] = line(g[k], k === "note" ? 160 : 60) || undefined; continue; }
     for (const k of ["what", "with", "note"]) if (g[k] !== undefined) e[k] = line(g[k], k === "note" ? 160 : 60) || undefined;
     if (g.when !== undefined) e.when = g.when || null;

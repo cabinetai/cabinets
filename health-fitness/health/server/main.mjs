@@ -57,15 +57,17 @@ async function upload(b, person) {
   if (typeof b.data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(b.data)) return [400, { error: "The upload was not readable. Add the file again." }];
   let u = uploads.get(id);
   if (part === 0) {
+    // An export left half sent (the page was closed) is cleared an hour after its last part.
+    for (const [k, v] of uploads) if (Date.now() - v.at > 60 * 60000) { uploads.delete(k); try { fs.unlinkSync(v.file); } catch { } }
     if (u) { try { fs.unlinkSync(u.file); } catch { } }
     fs.mkdirSync(L.EXPORTS, { recursive: true });
-    u = { file: path.join(L.EXPORTS, `.incoming-${id}`), next: 0, got: 0, size, parts, name };
+    u = { file: path.join(L.EXPORTS, `.incoming-${id}`), next: 0, got: 0, size, parts, name, at: Date.now() };
     fs.writeFileSync(u.file, ""); uploads.set(id, u);
   }
   if (!u || u.next !== part || u.parts !== parts || u.size !== size) return [409, { error: "The upload's parts are out of order. Add the file again." }];
   const buf = Buffer.from(b.data, "base64");
   if (u.got + buf.length > size) { uploads.delete(id); try { fs.unlinkSync(u.file); } catch { } return [400, { error: "The file was bigger than it said. Add it again." }]; }
-  fs.appendFileSync(u.file, buf); u.got += buf.length; u.next++;
+  fs.appendFileSync(u.file, buf); u.got += buf.length; u.next++; u.at = Date.now();
   if (part < parts - 1) return [200, { ok: true, part }];
   uploads.delete(id);
   try {
