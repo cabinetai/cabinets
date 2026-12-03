@@ -169,6 +169,7 @@
   .src { margin: 0; padding: 7px 0; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; color: var(--ink-2); }
   .src span { display: block; }
   .src small { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+  .src.same span { color: var(--ink-3); font-size: 13.5px; }
   .mine { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .ed { width: 100%; min-width: 0; margin: 0; padding: 7px 10px; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink); font-size: 15.5px; line-height: 1.55; display: block; resize: none; overflow: hidden; min-height: 44px; transition: background .15s ease; }
   .ed:hover { background: var(--panel-2); }
@@ -857,7 +858,9 @@
   /* ── CV page: her CV beside the one for a job, line by line ── */
   function cvJobs() { return S.hunt.filter(function (j) { return j.cv && j.cv.lines.length; }).sort(function (a, b) { return (a.stage === "saved" ? 0 : 1) - (b.stage === "saved" ? 0 : 1) || (a.closes || "9999").localeCompare(b.closes || "9999"); }); }
   function cvJob() { var j = S.cvj && job(S.cvj); return j || heroJob() || cvJobs()[0] || null; }
-  function srcHtml(ids, j) {
+  // same: the tailored line repeats its one source word for word, so the source is named, not printed twice.
+  function srcHtml(ids, j, same) {
+    if (same) return '<div class="src same"><span><small>' + esc(srcLabel(ids[0])) + '</small><span class="sr">word for word</span></span></div>';
     return '<div class="src">' + ids.map(function (id) { var s = source(id); return '<span><small>' + esc(srcLabel(id)) + "</small>" + (id === "post" ? esc(plain(j.company) + ", " + plain(j.title)) : s ? esc(s.text) : '<span class="flag">No longer in your CV</span>') + "</span>"; }).join("") + "</div>";
   }
   function noteHtml(ln) {
@@ -869,7 +872,18 @@
   function pairHtml(j, part, ln, w) {
     var key = "l|" + j.id + "|" + part + ":" + ln.id, locked = !!j.asked || j.stage !== "saved";
     var mine = w && !locked ? '<textarea class="ed" rows="1" data-edit="' + esc(key) + '" aria-label="' + esc((part === "cv" ? "CV line " : "Letter line ") + "from " + ln.from.map(srcLabel).join(" and ")) + '" maxlength="400">' + esc(val(key, ln.text)) + "</textarea>" : '<span class="ro">' + esc(ln.text) + "</span>";
-    return '<div class="pair" id="row-' + part + "-" + esc(ln.id) + '" data-from="' + esc(ln.from.join(" ")) + '">' + srcHtml(ln.from, j) + '<div class="mine">' + mine + noteHtml(ln) + "</div></div>";
+    var one = ln.from.length === 1 && source(ln.from[0]), same = !!one && one.text === val(key, ln.text);
+    return '<div class="pair" id="row-' + part + "-" + esc(ln.id) + '" data-from="' + esc(ln.from.join(" ")) + '">' + srcHtml(ln.from, j, same) + '<div class="mine">' + mine + noteHtml(ln) + "</div></div>";
+  }
+  function cvIntro(j, edit) {
+    var changed = j.cv.lines.filter(function (ln) { var one = ln.from.length === 1 && source(ln.from[0]); return !(one && one.text === val("l|" + j.id + "|cv:" + ln.id, ln.text)); }).length;
+    var said = !changed ? "Every line is word for word from your CV." : "Lines that only name a line of your CV repeat it word for word; the others show what they came from.";
+    return said + (edit ? " Edit any line here; your own CV does not change." : "");
+  }
+  function askLine(j) {
+    var n = j.post.must.length, met = j.post.must.filter(function (m) { return matchOf(j, m.id); }).length;
+    if (met === n) return "Your CV shows all " + n + ".";
+    return "Your CV shows " + met + " of " + n + ". The " + plural(n - met, "other is a gap", "others are gaps") + ": not in your CV or notes, so the CV leaves " + (n - met === 1 ? "it" : "them") + " out.";
   }
   function cvPage() {
     var list = cvJobs(), j = cvJob(), w = canWrite();
@@ -881,20 +895,22 @@
     }
     var used = {}; j.cv.lines.concat(j.cv.letter).forEach(function (ln) { ln.from.forEach(function (id) { used[id] = 1; }); });
     var locked = !!j.asked || j.stage !== "saved";
-    var h = '<div class="page-head"><div class="ph"><h1 id="cv-title">Your CV for ' + esc(j.company) + '</h1><p class="sub">' + esc(j.title) + ". Your CV beside this job's, line by line" + (w && !locked ? ". Edit any line in place." : ".") + "</p></div>" +
+    // Three jobs at one company read the same as company names, so the picker names the role when a company repeats.
+    var twice = function (x) { return list.filter(function (y) { return plain(y.company) === plain(x.company); }).length > 1; };
+    var h = '<div class="page-head"><div class="ph"><h1 id="cv-title">Your CV for ' + esc(j.company) + '</h1><p class="sub">' + esc([plain(j.title), plain(j.city || "")].filter(Boolean).join(", ")) + "</p></div>" +
       (list.length > 6 ? '<label class="cv-pick">Choose a job<select class="field" id="cv-job-select">' +
-        list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x === j ? ' selected' : '') + '>' + esc(plain(x.company) + " · " + plain(x.title)) + '</option>'; }).join('') + '</select></label>' : list.length > 1 ? '<div class="jobpick" role="group" aria-label="Pick a job">' + list.map(function (x) { return '<button type="button" data-act="cv-job" data-job="' + esc(x.id) + '" aria-pressed="' + (x === j) + '">' + esc(plain(x.company)) + "</button>"; }).join("") + "</div>" : "") + "</div>";
+        list.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x === j ? ' selected' : '') + '>' + esc(plain(x.company) + " · " + plain(x.title)) + '</option>'; }).join('') + '</select></label>' : list.length > 1 ? '<div class="jobpick" role="group" aria-label="Pick a job">' + list.map(function (x) { return '<button type="button" data-act="cv-job" data-job="' + esc(x.id) + '" aria-pressed="' + (x === j) + '">' + esc(twice(x) ? plain(x.title) : plain(x.company)) + "</button>"; }).join("") + "</div>" : "") + "</div>";
     // What the post asks for: each must-have, met by a line of her CV or a gap.
-    h += '<section class="sheet" id="asks" aria-labelledby="asks-h"><div class="sheet-head"><h2 id="asks-h">What the post asks for</h2><p>From the post you saved.</p></div><ul class="asks">' + j.post.must.map(function (m) {
+    h += '<section class="sheet" id="asks" aria-labelledby="asks-h"><div class="sheet-head"><h2 id="asks-h">What the post asks for</h2><p>' + esc(askLine(j)) + '</p></div><ul class="asks">' + j.post.must.map(function (m) {
       var mt = matchOf(j, m.id);
-      return mt ? '<li data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="In your CV">' + icon("i-check") + "</span><b>" + esc(m.text) + '</b><span class="d"><span>Shown by</span>' + mt.from.map(function (id) { return '<button type="button" class="linkb" data-act="cv-src" data-job="' + esc(j.id) + '" data-id="' + esc(id) + '">' + esc(srcLabel(id)) + "</button>"; }).join("") + "</span></li>"
-        : '<li class="gap" data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="A gap">' + icon("i-gap") + "</span><b>" + esc(m.text) + '</b><span class="d">A gap. It is not in your CV or notes, so it stays out.</span></li>';
+      return mt ? '<li data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="In your CV">' + icon("i-check") + "</span><b>" + esc(m.text) + '</b><span class="d"><span>In your CV:</span>' + mt.from.map(function (id) { return '<button type="button" class="linkb" data-act="cv-src" data-job="' + esc(j.id) + '" data-id="' + esc(id) + '">' + esc(srcLabel(id)) + "</button>"; }).join("") + "</span></li>"
+        : '<li class="gap" data-must="' + esc(m.id) + '"><span class="mk" role="img" aria-label="A gap">' + icon("i-gap") + "</span><b>" + esc(m.text) + '</b><span class="d">Not in your CV</span></li>';
     }).join("") + "</ul></section>";
     var secs = []; j.cv.lines.forEach(function (ln) { var s = secs.filter(function (x) { return x.name === ln.section; })[0]; if (!s) secs.push((s = { name: ln.section, lines: [] })); s.lines.push(ln); });
-    var head = '<div class="pair-head" aria-hidden="true"><span>From your CV</span><span>For ' + esc(plain(j.company)) + "</span></div>";
-    h += '<section class="sheet" id="cv-sheet" aria-labelledby="cv-h"><div class="sheet-head"><h2 id="cv-h">CV</h2><span class="sp"></span><span class="stat" data-stat="l|' + esc(j.id) + '|" data-done="All changes saved" role="status" aria-live="polite"></span></div>' + head +
+    var head = '<div class="pair-head" aria-hidden="true"><span>From your CV</span><span>For this job</span></div>';
+    h += '<section class="sheet" id="cv-sheet" aria-labelledby="cv-h"><div class="sheet-head"><h2 id="cv-h">CV</h2>' + "<p>" + cvIntro(j, w && !locked) + "</p>" + '<span class="sp"></span><span class="stat" data-stat="l|' + esc(j.id) + '|" data-done="All changes saved" role="status" aria-live="polite"></span></div>' + head +
       secs.map(function (s) { return '<h3 class="sec-name">' + esc(s.name) + "</h3>" + s.lines.map(function (ln) { return pairHtml(j, "cv", ln, w); }).join(""); }).join("") + "</section>";
-    if (j.cv.letter.length) h += '<section class="sheet" id="letter-sheet" aria-labelledby="letter-h"><div class="sheet-head"><h2 id="letter-h">Cover letter</h2><p>The same rule: each line names the lines of your CV or notes it came from.</p></div>' + head + j.cv.letter.map(function (ln) { return pairHtml(j, "letter", ln, w); }).join("") + "</section>";
+    if (j.cv.letter.length) h += '<section class="sheet" id="letter-sheet" aria-labelledby="letter-h"><div class="sheet-head"><h2 id="letter-h">Cover letter</h2><p>Each sentence names the lines of your CV it is built from.</p></div>' + head + j.cv.letter.map(function (ln) { return pairHtml(j, "letter", ln, w); }).join("") + "</section>";
     var left = S.cv.lines.concat(S.notes).filter(function (s) { return !used[s.id]; });
     if (left.length) h += '<section class="sheet" id="unused" aria-labelledby="unused-h"><div class="sheet-head"><h2 id="unused-h">Left out for this job</h2><p>From your CV and notes, not used here. Nothing is lost.</p></div><ul class="unused">' + left.map(function (s) { return "<li><small>" + esc(srcLabel(s.id)) + "</small>" + esc(s.text) + "</li>"; }).join("") + "</ul></section>";
     // Sending: through the chat, after an OK there.
@@ -902,9 +918,11 @@
     if (j.stage !== "saved") bar = "<p>You applied " + (j.applied ? "on " + esc(dshort(j.applied)) : "") + ". This CV is kept as it was sent.</p>";
     else if (j.asked) bar = "<p>In the chat for your OK. Nothing is sent until you give it.</p>" + (w ? '<button type="button" class="btn" data-act="take-back" data-kind="application" data-id="' + esc(j.id) + '">Take it back</button>' : "");
     else if (!w) bar = "<p>" + (S.sample ? "This is the sample. Press Update now to start with your own." : "Only the owner and editors send an application.") + "</p>";
-    else if (!j.applyTo) bar = "<p>The post gives no email to apply to. Apply on their site, then mark it applied.</p>" + '<button type="button" class="btn" data-act="applied" data-job="' + esc(j.id) + '">I applied</button>';
+    else if (!j.applyTo) bar = "<p><b>Apply on " + esc(plain(j.company)) + "'s site.</b> The post gives no email to apply to. When you have, mark it applied.</p>" + (j.link ? '<a class="btn" href="' + esc(j.link) + '" target="_blank" rel="noopener">Open the post</a>' : "") + '<button type="button" class="btn primary" data-act="applied" data-job="' + esc(j.id) + '">I applied</button>';
     else bar = "<p>Goes to " + esc(j.applyTo) + " with your CV and cover letter, only after your OK in the chat.</p>" + '<button type="button" class="btn" data-act="redo" data-job="' + esc(j.id) + '">Ask for a new version</button><button type="button" class="btn primary" data-act="send-app" data-job="' + esc(j.id) + '">' + icon("i-send") + "Send for approval</button>";
-    return h + '<section class="sheet"><div class="sendbar" id="sendbar">' + bar + "</div></section>";
+    // The send bar sits right under the head: it is what this page is for.
+    var cut = h.indexOf('<section class="sheet" id="asks"');
+    return h.slice(0, cut) + '<section class="sheet"><div class="sendbar" id="sendbar">' + bar + "</div></section>" + h.slice(cut);
   }
   function grow() { [].forEach.call($("page").querySelectorAll("textarea.ed"), function (t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }); }
   function paintPage() {
