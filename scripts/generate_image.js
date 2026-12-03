@@ -64,7 +64,6 @@ const CABINET_ICONS = {
   'music-factory':            { object: 'a single tuning fork with three concentric soft ripple arcs radiating from its tip',                                      bgHex: '#D6C3E5', bgName: 'soft lilac' },
   'newborn':                  { object: 'a single soft cloud with one tiny star peeking out from behind it',                                                       bgHex: '#CDE3F2', bgName: 'soft pale baby blue' },
   'newsletter-factory':       { object: 'a single inkwell with one drop of ink falling, creating a small concentric ripple at the bottom',                         bgHex: '#B8D8C5', bgName: 'soft seafoam' },
-  'personal-os':              { object: 'a single elegant compass rose with four cardinal points, drawn in clean minimal lines',                                   bgHex: '#DCD4CC', bgName: 'soft warm dove gray' },
   'physics-101':              { object: 'a single pendulum mid-swing with three subtle dotted arc lines tracing its motion path',                                  bgHex: '#C8DBB8', bgName: 'soft pistachio' },
   'physics-experiments':      { object: 'a single horseshoe magnet with delicate curving magnetic field lines arcing around it',                                   bgHex: '#B5DBD5', bgName: 'soft pale turquoise' },
   'podcast-factory':          { object: 'a single pair of headphones with a softly curved band, almost forming an infinity loop',                                  bgHex: '#D8B7C5', bgName: 'soft mauve' },
@@ -84,15 +83,12 @@ const CABINET_ICONS = {
   'competitor-watch':         { object: 'a pair of chunky binoculars standing upright on a small lookout post', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
 
   // ─── Wooden lifestyle templates ──────────────────────────────────────────────
-  'family-hq':                { object: 'a small toy house with a pitched roof, round chimney, and a tiny front door', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'food-diary':               { object: 'an open journal with a small apple resting on its pages and a pencil beside it', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'freelance-desk':           { object: 'a tiny desk with a slim laptop, a small desk lamp, and one coffee cup', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'good-morning':             { object: 'a rising sun with carved rays peeking over a steaming coffee cup', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'job-hunt':                 { object: 'a briefcase with a magnifying glass leaning against its side', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'meal-planner':             { object: 'a chef hat resting on a small recipe-card stand with three carved cards', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'morning-mail':             { object: 'a small mailbox on a post with its flag raised and one letter poking out', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
-  'news-desk':                { object: 'a rolled newspaper tied with string resting on a small reading stand', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
-  'subscription-audit':       { object: 'a pair of scissors mid-snip through a small price tag on a string', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'web-studio':               { object: 'an artist easel holding a browser-window canvas with rounded corners', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'week-ahead':               { object: 'a small standing weekly planner board with seven carved day slots, one slot marked', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
 

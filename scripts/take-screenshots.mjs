@@ -34,7 +34,6 @@ const SHOTS = [
   ['mom-command',            'mission-control'],
   ['music-factory',          'factory'],
   ['newborn',                'survival-tracker'],
-  ['personal-os',            'daily-console'],
   ['physics-101',            'course'],
   ['physics-experiments',    'pendulum-wave'],
   ['reading-room',           'book-wall'],
