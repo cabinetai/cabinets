@@ -41,7 +41,7 @@ const slug = (s) => line(s, 60).toLowerCase().replace(/[^a-z0-9]+/g, "-").replac
 /** The example week: the demo's person carries [DEMO]. An item the real person added by hand on it carries mine. */
 export const isExample = (l) => /\[DEMO\]/.test((l && l.person) || "");
 const isMine = (x) => !!(x && x.mine === true);
-export function blank() { return { v: 1, person: null, settings: { units: "mi" }, goal: null, exports: [], days: {}, workouts: [], habits: [], checkups: [], questions: [], note: null, food: Food.blankFood() }; }
+function blank() { return { v: 1, person: null, settings: { units: "mi" }, goal: null, exports: [], days: {}, workouts: [], habits: [], checkups: [], questions: [], note: null, food: Food.blankFood() }; }
 export function hasList() { return fs.existsSync(FILE); }
 export function current() {
   let l;
@@ -58,7 +58,7 @@ export function current() {
 }
 
 /* ── How things read: the same words on the page, in the facts and in the CLI ── */
-export const fmt = {
+const fmt = {
   dist: (m, u) => (u === "km" ? +(m / 1000).toFixed(1) + " km" : +(m / MI).toFixed(1) + " mi"),
   dur: (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60, p = (n) => String(n).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; },
   pace: (spm, u) => { const s = Math.round(spm * (u === "km" ? 1000 : MI)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} a ${u === "km" ? "km" : "mile"}`; },
@@ -69,7 +69,7 @@ export const fmt = {
   day: (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" }),
   wday: (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }),
 };
-export function workoutTitle(w, u) {
+function workoutTitle(w, u) {
   const k = KINDS[w.kind] || "Workout";
   if (w.kind === "strength" && w.sets && w.sets.length) return `${k}, ${w.sets.length} exercise${w.sets.length === 1 ? "" : "s"}`;
   return w.dist ? `${k}, ${fmt.dist(w.dist, u)}` : k;
@@ -97,7 +97,7 @@ function numbers(s) {
   return out;
 }
 /** Why a week note can't stand, or []. Its numbers must be in this week's facts; a record only when one was set. */
-export function noteProblems(text, l) {
+function noteProblems(text, l) {
   const t = line(text, 400), p = [];
   if (!t) return ["A note needs words."];
   if (t.length > 280) p.push("A note is at most 280 characters, one or two sentences");
@@ -120,7 +120,7 @@ export function noteProblems(text, l) {
 }
 
 /* ── Putting a list in order: every field checked, nothing kept that the page does not use ── */
-export function clean(g) {
+function clean(g) {
   const problems = [], l = blank(), src = g || {};
   l.person = src.person ? line(src.person, 80) : null;
   const s = src.settings || {};
@@ -224,7 +224,7 @@ export function records(workouts, u) {
   const list = Object.values(best).map((r) => ({ key: r.key, label: r.label, value: recordValue(r, u), day: r.w.day, workout: r.w.id, set: r.beat != null }));
   return { list, marks: set };
 }
-export function derive(given, day = today()) {
+function derive(given, day = today()) {
   const l = clone(given), u = l.settings.units;
   const rec = records(l.workouts, u);
   for (const w of l.workouts) { w.title = workoutTitle(w, u); if (rec.marks[w.id]) w.pr = rec.marks[w.id]; else delete w.pr; }
@@ -308,7 +308,7 @@ export function build(given, day = today()) {
   return { l: derive(l, day), problems };
 }
 /** Writes the list. Only what the person and the exports said is kept; the numbers are worked out again on read. */
-export function commit(l) {
+function commit(l) {
   const keep = clean(l).l, out = derive(keep);
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   const tmp = FILE + ".tmp-" + process.pid;
@@ -322,7 +322,7 @@ export function save(l) { const b = build(l); if (!b.problems.length) b.l = comm
 /* ── An export, added: its days and workouts laid over what is there ── */
 // A workout seen in both apps (Strava sends its runs to the Health app too) is kept once: same kind, within 15 minutes.
 const near = (a, b) => a.kind === b.kind && a.start && b.start && Math.abs(Date.parse(a.start + "Z") - Date.parse(b.start + "Z")) <= 15 * 60000;
-export function mergeExport(cur, x, meta) {
+function mergeExport(cur, x, meta) {
   const l = clone(cur);
   if (l.exports.some((e) => e.hash === x.hash)) return { l, note: "already", added: { days: 0, workouts: 0 } };
   let days = 0, added = 0;
@@ -367,7 +367,7 @@ export async function addExport(file, name, opts = {}) {
 
 /** The week without the example: every example item goes (its exports, days, workouts, habits, checkups, questions,
     goal and note); what the person added by hand on it (mine) stays. Their own week is returned as it is. */
-export function ownOf(l, person) {
+function ownOf(l, person) {
   if (!isExample(l)) return l;
   const out = blank();
   out.person = line(String(person || "").replace(/\[DEMO\]/g, ""), 80) || null;
@@ -504,7 +504,7 @@ export function apply(route, b, by, day = today()) {
 
 /* ── The Training Partner's write: checkups, the goal and the name. Everything else is the person's ── */
 const THEIRS = { habits: "habits and their ticks", questions: "the questions for the doctor", workouts: "workouts (exports come in through read; the person logs the rest)", days: "steps, sleep and energy (they come from the exports)", exports: "the exports list", note: "the note (it goes through note)", settings: "the settings", food: "food (estimates go through estimate, the meal plan through plan)" };
-export function merge(cur, inc) {
+function merge(cur, inc) {
   const out = clone(cur), kept = [], refused = [];
   for (const k of Object.keys(inc || {})) if (THEIRS[k]) kept.push(`${THEIRS[k]}: left as they are`);
   else if (!["checkups", "goal", "person"].includes(k) && !/^(records|week|month|facts|asOf|generatedAt|v|ok|today|theirs|note|example|first)$/.test(k)) refused.push(`"${k}" is not something the helper keeps`);

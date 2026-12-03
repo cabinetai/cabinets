@@ -17,7 +17,7 @@ import crypto from "node:crypto";
 import { appDir, isDay, addDays, today, medicalProblem, isExample, current } from "./lib.mjs";
 
 export const MEALS = ["breakfast", "lunch", "dinner", "snacks"];
-export const MEAL_NAMES = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks" };
+const MEAL_NAMES = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks" };
 export const DIETS = { any: "Anything", vegetarian: "Vegetarian", vegan: "Vegan", pescatarian: "Pescatarian", keto: "Keto", "low-carb": "Low carb", mediterranean: "Mediterranean", "gluten-free": "Gluten free", "dairy-free": "Dairy free" };
 export const AISLES = ["Produce", "Meat and fish", "Dairy and eggs", "Bakery", "Pantry", "Frozen", "Other"];
 const MAXF = { entries: 4000, waiting: 20, liked: 40, past: 4, meals: 28, shop: 80, ingredients: 25, steps: 15, items: 12 };
@@ -30,18 +30,18 @@ const num = (v) => (v === "" || v == null ? NaN : Number(String(v).replace(",", 
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const wd = (d) => new Date(d + "T12:00:00Z").getUTCDay();
 /** The Monday of the week a day is in. */
-export const monday = (d) => addDays(d, -((wd(d) + 6) % 7));
+const monday = (d) => addDays(d, -((wd(d) + 6) % 7));
 
 /* ── Photos, links and barcodes on a description ── */
 // The folder is worked out when first used: lib.mjs (appDir) loads after this file.
-export const photosDir = () => path.join(appDir, "food-photos");
+const photosDir = () => path.join(appDir, "food-photos");
 // A photo's file name: p-<random>.jpg; the example's stand-ins carry [DEMO] and are never removed here.
 const PHOTO = /^(?:\[DEMO\] )?[a-z0-9][a-z0-9-]{1,40}\.jpg$/;
-export const isPhoto = (n) => PHOTO.test(n || "");
+const isPhoto = (n) => PHOTO.test(n || "");
 const demoPhoto = (n) => /^\[DEMO\]/.test(n || "");
 const CODE = /^\d{8,14}$/;
-export const isCode = (c) => CODE.test(c || "");
-export const SOURCES = ["label", "product", "recipe", "estimate"];
+const isCode = (c) => CODE.test(c || "");
+const SOURCES = ["label", "product", "recipe", "estimate"];
 const SRC = SOURCES.concat("off"); // off: Open Food Facts, found by its barcode on the page
 const okLink = (v) => { try { const u = new URL(String(v)); return /^https?:$/.test(u.protocol) && u.href.length <= 300 && !/\s/.test(u.href) ? u.href : ""; } catch { return ""; } };
 /** A link the person pasted: a web address (http or https), nothing else. */
@@ -55,7 +55,7 @@ function linkOf(v) {
 }
 /** A JPEG as it is kept: everything but its APP1 and APP3 to APP15 segments and comments, where a camera writes
     EXIF (where, when, which camera), XMP and IPTC. Returns { buf, w, h }, or null when it is not a whole JPEG. */
-export function cleanJpeg(buf) {
+function cleanJpeg(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
   const out = [buf.subarray(0, 2)]; let i = 2, w = 0, h = 0;
   while (i + 4 <= buf.length) {
@@ -243,10 +243,10 @@ export function cleanFood(src) {
 }
 
 /* ── The numbers: each day's food, each day's energy, recent and frequent foods, whether a plan is due ── */
-export const totalOf = (e) => { const t = {}; for (const k of ["kcal", "p", "c", "f", "fb"]) if (e.per[k] != null) t[k] = Math.round(e.per[k] * e.amount); return t; };
+const totalOf = (e) => { const t = {}; for (const k of ["kcal", "p", "c", "f", "fb"]) if (e.per[k] != null) t[k] = Math.round(e.per[k] * e.amount); return t; };
 /** A day's energy from the exports: active and resting energy from Apple Health, and the energy each workout burned
     (Strava's calories, or the Health app's). Exercise, for "left", is the active energy, else the workouts'. */
-export function energyOf(l, d) {
+function energyOf(l, d) {
   const v = (l.days || {})[d] || {}, ws = (l.workouts || []).filter((w) => w.day === d && w.kcal > 0), o = {};
   if (Number.isFinite(v.active)) o.active = v.active;
   if (Number.isFinite(v.rest)) o.rest = v.rest;

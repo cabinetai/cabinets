@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import { Readable } from "node:stream";
 
-export class Refusal extends Error { constructor(message) { super(message); this.refusal = true; } }
+class Refusal extends Error { constructor(message) { super(message); this.refusal = true; } }
 const no = (m) => { throw new Refusal(m); };
 const NOT_EXPORT = "This is not an Apple Health or Strava export. Pick the export from the Health app, or the activities file from your Strava archive.";
 const DAMAGED = "This zip file is damaged. Export it again and add the new file.";
