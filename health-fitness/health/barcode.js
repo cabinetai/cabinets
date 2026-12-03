@@ -10,7 +10,8 @@
   // Widths of the four runs of each digit, in modules: L (odd parity) and, reversed, G (even parity). R = L's widths.
   var L = ["3211", "2221", "2122", "1411", "1132", "1231", "1114", "1312", "1213", "3112"].map(function (s) { return s.split("").map(Number); });
   var G = L.map(function (p) { return p.slice().reverse(); });
-  var FIRST = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLG", "LGGGGL", "LGLGLG", "LGLGGL"];
+  // The first digit, from the left half's L and G pattern (GS1 EAN-13).
+  var FIRST = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
 
   function check(code) {
     if (!/^\d{8,14}$/.test(code || "")) return false;
@@ -89,6 +90,16 @@
     // Each line is three rows (or columns) side by side, averaged: less of a photo's grain.
     for (k = 1; k < rows; k++) { var y = Math.min(h - 2, Math.max(1, Math.round((h * k) / rows))), v = new Float32Array(w); for (i = 0; i < w; i++) v[i] = (lum(i, y - 1) + lum(i, y) + lum(i, y + 1)) / 3; line(v, found); }
     for (k = 1; k < cols; k++) { var x = Math.min(w - 2, Math.max(1, Math.round((w * k) / cols))), u = new Float32Array(h); for (i = 0; i < h; i++) u[i] = (lum(x - 1, i) + lum(x, i) + lum(x + 1, i)) / 3; line(u, found); }
+    // A code held at a slant: lines across the picture at 12, 24 and 36 degrees each way, through its middle band.
+    if (found.length < 2) for (var a = -3; a <= 3; a++) {
+      if (!a) continue;
+      var th = a * 12 * Math.PI / 180, dx = Math.cos(th), dy = Math.sin(th), len = Math.round(Math.hypot(w, h));
+      for (k = 1; k < 24; k++) {
+        var cx = w / 2 - dy * (k - 12) * h / 24, cy = h / 2 + dx * (k - 12) * h / 24, s = new Float32Array(len), n = 0;
+        for (i = 0; i < len; i++) { var px2 = Math.round(cx + dx * (i - len / 2)), py2 = Math.round(cy + dy * (i - len / 2)); if (px2 > 0 && py2 > 0 && px2 < w - 1 && py2 < h - 1) s[n++] = (lum(px2, py2) + lum(px2 - Math.round(dy), py2 + Math.round(dx)) + lum(px2 + Math.round(dy), py2 - Math.round(dx))) / 3; }
+        if (n > 95) line(s.subarray(0, n), found);
+      }
+    }
     // Two lines that agree, so one smudge never makes a number.
     var count = {};
     for (i = 0; i < found.length; i++) { count[found[i]] = (count[found[i]] || 0) + 1; }
