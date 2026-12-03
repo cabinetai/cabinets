@@ -1,5 +1,6 @@
 /* Copied from .github/family. Edit there, then run node .github/scripts/sync-family.mjs. */
 // family-b v4
+// family-b v5 (2026-12-03): the strip has an x that hides it per person; a box then offers its own Connect button.
 // Layout B, shared by every template: the top row (tabs, the ask pill and its short placeholder), the strip under it
 // (the EXAMPLE label, Connect chips, Update now with its "Updated" time), example or own (never mixed, kept in
 // cabinet.mine), and Update now as Gmail for Business does it (runNow, watchRun, setJobs, connect then run, the
@@ -82,7 +83,8 @@
       var g = group(key), c = g && chip(g);
       if (!c) return filled;
       if (c.broken) return esc(name(c.id)) + " stopped connecting, so this stopped updating. " + (canConnect() ? "Reconnect it above." : "The owner can reconnect it.");
-      return canConnect() ? "Connect " + esc(name(c.id)) + " above to fill this." : "The owner can connect " + esc(name(c.id)) + " to fill this.";
+      if (!canConnect()) return "The owner can connect " + esc(name(c.id)) + " to fill this.";
+      return S.stripHidden ? '<button type="button" class="linkb" data-act="connect" data-id="' + esc(c.id) + '">Connect ' + esc(name(c.id)) + "</button> to fill this." : "Connect " + esc(name(c.id)) + " above to fill this.";
     }
     /** For a box that still shows items: one plain line when its source stopped connecting, else "". */
     function stoppedLine(key) {
@@ -200,9 +202,12 @@
         return '<button type="button" class="cchip' + (img ? " has-logo" : "") + (c.broken ? " broken" : "") + '" data-act="connect" data-id="' + esc(c.id) + '"' + (img ? ' aria-label="' + esc(label) + '" title="' + esc(label) + '"' : "") + ">" + img + '<span class="cl">' + esc(label) + "</span></button>"; }).join("") + "</div>";
       else if (todo.length) left += '<p class="st-owner">Ask the owner to connect what this uses.</p>';
       // Written only when it changes, so a redraw never swaps a button under a press.
+      // A broken connection is a problem, not a hint: it shows even after the person hid the bar.
+      var broken = todo.some(function (g) { var c = chip(g); return c && c.broken; });
+      if (left) left += '<button type="button" class="st-x" data-act="strip-hide" aria-label="Hide this bar" title="Hide this bar"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>';
       if (left !== paintStrip.last) { $("st-main").innerHTML = left; paintStrip.last = left; }
       paintRun();
-      $("strip").hidden = !left;
+      $("strip").hidden = !left || (S.stripHidden && !broken);
     }
 
     /* ── Update now: runs the main routine in the background, as Gmail for Business does. It never opens a chat. ── */
@@ -360,6 +365,8 @@
 
     // Templates with their own data loaders attach after their bridge and page are ready.
     function observe(bridge) {
+      // Pages that start the bridge themselves come through here: the hidden-bar choice is read here too.
+      try { if (bridge.mine && typeof bridge.mine.get === "function" && bridge.mine.get(t.ownKey + ":strip") === true) S.stripHidden = true; } catch (e) { }
       // The main routine's state, kept live, for Update now.
       try { if (bridge.jobs && typeof bridge.jobs.list === "function") { bridge.jobs.list().then(setJobs, function () { }); if (typeof bridge.jobs.onChange === "function") bridge.jobs.onChange(setJobs); } } catch (e) { }
       // Which declared connections are in place, kept live. An older Cabinet has no connectors list: no Connect chips.
@@ -380,7 +387,7 @@
       var answered = false, late = setTimeout(function () { if (!answered) { if (h.bridge) h.bridge(null); reload(); } }, t.lateMs || (window.top === window ? 1000 : 10000));
       (bridge.ready || Promise.resolve()).then(function () {
         clearTimeout(late); if (h.bridge) h.bridge(bridge);
-        if (bridge.mine && typeof bridge.mine.get === "function") S.ownView = bridge.mine.get(t.ownKey) === true;
+        if (bridge.mine && typeof bridge.mine.get === "function") { S.ownView = bridge.mine.get(t.ownKey) === true; S.stripHidden = bridge.mine.get(t.ownKey + ":strip") === true; }
         if (h.ready) h.ready(bridge);
         return bridge.here().then(function (x) { answered = true; if (h.here) h.here(x || {}); }, function () { answered = true; if (h.here) h.here({}); }).then(reload).then(function () {
           observe(bridge);
@@ -396,6 +403,11 @@
       if (act === "run") runNow(); else if (act === "connect") connect(b.getAttribute("data-id"));
       // The family's own Try again under the strip (a template's own "reread" button elsewhere is the template's).
       else if (act === "reread" && b.closest("#runline")) reload();
+      else if (act === "strip-hide") {
+        S.stripHidden = true;
+        var c = cab(); try { if (c && c.mine && typeof c.mine.set === "function") c.mine.set(t.ownKey + ":strip", true).catch(function () { }); } catch (err) { }
+        t.render(); if (t.say) t.say("Hidden. Each box that needs a connection has its own Connect button.");
+      }
     });
 
     return {
