@@ -1,0 +1,1435 @@
+<!doctype html>
+<!--
+  Brainstorming: the page the cabinet opens on.
+
+  For a team that has ideas everywhere: in Slack threads, in meetings, in voice memos on the way to work. Two pages:
+  Home (the family home: the next idea to sort in the hero, with its exact quote and where it was said; then the
+  backlog, the groups and votes, the value and effort board and the action items) and Session board (a live session
+  on one screen: a timer, notes that stay face down until they are revealed together, groups and dot votes).
+
+  Where the data comes from: ideas/data/latest.json, written by the Idea Keeper through node ideas/ideas.mjs and by the
+  team through ideas/server/main.mjs. The page never posts anything: a recap goes out from the chat, after an OK there.
+  family-b.css, family-b.js: Layout B (top row, strip, example or own, Update now), copied from .github/family (edit there).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brainstorming</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="family-b.css" />
+<link rel="stylesheet" href="family-kit.css" />
+<style>
+  /* Brainstorming's theme: a warm stone desk, a flat night violet band (no gradient, no glow), one burnt orange accent,
+     an idea lit up in the dark, through band and boxes, and
+     sticky-note paper on the Session board. Status colors carry meaning only: amber waits, rose is for what needs you. */
+  :root {
+    --serif: "Newsreader", Georgia, "Times New Roman", serif;
+    --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    --cab-serif: "Instrument Serif", Georgia, serif;
+    --canvas: #ecebe5; --page: #ffffff; --panel: #f6f4ef; --panel-2: #efebe3; --line: #e9e5dc; --line-2: #d6d1c6;
+    --ink: #201a14; --ink-2: #433a30; --ink-3: #645a4e;
+    --band-top: #241c3a; --band-low: #33284f; --band-ink: #f6efe7; --band-ink-2: #dacdbe;
+    --accent: #a6460f; --accent-ink: #863709; --accent-tint: #f8eadf; --accent-light: #f4b26b;
+    --wait: #7a5306; --wait-tint: #f7ecd2; --bad: #9b2c1f; --bad-tint: #f8e3dd;
+    --note: #fbf0c9; --note-2: #f6e5a8; --note-ink: #2b2414; --note-back: #6e5a3a;
+    --cab: #a6460f;
+    --shadow-1: 0 1px 2px rgba(32, 26, 20, .05), 0 6px 18px -12px rgba(32, 26, 20, .2);
+    --shadow-2: 0 2px 4px rgba(32, 26, 20, .05), 0 16px 34px -18px rgba(32, 26, 20, .3);
+    --radius: 20px;
+  }
+
+
+
+  /* The top row, the strip, the run line and the reading view are the family's (family-b.css). Brainstorming keeps
+     its own few differences: the ask pill and tabs size as before, shadows in its warm ink, reading ticks in orange. */
+  .gsearch { flex: 1; min-width: auto; }
+  .gsearch:focus-within { box-shadow: 0 1px 1px rgba(32, 26, 20, .25), 0 1px 3px 1px rgba(32, 26, 20, .12); }
+  .pages { flex: 0 1 auto; }
+  .cchip, .upd { box-shadow: 0 1px 2px rgba(32, 26, 20, .08); }
+  .read-lines li .icon { color: var(--accent); }
+
+  /* ── Hero band (Home only) ── */
+  .hero { position: relative; overflow: hidden; padding: 24px clamp(20px, 2.6vw, 36px) 26px; border-radius: 24px; color: var(--band-ink); background: var(--band-top); }
+  /* The band's one drawing: a warm glow where the light falls, and along the bottom edge a thread of ideas that
+     meets at one lit spark. It lives in its own strip under the last row, so it never sits behind words. */
+  .hero { padding-bottom: 46px; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='560' height='30' viewBox='0 0 560 30'><defs><linearGradient id='f' x1='0' x2='1'><stop offset='0' stop-color='%23f4b26b' stop-opacity='0'/><stop offset='.5' stop-color='%23f4b26b' stop-opacity='.4'/><stop offset='1' stop-color='%23f4b26b' stop-opacity='.25'/></linearGradient></defs><path d='M0 20 C 60 12, 110 26, 170 18 S 280 8, 340 15 S 440 24, 500 12 S 548 8, 560 10' fill='none' stroke='url(%23f)' stroke-width='1.2' stroke-linecap='round'/><path d='M408 17 C 418 8, 430 6, 446 6' fill='none' stroke='%23f4b26b' stroke-opacity='.3' stroke-dasharray='2 4' stroke-linecap='round'/><g fill='%23f6efe7' fill-opacity='.5'><circle cx='170' cy='18' r='2'/><circle cx='262' cy='12' r='2'/><circle cx='340' cy='15' r='2.5'/><circle cx='500' cy='12' r='2.5'/><circle cx='446' cy='6' r='2'/></g><circle cx='408' cy='17' r='9' fill='%23f4b26b' fill-opacity='.16'/><circle cx='408' cy='17' r='4' fill='%23f4b26b' fill-opacity='.9'/></svg>") no-repeat right clamp(20px, 2.6vw, 36px) bottom 8px,
+    radial-gradient(ellipse 48% 80% at 100% 0%, rgba(244, 178, 107, .16), rgba(244, 178, 107, 0) 70%),
+    radial-gradient(ellipse 55% 90% at 0% 100%, #3a2c5c, rgba(58, 44, 92, 0) 72%), var(--band-top); }
+  .hero .btn.ghost { min-height: 44px; padding: 10px 16px; font-size: 15px; background: rgba(255, 255, 255, .12); border-color: transparent; color: #fff; }
+  .hero .btn.primary:hover:not([disabled]) { background: #f8c68d; border-color: #f8c68d; }
+  .hl-main { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.5fr); grid-template-areas: "left obj"; gap: 0 40px; align-items: start; }
+  .hl-left { grid-area: left; } .hl-main > #obj { grid-area: obj; }
+  .hl-left { display: flex; flex-direction: column; min-width: 0; }
+  .hl-main.solo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left"; }
+  .hl-main.solo .io-acts { margin-top: 18px; }
+  .hero h2 { margin: 0; font-family: var(--serif); font-size: clamp(34px, 3.6vw, 50px); line-height: 1.04; font-weight: 600; letter-spacing: -.02em; font-variation-settings: "opsz" 120; }
+  .hero h2 em { font-style: normal; color: inherit; }
+  .hl-ideas { margin-top: 18px; }
+  @media (hover: hover) and (pointer: fine) {
+    #box-backlog .grow .mv, #box-backlog .ghead [data-act="rename-group"] { opacity: 0; transition: opacity .12s ease; }
+    #box-backlog .grow:hover .mv, #box-backlog .grow:focus-within .mv, #box-backlog .mv[aria-expanded="true"],
+    #box-backlog .ghead:hover [data-act="rename-group"], #box-backlog .ghead:focus-within [data-act="rename-group"] { opacity: 1; }
+  }
+
+  /* The next idea to sort, flat on the band: where it was said, the exact words, its name, its repeats. */
+  .idea-obj { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .io-top { display: flex; align-items: center; gap: 12px; margin: 0; }
+  .io-top .who { min-width: 0; }
+  .io-top .who b { display: block; font-size: 16px; color: #fff; }
+  .io-top .who > span { display: block; font-size: 14px; color: var(--band-ink-2); }
+  .io-top .tag { margin-inline-start: auto; }
+  .hero .stile { background: rgba(244, 178, 107, .16); color: var(--accent-light); }
+  .io-q { margin: 4px 0 0; font: 600 clamp(23px, 2.2vw, 29px)/1.25 var(--serif); letter-spacing: -.01em; color: #fff; quotes: "\201C" "\201D"; }
+  .io-q::before { content: open-quote; } .io-q::after { content: close-quote; }
+  .io-name { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 15px; color: var(--band-ink-2); }
+  /* A long unbroken word in the team's own words wraps instead of running off the band on a phone. */
+  .hero, .drawer { overflow-wrap: anywhere; }
+  .io-name b { min-width: 0; }
+  .io-name b { color: var(--band-ink); font-weight: 700; }
+  .io-rep { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .io-rep ul { list-style: none; margin: 0; padding: 0 0 0 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: inset 2px 0 0 var(--accent-light); }
+  .io-rep li { font-size: 14.5px; color: var(--band-ink); }
+  .io-rep li span { display: block; font-size: 13.5px; color: var(--band-ink-2); }
+  .linkb { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .hero .linkb { color: var(--band-ink); min-height: 32px; }
+  .io-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .io-form { display: flex; flex-direction: column; gap: 8px; max-width: 64ch; }
+  .io-form label { font-size: 14px; font-weight: 600; color: var(--band-ink); }
+  .io-pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-width: 64ch; }
+  .io-pick button { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .08); color: var(--band-ink); font-size: 15px; }
+  .io-pick button:hover { background: rgba(255, 255, 255, .16); }
+  .io-pick button:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 0; }
+  .io-pick small { display: block; font-size: 13px; color: var(--band-ink-2); }
+  .io-note { margin: 0; font-size: 14px; color: var(--band-ink-2); }
+  .io-empty { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 16px; color: var(--band-ink-2); }
+  .io-empty b { color: var(--band-ink); }
+  .io-empty .icon { flex: none; width: 44px; height: 44px; padding: 11px; border-radius: 12px; background: rgba(244, 178, 107, .16); color: var(--accent-light); }
+  .hero .tag { background: rgba(255, 255, 255, .12); color: var(--band-ink); }
+
+  /* ── Shared pieces ── */
+  .stile { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--accent-tint); color: var(--accent-ink); }
+  .stile .icon { width: 19px; height: 19px; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; background: var(--panel-2); color: var(--ink-2); }
+  .tag.ok { background: var(--accent-tint); color: var(--accent-ink); }
+  .tag.wait { background: var(--wait-tint); color: var(--wait); }
+  .dtile { display: grid; place-items: center; width: 40px; height: 44px; flex: none; border-radius: 10px; background: var(--panel); line-height: 1; }
+  .dtile.soon { background: var(--wait-tint); } .dtile.soon small, .dtile.soon b { color: var(--wait); }
+  .dtile.late { background: var(--bad-tint); } .dtile.late small, .dtile.late b { color: var(--bad); }
+  textarea.field { resize: vertical; line-height: 1.5; }
+  select.field { width: auto; padding-inline-end: 30px; }
+
+  /* ── The grid of boxes (Home) ── */
+  .lane-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 11px; margin: 0 20px; padding: 18px 0 2px; }
+  /* A narrow box: its button goes under the title rather than past the box's edge. */
+  @container (max-width: 360px) { .lane-head .sp { flex-basis: 100%; height: 0; } .from { margin-inline-start: 20px; } }
+  .lane-head h3 { margin: 0; font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: -.015em; white-space: nowrap; }
+  .lane-head .sp { flex: 1; }
+  .from { margin: 0 20px 8px 53px; font-size: 13px; color: var(--ink-3); }
+  .prow { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 20px; }
+  .prow:hover { background: var(--panel); }
+  .prow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 0; }
+  .prow[aria-current="true"] { background: var(--accent-tint); }
+  .prow .t, .line .t { flex: 1; min-width: 0; }
+  .prow .t b, .prow .t > span, .line .t b, .line .t > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .prow .t b, .line .t b { font-size: 15.5px; font-weight: 700; }
+  .prow .t > span, .line .t > span { font-size: 14px; color: var(--ink-3); }
+  /* The idea you pressed shows its whole name and where it was said, not cut off. */
+  .prow[aria-current="true"] .t b, .prow[aria-current="true"] .t > span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .prow .r { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; color: var(--ink-3); }
+  .more { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 8px; padding: 4px 12px 12px; }
+  .more button { min-height: 40px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--accent-ink); font-size: 14px; font-weight: 700; }
+  .more button:hover { background: var(--accent-tint); }
+  /* The backlog's filters */
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 20px 8px; }
+  .logform { display: flex; gap: 8px; padding: 2px 20px 10px; }
+  .logform .field { flex: 1; min-width: 0; }
+  .logform .btn { flex: none; }
+  /* A just-logged idea arrives with a warm glow that fades; without motion it simply sits tinted until the next redraw. */
+  .rows > li.fresh .prow, .grow.fresh { background: var(--accent-tint); }
+  @media (prefers-reduced-motion: no-preference) {
+    .rows > li.fresh { animation: logged-in .5s cubic-bezier(.23, 1, .32, 1); }
+    .rows > li.fresh .prow, .grow.fresh { animation: logged-glow 2.4s ease-out forwards; }
+    .grow.fresh { animation: logged-in .5s cubic-bezier(.23, 1, .32, 1), logged-glow 2.4s ease-out forwards; }
+    @keyframes logged-in { from { opacity: 0; transform: translateY(-6px); } }
+    @keyframes logged-glow { 0%, 35% { background: var(--accent-tint); } 100% { background: transparent; } }
+  }
+  .filters button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 12px; border: 0; border-radius: 10px; background: var(--panel); color: var(--ink-2); font-size: 14px; font-weight: 600; }
+  .filters button b { font-weight: 800; }
+  .filters button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  /* Groups and votes */
+  .ghead { display: flex; align-items: center; gap: 10px; padding: 12px 20px 4px; }
+  .ghead h4 { margin: 0; flex: 1; min-width: 0; font: 600 17px/1.3 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ghead .gv { font-size: 13px; font-weight: 700; color: var(--ink-3); white-space: nowrap; }
+  .ghead .btn { min-height: 34px; padding: 4px 10px; font-size: 13.5px; }
+  .grow { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 20px; }
+  .grow .gt { flex: 1; min-width: 0; min-height: 36px; padding: 2px 6px; margin-inline-start: -6px; border: 0; border-radius: 8px; background: transparent; text-align: start; color: inherit; font-size: 15px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; cursor: pointer; }
+  .grow .gt:hover { background: var(--panel); }
+  .grow .gt[aria-current="true"] { background: var(--accent-tint); }
+  .grow .gt .grep { margin-inline-start: 6px; font-size: 12px; vertical-align: 1px; }
+  .votes { display: inline-flex; align-items: center; gap: 4px; min-width: 42px; font-size: 13.5px; font-weight: 700; color: var(--accent-ink); white-space: nowrap; }
+  .votes i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  .votes.zero { color: var(--ink-3); } .votes.zero i { background: var(--line-2); }
+  .grow .mv { min-height: 34px; padding: 4px 10px; font-size: 13.5px; }
+  .gmenu { margin: 0 20px 10px 72px; }
+  .gform { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 20px 10px; }
+  .gform .field { flex: 1 1 160px; width: auto; }
+  /* Value and effort: four quarters, the chips placed in them, and the ones not placed yet */
+  .mx { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 24px; gap: 6px; padding: 4px 20px 6px 12px; }
+  .mx .ax { display: grid; place-items: center; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+  .mx .ay { writing-mode: vertical-rl; transform: rotate(180deg); }
+  .quad { display: flex; flex-direction: column; gap: 6px; min-height: 118px; padding: 10px; border-radius: 14px; background: var(--panel); transition: background .12s ease, box-shadow .12s ease; }
+  .quad h4 { margin: 0 0 2px; font-size: 13.5px; font-weight: 800; color: var(--ink-2); }
+  .quad.q-quick { background: var(--accent-tint); }
+  .quad.over { box-shadow: inset 0 0 0 2px var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 5px 10px; border: 0; border-radius: 10px; background: var(--page); color: var(--ink); font-size: 13.5px; font-weight: 600; text-align: start; box-shadow: 0 1px 2px rgba(32, 26, 20, .12); cursor: grab; }
+  .chip span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .chip[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--accent); }
+  .chip.dragging { position: fixed; z-index: 60; pointer-events: none; box-shadow: var(--shadow-2); cursor: grabbing; }
+  .chip-ghost { opacity: .35; }
+  .tray { padding: 6px 20px 8px 44px; }
+  .tray h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 800; color: var(--ink-2); }
+  .tray.over { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 12px; }
+  .tray.empty { display: none; } body.is-moving .tray.empty { display: block; min-height: 64px; }
+  .pmenu { margin: 4px 20px 12px 44px; padding: 10px 12px; border-radius: 14px; background: var(--panel); }
+  .pmenu p { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+  .pmenu .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pmenu .opts button { min-height: 40px; padding: 6px 12px; border: 0; border-radius: 10px; background: var(--page); color: var(--ink); font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(32, 26, 20, .1); }
+  .pmenu .opts button[aria-checked="true"] { background: var(--accent); color: #fff; }
+  .mx-hint { margin: 0 20px 14px 44px; font-size: 13px; color: var(--ink-3); }
+  /* Action items */
+  .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 8px 20px; min-height: 60px; }
+  .line.done .t b { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .tick { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; }
+  .tick:hover { background: var(--panel); }
+  .tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  .tick .bx { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 0 0 2px var(--ink-3); color: #fff; }
+  .tick[aria-checked="true"] .bx { background: var(--accent); box-shadow: none; }
+  .tick .bx .icon { width: 15px; height: 15px; stroke-width: 2.6; opacity: 0; }
+  .tick[aria-checked="true"] .bx .icon { opacity: 1; }
+  .tick[disabled] { cursor: default; }
+  .aform { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 6px 20px 14px; }
+  .aform label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+  .aform .wide { grid-column: 1 / -1; }
+  .aform .acts { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .nudge { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 20px 16px; }
+
+  /* ── Session board: a title on the desk, a bar with the timer and the next step, the wall of notes ── */
+  .page-head .ph { flex: 1 1 320px; min-width: 0; }
+  .page-head .sub { margin: 6px 0 0; color: var(--ink-2); font-size: 16.5px; }
+  .steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .steps li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 700; color: var(--ink-3); }
+  .steps li b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--panel-2); color: var(--ink-2); font-size: 12px; }
+  .steps li[aria-current="step"] { background: var(--page); color: var(--ink); box-shadow: var(--shadow-1); }
+  .steps li[aria-current="step"] b { background: var(--accent); color: #fff; }
+  .sheet { border-radius: var(--radius); background: var(--page); box-shadow: var(--shadow-1); }
+  .sbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 16px 20px; }
+  .timer-wrap { display: flex; align-items: center; gap: 10px; }
+  .timer { min-width: 104px; font: 600 40px/1 var(--serif); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--ink); }
+  .timer.up { color: var(--bad); }
+  .tstate { font-size: 13.5px; font-weight: 700; color: var(--ink-3); }
+  .tstate.up { color: var(--bad); }
+  .sbar .sp { flex: 1; }
+  .sbar .say-line { margin: 0; font-size: 14.5px; color: var(--ink-2); }
+  .sbar .say-line b { color: var(--ink); }
+  .add-note { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 16px 20px; }
+  .add-note label { flex: 1 1 320px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+  .add-note textarea { min-height: 52px; resize: none; }
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border-radius: 18px; background: rgba(255, 255, 255, .5); }
+  .col-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 4px; }
+  .col-head h3 { margin: 0; flex: 1; min-width: 0; font: 600 18px/1.25 var(--serif); }
+  .col-head .btn { min-height: 34px; padding: 4px 10px; font-size: 13.5px; }
+  .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .col.wide { grid-column: 1 / -1; }
+  .cards.spread { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .cards.down { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 6px 6px 14px 6px; background: var(--note); color: var(--note-ink); box-shadow: 0 1px 2px rgba(32, 26, 20, .12), 0 8px 16px -12px rgba(32, 26, 20, .4); }
+  .card .ct { all: unset; box-sizing: border-box; cursor: pointer; display: block; min-height: 44px; font-size: 15.5px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+  .card .ct:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .card.back { display: grid; place-items: center; min-height: 92px; background: #735f40; color: #fff6e3; font-size: 14px; font-weight: 700; }
+  .card .dots { display: flex; align-items: center; gap: 8px; }
+  .card .dotrow { flex: 1; display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+  .card .dotrow i { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+  .card .dn { font-size: 13.5px; font-weight: 800; color: var(--note-ink); }
+  .card .vb { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .7); color: var(--note-ink); }
+  .card .vb:hover:not([disabled]) { background: #fff; }
+  .card .vb[disabled] { opacity: .4; cursor: default; }
+  .card .mine { font-size: 12.5px; font-weight: 700; color: var(--accent-ink); }
+  .card form { display: flex; flex-direction: column; gap: 8px; }
+  .card form .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .card form .btn { min-height: 38px; padding: 6px 12px; font-size: 14px; }
+  .card .field { background: #fffdf4; }
+  .prop { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
+  .prop h3 { margin: 0; font: 600 20px/1.3 var(--serif); }
+  .prop > p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+  .prop-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .pg { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 14px; background: var(--panel); }
+  .pg label { font-size: 13px; font-weight: 700; color: var(--ink-3); }
+  .pg ul { margin: 0; padding-inline-start: 18px; font-size: 14.5px; color: var(--ink-2); }
+  .prop .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .start { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px 18px; padding: 20px 22px 22px; }
+  .start label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; color: var(--ink-2); }
+  .start .wide { grid-column: 1 / -1; }
+  .start .nums { display: flex; flex-wrap: wrap; gap: 12px; }
+  .start .nums label { flex: 0 1 150px; }
+  .start .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .start .fine { margin: 0; }
+  .cap { margin: 0 2px; font-size: 14.5px; color: var(--ink-2); }
+
+  /* ── Editing the layout ── */
+  .editbar { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 5px 5px 16px; border-radius: 999px; background: #f3ede4; border: 1px solid #ddd3c4; box-shadow: var(--shadow-2); }
+  .grid.editing .box { position: relative; overflow: visible; cursor: grab; user-select: none; outline: 2px dashed #c2b8a7; outline-offset: 5px; box-shadow: 0 14px 30px -18px rgba(32, 26, 20, .32); }
+  .box.lifted { z-index: 30; box-shadow: 0 26px 50px -18px rgba(32, 26, 20, .42); }
+
+  /* ── Footer ── */
+
+  /* ── Ideas ── */
+  .drawer { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: flex-end; background: rgba(28, 20, 14, .4); }
+  .panel { width: min(460px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--page); box-shadow: -24px 0 60px -24px rgba(28, 20, 14, .4); outline: none; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; display: flex; align-items: center; gap: 12px; background: var(--ink); color: #fff; padding: 10px 12px 10px 18px; border-radius: 12px; font-weight: 600; font-size: 15px; box-shadow: var(--shadow-2); transition: opacity .2s ease, transform .2s ease; z-index: 50; max-width: calc(100% - 40px); pointer-events: none; }
+  .toast.show:has(button) { pointer-events: auto; }
+  .toast button { min-height: 36px; padding: 4px 12px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .16); color: #fff; font-weight: 700; }
+  .toast button:hover { background: rgba(255, 255, 255, .26); }
+  @media (prefers-reduced-motion: no-preference) { #page.enter > * { animation: rise .24s cubic-bezier(.23, 1, .32, 1); } .card.flip { animation: flip .32s cubic-bezier(.23, 1, .32, 1) both; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes flip { from { opacity: 0; transform: rotateX(70deg); } to { opacity: 1; transform: none; } }
+
+  /* ── On a phone: one column ── */
+  @media (max-width: 860px) { .hl-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "left" "obj"; row-gap: 20px; } .start { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 720px) {
+    .wrap { padding: 12px 16px 110px; } .main { gap: 18px; }
+    .foot-link { display: none; }
+    .hero { padding: 18px 18px 40px; background-position: right 18px bottom 6px, 0 0, 0 0, 0 0; } .hero h2 { font-size: 31px; } .hero .lead { font-size: 16px; margin-top: 8px; }
+    .io-q { font-size: 21px; } .idea-obj { gap: 8px; } .io-top .tag { display: none; }
+    .io-acts .btn { flex: 1 1 auto; } .io-acts [data-act="keep"] { flex-basis: 100%; }
+    .hero .linkb { display: inline-block; min-height: 44px; padding: 12px 0; margin: -12px 0; }
+    .from { margin-inline-start: 20px; }
+    .prow, .line { padding-inline: 16px; }
+    .btn, .btn.small, .lane-head .btn, .more button, .toast button, .filters button, .ghead .btn, .col-head .btn, .pmenu .opts button, .chip, .card form .btn, .grow .mv { min-height: 44px; }
+    .mx { padding-inline: 8px 12px; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); } .tray, .pmenu, .mx-hint { margin-inline-start: 16px; padding-inline-start: 0; } .tray { padding-inline: 16px; }
+    .aform { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
+    .grow { padding-inline: 16px; } .grow .gt { white-space: normal; min-height: 44px; } .gmenu { margin-inline: 16px; } .ghead { padding-inline: 16px; } .filters { padding-inline: 16px; }
+    .foot { flex-wrap: wrap; } .cab-sign { margin-inline-start: 30px; }
+    .page-head h1 { font-size: 30px; } .timer { font-size: 34px; } .sbar { padding: 14px 16px; } .add-note { padding: 14px 16px; } .add-note .btn { flex: 1 1 100%; }
+    .wall { grid-template-columns: minmax(0, 1fr); } .cards.down { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .steps li:not([aria-current]) { display: none; } .steps li[aria-current] b::after { content: " of 4"; } .steps li b { width: auto; padding: 0 8px; border-radius: 11px; }
+    .toast { bottom: 92px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cab" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M5 9h14M5 15h14M10.5 6h3M10.5 12h3M10.5 18h3" /></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" /></symbol>
+  <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 4L7 20M17 4l-2 16M4.5 9h16M3.5 15h16" /></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="M16 10.5l5-3v9l-5-3" /></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" /></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4h14v10l-6 6H5z" /><path d="M13 20v-6h6" /></symbol>
+  <symbol id="i-groups" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="2" /><rect x="14" y="4" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><path d="M14 17.5h7" /></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4v16h16" /><path d="M12 4v12M4 12h16" /></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10.5 13.5" /><path d="M21 3l-6.5 18-4-7.5L3 9.5z" /></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" /></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4.3L3 9" /><path d="M3 4v5h5" /><path d="M4 13a8 8 0 0 0 14.7 4.3L21 15" /><path d="M21 20v-5h-5" /></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></symbol>
+</svg>
+
+<div class="wrap">
+  <main class="main">
+    <header class="gbar" id="gbar">
+      <span class="gbar-brand"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg><span class="gbar-app">Brainstorming</span></span>
+      <nav class="pages" id="pages" aria-label="Brainstorming pages"></nav>
+      <div class="header-actions">
+        <form class="gsearch" id="ask" autocomplete="off">
+          <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+          <label for="askText" class="sr">Ask the Idea Keeper about an idea</label>
+          <input id="askText" maxlength="300" placeholder="Ask about an idea" />
+          <button type="submit" class="go">Ask</button>
+        </form>
+        <div class="runbox" id="runbox" data-cabinet-pdf="skip"></div>
+      </div>
+    </header>
+    <div class="strip" id="strip" hidden>
+      <div class="st-main" id="st-main"></div>
+      
+    </div>
+    <p class="runline" id="runline" role="status" aria-live="polite" hidden></p>
+    <section class="reading" id="reading" aria-live="polite" hidden></section>
+    <section class="hero" id="hero" aria-label="Your ideas this week"></section>
+    <div class="editbar" id="editbar" role="region" aria-label="Editing your layout" hidden>
+      <p class="hint" id="edit-hint">Drag a box to move it. Pull its corner to change its size.</p>
+      <button type="button" class="btn" data-act="undo" id="undo-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo</button>
+      <button type="button" class="btn quiet" data-act="reset-layout">Reset to default</button>
+      <button type="button" class="btn primary" data-act="edit-done"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>Done</button>
+    </div>
+    <section class="grid" id="grid" aria-label="Your ideas"></section>
+    <div id="page" hidden></div>
+    <footer class="foot">
+      <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+      <p id="trust">Nothing is posted without your OK.</p>
+      <button type="button" class="foot-link" id="edit-start" data-act="edit-start">Edit layout</button>
+      <span class="cab-sign"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg>made in your <span class="cab-word">cabinet</span></span>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer" id="drawer" data-act="ideas-close" hidden>
+  <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="ideas-title" tabindex="-1">
+    <div class="panel-head">
+      <div><h3 id="ideas-title">Ideas for your backlog</h3><p>One tap asks the Idea Keeper. The answer comes in the chat.</p></div>
+      <button type="button" class="x" data-act="ideas-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
+    </div>
+    <div class="panel-body" id="ideas-body"></div>
+  </aside>
+</div>
+<div class="toast" id="say" role="status" aria-live="polite"></div>
+<script type="application/json" id="sample-data">
+{"sample":true,"anchor":"2026-11-23","note":"The Sample. The page moves every day in it to this week; nothing here is saved.","company":"Tidewater Outdoor Co. [DEMO]","sources":[{"id":"memo-theo-down-jackets","kind":"memo","title":"Theo's voice memo","when":"2026-11-10T13:00:00Z","file":"[DEMO] voice-memos/Theo, down jackets [DEMO].txt","who":"Theo Marsh [DEMO]","from":"Voice Memos"},{"id":"slack-gear-ideas","kind":"slack","title":"#gear-ideas","when":"2026-11-12T15:00:00Z","file":"[DEMO] slack-export/gear-ideas [DEMO].json","from":"Slack"},{"id":"session-mwnqkn40","kind":"session","title":"Spring line kickoff","when":"2026-11-19T16:00:00.000Z"},{"id":"memo-theo-trailhead","kind":"memo","title":"Theo's voice memo","when":"2026-11-23T12:30:00Z","file":"[DEMO] voice-memos/Theo, walk to the trailhead [DEMO].txt","who":"Theo Marsh [DEMO]","from":"Voice Memos"},{"id":"slack-spring-line","kind":"slack","title":"#spring-line thread","when":"2026-11-23T14:05:00Z","file":"[DEMO] slack-export/spring-line [DEMO].json","from":"Slack"},{"id":"meeting-product-sync","kind":"meeting","title":"Product sync","when":"2026-11-24T15:00:00Z","file":"[DEMO] zoom/Product sync [DEMO].vtt","from":"a meeting transcript file"},{"id":"memo-ruth-warehouse","kind":"memo","title":"Ruth's voice memo","when":"2026-11-25T13:10:00Z","file":"[DEMO] voice-memos/Ruth, warehouse floor [DEMO].txt","who":"Ruth Calloway [DEMO]","from":"Voice Memos"}],"ideas":[{"id":"i-patch-kit-down","text":"Patch kit with every down jacket","quote":{"source":"memo-theo-down-jackets","words":"put a patch kit in with every down jacket","at":"2026-11-10T13:00:00Z","who":"Theo Marsh [DEMO]"},"repeats":[{"source":"memo-ruth-warehouse","words":"Put a patch kit in the bag with the jacket","at":"2026-11-25T13:10:00Z","who":"Ruth Calloway [DEMO]"}],"status":"kept","votes":0,"sortedOn":"2026-11-11T14:00:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-repairs","hand":{"group":true}},{"id":"i-fit-photos","text":"Fit photos on more body types","quote":{"source":"slack-gear-ideas","words":"fit photos on more body types","at":"2026-11-12T15:00:00.000Z","who":"Lena Fischer [DEMO]"},"repeats":[{"source":"meeting-product-sync","words":"show the fit on three body types on every product page","at":"2026-11-24T15:02:31.000Z","who":"Lena Fischer [DEMO]","cue":151000}],"status":"kept","votes":0,"sortedOn":"2026-11-14T14:00:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-fit-and-sizing","hand":{"group":true}},{"id":"i-loyalty-card","text":"Loyalty card for the outlet store","quote":{"source":"slack-gear-ideas","words":"a loyalty card for the outlet store","at":"2026-11-13T16:20:00.000Z","who":"Jules Carter [DEMO]"},"repeats":[],"status":"parked","votes":0,"sortedOn":"2026-11-16T14:00:00.000Z","sortedBy":"Dana Whitlock [DEMO]"},{"id":"session-mwnqkn40-n-mwnqlxeovph","text":"Reusable mailer for returns","quote":{"source":"session-mwnqkn40","words":"Reusable mailer for returns","at":"2026-11-19T16:01:00.000Z"},"repeats":[{"source":"slack-spring-line","words":"ship returns in the same box with a prepaid label inside","at":"2026-11-23T15:02:00.000Z","who":"Sam Okafor [DEMO]","from":"i-same-box-returns"}],"status":"kept","votes":6,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-returns","place":"quick","session":"session-mwnqkn40","hand":{"place":true}},{"id":"session-mwnqkn40-n-mwnqmcu8j2k","text":"Repair cafe weekend at the Portland store","quote":{"source":"session-mwnqkn40","words":"Repair cafe weekend at the Portland store","at":"2026-11-19T16:01:20.000Z"},"repeats":[],"status":"kept","votes":4,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-repairs","place":"big","session":"session-mwnqkn40","hand":{"place":true}},{"id":"session-mwnqkn40-n-mwnqms9sxn8","text":"Hem trail pants in the store while you wait","quote":{"source":"session-mwnqkn40","words":"Hem trail pants in the store while you wait","at":"2026-11-19T16:01:40.000Z"},"repeats":[],"status":"kept","votes":3,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-repairs","place":"nice","session":"session-mwnqkn40","hand":{"place":true}},{"id":"session-mwnqkn40-n-mwnqn7pc9px","text":"One size chart for every product line","quote":{"source":"session-mwnqkn40","words":"One size chart for every product line","at":"2026-11-19T16:02:00.000Z"},"repeats":[],"status":"kept","votes":5,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-fit-and-sizing","place":"big","session":"session-mwnqkn40","hand":{"place":true}},{"id":"session-mwnqkn40-n-mwnqnn4wld6","text":"A shell made from recycled tent fabric","quote":{"source":"session-mwnqkn40","words":"A shell made from recycled tent fabric","at":"2026-11-19T16:02:20.000Z"},"repeats":[],"status":"kept","votes":1,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-materials","place":"hard","session":"session-mwnqkn40","hand":{"place":true}},{"id":"session-mwnqkn40-n-mwnqo2kgizj","text":"Pack the shells in paper, not plastic","quote":{"source":"session-mwnqkn40","words":"Pack the shells in paper, not plastic","at":"2026-11-19T16:02:40.000Z"},"repeats":[],"status":"kept","votes":4,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-packaging","place":"quick","session":"session-mwnqkn40","hand":{"place":true}},{"id":"session-mwnqkn40-n-mwnqoi0017l","text":"Let customers vote on the spring colors","quote":{"source":"session-mwnqkn40","words":"Let customers vote on the spring colors","at":"2026-11-19T16:03:00.000Z"},"repeats":[],"status":"kept","votes":1,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","session":"session-mwnqkn40"},{"id":"session-mwnqkn40-n-mwnqoxfk5ra","text":"Staff hike test before anything ships","quote":{"source":"session-mwnqkn40","words":"Staff hike test before anything ships","at":"2026-11-19T16:03:20.000Z"},"repeats":[],"status":"kept","votes":0,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","session":"session-mwnqkn40"},{"id":"session-mwnqkn40-n-mwnqpcv4t5d","text":"Returns drop box at the outlet store","quote":{"source":"session-mwnqkn40","words":"Returns drop box at the outlet store","at":"2026-11-19T16:03:40.000Z"},"repeats":[],"status":"kept","votes":0,"sortedOn":"2026-11-19T16:35:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-returns","session":"session-mwnqkn40"},{"id":"i-bike-strap","text":"Bike rack strap built into the pack","quote":{"source":"memo-theo-trailhead","words":"a bike rack strap built into the pack","at":"2026-11-23T12:30:00Z","who":"Theo Marsh [DEMO]"},"repeats":[],"status":"new","votes":0},{"id":"i-hip-belt-bottle","text":"Water bottle on the hip belt","quote":{"source":"memo-theo-trailhead","words":"the hip belt could carry the water bottle","at":"2026-11-23T12:30:00Z","who":"Theo Marsh [DEMO]"},"repeats":[],"status":"new","votes":0},{"id":"i-kids-trail-jacket","text":"Kids' version of the trail jacket","quote":{"source":"slack-spring-line","words":"a kids' version of the trail jacket","at":"2026-11-23T14:20:00.000Z","who":"Lena Fischer [DEMO]"},"repeats":[],"status":"kept","votes":0,"sortedOn":"2026-11-23T20:30:00.000Z","sortedBy":"Dana Whitlock [DEMO]"},{"id":"i-same-box-returns","text":"Returns in the same box with a label inside","quote":{"source":"slack-spring-line","words":"ship returns in the same box with a prepaid label inside","at":"2026-11-23T15:02:00.000Z","who":"Sam Okafor [DEMO]"},"repeats":[],"status":"merged","votes":0,"into":"session-mwnqkn40-n-mwnqlxeovph","sortedOn":"2026-11-25T20:30:00.000Z","sortedBy":"Dana Whitlock [DEMO]"},{"id":"i-phone-pocket","text":"Waterproof phone pocket on the chest strap","quote":{"source":"slack-spring-line","words":"A waterproof phone pocket on the chest strap","at":"2026-11-24T13:30:00.000Z","who":"Theo Marsh [DEMO]"},"repeats":[],"status":"new","votes":0},{"id":"i-repair-kit-shell","text":"Repair kit inside every rain shell","quote":{"source":"meeting-product-sync","words":"a small repair kit that ships inside every rain shell","at":"2026-11-24T15:00:10.200Z","who":"Priya Anand [DEMO]","cue":10200},"repeats":[],"status":"kept","votes":0,"sortedOn":"2026-11-24T20:30:00.000Z","sortedBy":"Dana Whitlock [DEMO]","group":"g-repairs","hand":{"group":true}},{"id":"i-boot-trade-in","text":"Trade in old boots for store credit","quote":{"source":"meeting-product-sync","words":"let people trade in their old boots for store credit","at":"2026-11-24T15:01:02.000Z","who":"Jules Carter [DEMO]","cue":62000},"repeats":[],"status":"new","votes":0},{"id":"i-lighter-daypack","text":"Lighter daypack without the frame sheet","quote":{"source":"meeting-product-sync","words":"a lighter daypack with the frame sheet taken out","at":"2026-11-24T15:01:40.000Z","who":"Theo Marsh [DEMO]","cue":100000},"repeats":[],"status":"parked","votes":0,"sortedOn":"2026-11-25T20:30:00.000Z","sortedBy":"Dana Whitlock [DEMO]"},{"id":"i-spring-color-drop","text":"Spring color drop in March","quote":{"source":"meeting-product-sync","words":"a spring color drop in March instead of one big launch","at":"2026-11-24T15:03:15.000Z","who":"Jules Carter [DEMO]","cue":195000},"repeats":[],"status":"kept","votes":0,"sortedOn":"2026-11-24T20:30:00.000Z","sortedBy":"Dana Whitlock [DEMO]"},{"id":"i-care-in-hood","text":"Care instructions printed inside the hood","quote":{"source":"meeting-product-sync","words":"Print the care instructions inside the hood","at":"2026-11-24T15:04:05.000Z","who":"Priya Anand [DEMO]","cue":245000},"repeats":[],"status":"new","votes":0},{"id":"i-tent-rental","text":"Rent the big tents for a weekend first","quote":{"source":"meeting-product-sync","words":"rent the big tents for a weekend before people buy","at":"2026-11-24T15:04:50.000Z","who":"Sam Okafor [DEMO]","cue":290000},"repeats":[],"status":"new","votes":0},{"id":"i-size-swap","text":"Size swap that ships before the old pair is back","quote":{"source":"meeting-product-sync","words":"a size swap that ships the new size before the old pair comes back","at":"2026-11-24T15:05:40.000Z","who":"Priya Anand [DEMO]","cue":340000},"repeats":[],"status":"new","votes":0},{"id":"i-wax-video","text":"Short video on waxing the canvas jackets","quote":{"source":"slack-spring-line","words":"A short video on how to wax them","at":"2026-11-24T18:45:00.000Z","who":"Priya Anand [DEMO]"},"repeats":[],"status":"new","votes":0},{"id":"i-bins-by-size","text":"Label the warehouse bins by size","quote":{"source":"memo-ruth-warehouse","words":"label the bins by size, the pickers stop opening every box","at":"2026-11-25T13:10:00Z","who":"Ruth Calloway [DEMO]"},"repeats":[],"status":"new","votes":0},{"id":"i-book-big-room","text":"Book the big room for the all-hands","quote":{"source":"slack-spring-line","words":"book the big room for Friday's all-hands","at":"2026-11-25T14:10:00.000Z","who":"Jules Carter [DEMO]"},"repeats":[],"status":"not","votes":0,"sortedOn":"2026-11-25T20:30:00.000Z","sortedBy":"Dana Whitlock [DEMO]"},{"id":"i-green-colorway","text":"Bring back the green colorway","quote":{"source":"slack-spring-line","words":"bring back the green colorway from two years ago","at":"2026-11-25T15:30:00.000Z","who":"Jules Carter [DEMO]"},"repeats":[],"status":"new","votes":0}],"groups":[{"id":"g-returns","name":"Returns"},{"id":"g-repairs","name":"Repairs"},{"id":"g-fit-and-sizing","name":"Fit and sizing"},{"id":"g-packaging","name":"Packaging"},{"id":"g-materials","name":"Materials"}],"actions":[{"id":"a-mwns02yo","text":"Price a reusable mailer with two suppliers","owner":"Sam Okafor [DEMO]","due":"2026-12-04","idea":"session-mwnqkn40-n-mwnqlxeovph","addedBy":"Dana Whitlock [DEMO]","hand":true},{"id":"a-sketch-repair-pouch","text":"Sketch the repair kit pouch","owner":"Theo Marsh [DEMO]","due":"2026-12-04","idea":"i-repair-kit-shell","quote":{"source":"meeting-product-sync","words":"Theo will sketch the repair kit pouch by next Friday","at":"2026-11-24T15:06:30.000Z","who":"Dana Whitlock [DEMO]","cue":390000}},{"id":"a-mwns1d9c","text":"Book the Portland store for a repair cafe Saturday","owner":"Priya Anand [DEMO]","due":"2026-12-12","idea":"session-mwnqkn40-n-mwnqmcu8j2k","addedBy":"Dana Whitlock [DEMO]","hand":true},{"id":"a-mwp1wlpc","text":"Shoot fit photos on three body types for the trail jacket","owner":"Lena Fischer [DEMO]","due":"2026-12-01","idea":"i-fit-photos","done":true,"doneOn":"2026-11-24","doneBy":"Lena Fischer [DEMO]","addedBy":"Lena Fischer [DEMO]","hand":true}],"session":{"id":"session-mww92lc0","title":"Repairs easier than returns","prompt":"How might we make a repair easier than a return?","phase":"revealed","minutes":5,"dots":3,"startedAt":"2026-11-25T15:00:00.000Z","notes":[{"id":"n-mww93vmospp","text":"Repair kit pouch on every pack","at":"2026-11-25T15:01:00.000Z"},{"id":"n-mww94b28hu2","text":"Mail in repairs with a prepaid bag","at":"2026-11-25T15:01:20.000Z"},{"id":"n-mww94qhsv9k","text":"Video calls with the repair bench","at":"2026-11-25T15:01:40.000Z"},{"id":"n-mww955xcdyu","text":"Repair day at each store once a month","at":"2026-11-25T15:02:00.000Z"},{"id":"n-mww95lcwquq","text":"Spare buckles sold in the shop","at":"2026-11-25T15:02:20.000Z"},{"id":"n-mww960sgj3t","text":"A how to page for every patch","at":"2026-11-25T15:02:40.000Z"},{"id":"n-mww96g800db","text":"Fix small tears while you wait at the counter","at":"2026-11-25T15:03:00.000Z"},{"id":"n-mww96vnkset","text":"Show repair times on the order page","at":"2026-11-25T15:03:20.000Z"},{"id":"n-mww97b34q7y","text":"Partner with a local tailor","at":"2026-11-25T15:03:40.000Z"},{"id":"n-mww97qiol8q","text":"Spare parts list on each product page","at":"2026-11-25T15:04:00.000Z"},{"id":"n-mww985y8gap","text":"Text updates while a repair is in the shop","at":"2026-11-25T15:04:20.000Z"}],"groups":[],"votes":{},"turns":0,"timer":{"left":0,"endsAt":null},"proposal":{"at":"2026-11-25T15:12:00.000Z","by":"Idea Keeper","groups":[{"id":"sg-in-the-box-1","name":"In the box","notes":["n-mww93vmospp","n-mww95lcwquq","n-mww97qiol8q"]},{"id":"sg-at-the-store-2","name":"At the store","notes":["n-mww955xcdyu","n-mww96g800db","n-mww97b34q7y"]},{"id":"sg-online-help-3","name":"Online help","notes":["n-mww94qhsv9k","n-mww960sgj3t","n-mww96vnkset","n-mww985y8gap"]}]}},"sessions":[{"id":"session-mwnqkn40","title":"Spring line kickoff","on":"2026-11-19T16:00:00.000Z","notes":[{"id":"n-mwnqlxeovph","text":"Reusable mailer for returns","at":"2026-11-19T16:01:00.000Z"},{"id":"n-mwnqmcu8j2k","text":"Repair cafe weekend at the Portland store","at":"2026-11-19T16:01:20.000Z"},{"id":"n-mwnqms9sxn8","text":"Hem trail pants in the store while you wait","at":"2026-11-19T16:01:40.000Z"},{"id":"n-mwnqn7pc9px","text":"One size chart for every product line","at":"2026-11-19T16:02:00.000Z"},{"id":"n-mwnqnn4wld6","text":"A shell made from recycled tent fabric","at":"2026-11-19T16:02:20.000Z"},{"id":"n-mwnqo2kgizj","text":"Pack the shells in paper, not plastic","at":"2026-11-19T16:02:40.000Z"},{"id":"n-mwnqoi0017l","text":"Let customers vote on the spring colors","at":"2026-11-19T16:03:00.000Z"},{"id":"n-mwnqoxfk5ra","text":"Staff hike test before anything ships","at":"2026-11-19T16:03:20.000Z"},{"id":"n-mwnqpcv4t5d","text":"Returns drop box at the outlet store","at":"2026-11-19T16:03:40.000Z"}],"ideas":["session-mwnqkn40-n-mwnqlxeovph","session-mwnqkn40-n-mwnqmcu8j2k","session-mwnqkn40-n-mwnqms9sxn8","session-mwnqkn40-n-mwnqn7pc9px","session-mwnqkn40-n-mwnqnn4wld6","session-mwnqkn40-n-mwnqo2kgizj","session-mwnqkn40-n-mwnqoi0017l","session-mwnqkn40-n-mwnqoxfk5ra","session-mwnqkn40-n-mwnqpcv4t5d"]}]}
+</script>
+<script src="family-b.js"></script>
+<script>
+(function () {
+  "use strict";
+  var cab = window.cabinet && window.cabinet.files ? window.cabinet : null;
+  var APP = "ideas", AGENT = "idea-keeper", HERE = null, ROLE = "owner";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  // Demo files keep their [DEMO] tag on disk; on screen the Example chip says it. Only text between tags changes.
+  function undemo(h) { return String(h).replace(/(^|>)([^<]*)/g, function (m, a, t) { return a + t.replace(/\s*\[DEMO\]\s*/g, function (x) { return /^\s/.test(x) && /\s$/.test(x) ? " " : ""; }); }); }
+  var plain = function (x) { return String(x || "").replace(/\s*\[DEMO\]\s*/g, " ").trim(); };
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function icon(id) { return '<svg class="icon" aria-hidden="true"><use href="#' + id + '" /></svg>'; }
+  function first(name) { return plain(name).split(" ")[0]; }
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  /* Days are YYYY-MM-DD strings; the sums are done at noon UTC so no clock change moves a day. */
+  function today() { var n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function at(d) { return new Date(d + "T12:00:00Z"); }
+  function addDays(d, n) { return new Date(at(d).getTime() + n * 86400000).toISOString().slice(0, 10); }
+  function weekday(d) { return (at(d).getUTCDay() + 6) % 7; }
+  function monday(d) { return addDays(d, -weekday(d)); }
+  function between(a, b) { return Math.round((at(b) - at(a)) / 86400000); }
+  var FMT_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  var FMT_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  var FMT_CLOCK = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+  function short(d) { return (d.slice(0, 4) === today().slice(0, 4) ? FMT_DAY : FMT_YEAR).format(at(d)); }
+  function dshort(d) { return DAYS[weekday(d)] + ", " + short(d); }
+  function localDay(iso) { var t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  /** "Monday" this week, "today", "yesterday", or the date. */
+  function dayWord(iso) { var d = localDay(iso), n = today(); return d === n ? "today" : d === addDays(n, -1) ? "yesterday" : d >= monday(n) ? LONG[weekday(d)] : "on " + dshort(d); }
+  function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+
+  var S = { company: "", sample: true, sources: [], ideas: [], groups: [], actions: [], session: null, sessions: [], loaded: false,
+    conns: null, page: "home", iid: "", filter: "new", editing: false, layout: null, undo: [], need: {}, px: {}, drawer: false, route: null,
+    exampleData: false, ownView: false, updated: null, lastTry: null, reading: null, readShown: 0, readStartedAt: null, sawReading: false, jobs: [], runErr: "", sawRun: false, runFrom: 0, readFloor: 0,
+    merging: false, mergeQ: "", naming: false, nameText: null, reps: false, allRows: false, rowLimit: 6, allGroups: false, renaming: "", newGroup: false, menu: "", addItem: false,
+    running: false, moving: "", editNote: "", propNames: {}, renameSG: "", noteDraft: "" };
+  var SAMPLE = JSON.parse($("sample-data").textContent);
+
+  function canWrite() { return !!cab && !S.sample && ROLE !== "viewer"; }
+  /** Why the Idea Keeper can't be asked from here, or "" when it can. */
+  function noAsk() { return S.sample ? "This is the sample. Connect your own first, then press Update now." : !cab ? "Open this in Cabinet to ask the Idea Keeper." : ROLE === "viewer" ? "Only the owner and editors can ask the Idea Keeper." : ""; }
+  /** Only what the team made by hand on the example (marked own), every example item gone: the same as the helper's
+      ownPart, so the person's own view never changes when the routine drops the example on disk. */
+  function ownPart(l) {
+    var mine = function (x) { return !!(x && x.own); }, arr = function (k) { return Array.isArray(l[k]) ? l[k] : []; };
+    var out = { company: "", sources: [], ideas: [], groups: [], actions: [], session: null, sessions: [] }, s = l.session;
+    if (s && (mine(s) || (s.notes || []).some(mine))) {
+      var notes = mine(s) ? s.notes : s.notes.filter(mine), ids = {}; notes.forEach(function (n) { ids[n.id] = 1; });
+      var votes = {}; Object.keys(s.votes || {}).forEach(function (k) { if (ids[k]) votes[k] = s.votes[k]; });
+      out.session = Object.assign({}, s, { notes: notes, groups: (s.groups || []).filter(function (g) { return notes.some(function (n) { return n.group === g.id; }); }), votes: votes });
+      delete out.session.proposal;
+      if (out.session.turn) out.session.turn = Object.assign({}, out.session.turn, { placed: {} });
+    }
+    out.groups = arr("groups").filter(mine);
+    var gids = {}; out.groups.forEach(function (g) { gids[g.id] = 1; });
+    out.ideas = arr("ideas").filter(mine).map(function (i) { return Object.assign({}, i); });
+    var iids = {}; out.ideas.forEach(function (i) { iids[i.id] = 1; });
+    out.sessions = arr("sessions").map(function (r) {
+      var ideas = (r.ideas || []).filter(function (x) { return iids[x]; });
+      return ideas.length ? Object.assign({}, r, { ideas: ideas, notes: (r.notes || []).filter(function (n) { return ideas.indexOf((r.id + "-" + n.id).slice(0, 60)) >= 0; }) }) : null;
+    }).filter(Boolean);
+    var sids = {}; out.sessions.forEach(function (r) { sids[r.id] = 1; });
+    out.sources = arr("sources").filter(function (x) { return x.kind === "session" && sids[x.id]; });
+    out.ideas.forEach(function (i) {
+      if (i.group && !gids[i.group]) delete i.group;
+      i.repeats = (i.repeats || []).filter(function (r) { return sids[r.source]; });
+      if (i.status === "merged" && !iids[i.into]) { i.status = "kept"; i.votes = i.mergedVotes || 0; delete i.into; delete i.mergedVotes; }
+    });
+    out.actions = arr("actions").filter(mine).map(function (a) { var o = Object.assign({}, a); if (o.idea && !iids[o.idea]) delete o.idea; if (o.quote && !sids[o.quote.source]) delete o.quote; return o; });
+    return out;
+  }
+  /** The data as it comes from disk or the server. Demo files carry [DEMO] in the company name; data without it is
+      the team's own, and so is the page from then on. In the own view the example's items never show. */
+  function take(l) {
+    S.sample = false; S.exampleData = /\[DEMO\]/.test(l.company || ""); if (!S.exampleData) goOwn();
+    S.updated = S.exampleData ? null : l.updated || null;
+    apply(S.ownView && S.exampleData ? ownPart(l) : l);
+  }
+  function apply(l) { S.company = l.company || ""; ["sources", "ideas", "groups", "actions", "sessions"].forEach(function (k) { S[k] = Array.isArray(l[k]) ? l[k] : []; }); S.session = l.session && typeof l.session === "object" ? l.session : null; }
+  /* The sample's days are written for the week of its anchor; they move to this week, and nothing lands after now. */
+  function useSample() {
+    var shift = between(SAMPLE.anchor || monday(today()), monday(today())), now = Date.now();
+    var day = function (d) { return d && /^\d{4}-\d\d-\d\d$/.test(d) ? addDays(d, shift) : d; };
+    var time = function (t) { if (!t) return t; var m = new Date(Date.parse(t) + shift * 86400000); return new Date(Math.min(m.getTime(), now - 60000)).toISOString(); };
+    var l = JSON.parse(JSON.stringify(SAMPLE));
+    (l.sources || []).forEach(function (s) { s.when = time(s.when); });
+    (l.ideas || []).forEach(function (i) { if (i.quote) i.quote.at = time(i.quote.at); (i.repeats || []).forEach(function (r) { r.at = time(r.at); }); i.sortedOn = time(i.sortedOn); });
+    (l.actions || []).forEach(function (a) { a.due = day(a.due); a.doneOn = day(a.doneOn); if (a.quote) a.quote.at = time(a.quote.at); });
+    (l.sessions || []).forEach(function (s) { s.on = time(s.on); (s.notes || []).forEach(function (n) { n.at = time(n.at); }); });
+    if (l.session) { l.session.startedAt = time(l.session.startedAt); (l.session.notes || []).forEach(function (n) { n.at = time(n.at); }); if (l.session.proposal) l.session.proposal.at = time(l.session.proposal.at); if (l.session.timer) l.session.timer.endsAt = null; }
+    S.sample = true; apply(l);
+  }
+
+  var sayTimer, undoFn = null;
+  function say(text, undo, label) {
+    var el = $("say"); undoFn = undo || null;
+    el.innerHTML = "<span>" + esc(text) + "</span>" + (undo ? '<button type="button" id="say-undo">' + esc(label || "Undo") + "</button>" : "");
+    el.classList.add("show"); clearTimeout(sayTimer); sayTimer = setTimeout(function () { el.classList.remove("show"); undoFn = null; }, undo ? 9000 : 5000);
+  }
+  $("say").addEventListener("click", function (e) { if (e.target.id === "say-undo" && undoFn) { var f = undoFn; undoFn = null; $("say").classList.remove("show"); f(); } });
+
+  /* The page's own server (ideas/server/main.mjs) writes what the team does by hand. */
+  function serverUrl(route) { var p = ((HERE && HERE.cabinetPath) || "") + "/" + APP; return "/api/app-server/run/" + p.split("/").map(encodeURIComponent).join("/") + "/~/" + route; }
+  function send(route, body) {
+    // keepalive: a save already sent still lands when the page reloads or closes under it.
+    return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; }, function () { return { ok: false, j: {} }; }); })
+      .then(function (x) {
+        if (x.ok) return x.j;
+        say(x.j.code === "app-not-allowed" ? "Press Allow at the top of this page first, then try again." : x.j.error || "That did not save. Try again.");
+        return null;
+      }, function () { say("That did not save. Try again."); return null; });
+  }
+  // Saves go one at a time, in the order they were pressed: a press made while another save is on its way waits for it.
+  var queue = Promise.resolve();
+  function post(route, body) {
+    if (!canWrite()) return Promise.resolve(false);
+    var r = queue.then(function () { return send(route, body); }).then(function (j) { if (j && j.latest) { take(j.latest); return true; } return false; });
+    queue = r.catch(function () { });
+    return r;
+  }
+  /* Asks go to the Idea Keeper in the chat. The page claims only that it asked. Resolves true once it is in a chat. */
+  function ask(text, done) {
+    var why = noAsk(); if (why) { say(why); return Promise.resolve(false); }
+    return cab.ask(text, { agent: AGENT }).then(function (r) { var sent = !!(r && r.conversationId); say(sent ? done : "It is in the chat box. Press Send there."); return sent; }, function (e) { say((e && e.message) || "The chat did not open. Try again."); return false; });
+  }
+
+  /* ── Ideas, their sources and the numbers ── */
+  function findI(id) { return S.ideas.filter(function (i) { return i.id === id; })[0] || null; }
+  function source(id) { return S.sources.filter(function (s) { return s.id === id; })[0] || null; }
+  function group(id) { return S.groups.filter(function (g) { return g.id === id; })[0] || null; }
+  function byFirst(a, b) { return String(a.quote && a.quote.at).localeCompare(String(b.quote && b.quote.at)) || a.id.localeCompare(b.id); }
+  function toSort() { return S.ideas.filter(function (i) { return i.status === "new"; }).sort(byFirst); }
+  function live(i) { return i.status !== "not" && i.status !== "merged"; }
+  /** The same sums as the helper's counts(). */
+  function counts() {
+    var wk = monday(today()), d = today(), sorted = [0, 0, 0, 0, 0], from = {};
+    var fresh = S.ideas.filter(function (i) { return live(i) && i.quote && localDay(i.quote.at) >= wk && localDay(i.quote.at) <= d; });
+    fresh.forEach(function (i) { from[i.quote.source] = (from[i.quote.source] || 0) + 1; });
+    S.ideas.forEach(function (i) { if (i.status !== "new" && i.sortedOn && i.sortedBy) { var k = between(wk, localDay(i.sortedOn)); if (k >= 0 && k < 5) sorted[k]++; } });
+    var top = Object.keys(from).map(function (k) { return [k, from[k]]; }).sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); })[0];
+    return { newWeek: fresh.length, raised: S.ideas.filter(function (i) { return live(i) && (i.repeats || []).some(function (r) { return localDay(r.at) >= wk && localDay(r.at) <= d; }); }).length,
+      most: top && top[1] > 1 ? source(top[0]) : null, sorted: sorted, sortedWeek: sorted.reduce(function (a, b) { return a + b; }, 0) };
+  }
+  function topIdeas() { return S.ideas.filter(function (i) { return i.status === "kept"; }).sort(function (a, b) { return (b.votes || 0) - (a.votes || 0) || byFirst(a, b); }).slice(0, 8); }
+  var KIND_ICON = { slack: "i-hash", meeting: "i-video", memo: "i-mic", session: "i-note", logged: "i-pen" };
+  function stile(kind) { return '<span class="stile" aria-hidden="true">' + icon(KIND_ICON[kind] || "i-note") + "</span>"; }
+  function cue(ms) { var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  /** Where words were said, in one line: who, when, and for a meeting how far into the call. */
+  function saidWhere(q, withTitle) {
+    var s = source(q.source), kind = s ? s.kind : "session", parts = [];
+    if (withTitle && s) parts.push(s.title);
+    if (q.who) parts.push(q.who);
+    else if (kind === "session") parts.push("A note on the Session board");
+    var dw = dayWord(q.at); parts.push(kind === "meeting" && q.cue != null ? cap(dw.replace(/^on /, "")) + ", " + cue(q.cue) + " into the call" : kind === "session" ? cap(dw.replace(/^on /, "")) : cap(dw.replace(/^on /, "")) + " at " + FMT_CLOCK.format(new Date(q.at)));
+    return parts.join(", ");
+  }
+  /** "Tuesday's product sync", "the #spring-line thread", "Theo's voice memo". */
+  function mostPhrase(s) {
+    if (!s) return "";
+    var dw = dayWord(s.when);
+    if (s.kind === "meeting") return (dw === "today" ? "today's " : dw === "yesterday" ? "yesterday's " : /^on /.test(dw) ? "the " : dw + "'s ") + s.title.toLowerCase();
+    if (s.kind === "slack") return "the " + s.title;
+    if (s.kind === "session") return "the " + s.title + " session";
+    return s.title;
+  }
+  var STATUS = { "new": ["", "To sort"], kept: ["ok", "Kept"], parked: ["wait", "Parked"], not: ["", "Not an idea"], merged: ["", "Merged"] };
+  function heroI() {
+    var i = S.iid && findI(S.iid);
+    if (i) return i;
+    return toSort()[0] || null;
+  }
+
+  /* ── Layout B, shared with every template (family-b.js): the top row, the strip, example or own, Update now ──
+     None of this template's connections is needed (all are better-with), so nothing has to be connected first: the
+     routine also reads dropped transcripts. The entries follow .cabinet; a needed entry's key would go in `needs`.
+     The data loads through this page's own load() (below): in the own view it keeps what the team made by hand. */
+  var B = FamilyB({
+    S: S, cab: function () { return cab; }, app: function () { return APP; }, role: function () { return ROLE; },
+    page: function () { return S.page; }, render: function () { render(); }, say: function (t) { say(t); },
+    tabs: [["home", "Home"], ["session", "Session board"]],
+    askForm: "ask", askInput: "askText", askPlaceholders: ["Ask about an idea", "Ask…"],
+    ownKey: "brainstorming-own@1", job: "gather-ideas", needs: [],
+    connect: [
+      { key: "chat", ids: ["slack", "microsoft-teams"] },
+      { key: "memos", ids: ["apple-voice-memos"] },
+      { key: "cal", ids: ["google-calendar"] },
+    ],
+    names: { slack: "Slack", "microsoft-teams": "Microsoft Teams", "apple-voice-memos": "Voice Memos", "google-calendar": "Google Calendar" },
+    exampleName: function () { return plain(S.sample ? SAMPLE.company : S.company); }, exampleWords: "a made-up outdoor gear company.",
+    load: function () { return load(); },
+    reading: { title: "Gathering your team's ideas", lead: "From your threads, meetings and voice memos, each idea with the words it was said in. About a minute. You don't need to do anything.",
+      fine: "Only reads. Nothing is posted, and it all stays in your cabinet." },
+  });
+  function example() { return B.example(); }
+  function goOwn() { B.goOwn(); }
+  function canRun() { return B.canRun(); }
+  function failureInfo() { return B.failure(); }
+  function failButtons(primary) { return B.failButtons(primary); }
+  /** An empty box says what fills it; while none of its services is connected (or one stopped connecting), it says so instead. */
+  function fillLine(keys, filled) {
+    if (keys.some(B.on)) return filled;
+    var k = keys.filter(function (x) { return B.chipId(B.group(x)); })[0];
+    return k ? B.fillLine(k, filled) : filled;
+  }
+  function hello() { var h = new Date().getHours(); return '<p class="hello"><b>Good ' + (h < 12 ? "morning" : h < 18 ? "afternoon" : "evening") + ".</b> " + dshort(today()) + ".</p>"; }
+  function paintHero() {
+    var n = counts(), waiting = S.ideas.filter(function (i) { return i.status === "new"; }).length, title, lead = "", solo = null, fail = example() && canRun() ? failureInfo() : null;
+    // A first update from the example that did not work is the page's main fact until it is tried again.
+    if (fail) { title = esc(fail.head); lead = esc(fail.why) + " The example stays until an update works."; solo = failButtons(true); }
+    // The team's own page with no idea yet: what is missing, and the one thing that fills it now.
+    else if (!example() && !S.ideas.length) {
+      title = "No ideas yet";
+      lead = "Each idea shows here with the words it was said in, from your threads, meetings and voice memos." + (canWrite() ? " Or start a session and write your own." : "");
+      solo = canWrite() ? '<button type="button" class="btn primary" data-act="go" data-page="session">' + icon("i-play") + (S.session ? "Open the Session board" : "Start a session") + "</button>" : "";
+    }
+    // One fact leads: what waits to be sorted. The week's news is one line under it.
+    else if (waiting) {
+      title = "<em>" + plural(waiting, "idea", "ideas") + "</em> to sort";
+      lead = n.newWeek ? n.newWeek + " came in this week" + (n.most ? ", most from " + esc(mostPhrase(n.most)) : "") + "." : "Keep the ones worth working on, park the rest for later.";
+    } else {
+      title = "Everything is sorted";
+      lead = n.newWeek ? plural(n.newWeek, "idea", "ideas") + " came in this week, and each one is sorted." : "New ideas show here as the Idea Keeper finds them in your threads, meetings and memos.";
+    }
+    // Ideas sits in the banner, as on every new template: what to try is a page-level question, not one box's.
+    var ideasB = ROLE !== "viewer" && solo === null ? '<div class="io-acts hl-ideas"><button type="button" class="btn ghost" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button></div>" : "";
+    var top = hello() + "<h2>" + title + "</h2>" + (lead ? '<p class="lead" id="lead">' + lead + "</p>" : "") + ideasB;
+    var h = solo !== null ? '<div class="hl-main solo"><div class="hl-left">' + top + (solo ? '<div class="io-acts">' + solo + "</div>" : "") + "</div></div>"
+      : '<div class="hl-main"><div class="hl-left">' + top + "</div>" + objHtml() + "</div>";
+    var a = document.activeElement, inHero = a && $("hero").contains(a);
+    if (inHero && a.matches("textarea, input")) return; // never redraw under someone typing
+    var keep = inHero ? a.getAttribute("data-act") : null;
+    h = undemo(h); if (h === paintHero.last && $("hero").innerHTML) return;
+    $("hero").innerHTML = h; paintHero.last = h;
+    if (keep) { var b = $("hero").querySelector('[data-act="' + keep + '"]') || $("hero").querySelector(".io-acts .btn"); if (b) b.focus(); }
+  }
+  function objHtml() {
+    var i = heroI(), w = canWrite();
+    if (!i) return '<p class="io-empty" id="obj">' + icon("i-check") + "<span><b>Everything is sorted.</b> The next idea shows here, with the words it was said in.</span></p>";
+    if (objHtml.for !== i.id) { objHtml.for = i.id; S.reps = false; S.merging = false; S.naming = false; S.mergeQ = ""; }
+    var s = source(i.quote && i.quote.source), st = STATUS[i.status] || STATUS["new"], reps = i.repeats || [];
+    var h = '<article class="idea-obj" id="obj" data-id="' + esc(i.id) + '" aria-label="' + esc("Idea: " + plain(i.text)) + '">' +
+      '<p class="io-top">' + stile(s ? s.kind : "session") + '<span class="who"><b>' + esc(s ? s.title : "A session") + "</b><span>" + esc(saidWhere(i.quote, false)) + "</span></span>" + '<span class="tag">' + st[1] + "</span></p>" +
+      '<blockquote class="io-q" id="obj-q">' + esc(i.quote ? i.quote.words : i.text) + "</blockquote>";
+    if (S.naming && w) {
+      return h + '<form class="io-form" id="name-form"><label for="name-text">The idea, in a few words</label><input class="field" id="name-text" maxlength="140" required value="' + esc(S.nameText != null ? S.nameText : plain(i.text)) + '" />' +
+        '<div class="io-acts"><button type="submit" class="btn primary" data-act="save-name">' + icon("i-check") + 'Save name</button><button type="button" class="btn ghost" data-act="cancel-name">Cancel</button></div></form></article>';
+    }
+    h += '<p class="io-name"><span>Idea: <b id="obj-name">' + esc(i.text) + "</b></span>" + (w && i.status !== "merged" ? '<button type="button" class="linkb" data-act="rename-idea">Edit name</button>' + (i.status !== "not" ? '<button type="button" class="linkb" data-act="merge">Same as another idea</button>' : "") : "") + "</p>";
+    if (reps.length) {
+      h += '<div class="io-rep"><p class="io-name"><button type="button" class="linkb" data-act="repeats" aria-expanded="' + S.reps + '" aria-controls="obj-reps">Raised again ' + (reps.length === 1 ? "once" : reps.length + " times") + "</button></p>" +
+        (S.reps ? '<ul id="obj-reps">' + reps.map(function (r) { return "<li>“" + esc(r.words) + "”<span>" + esc(saidWhere(r, true)) + "</span></li>"; }).join("") + "</ul>" : "") + "</div>";
+    }
+    if (S.merging && w) {
+      var q = S.mergeQ.toLowerCase(), pick = S.ideas.filter(function (x) { return x.id !== i.id && (x.status === "kept" || x.status === "new") && (!q || plain(x.text).toLowerCase().indexOf(q) >= 0); }).sort(function (a, b) { return (a.status === "kept" ? 0 : 1) - (b.status === "kept" ? 0 : 1) || byFirst(a, b); }).slice(0, 6);
+      return h + '<form class="io-form" id="merge-form"><label for="merge-q">Which idea is it the same as? This one becomes a repeat of it.</label><input class="field" id="merge-q" placeholder="Find an idea" value="' + esc(S.mergeQ) + '" autocomplete="off" /></form>' +
+        '<ul class="io-pick" id="merge-pick">' + (pick.length ? pick.map(function (x) { return '<li><button type="button" data-act="merge-into" data-id="' + esc(x.id) + '">' + esc(x.text) + "<small>" + esc(STATUS[x.status][1] + ". " + saidWhere(x.quote, true)) + "</small></button></li>"; }).join("") : '<li class="io-note">No idea matches.</li>') + "</ul>" +
+        '<div class="io-acts"><button type="button" class="btn ghost" data-act="cancel-merge">Cancel</button></div></article>';
+    }
+    var acts = "";
+    if (w) {
+      if (i.status === "new") acts = '<button type="button" class="btn primary" data-act="keep">' + icon("i-check") + "Keep</button>" + '<button type="button" class="btn ghost" data-act="park">Park</button><button type="button" class="btn ghost" data-act="not">Not an idea</button>';
+      else if (i.status === "merged") acts = '<button type="button" class="btn ghost" data-act="unmerge">Undo the merge</button>';
+      else acts = (i.status !== "kept" ? '<button type="button" class="btn ghost" data-act="keep">Keep</button>' : "") + (i.status !== "parked" ? '<button type="button" class="btn ghost" data-act="park">Park</button>' : "") + '<button type="button" class="btn ghost" data-act="back-to-sort">Back to sort</button>';
+    }
+    var list = toSort();
+    // From the second idea to sort on, Previous goes back one.
+    if (list.indexOf(i) > 0) acts += '<button type="button" class="btn ghost" data-act="prev-idea" aria-label="Previous idea">' + icon("i-left") + "Prev</button>";
+    if (list.length > (i.status === "new" ? 1 : 0)) acts += '<button type="button" class="btn ghost" data-act="next-idea">Next' + icon("i-right") + "</button>";
+    h += acts ? '<div class="io-acts" data-viewer-off>' + acts + "</div>" : "";
+    if (i.status === "merged") { var t = findI(i.into); h += '<p class="io-note">Merged into ' + (t ? '<button type="button" class="linkb" data-act="open-idea" data-id="' + esc(t.id) + '">' + esc(t.text) + "</button>" : "another idea") + ". Its words count as a repeat there.</p>"; }
+    if (!w) h += '<p class="io-note">' + (S.sample ? "This is the sample. Press Update now to bring in your own." : "Only the owner and editors sort here.") + "</p>";
+    return h + "</article>";
+  }
+
+  /* ── The boxes (Home) ── */
+  function headHtml(id, title, ic, count, extra) {
+    return '<div class="lane-head"><span class="lane-icon" aria-hidden="true">' + icon(ic) + '</span><h3 id="h-' + id + '">' + esc(title) + "</h3>" +
+      (count == null ? "" : '<span class="count">' + count + "</span>") + '<span class="sp"></span>' + (extra || "") + "</div>";
+  }
+  function fromHtml(t) { return '<p class="from">' + esc(t) + "</p>"; }
+  function emptyHtml(text, btn) { return '<div class="box-body"><div class="empty-state"><p>' + text + "</p>" + (btn || "") + "</div></div>"; }
+  var FILTERS = [["new", "To sort"], ["kept", "Kept"], ["parked", "Parked"], ["not", "Not ideas"]];
+  var RMAX = 6, PAGE = 50;
+  function drawBacklog() {
+    var cur = heroI(), f = S.filter, list = S.ideas.filter(function (i) { return i.status === f; }).sort(f === "new" ? byFirst : function (a, b) { return byFirst(b, a); });
+    // On the Kept tab the ideas sit in their groups, so New group belongs in the head there.
+    var h = headHtml("backlog", "Idea backlog", "i-bulb", null, f === "kept" && canWrite() ? '<button type="button" class="btn" data-act="new-group" aria-expanded="' + S.newGroup + '" data-viewer-off>' + icon("i-plus") + "New group</button>" : "") + fromHtml(fromWords());
+    // Logging one here: the person's own words become a kept idea, said by them, now.
+    if (canWrite()) h += '<form class="logform" id="log-form" autocomplete="off"><label for="log-text" class="sr">Log an idea</label><input class="field" id="log-text" maxlength="300" placeholder="Had an idea? Write it here" value="' + esc(S.logText || "") + '" /><button type="submit" class="btn">' + icon("i-plus") + "Log it</button></form>";
+    if (!S.ideas.length) return h + emptyHtml("No ideas yet. " + fillLine(["chat", "memos"], "Your threads, meeting transcripts and voice memos fill this, every weekday at 5 pm."));
+    h += '<div class="filters" role="group" aria-label="Show">' + FILTERS.map(function (x) { var n = S.ideas.filter(function (i) { return i.status === x[0]; }).length; return '<button type="button" data-act="filter" data-id="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + " <b>" + n + "</b></button>"; }).join("") + "</div>";
+    if (f === "kept") return h + groupsHtml();
+    if (!list.length) return h + emptyHtml(f === "new" ? "Nothing to sort. The Idea Keeper adds new ideas here, each with the words it was said in." : "None here.");
+    // Six rows, then 50 at a time: a backlog of thousands never draws one endless page.
+    var lim = S.allRows ? Math.max(S.rowLimit, PAGE) : RMAX, shown = list.slice(0, lim), rest = list.length - shown.length;
+    return h + '<div class="box-body"><ul class="rows">' + shown.map(function (i) {
+      var s = source(i.quote.source), reps = (i.repeats || []).length;
+      return '<li data-row="' + esc(i.id) + '"' + (S.fresh === i.id ? ' class="fresh"' : "") + '><button type="button" class="prow" data-act="open-idea" data-id="' + esc(i.id) + '"' + (cur && cur.id === i.id ? ' aria-current="true"' : "") + ">" + stile(s ? s.kind : "session") + '<span class="t"><b>' + esc(i.text) + "</b><span>" + esc(saidWhere(i.quote, true)) + '</span></span><span class="r">' + (reps ? '<span class="tag wait">' + icon("i-repeat") + "Raised again " + reps + "</span>" : "") + "</span></button></li>";
+    }).join("") + "</ul>" + (list.length > RMAX ? '<div class="more">' + (S.allRows ? (rest ? '<button type="button" data-act="more-rows">+' + Math.min(rest, PAGE) + " more</button>" : "") + '<button type="button" data-act="all-rows" aria-expanded="true">Show fewer</button>' : '<button type="button" data-act="all-rows" aria-expanded="false">+' + Math.min(rest, PAGE - RMAX) + " more</button>") + (S.allRows && rest ? '<span class="fine">' + shown.length + " of " + list.length + "</span>" : "") + "</div>" : "") + "</div>";
+  }
+  /** Where the backlog's ideas came from, named truly: a service only while it is connected, files as files. */
+  function fromWords() {
+    if (example() || !S.ideas.length) return "From your Slack threads, meeting transcripts, voice memos and sessions";
+    var kinds = {}; S.ideas.forEach(function (i) { var s = i.quote && source(i.quote.source); kinds[s ? s.kind : "session"] = 1; });
+    var W = { slack: ["chat", "Slack threads", "Slack exports you added"], meeting: [null, "meeting transcripts you added", "meeting transcripts you added"], memo: ["memos", "voice memos", "voice memo transcripts you added"], session: [null, "your sessions", "your sessions"] };
+    var parts = ["slack", "meeting", "memo", "session"].filter(function (k) { return kinds[k]; }).map(function (k) { var w = W[k]; return w[0] && B.on(w[0]) ? w[1] : w[2]; });
+    return "From " + (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0]);
+  }
+  function votesHtml(n) { return '<span class="votes' + (n ? "" : " zero") + '" aria-label="' + plural(n, "vote", "votes") + '"><i aria-hidden="true"></i>' + n + "</span>"; }
+  var GMAX = 12;
+  /* Kept: the ideas you kept, by group, with their votes. It is the backlog's Kept tab. */
+  function groupsHtml() {
+    var w = canWrite(), kept = S.ideas.filter(function (i) { return i.status === "kept"; }).sort(function (a, b) { return (b.votes || 0) - (a.votes || 0) || byFirst(a, b); });
+    var h = "";
+    if (S.newGroup && w) h += '<form class="gform" id="group-form"><label for="group-name" class="sr">Name of the new group</label><input class="field" id="group-name" maxlength="60" required placeholder="Name the group" /><button type="submit" class="btn primary small">Add</button><button type="button" class="btn quiet small" data-act="cancel-group">Cancel</button></form>';
+    if (!kept.length && !S.groups.length) return h + emptyHtml("Nothing kept yet. The ideas you keep, and the sessions you finish, show here by group.");
+    var sets = S.groups.map(function (g) { return { g: g, items: kept.filter(function (i) { return i.group === g.id; }) }; }).filter(function (x) { return x.items.length || x.g.hand; });
+    sets.sort(function (a, b) { return tot(b.items) - tot(a.items) || a.g.name.localeCompare(b.g.name); });
+    var loose = kept.filter(function (i) { return !i.group || !group(i.group); });
+    if (loose.length) sets.push({ g: null, items: loose });
+    // A just-logged idea is not in a group yet: its set comes first, so it lands in view.
+    if (S.fresh) { var fi = sets.findIndex(function (x) { return x.items.some(function (i) { return i.id === S.fresh; }); }); if (fi > 0) sets.unshift(sets.splice(fi, 1)[0]); if (fi >= 0) sets[0].items.sort(function (a, b) { return (b.id === S.fresh) - (a.id === S.fresh); }); }
+    function tot(l) { return l.reduce(function (s, i) { return s + (i.votes || 0); }, 0); }
+    var opts = function (i) { return w ? '<button type="button" class="btn quiet mv" data-act="move-open" data-id="' + esc(i.id) + '" aria-expanded="' + (S.moving === i.id) + '" aria-label="' + esc("Move " + plain(i.text)) + '">Move</button>' : ""; };
+    var moveMenu = function (i) { return S.moving === i.id && w ? '<div class="pmenu gmenu" role="group" aria-label="' + esc("Move " + plain(i.text) + " to") + '"><div class="opts" role="radiogroup">' + S.groups.map(function (g) { return '<button type="button" role="radio" data-act="move-to" data-id="' + esc(i.id) + '" data-to="' + esc(g.id) + '" aria-checked="' + (i.group === g.id) + '">' + esc(g.name) + "</button>"; }).join("") + '<button type="button" role="radio" data-act="move-to" data-id="' + esc(i.id) + '" data-to="" aria-checked="' + !i.group + '">No group</button></div></div>' : ""; };
+    var rows = 0, cut = 0, body = "";
+    sets.forEach(function (x) {
+      var g = x.g, gid = g ? g.id : "none", head;
+      if (g && S.renaming === g.id && w) head = '<form class="gform" data-rename="' + esc(g.id) + '"><label for="rn-' + esc(g.id) + '" class="sr">New name for ' + esc(g.name) + '</label><input class="field" id="rn-' + esc(g.id) + '" maxlength="60" required value="' + esc(g.name) + '" /><button type="submit" class="btn primary small">Save</button><button type="button" class="btn quiet small" data-act="cancel-rename">Cancel</button></form>';
+      else head = '<div class="ghead"><h4>' + esc(g ? g.name : "Not in a group") + '</h4><span class="gv">' + plural(tot(x.items), "vote", "votes") + "</span>" + (g && w ? '<button type="button" class="btn quiet" data-act="rename-group" data-id="' + esc(g.id) + '" aria-label="' + esc("Rename " + g.name) + '" data-viewer-off>Rename</button>' : "") + "</div>";
+      var items = x.items.filter(function () { rows++; if (!S.allGroups && rows > GMAX) { cut++; return false; } return true; });
+      if (!items.length && x.items.length) return;
+      body += '<li data-group="' + esc(gid) + '">' + head + (items.length ? items.map(function (i) { return '<div class="grow' + (S.fresh === i.id ? " fresh" : "") + '" data-idea="' + esc(i.id) + '">' + votesHtml(i.votes || 0) + '<button type="button" class="gt" data-act="open-idea" data-id="' + esc(i.id) + '"' + (heroI() && heroI().id === i.id ? ' aria-current="true"' : "") + ">" + esc(i.text) + ((i.repeats || []).length ? ' <span class="tag wait grep">' + icon("i-repeat") + "Raised again " + i.repeats.length + "</span>" : "") + "</button>" + opts(i) + "</div>" + moveMenu(i); }).join("") : '<p class="fine" style="padding:0 20px 10px">Move an idea here.</p>') + "</li>";
+    });
+    return h + '<div class="box-body"><ul class="rows">' + body + "</ul>" + (cut || S.allGroups ? '<div class="more"><button type="button" data-act="all-groups" aria-expanded="' + S.allGroups + '">' + (S.allGroups ? "Show fewer" : "+" + cut + " more") + "</button></div>" : "") + "</div>";
+  }
+  var QUADS = [["quick", "Quick wins", "more value, less effort"], ["big", "Big bets", "more value, more effort"], ["nice", "Nice to have", "less value, less effort"], ["hard", "Hard for little", "less value, more effort"]];
+  var QNAME = { quick: "Quick wins", big: "Big bets", nice: "Nice to have", hard: "Hard for little" };
+  function drawMatrix() {
+    var top = topIdeas(), w = canWrite();
+    var h = headHtml("matrix", "Value and effort", "i-grid") + fromHtml(top.length > 1 ? "Your " + top.length + " most voted ideas" : "Your most voted idea");
+    if (!top.length) return h + emptyHtml("Nothing to place yet. The kept ideas with the most votes fill this.");
+    var chip = function (i) { return '<button type="button" class="chip" data-act="chip" data-id="' + esc(i.id) + '" aria-expanded="' + (S.menu === i.id) + '" aria-controls="pmenu" aria-label="' + esc(plain(i.text) + ". " + (i.place ? QNAME[i.place] : "Not placed yet") + ". Arrow keys move it.") + '"' + (w ? "" : ' aria-disabled="true"') + "><span>" + esc(i.text) + "</span></button>"; };
+    var quad = function (q) { var l = top.filter(function (i) { return i.place === q[0]; }); return '<div class="quad q-' + q[0] + '" data-quad="' + q[0] + '" role="group" aria-label="' + esc(q[1] + ", " + q[2]) + '"><h4>' + q[1] + '</h4><div class="chips">' + l.map(chip).join("") + "</div></div>"; };
+    var loose = top.filter(function (i) { return !i.place; });
+    h += '<div class="box-body"><div class="mx"><span class="ax ay" style="grid-row:1">More value</span>' + quad(QUADS[0]) + quad(QUADS[1]) + '<span class="ax ay" style="grid-row:2">Less value</span>' + quad(QUADS[2]) + quad(QUADS[3]) + '<span></span><span class="ax">Less effort</span><span class="ax">More effort</span></div>' +
+      // An empty tray shows only while an idea is dragged: it is where one is put back to "not placed".
+      '<div class="tray' + (loose.length ? "" : " empty") + '" data-quad="" role="group" aria-label="Not placed yet"><h4>Not placed yet</h4><div class="chips">' + loose.map(chip).join("") + "</div></div>";
+    var mi = S.menu && findI(S.menu);
+    if (mi && w && top.indexOf(mi) >= 0) h += '<div class="pmenu" id="pmenu" role="group" aria-label="' + esc("Place " + plain(mi.text)) + '"><p>Place “' + esc(mi.text) + '”</p><div class="opts" role="radiogroup">' + QUADS.map(function (q) { return '<button type="button" role="radio" data-act="place" data-id="' + esc(mi.id) + '" data-place="' + q[0] + '" aria-checked="' + (mi.place === q[0]) + '">' + q[1] + "</button>"; }).join("") + '<button type="button" role="radio" data-act="place" data-id="' + esc(mi.id) + '" data-place="" aria-checked="' + !mi.place + '">Not placed</button></div></div>';
+    return h + (w ? '<p class="mx-hint">To move an idea, drag it to another quarter, or press it and pick one.</p>' : "") + "</div>";
+  }
+  function dtile(d, cls, label) { return '<span class="dtile' + (cls ? " " + cls : "") + '" role="img" aria-label="' + esc(label || dshort(d)) + '"><small>' + (d.slice(0, 7) === today().slice(0, 7) ? DAYS[weekday(d)] : MON[at(d).getUTCMonth()]) + "</small><b>" + at(d).getUTCDate() + "</b></span>"; }
+  function drawActions() {
+    var w = canWrite(), open = S.actions.filter(function (a) { return !a.done; }), done = S.actions.filter(function (a) { return a.done && a.doneOn >= addDays(today(), -14); }), list = open.concat(done);
+    var h = headHtml("actions", "Action items", "i-list", null, w ? '<button type="button" class="btn" data-act="add-item" aria-expanded="' + S.addItem + '" data-viewer-off>' + icon("i-plus") + "Add</button>" : "") + fromHtml("What your sessions, meetings and threads decided");
+    if (S.addItem && w) {
+      var kept = S.ideas.filter(function (i) { return i.status === "kept"; }).sort(byFirst);
+      h += '<form class="aform" id="item-form"><label class="wide">What was decided<input class="field" name="text" maxlength="140" required /></label><label>Who does it<input class="field" name="owner" maxlength="80" required /></label><label>By when<input class="field" type="date" name="due" min="' + today() + '" /></label>' +
+        '<label class="wide">For the idea<select class="field" name="idea"><option value="">None</option>' + kept.map(function (i) { return '<option value="' + esc(i.id) + '">' + esc(i.text) + "</option>"; }).join("") + '</select></label><div class="acts"><button type="submit" class="btn primary small">Add action</button><button type="button" class="btn quiet small" data-act="cancel-item">Cancel</button></div></form>';
+    }
+    if (!list.length) return h + emptyHtml("Nothing decided yet. " + fillLine(["chat"], "What your sessions, meetings and threads decide fills this, with who does it and by when."));
+    h += '<div class="box-body"><ul class="rows">' + list.map(function (a) {
+      var i = a.idea && findI(a.idea), s = a.quote && source(a.quote.source), n = a.due ? between(today(), a.due) : null;
+      var why = s ? "Said in " + s.title : i ? "For: " + plain(i.text) : "";
+      return '<li data-row="' + esc(a.id) + '"><div class="line' + (a.done ? " done" : "") + '"><button type="button" class="tick" role="checkbox" aria-checked="' + !!a.done + '" data-act="tick" data-id="' + esc(a.id) + '" aria-label="' + esc(plain(a.text) + (a.done ? ", done" : "")) + '"' + (w ? "" : " disabled") + '><span class="bx">' + icon("i-check") + '</span></button><div class="t"><b>' + esc(a.text) + "</b><span>" + esc(a.owner) + (why ? ". " + esc(why) : "") + (a.done ? ". Done " + esc(short(a.doneOn)) : "") + "</span></div>" + (a.due ? dtile(a.due, a.done ? "" : n < 0 ? "late" : n <= 3 ? "soon" : "", (a.done ? "Was due " : n < 0 ? "Was due " : "Due ") + dshort(a.due)) : "") + "</div></li>";
+    }).join("") + "</ul>" + (w && open.length ? '<div class="nudge"><button type="button" class="btn" data-act="recap">' + icon("i-send") + "Draft the recap</button><span class=\"fine\">Posted to your team channel only after your OK.</span></div>" : "") + "</div>";
+    return h;
+  }
+
+  /* ── Layout: a 12 column grid, kept per person in cabinet.mine, as on the front desk ── */
+  var COLS = 12, ROW = 64, GAP = 16, KEY = "brainstorming-layout@2";
+  var DEFAULT_LAYOUT = [
+    { id: "backlog", x: 0, y: 0, w: 7, h: 9 }, { id: "actions", x: 7, y: 0, w: 5, h: 7 }, { id: "matrix", x: 0, y: 9, w: 12, h: 6 }
+  ];
+  var BOXES = {
+    backlog: { title: "Idea backlog", draw: drawBacklog },
+    matrix: { title: "Value and effort", draw: drawMatrix }, actions: { title: "Action items", draw: drawActions }
+  };
+  // A layout saved under the plan's first box names keeps its spots.
+  var RENAMED = { ideas: "backlog", inbox: "backlog", themes: "backlog", votes: "backlog", groups: "backlog", twobytwo: "matrix", effort: "matrix", todo: "actions", decisions: "actions" };
+  var MIN = { w: 3, h: 3 };
+  var PHONE = matchMedia("(max-width: 720px)");
+  function phone() { return PHONE.matches; }
+  function whole(n) { return typeof n === "number" && n === Math.floor(n) && n >= 0; }
+  function copyEntry(b) { var o = { id: b.id, x: b.x, y: b.y, w: b.w, h: b.h }; if (whole(b.o)) o.o = b.o; return o; }
+  function copyLayout(l) { return l.map(copyEntry); }
+  function layout() { return S.layout || DEFAULT_LAYOUT; }
+  /** A saved layout keeps only boxes the page has, on the grid; a box missing from it goes back where it starts. */
+  function cleanLayout(v) {
+    if (!Array.isArray(v)) return null;
+    var seen = {}, out = v.map(function (b) { return b && RENAMED[b.id] && !v.some(function (x) { return x && x.id === RENAMED[b.id]; }) ? Object.assign({}, b, { id: RENAMED[b.id] }) : b; }).filter(function (b) { var ok = b && BOXES[b.id] && !seen[b.id] && whole(b.x) && whole(b.y) && whole(b.w) && whole(b.h) && b.w >= 1 && b.h >= 1 && b.x + b.w <= COLS && b.h <= 40; if (ok) seen[b.id] = 1; return ok; }).map(copyEntry);
+    DEFAULT_LAYOUT.forEach(function (b) { if (!seen[b.id]) out.push(copyEntry(b)); });
+    return out;
+  }
+  function placed(source, pinId) {
+    var out = [];
+    function hits(b, y, h) { return out.some(function (o) { return b.x < o.x + o.w && o.x < b.x + b.w && y < o.y + o.h && o.y < y + h; }); }
+    var boxes = (source || layout()).slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    boxes.forEach(function (b) { if (b.id === pinId) out.push(copyEntry(b)); });
+    boxes.forEach(function (b) {
+      if (b.id === pinId) return;
+      var h = Math.max(b.h, S.need[b.id] || 0), y = b.y;
+      while (hits(b, y, h)) y++;
+      while (y > 0 && !hits(b, y - 1, h)) y--;
+      out.push({ id: b.id, x: b.x, y: y, w: b.w, h: h });
+    });
+    return out.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+  }
+  function phoneOrder(spots) {
+    var at2 = {}; layout().forEach(function (b) { at2[b.id] = b; });
+    return spots.slice().sort(function (a, b) { var oa = whole(at2[a.id].o) ? at2[a.id].o : 1e6, ob = whole(at2[b.id].o) ? at2[b.id].o : 1e6; return oa - ob || a.y - b.y || a.x - b.x; });
+  }
+  function spotIn(spots, id) { for (var i = 0; i < spots.length; i++) if (spots[i].id === id) return spots[i]; return null; }
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  var boxEls = {}, drawn = {};
+  var sizeWatch = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { if (e.target.isConnected && !drag) fitBox(e.target); }); }) : null;
+  function boxEl(id) {
+    if (!boxEls[id]) { var el = document.createElement("section"); el.className = "box"; el.id = "box-" + id; el.setAttribute("data-box", id); boxEls[id] = el; if (sizeWatch) sizeWatch.observe(el); }
+    return boxEls[id];
+  }
+  function packed(spots) {
+    var out = [], U = 4, gap = GAP / U;
+    spots.forEach(function (s) {
+      var top = 0, h = Math.ceil((S.px[s.id] || s.h * (ROW + GAP) - GAP) / U);
+      out.forEach(function (o) { if (s.x < o.x + o.w && o.x < s.x + s.w) top = Math.max(top, o.top + o.h + gap); });
+      out.push({ id: s.id, x: s.x, w: s.w, top: top, h: h });
+    });
+    return out;
+  }
+  function placeBoxes() {
+    var grid = $("grid"), stack = phone(), spots = stack ? phoneOrder(placed()) : placed(), pack = !stack && !S.editing;
+    var rows = {}; if (pack) packed(spots).forEach(function (p) { rows[p.id] = p.top + 1 + " / span " + p.h; });
+    grid.classList.toggle("stack", stack); grid.classList.toggle("editing", S.editing); grid.classList.toggle("packed", pack);
+    spots.forEach(function (s, i) {
+      var el = boxEl(s.id);
+      if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
+      el.style.gridColumn = stack ? "" : s.x + 1 + " / span " + s.w;
+      el.style.gridRow = stack ? "" : pack ? rows[s.id] : s.y + 1 + " / span " + s.h;
+      if (S.editing) { el.tabIndex = 0; el.removeAttribute("aria-labelledby"); el.setAttribute("aria-label", BOXES[s.id].title + ". Arrow keys move it. Shift and arrow keys change its size."); }
+      else { el.removeAttribute("tabindex"); el.removeAttribute("aria-label"); el.setAttribute("aria-labelledby", "h-" + s.id); }
+    });
+    return spots;
+  }
+  function paintGrid() { placeBoxes().forEach(function (s) { drawBox(boxEl(s.id)); }); }
+  function drawBox(el) {
+    var id = el.getAttribute("data-box"), html = undemo(BOXES[id].draw());
+    if (S.editing) html += '<span class="box-resize" title="Drag to resize" aria-hidden="true"></span>';
+    if (drawn[id] === html) { fitBox(el); return; }
+    var active = document.activeElement, focusKey = null;
+    if (active && el.contains(active) && active.matches("input, textarea")) return; // never redraw under someone typing
+    if (active && el.contains(active) && active.getAttribute("data-act")) focusKey = [active.getAttribute("data-act"), active.getAttribute("data-id") || ""];
+    el.innerHTML = html; drawn[id] = html;
+    if (focusKey) { var b = el.querySelector('[data-act="' + focusKey[0] + '"]' + (focusKey[1] ? '[data-id="' + focusKey[1] + '"]' : "")); if (b) b.focus(); }
+    fitBox(el);
+  }
+  function rowsHeight(body) {
+    var bottom = 0;
+    [].forEach.call(body.children, function (c) { if (!c.hidden) bottom = Math.max(bottom, c.offsetTop + c.offsetHeight + (parseFloat(getComputedStyle(c).marginBottom) || 0)); });
+    return bottom + (parseFloat(getComputedStyle(body).paddingBottom) || 0);
+  }
+  function fitBox(el) {
+    var id = el.getAttribute("data-box"), body = el.querySelector(".box-body");
+    if (!body || !el.offsetWidth || phone()) return;
+    var others = 0; [].forEach.call(el.children, function (c) { if (c === body || c.hidden || c.matches(".box-resize")) return; var cs = getComputedStyle(c); others += c.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0); });
+    var px = Math.ceil(others + rowsHeight(body) + 2), need = Math.ceil((px + GAP) / (ROW + GAP));
+    if ((S.need[id] || 0) !== need || S.px[id] !== px) { S.need[id] = need; S.px[id] = px; if (!drag) placeBoxes(); }
+  }
+
+  /* Editing the layout: every change is kept at once in cabinet.mine, one save in flight, the newest change. Until Cabinet
+     answers, the change is also kept in this browser, so a reload straight after a move keeps it and sends it again. */
+  var UNSAVED = KEY + ".unsaved", toSave = null, saving = false;
+  function keepCopy(l) { try { if (l === undefined) localStorage.removeItem(UNSAVED); else localStorage.setItem(UNSAVED, JSON.stringify({ layout: l })); } catch (e) { } }
+  function savedCopy() { try { var t = localStorage.getItem(UNSAVED), v = t ? JSON.parse(t) : null; return v && v.layout; } catch (e) { return null; } }
+  function saveLayout() { if (!cab || !cab.mine || typeof cab.mine.set !== "function") { say("Open this in Cabinet to keep your layout."); return; } toSave = { layout: S.layout }; keepCopy(S.layout); flushLayout(); }
+  function flushLayout() {
+    if (saving || !toSave || !cab || !cab.mine || typeof cab.mine.set !== "function") return;
+    var next = toSave.layout; toSave = null; saving = true;
+    var done = function (ok) { saving = false; if (!toSave) keepCopy(undefined); if (!ok) say("Your layout could not be saved. It goes back to how it was next time."); flushLayout(); };
+    cab.mine.set(KEY, next).then(function () { done(true); }, function () { done(false); });
+  }
+  window.addEventListener("pagehide", flushLayout);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushLayout(); });
+  function changeLayout(next) { S.undo.push(copyLayout(layout())); if (S.undo.length > 30) S.undo.shift(); S.layout = next; saveLayout(); paintGrid(); paintEditbar(); }
+  function startEdit() { if (phone()) return; S.editing = true; S.undo = []; S.menu = ""; render(); document.querySelector('[data-act="edit-done"]').focus(); }
+  function doneEdit() { S.editing = false; S.undo = []; render(); var b = $("edit-start"); if (b) b.focus(); }
+  function paintEditbar() { $("editbar").hidden = !S.editing || S.page !== "home"; $("undo-btn").disabled = !S.undo.length; }
+  function previewWith(id, x, y, w, h) { return placed(copyLayout(layout()).map(function (b) { if (b.id === id) { b.x = x; b.y = y; b.w = w; b.h = h; } return b; }), id); }
+  function showSpots(spots) { spots.forEach(function (s) { var el = boxEls[s.id]; el.style.gridColumn = s.x + 1 + " / span " + s.w; el.style.gridRow = s.y + 1 + " / span " + s.h; }); }
+  function keepSpots(spots, pinId) {
+    var at2 = {}; spots.forEach(function (s) { at2[s.id] = s; });
+    var before = copyLayout(layout()), next = copyLayout(before).map(function (b) { var s = at2[b.id]; if (s) { b.x = s.x; b.y = s.y; if (b.id === pinId) { b.w = s.w; b.h = s.h; } } return b; });
+    var shown = function (l) { return JSON.stringify(placed(l).map(function (s) { return [s.id, s.x, s.y, s.w, s.h]; })); };
+    if (shown(next) === shown(before)) { paintGrid(); return false; }
+    var fin = placed(next); next.forEach(function (b) { b.y = spotIn(fin, b.id).y; });
+    changeLayout(next); return true;
+  }
+  function keyMove(el, d, resize) {
+    var id = el.getAttribute("data-box"); if (phone()) return;
+    var s = spotIn(placed(), id); if (!s) return;
+    if (resize) { var e0 = spotIn(layout(), id); if (keepSpots(previewWith(id, s.x, s.y, clamp(e0.w + d[0], MIN.w, COLS - s.x), clamp(e0.h + d[1], MIN.h, 40)), id)) { el.focus(); say(BOXES[id].title + " resized."); } return; }
+    for (var step = 1; step <= 40; step++) {
+      var x = clamp(s.x + d[0] * step, 0, COLS - s.w), y = Math.max(0, s.y + d[1] * step);
+      if (x === s.x && y === s.y) return;
+      if (keepSpots(previewWith(id, x, y, spotIn(layout(), id).w, spotIn(layout(), id).h), id)) { el.focus(); say(BOXES[id].title + " moved."); return; }
+      if (d[0]) return;
+    }
+  }
+  var drag = null, press = null;
+  function metrics() { var r = $("grid").getBoundingClientRect(); return { left: r.left, top: r.top, col: (r.width + GAP) / COLS, row: ROW + GAP }; }
+  function dropSpot(s) { var g = $("grid"), el = g.querySelector(".drop-spot"); if (!el) { el = document.createElement("div"); el.className = "drop-spot"; el.setAttribute("aria-hidden", "true"); g.appendChild(el); } el.style.gridColumn = s.x + 1 + " / span " + s.w; el.style.gridRow = s.y + 1 + " / span " + s.h; }
+  function beginDrag(kind, el, x, y) {
+    var id = el.getAttribute("data-box"), r = el.getBoundingClientRect(), s = spotIn(placed(), id), e0 = spotIn(layout(), id);
+    drag = { kind: kind, id: id, el: el, x0: x, y0: y, sy0: scrollY, sx: s.x, sy: s.y, w: e0.w, h: e0.h, ph: s.h, gx: x - r.left, gy: y - r.top, spots: null };
+    el.classList.add("lifted"); document.body.classList.add(kind === "size" ? "is-sizing" : "is-moving");
+    moveDrag(x, y);
+  }
+  function moveDrag(x, y) {
+    var m = metrics(), id = drag.id, tx, ty, w = drag.w, h = drag.h;
+    if (drag.kind === "move") {
+      var left = x - drag.gx, top = y - drag.gy;
+      tx = clamp(Math.round((left - m.left) / m.col), 0, COLS - w); ty = Math.max(0, Math.round((top - m.top) / m.row));
+      if (!drag.spots || drag.tx !== tx || drag.ty !== ty) { drag.tx = tx; drag.ty = ty; drag.spots = previewWith(id, tx, ty, w, h); showSpots(drag.spots); dropSpot(spotIn(drag.spots, id)); }
+      drag.el.style.transform = "translate(" + (left - (m.left + tx * m.col)) + "px," + (top - (m.top + ty * m.row)) + "px)";
+    } else {
+      w = clamp(Math.round((drag.w * m.col + x - drag.x0) / m.col), MIN.w, COLS - drag.sx);
+      h = clamp(Math.round((drag.ph * m.row + y - drag.y0 + scrollY - drag.sy0) / m.row), MIN.h, 40);
+      if (!drag.spots || drag.nw !== w || drag.nh !== h) { drag.nw = w; drag.nh = h; drag.spots = previewWith(id, drag.sx, drag.sy, w, h); showSpots(drag.spots); dropSpot(spotIn(drag.spots, id)); }
+    }
+  }
+  function endDrag(cancel) {
+    var d = drag; drag = null; if (!d) return;
+    var spot = $("grid").querySelector(".drop-spot"); if (spot) spot.remove();
+    d.el.classList.remove("lifted"); d.el.style.transform = ""; document.body.classList.remove("is-moving", "is-sizing");
+    if (cancel || !d.spots) { paintGrid(); return; }
+    if (keepSpots(d.spots, d.id)) say(BOXES[d.id].title + (d.kind === "size" ? " resized." : " moved."));
+  }
+
+  /* ── Value and effort: an idea is dragged to a quarter with a mouse or pen. A tap, Enter or the arrow keys do the
+     same without dragging: a tap opens the choice of quarters, the arrows step across them. ── */
+  var cdrag = null;
+  function placeIdea(id, place, how) {
+    var i = findI(id); if (!i || !canWrite()) return;
+    if ((i.place || "") === (place || "")) { S.menu = ""; paintGrid(); return; }
+    var was = i.place || "";
+    // Shown at once, so the next arrow press steps on from here; put back if the save is refused.
+    if (place) i.place = place; else delete i.place;
+    if (how === "key") { paintGrid(); var c1 = document.querySelector('#box-matrix [data-act="chip"][data-id="' + id + '"]'); if (c1) c1.focus(); }
+    post("place", { id: id, place: place || null }).then(function (ok) {
+      if (!ok) { var b = findI(id); if (b) { if (was) b.place = was; else delete b.place; } paintGrid(); return; }
+      if (how !== "key") S.menu = "";
+      paintGrid();
+      var c = document.querySelector('#box-matrix [data-act="chip"][data-id="' + id + '"]'); if (c && how !== "drag") c.focus();
+      say(plain(i.text) + (place ? ": " + QNAME[place] + "." : ": not placed."), how === "key" ? null : function () { post("place", { id: id, place: was || null }).then(function (k) { if (k) paintGrid(); }); });
+    });
+  }
+  // Arrow keys: left and right change effort, up and down change value. From Not placed, any arrow starts at Quick wins.
+  var STEP = { quick: { ArrowRight: "big", ArrowDown: "nice" }, big: { ArrowLeft: "quick", ArrowDown: "hard" }, nice: { ArrowRight: "hard", ArrowUp: "quick" }, hard: { ArrowLeft: "nice", ArrowUp: "big" } };
+  function quadAt(x, y) { var el = document.elementFromPoint(x, y); el = el && el.closest("#box-matrix [data-quad]"); return el ? el.getAttribute("data-quad") : null; }
+  function markOver(q) { [].forEach.call(document.querySelectorAll("#box-matrix [data-quad]"), function (el) { el.classList.toggle("over", q !== null && el.getAttribute("data-quad") === q); }); }
+  document.addEventListener("pointerdown", function (e) {
+    if (S.editing) return;
+    var c = e.target.closest && e.target.closest('#box-matrix [data-act="chip"]');
+    if (!c || e.button !== 0 || e.pointerType === "touch" || !canWrite()) return;
+    cdrag = { id: c.getAttribute("data-id"), el: c, x: e.clientX, y: e.clientY, on: false };
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!cdrag) return;
+    if (!cdrag.on) {
+      if (Math.abs(e.clientX - cdrag.x) + Math.abs(e.clientY - cdrag.y) < 6) return;
+      var r = cdrag.el.getBoundingClientRect(), g = cdrag.el.cloneNode(true);
+      g.classList.add("dragging"); g.removeAttribute("data-act"); g.style.width = r.width + "px"; g.style.left = r.left + "px"; g.style.top = r.top + "px"; document.body.appendChild(g);
+      cdrag.ghost = g; cdrag.dx = e.clientX - r.left; cdrag.dy = e.clientY - r.top; cdrag.on = true; cdrag.el.classList.add("chip-ghost"); document.body.classList.add("is-moving");
+    }
+    cdrag.ghost.style.left = e.clientX - cdrag.dx + "px"; cdrag.ghost.style.top = e.clientY - cdrag.dy + "px";
+    markOver(quadAt(e.clientX, e.clientY));
+  });
+  function endChip(e, cancel) {
+    var d = cdrag; cdrag = null; if (!d || !d.on) return;
+    d.ghost.remove(); d.el.classList.remove("chip-ghost"); document.body.classList.remove("is-moving"); markOver(null);
+    endChip.swallow = true; setTimeout(function () { endChip.swallow = false; }, 0);
+    var q = cancel ? null : quadAt(e.clientX, e.clientY);
+    if (q !== null) placeIdea(d.id, q, "drag");
+  }
+  document.addEventListener("pointerup", function (e) { if (cdrag) endChip(e, false); });
+  document.addEventListener("pointercancel", function (e) { if (cdrag) endChip(e, true); });
+  document.addEventListener("pointerdown", function (e) {
+    if (!S.editing || drag || e.button !== 0 || phone()) return;
+    var el = e.target.closest && e.target.closest("#grid > .box"); if (!el) return;
+    if (e.target.closest(".box-resize")) { e.preventDefault(); beginDrag("size", el, e.clientX, e.clientY); return; }
+    press = { el: el, x: e.clientX, y: e.clientY };
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (drag) { moveDrag(e.clientX, e.clientY); return; }
+    if (press && Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > 10) { var p = press; press = null; beginDrag("move", p.el, p.x, p.y); moveDrag(e.clientX, e.clientY); }
+  });
+  document.addEventListener("pointerup", function () { press = null; if (drag) endDrag(false); });
+  document.addEventListener("pointercancel", function () { press = null; if (drag) endDrag(true); });
+
+  /* ── Session board ── */
+  function sess() { return S.session; }
+  function timeLeft(s) { var t = s.timer || {}; return t.endsAt ? Math.max(0, Date.parse(t.endsAt) - Date.now()) : Math.max(0, t.left || 0); }
+  function clockText(ms) { var s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  var PHASE_STEP = { writing: 0, revealed: 1, voting: 2 };
+  function stepsHtml(s) {
+    var k = PHASE_STEP[s.phase], names = ["Write", "Reveal and group", "Vote", "Add to backlog"];
+    return '<ol class="steps" aria-label="Steps">' + names.map(function (n, i) { return "<li" + (i === k ? ' aria-current="step"' : "") + "><b>" + (i + 1) + "</b>" + n + "</li>"; }).join("") + "</ol>";
+  }
+  function noteText(id) { var s = sess(), n = s && s.notes.filter(function (x) { return x.id === id; })[0]; return n ? n.text : ""; }
+  function cardHtml(s, n) {
+    var w = canWrite(), v = (s.votes || {})[n.id] || 0, mine = s.turn && s.turn.placed ? s.turn.placed[n.id] || 0 : 0;
+    if (S.editNote === n.id && w && s.phase !== "voting") {
+      return '<li class="card" data-note="' + esc(n.id) + '"><form data-note-form="' + esc(n.id) + '"><label class="sr" for="ne-' + esc(n.id) + '">The note</label><textarea class="field" id="ne-' + esc(n.id) + '" maxlength="200" required rows="3">' + esc(n.text) + "</textarea>" +
+        (s.groups.length ? '<label class="sr" for="ng-' + esc(n.id) + '">Group</label><select class="field" id="ng-' + esc(n.id) + '" data-act="move-note" data-id="' + esc(n.id) + '">' + s.groups.map(function (g) { return '<option value="' + esc(g.id) + '"' + (n.group === g.id ? " selected" : "") + ">" + esc(g.name) + "</option>"; }).join("") + '<option value=""' + (!n.group ? " selected" : "") + ">Not in a group</option></select>" : "") +
+        '<div class="row"><button type="submit" class="btn primary">Save</button><button type="button" class="btn" data-act="note-off" data-id="' + esc(n.id) + '">Take it off</button><button type="button" class="btn quiet" data-act="note-cancel">Cancel</button></div></form></li>';
+    }
+    var h = '<li class="card' + (S.flip ? " flip" : "") + '" data-note="' + esc(n.id) + '">';
+    h += s.phase === "voting" || !w ? '<p class="ct" style="margin:0;cursor:default">' + esc(n.text) + "</p>" : '<button type="button" class="ct" data-act="note-edit" data-id="' + esc(n.id) + '" aria-label="' + esc(n.text + ". Edit or move") + '">' + esc(n.text) + "</button>";
+    if (s.phase === "voting") {
+      var dots = ""; for (var k = 0; k < Math.min(v, 30); k++) dots += "<i></i>";
+      h += '<div class="dots"><span class="dotrow" aria-hidden="true">' + dots + '</span><span class="dn" data-votes="' + v + '">' + plural(v, "dot", "dots") + "</span>" +
+        (w ? '<button type="button" class="vb" data-act="unvote" data-id="' + esc(n.id) + '" aria-label="' + esc("Take back a dot from " + n.text) + '"' + (mine ? "" : " disabled") + ">" + icon("i-minus") + '</button><button type="button" class="vb" data-act="vote" data-id="' + esc(n.id) + '" aria-label="' + esc("Add a dot to " + n.text) + '"' + (s.turn && s.turn.left > 0 ? "" : " disabled") + ">" + icon("i-plus") + "</button>" : "") + "</div>" + (mine ? '<span class="mine">' + plural(mine, "dot", "dots") + " from this turn</span>" : "");
+    }
+    return h + "</li>";
+  }
+  function wallHtml(s) {
+    var cols = s.groups.map(function (g) { return { g: g, notes: s.notes.filter(function (n) { return n.group === g.id; }) }; });
+    var loose = s.notes.filter(function (n) { return !n.group || !s.groups.some(function (g) { return g.id === n.group; }); });
+    if (loose.length || !cols.length) cols.push({ g: null, notes: loose });
+    var w = canWrite();
+    return '<section class="wall" id="wall" aria-label="The notes">' + cols.map(function (c) {
+      var g = c.g, head;
+      if (g && S.renameSG === g.id && w) head = '<form class="col-head" data-sg-form="' + esc(g.id) + '"><label class="sr" for="sg-' + esc(g.id) + '">New name for ' + esc(g.name) + '</label><input class="field" id="sg-' + esc(g.id) + '" maxlength="60" required value="' + esc(g.name) + '" /><button type="submit" class="btn primary small">Save</button></form>';
+      else head = '<div class="col-head"><h3>' + esc(g ? g.name : s.groups.length ? "Not in a group" : "Notes") + "</h3>" + (g && w ? '<button type="button" class="btn quiet" data-act="sg-rename" data-id="' + esc(g.id) + '" aria-label="' + esc("Rename " + g.name) + '">Rename</button>' : "") + "</div>";
+      var only = cols.length === 1;
+      return '<div class="col' + (only ? " wide" : "") + '" data-col="' + esc(g ? g.id : "") + '">' + head + '<ul class="cards' + (only ? " spread" : "") + '">' + c.notes.map(function (n) { return cardHtml(s, n); }).join("") + "</ul></div>";
+    }).join("") + "</section>";
+  }
+  function sessionPage() {
+    var s = sess(), w = canWrite();
+    if (!s) {
+      var last = S.sessions.slice().sort(function (a, b) { return String(b.on).localeCompare(String(a.on)); })[0];
+      var h = '<div class="page-head"><div class="ph"><h1>Session board</h1><p class="sub">Run a brainstorm on one screen: write face down, reveal together, group, then vote with dots.</p></div></div>';
+      h += '<section class="sheet"><form class="start" id="start-form"><label class="wide">What is the session about<input class="field" name="title" maxlength="100" required placeholder="Spring line: making repairs easy"' + (w ? "" : " disabled") + ' /></label>' +
+        '<label class="wide">The question everyone answers<input class="field" name="prompt" maxlength="200" placeholder="How might we make a repair easier than a return?"' + (w ? "" : " disabled") + ' /></label>' +
+        '<div class="nums wide"><label>Minutes to write<input class="field" type="number" name="minutes" min="1" max="60" value="5"' + (w ? "" : " disabled") + ' /></label><label>Dots each<input class="field" type="number" name="dots" min="1" max="10" value="3"' + (w ? "" : " disabled") + " /></label></div>" +
+        '<div class="acts"><button type="submit" class="btn primary"' + (w ? "" : " disabled") + ">" + icon("i-play") + "Start the session</button>" + (last ? '<p class="fine">Last session: ' + esc(last.title) + ", " + esc(dshort(localDay(last.on))) + ". Its ideas are in the backlog.</p>" : "") + (!w ? '<p class="fine">' + esc(S.sample ? "This is the sample. Press Update now to bring in your own." : "Only the owner and editors run a session.") + "</p>" : "") + "</div></form></section>";
+      return h;
+    }
+    var left = timeLeft(s), running = !!(s.timer && s.timer.endsAt), up = left <= 0;
+    var h2 = '<div class="page-head"><div class="ph"><h1 id="s-title">' + esc(s.title) + "</h1>" + (s.prompt ? '<p class="sub" id="s-prompt">' + esc(s.prompt) + "</p>" : "") + "</div>" + stepsHtml(s) + "</div>";
+    var timer = '<div class="timer-wrap"><span class="timer' + (up ? " up" : "") + '" id="timer" role="timer" aria-label="Time left">' + clockText(left) + "</span>" +
+      '<span class="tstate' + (up ? " up" : "") + '" id="tstate">' + (up ? "Time is up" : running ? "Writing time" : left < s.minutes * 60000 ? "Paused" : plural(s.minutes, "minute", "minutes")) + "</span></div>";
+    var tbtn = w && s.phase === "writing" ? (running ? '<button type="button" class="btn" data-act="t-pause">' + icon("i-pause") + "Pause</button>" : '<button type="button" class="btn" data-act="t-start">' + icon("i-play") + (left < s.minutes * 60000 && !up ? "Go on" : "Start the timer") + "</button>") + '<button type="button" class="btn quiet" data-act="t-reset">Reset</button>' : "";
+    var bar = '<section class="sheet sbar" id="sbar">' + (s.phase === "writing" ? timer + tbtn : "");
+    if (s.phase === "writing") {
+      bar += '<span class="sp"></span><p class="say-line" id="down-line"><b>' + plural(s.notes.length, "note", "notes") + "</b> face down</p>" + (w ? '<button type="button" class="btn primary" data-act="reveal"' + (s.notes.length ? "" : " disabled") + ">" + icon("i-eye") + "Reveal all notes</button>" : "");
+      if (w && !s.notes.length) bar += '<button type="button" class="btn quiet" data-act="discard">Clear the board</button>';
+    } else if (s.phase === "revealed") {
+      bar += '<p class="say-line"><b>' + plural(s.notes.length, "note", "notes") + "</b>" + (s.groups.length ? " in " + plural(s.groups.length, "group", "groups") : "") + "</p><span class=\"sp\"></span>";
+      if (w) bar += (s.proposal ? "" : '<button type="button" class="btn" data-act="group-ask">' + icon("i-groups") + "Group these</button>") + '<label class="say-line" for="dots-each">Dots each</label><select class="field" id="dots-each" style="width:auto">' + [1, 2, 3, 4, 5].map(function (d) { return '<option value="' + d + '"' + (d === s.dots ? " selected" : "") + ">" + d + "</option>"; }).join("") + "</select>" +
+        '<button type="button" class="btn ' + (s.proposal ? "" : "primary") + '" data-act="vote-start">Start voting</button><button type="button" class="btn quiet" data-act="finish">Finish without votes</button>';
+    } else {
+      bar += '<p class="say-line" id="turn-line"><b>Person ' + (s.turns + 1) + "</b>: " + plural(s.turn.left, "dot", "dots") + " left of " + s.dots + "</p>" + (w ? '<button type="button" class="btn" data-act="next-person"' + (Object.keys(s.turn.placed || {}).length ? "" : " disabled") + ">Next person" + icon("i-right") + "</button>" : "") + '<span class="sp"></span>' +
+        (w ? '<button type="button" class="btn primary" data-act="finish">' + icon("i-check") + "Finish and add to the backlog</button>" : "");
+    }
+    bar += "</section>";
+    var addForm = w && s.phase !== "voting" ? '<section class="sheet"><form class="add-note" id="note-form"><label for="note-text">' + (s.phase === "writing" ? "Write one idea. It goes face down until everyone reveals together." : "Add a note") + '<textarea class="field" id="note-text" maxlength="200" rows="2" placeholder="One idea per note, then Enter">' + esc(S.noteDraft) + '</textarea></label><button type="submit" class="btn">' + icon("i-plus") + "Add note</button></form></section>" : "";
+    var body = "";
+    if (s.phase === "writing") {
+      // Face down: the words are not on the page at all until they are revealed.
+      body = s.notes.length ? '<ul class="cards down" id="down" aria-label="Notes, face down">' + s.notes.map(function (n, i) { return '<li class="card back" data-note="' + esc(n.id) + '">Note ' + (i + 1) + "</li>"; }).join("") + "</ul>" : '<p class="cap">No notes yet. Start the timer, then everyone writes one idea at a time.</p>';
+    } else {
+      if (s.proposal && w) {
+        body += '<section class="sheet prop" id="prop" aria-labelledby="prop-h"><h3 id="prop-h">The Idea Keeper suggests ' + plural(s.proposal.groups.length, "group", "groups") + "</h3><p>Rename a group before you accept it. The notes keep their words.</p>" +
+          '<div class="prop-groups">' + s.proposal.groups.map(function (g) { var nm = S.propNames[g.id] != null ? S.propNames[g.id] : g.name; return '<div class="pg"><label for="pn-' + esc(g.id) + '">Group name</label><input class="field" id="pn-' + esc(g.id) + '" data-prop="' + esc(g.id) + '" maxlength="60" value="' + esc(nm) + '" /><ul>' + g.notes.map(function (id) { return "<li>" + esc(noteText(id)) + "</li>"; }).join("") + "</ul></div>"; }).join("") + "</div>" +
+          '<div class="acts"><button type="button" class="btn primary" data-act="prop-accept">' + icon("i-check") + "Accept these groups</button><button type=\"button\" class=\"btn quiet\" data-act=\"prop-dismiss\">Set them aside</button></div></section>";
+      }
+      body += wallHtml(s);
+    }
+    if (!w) body += '<p class="fine">' + esc(S.sample ? "This is the sample. Press Update now to bring in your own." : "Only the owner and editors run a session.") + "</p>";
+    var prop = "";
+    if (s.phase !== "writing" && s.proposal && w) { prop = body.slice(0, body.indexOf("</section>") + 10); body = body.slice(prop.length); }
+    return h2 + bar + prop + addForm + body;
+  }
+  function paintPage() {
+    var h = undemo(sessionPage()), a = document.activeElement, inside = a && $("page").contains(a), keep = null, typing = null, sel = null;
+    if (inside && a.matches("textarea, input")) { typing = a.id; try { sel = [a.selectionStart, a.selectionEnd]; } catch (e) { } }
+    else if (inside) keep = [a.getAttribute("data-act"), a.getAttribute("data-id") || ""];
+    if (h === paintPage.last && $("page").innerHTML) return;
+    if (typing && typing !== "note-text") return; // never redraw under a name or a note being edited
+    if (typing === "note-text") S.noteDraft = a.value;
+    $("page").innerHTML = h; paintPage.last = h; S.flip = false;
+    if (typing) { var f = $(typing); if (f) { f.value = S.noteDraft; f.focus({ preventScroll: true }); if (sel) try { f.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
+    if (keep && keep[0]) { var b = $("page").querySelector('[data-act="' + keep[0] + '"]' + (keep[1] ? '[data-id="' + keep[1] + '"]' : "")); if (b) b.focus(); }
+  }
+  // The timer runs on the page from the time it ends at, kept in the file: a reload shows the same time left.
+  setInterval(function () {
+    var s = sess(); if (S.page !== "session" || !s || s.phase !== "writing") return;
+    var el = $("timer"); if (!el) return;
+    var left = timeLeft(s), txt = clockText(left);
+    if (el.textContent !== txt) el.textContent = txt;
+    if (left <= 0 && !el.classList.contains("up")) { paintPage.last = null; paintPage(); }
+  }, 250);
+
+  /* ── Rendering ── */
+  function render() {
+    document.documentElement.setAttribute("data-role", ROLE === "viewer" ? "viewer" : "editor");
+    var home = S.page === "home";
+    B.paint();
+    $("edit-start").hidden = !home; $("hero").hidden = !home; $("grid").hidden = !home; $("page").hidden = home;
+    if (home) { paintHero(); paintGrid(); } else paintPage();
+    paintEditbar();
+    if (S.drawer) paintIdeas();
+  }
+  /* Each place you open is a step in the browser's history, so Back returns to it and a reload reopens it. */
+  function where() { return S.page === "session" ? "session" : S.iid ? "i/" + S.iid : ""; }
+  // The place is also kept for this tab, because Cabinet reloads the page without its address.
+  var PLACE = "ideas.place";
+  function keepPlace() { try { sessionStorage.setItem(PLACE, S.route || ""); } catch (e) { } }
+  function route(push) { var r = where(), url = location.pathname + location.search + (r ? "#" + r : ""); S.route = r; try { if (push) history.pushState({ y: 0 }, "", url); else history.replaceState({ y: scrollY }, "", url); } catch (e) { } keepPlace(); }
+  function remember() { try { history.replaceState({ y: scrollY }, "", location.href); } catch (e) { } }
+  function visit(page, opts) {
+    opts = opts || {};
+    if (S.editing) { S.editing = false; S.undo = []; }
+    remember();
+    var was = S.page;
+    S.page = page; if (opts.iid !== undefined) S.iid = opts.iid; S.menu = ""; S.editNote = ""; S.renameSG = "";
+    route(true); render();
+    if (page === "session") { $("page").classList.add("enter"); clearTimeout(visit.t); visit.t = setTimeout(function () { $("page").classList.remove("enter"); }, 320); }
+    land(was !== page);
+  }
+  /** Brings the opened thing into view: the hero's idea, or the top of a page. */
+  function land(top) {
+    if (S.page === "home" && S.iid) { var o = $("obj-q"); if (o) { $("hero").scrollIntoView({ block: "start" }); o.tabIndex = -1; o.focus({ preventScroll: true }); } return; }
+    if (top) scrollTo(0, 0);
+    if (S.page === "session") { var h1 = $("page").querySelector("h1"); if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); } }
+  }
+  function fromHash() {
+    var p = (location.hash || "").replace(/^#/, "").split("/");
+    if (p[0] === "session") S.page = "session";
+    else { S.page = "home"; S.iid = p[0] === "i" ? p[1] || "" : ""; }
+  }
+
+  /* Ideas: a few real asks about the backlog, one tap each. The answer comes in the chat; the page claims nothing. */
+  function keptNoAction() { var has = {}; S.actions.forEach(function (a) { if (a.idea) has[a.idea] = 1; }); return S.ideas.filter(function (i) { return i.status === "kept" && !has[i.id]; }); }
+  var IDEAS = [
+    { id: "gather", icon: "i-bulb", title: "Gather today's ideas now", text: "Reads today's threads, meeting transcripts and voice memos without waiting for five o'clock.",
+      today: function () { return ""; },
+      ask: function () { return "Gather today's ideas now from the channels, meetings and voice memos in notes.md. Add each source with node ideas/ideas.mjs source, quote every idea word for word, and save new mentions of ideas already in the backlog as repeats."; } },
+    { id: "repeats", icon: "i-repeat", title: "Look for repeats", text: "Links ideas said again to the idea already in the backlog, each with its own quote.",
+      today: function () { var n = toSort().length; return n ? plural(n, "idea is", "ideas are") + " still to sort." : ""; },
+      ask: function () { return "Look through this week's sources for ideas that repeat one already in the backlog, including the ones still to sort. Save each as a repeat with its quote. Change nothing the team sorted."; } },
+    { id: "no-action", icon: "i-list", title: "Kept ideas with no action", text: "The kept ideas nobody has picked up yet, with when each was last raised.",
+      today: function () { var n = keptNoAction().length; return n ? plural(n, "kept idea has", "kept ideas have") + " no action yet." : "Every kept idea has an action."; },
+      ask: function () { var l = keptNoAction(); return "Which kept ideas have no action yet" + (l.length ? ": " + l.map(function (i) { return plain(i.text) + " (" + i.id + ")"; }).join(", ") : "") + "? Tell me when each was last raised, in plain words. Change nothing."; } },
+    { id: "bring", icon: "i-mic", title: "Bring in a transcript or memo", text: "Drop the file in this cabinet first. The Idea Keeper reads it and adds its ideas with their quotes.",
+      today: function () { return ""; },
+      ask: function () { return "I dropped a meeting transcript or a voice memo transcript into this cabinet. Find it, add it as a source, and save its ideas with their quotes. Ask me which file if there are several."; } }
+  ];
+  function paintIdeas() {
+    var why = noAsk();
+    $("ideas-body").innerHTML = (why ? '<p class="fine">' + esc(why) + "</p>" : "") + IDEAS.map(function (idea) {
+      var t = idea.today();
+      return '<article class="idea"><span class="ic" aria-hidden="true">' + icon(idea.icon) + "</span><h4>" + esc(idea.title) + "</h4><p>" + esc(idea.text) + "</p>" + (t ? '<p class="today">' + esc(t) + "</p>" : "") +
+        '<button type="button" class="btn primary small" data-act="idea" data-idea="' + idea.id + '"' + (why ? " disabled" : "") + ">" + icon("i-send") + "Ask the Idea Keeper</button></article>";
+    }).join("");
+  }
+  var ideasFrom = null;
+  function openIdeas() { ideasFrom = document.activeElement; S.drawer = true; paintIdeas(); $("drawer").hidden = false; $("drawer").querySelector(".panel").focus(); }
+  function closeIdeas() { if (!S.drawer) return; S.drawer = false; $("drawer").hidden = true; if (ideasFrom && document.contains(ideasFrom)) ideasFrom.focus(); }
+
+  /* ── Presses ── */
+  function focusHero() { var b = $("hero").querySelector(".io-acts .btn") || $("hero").querySelector("h2"); if (b) { if (!b.matches("button")) b.tabIndex = -1; b.focus({ preventScroll: true }); } }
+  var DONE_WORD = { keep: "kept", park: "parked", not: "marked not an idea", new: "back to sort" };
+  function sortIdea(i, action) {
+    var was = i.status, wasIn = S.iid;
+    post("sort", { id: i.id, action: action }).then(function (ok) {
+      if (!ok) return;
+      // Sorting from the hero moves on to the next idea to sort.
+      if (was === "new") { S.iid = ""; route(); }
+      render(); focusHero();
+      say(plain(i.text) + ": " + DONE_WORD[action] + ".", function () {
+        post("sort", { id: i.id, action: was === "new" ? "new" : { kept: "keep", parked: "park", not: "not" }[was] }).then(function (k) { if (k) { S.iid = wasIn || i.id; route(); render(); } });
+      });
+    });
+  }
+  $("ask").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = $("askText").value.trim();
+    if (!text) return say("Write your question first.");
+    ask(text, "Asked. The Idea Keeper answers in the chat.").then(function (ok) { if (ok) $("askText").value = ""; });
+  });
+  document.addEventListener("submit", function (e) {
+    var f = e.target, id;
+    if (f.id === "log-form") {
+      e.preventDefault();
+      var lt = $("log-text"), text = lt ? lt.value.trim() : "";
+      if (!text) { say("Write the idea first."); if (lt) lt.focus(); return; }
+      S.logText = text; lt.blur();
+      post("log", { text: text }).then(function (ok) {
+        if (!ok) { var back = $("log-text"); if (back) back.focus(); return; }
+        var mineL = S.ideas.filter(function (i) { return i.quote && /^logged-/.test(i.quote.source) && i.quote.words === text; }).sort(function (a, b) { return String(b.quote.at).localeCompare(String(a.quote.at)); })[0];
+        S.logText = ""; S.filter = "kept"; S.allRows = false; S.fresh = mineL ? mineL.id : ""; paintGrid();
+        var again = $("log-text"); if (again) again.focus();
+        clearTimeout(S.freshT); S.freshT = setTimeout(function () { S.fresh = ""; }, 2600);
+        say("Logged. It's at the top of Kept, ready for a group.", mineL ? function () { post("unlog", { id: mineL.id }).then(function (k) { if (k) { paintGrid(); say("Taken back."); } }); } : null);
+      });
+      return;
+    }
+    // A field keeps its box from redrawing while it has focus; once the form is sent, the box may redraw.
+    if (f.id !== "note-form" && f.id !== "merge-form" && document.activeElement && f.contains(document.activeElement)) document.activeElement.blur();
+    if (f.id === "name-form") {
+      e.preventDefault();
+      var i = heroI(), t = $("name-text").value.trim();
+      if (!i || !t) return say("An idea needs a name.");
+      post("idea", { id: i.id, text: t }).then(function (ok) { if (!ok) return; S.naming = false; S.nameText = null; render(); say("Saved. This name stays yours."); focusHero(); });
+      return;
+    }
+    if (f.id === "merge-form") { e.preventDefault(); var b0 = $("merge-pick").querySelector("button"); if (b0) b0.focus(); return; }
+    if (f.id === "group-form") {
+      e.preventDefault();
+      post("theme", { action: "add", name: $("group-name").value.trim() }).then(function (ok) { if (!ok) return; S.newGroup = false; paintGrid(); say("Group added. Move an idea into it."); });
+      return;
+    }
+    if ((id = f.getAttribute("data-rename"))) {
+      e.preventDefault();
+      post("theme", { action: "rename", id: id, name: f.querySelector("input").value.trim() }).then(function (ok) { if (!ok) return; S.renaming = ""; paintGrid(); say("Group renamed."); var b = document.querySelector('[data-act="rename-group"][data-id="' + id + '"]'); if (b) b.focus(); });
+      return;
+    }
+    if (f.id === "item-form") {
+      e.preventDefault();
+      var fd = new FormData(f), body = { action: "add", text: String(fd.get("text") || "").trim(), owner: String(fd.get("owner") || "").trim() };
+      if (fd.get("due")) body.due = fd.get("due"); if (fd.get("idea")) body.idea = fd.get("idea");
+      post("item", body).then(function (ok) { if (!ok) return; S.addItem = false; paintGrid(); say("Action added."); var h = $("h-actions"); if (h) { h.tabIndex = -1; h.focus(); } });
+      return;
+    }
+    if (f.id === "start-form") {
+      e.preventDefault();
+      var sd = new FormData(f);
+      post("session", { over: S.ownView && S.exampleData ? "example" : undefined, action: "start", title: String(sd.get("title") || "").trim(), prompt: String(sd.get("prompt") || "").trim(), minutes: parseInt(sd.get("minutes"), 10), dots: parseInt(sd.get("dots"), 10) }).then(function (ok) { if (!ok) return; S.noteDraft = ""; paintPage(); var t = $("note-text"); if (t) t.focus(); say("The board is ready. Start the timer when everyone is."); });
+      return;
+    }
+    if (f.id === "note-form") {
+      e.preventDefault();
+      var ta = $("note-text"), text = ta.value.trim();
+      if (!text) return say("Write the idea first.");
+      // The box empties at once, so the next person can write while this note is saved; saves go in order.
+      ta.value = ""; S.noteDraft = ""; ta.focus();
+      post("note", { text: text }).then(function (ok) {
+        var t2 = $("note-text");
+        // Refused or not sent: the words go back, unless someone has started the next note.
+        if (!ok) { if (t2 && !t2.value.trim()) { t2.value = text; S.noteDraft = text; } return; }
+        S.noteDraft = t2 ? t2.value : ""; paintPage.last = null; paintPage();
+        say(sess().phase === "writing" ? "Added face down. The next person can write." : "Note added.");
+      });
+      return;
+    }
+    if ((id = f.getAttribute("data-note-form"))) {
+      e.preventDefault();
+      var nt = f.querySelector("textarea").value.trim();
+      post("note", { id: id, text: nt }).then(function (ok) { if (!ok) return; S.editNote = ""; paintPage.last = null; paintPage(); var c = $("page").querySelector('[data-act="note-edit"][data-id="' + id + '"]'); if (c) c.focus(); });
+      return;
+    }
+    if ((id = f.getAttribute("data-sg-form"))) {
+      e.preventDefault();
+      post("group", { action: "rename", id: id, name: f.querySelector("input").value.trim() }).then(function (ok) { if (!ok) return; S.renameSG = ""; paintPage.last = null; paintPage(); });
+    }
+  });
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.id === "name-text") S.nameText = t.value;
+    if (t.id === "note-text") S.noteDraft = t.value;
+    if (t.id === "merge-q") { S.mergeQ = t.value; var pos = t.selectionStart; var h = objHtml(); var tmp = document.createElement("div"); tmp.innerHTML = undemo(h); var np = tmp.querySelector("#merge-pick"); if (np) $("merge-pick").replaceWith(np); try { t.setSelectionRange(pos, pos); } catch (x) { } }
+    if (t.getAttribute && t.getAttribute("data-prop")) S.propNames[t.getAttribute("data-prop")] = t.value;
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target, act = t.getAttribute && t.getAttribute("data-act");
+    if (act === "move-note") { post("group", { action: "move", note: t.getAttribute("data-id"), to: t.value || null }).then(function (ok) { if (ok) { S.editNote = ""; paintPage.last = null; paintPage(); } }); }
+  });
+  document.addEventListener("keydown", function (e) {
+    // Enter adds the note, so people can add one after another; Shift and Enter starts a new line.
+    if (e.target.id === "note-text" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("note-form").requestSubmit(); return; }
+    if (S.drawer) {
+      if (e.key === "Escape") { closeIdeas(); return; }
+      if (e.key !== "Tab") return;
+      var f = [].slice.call($("drawer").querySelectorAll("button:not([disabled])")), a = f[0], z = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+      else if (!$("drawer").contains(document.activeElement)) { e.preventDefault(); a.focus(); }
+      return;
+    }
+    if (e.key === "Escape") {
+      if ((S.naming || S.merging) && $("hero").contains(document.activeElement)) document.activeElement.blur();
+      if (S.naming) { S.naming = false; S.nameText = null; paintHero(); focusHero(); return; }
+      if (S.merging) { S.merging = false; paintHero(); focusHero(); return; }
+      if (S.moving) { var mvid = S.moving; S.moving = ""; paintGrid(); var mb2 = document.querySelector('[data-act="move-open"][data-id="' + mvid + '"]'); if (mb2) mb2.focus(); return; }
+      if (S.menu) { var mid = S.menu; S.menu = ""; paintGrid(); var c0 = document.querySelector('#box-matrix [data-act="chip"][data-id="' + mid + '"]'); if (c0) c0.focus(); return; }
+      if (S.editNote) { var nid = S.editNote; S.editNote = ""; paintPage.last = null; paintPage(); var c1 = $("page").querySelector('[data-act="note-edit"][data-id="' + nid + '"]'); if (c1) c1.focus(); return; }
+    }
+    var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    var ae = document.activeElement;
+    if (!S.editing && ARROWS[e.key] && ae && ae.matches && ae.matches('#box-matrix [data-act="chip"]') && canWrite()) {
+      e.preventDefault();
+      var ci = findI(ae.getAttribute("data-id")), next = ci.place ? STEP[ci.place][e.key] : "quick";
+      if (next) placeIdea(ci.id, next, "key");
+      return;
+    }
+    if (S.editing && !drag && ARROWS[e.key] && ae && ae.matches("#grid > .box")) { e.preventDefault(); keyMove(ae, ARROWS[e.key], e.shiftKey); }
+  });
+
+  document.addEventListener("click", function (e) {
+    if (endChip.swallow) { e.preventDefault(); return; }
+    var t = e.target.closest("[data-act]"); if (!t || t.tagName === "SELECT") return;
+    var act = t.getAttribute("data-act"), id = t.getAttribute("data-id"), i = heroI(), s = sess();
+    if (act === "ideas-close") { if (e.target === t || t.tagName === "BUTTON") closeIdeas(); return; }
+    if (act === "go") { visit(t.getAttribute("data-page"), { iid: "" }); return; }
+    if (act === "open-idea") { visit("home", { iid: id }); return; }
+    if (act === "prev-idea") { var lp = toSort(), kp = i ? lp.indexOf(i) : -1; if (kp > 0) { S.iid = lp[kp - 1].id; route(); paintHero(); paintGrid(); var pb = $("hero").querySelector('[data-act="prev-idea"]') || $("hero").querySelector('[data-act="next-idea"]'); if (pb) pb.focus(); } return; }
+    if (act === "next-idea") { var l = toSort(), k = i ? l.indexOf(i) : -1; if (l.length) { var nx = l[(k + 1) % l.length]; if (nx === i && l.length > 1) nx = l[1]; S.iid = nx.id; route(); paintHero(); paintGrid(); var nb = $("hero").querySelector('[data-act="next-idea"]'); if (nb) nb.focus(); } return; }
+    if (act === "repeats") { S.reps = !S.reps; paintHero(); return; }
+    if (act === "keep" || act === "park" || act === "not") { if (i) sortIdea(i, act); return; }
+    if (act === "back-to-sort") { if (i) sortIdea(i, "new"); return; }
+    if (act === "merge") { if (!canWrite() || !i) return; S.merging = true; S.mergeQ = ""; paintHero(); var mq = $("merge-q"); if (mq) mq.focus(); return; }
+    if (act === "cancel-merge") { S.merging = false; paintHero(); focusHero(); return; }
+    if (act === "merge-into") {
+      if (!i) return; var from = i, into = findI(id);
+      post("sort", { id: from.id, action: "merge", into: id }).then(function (ok) {
+        if (!ok) return; S.merging = false; S.iid = ""; route(); render(); focusHero();
+        say(plain(from.text) + " is now a repeat of " + plain(into ? into.text : "that idea") + ".", function () { post("sort", { id: from.id, action: "unmerge" }).then(function (k) { if (k) { S.iid = from.id; route(); render(); } }); });
+      });
+      return;
+    }
+    if (act === "unmerge") { if (i) post("sort", { id: i.id, action: "unmerge" }).then(function (ok) { if (ok) { render(); say("Back to sort, on its own again."); focusHero(); } }); return; }
+    if (act === "rename-idea") { if (!canWrite() || !i) return; S.naming = true; S.nameText = null; paintHero(); var nt = $("name-text"); if (nt) { nt.focus(); nt.select(); } return; }
+    if (act === "cancel-name") { S.naming = false; S.nameText = null; paintHero(); focusHero(); return; }
+    if (act === "filter") { S.filter = id; S.allRows = false; S.rowLimit = PAGE; paintGrid(); return; }
+    if (act === "all-rows") { S.allRows = !S.allRows; S.rowLimit = PAGE; paintGrid(); return; }
+    if (act === "more-rows") { S.rowLimit = Math.max(S.rowLimit, PAGE) + PAGE; paintGrid(); return; }
+    if (act === "all-groups") { S.allGroups = !S.allGroups; paintGrid(); return; }
+    if (act === "new-group") { S.newGroup = !S.newGroup; paintGrid(); var gn = $("group-name"); if (gn) gn.focus(); return; }
+    if (act === "cancel-group") { S.newGroup = false; paintGrid(); return; }
+    if (act === "move-open") { S.moving = S.moving === id ? "" : id; paintGrid(); var m0 = document.querySelector('.gmenu [aria-checked="true"]'); if (m0 && S.moving) m0.focus(); return; }
+    if (act === "move-to") { var mi2 = findI(id), to = t.getAttribute("data-to"), g2 = group(to); post("theme", { action: "move", idea: id, to: to || null }).then(function (ok) { S.moving = ""; paintGrid(); var mb = document.querySelector('[data-act="move-open"][data-id="' + id + '"]'); if (mb) mb.focus(); if (ok) say(plain(mi2 ? mi2.text : "") + (g2 ? " moved to " + g2.name + "." : " is in no group.")); }); return; }
+    if (act === "rename-group") { S.renaming = id; paintGrid(); var rn = $("rn-" + id); if (rn) { rn.focus(); rn.select(); } return; }
+    if (act === "cancel-rename") { var was = S.renaming; S.renaming = ""; paintGrid(); var rb = document.querySelector('[data-act="rename-group"][data-id="' + was + '"]'); if (rb) rb.focus(); return; }
+    if (act === "chip") { if (!canWrite()) { say(noAsk() || "Only the owner and editors place ideas."); return; } S.menu = S.menu === id ? "" : id; paintGrid(); var o0 = document.querySelector('#pmenu [aria-checked="true"]') || document.querySelector("#pmenu button"); if (o0 && S.menu) o0.focus(); return; }
+    if (act === "place") { placeIdea(id, t.getAttribute("data-place"), "menu"); return; }
+    if (act === "add-item") { S.addItem = !S.addItem; paintGrid(); var it = document.querySelector('#item-form [name="text"]'); if (it) it.focus(); return; }
+    if (act === "cancel-item") { S.addItem = false; paintGrid(); return; }
+    if (act === "tick") { var on = t.getAttribute("aria-checked") !== "true"; post("item", { action: on ? "done" : "undone", id: id }).then(function (ok) { if (ok) { paintGrid(); var tb = document.querySelector('[data-act="tick"][data-id="' + id + '"]'); if (tb) tb.focus(); } }); return; }
+    if (act === "recap") {
+      var open = S.actions.filter(function (a) { return !a.done; });
+      ask("Draft a short recap for our team channel (the one notes.md names) of what we decided and who does what by when:\n" + open.map(function (a) { return "- " + plain(a.text) + ": " + plain(a.owner) + (a.due ? ", by " + dshort(a.due) : "") + " (" + a.id + ")"; }).join("\n") + "\n\nPlain words, no dashes, no names ranked or compared. Show me the exact message here first. Post it once, only after my OK.", "Asked. The draft comes in the chat for your OK.");
+      return;
+    }
+    // Session board
+    if (act === "t-start" || act === "t-pause" || act === "t-reset") { post("timer", { action: act.slice(2) }).then(function (ok) { if (ok) { paintPage.last = null; paintPage(); var b = $("page").querySelector('[data-act="t-pause"], [data-act="t-start"]'); if (b) b.focus(); } }); return; }
+    if (act === "reveal") { post("session", { action: "reveal" }).then(function (ok) { if (ok) { S.flip = true; paintPage.last = null; paintPage(); say("All " + plural(sess().notes.length, "note is", "notes are") + " showing."); var w0 = $("wall"); if (w0) { var h1 = $("s-title"); if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); } } } }); return; }
+    if (act === "discard") { post("session", { action: "discard" }).then(function (ok) { if (ok) { paintPage.last = null; paintPage(); } }); return; }
+    if (act === "group-ask") {
+      if (!s) return;
+      ask("Propose groups for the " + s.notes.length + " notes on the Session board (\"" + plain(s.title) + "\"). Read them with node ideas/ideas.mjs show, then run node ideas/ideas.mjs propose @groups.json, each note by its id. Never change a note's words.", "Asked. The groups show here for you to accept.");
+      return;
+    }
+    if (act === "prop-accept") { var names = {}; (s && s.proposal ? s.proposal.groups : []).forEach(function (g) { var inp = document.querySelector('[data-prop="' + g.id + '"]'); if (inp) names[g.id] = inp.value.trim(); }); post("group", { action: "accept", names: names }).then(function (ok) { if (ok) { S.propNames = {}; paintPage.last = null; paintPage(); say("Grouped. Every note kept its words."); } }); return; }
+    if (act === "prop-dismiss") { post("group", { action: "dismiss" }).then(function (ok) { if (ok) { paintPage.last = null; paintPage(); say("Set aside. Group the notes yourself, or ask again."); } }); return; }
+    if (act === "sg-rename") { S.renameSG = id; paintPage.last = null; paintPage(); var sg = $("sg-" + id); if (sg) { sg.focus(); sg.select(); } return; }
+    if (act === "note-edit") { S.editNote = id; paintPage.last = null; paintPage(); var ne = $("ne-" + id); if (ne) ne.focus(); return; }
+    if (act === "note-cancel") { var en = S.editNote; S.editNote = ""; paintPage.last = null; paintPage(); var c2 = $("page").querySelector('[data-act="note-edit"][data-id="' + en + '"]'); if (c2) c2.focus(); return; }
+    if (act === "note-off") { var txt = noteText(id); post("note", { id: id, remove: true }).then(function (ok) { if (ok) { S.editNote = ""; paintPage.last = null; paintPage(); say("Taken off the board.", function () { post("note", { text: txt }).then(function (k) { if (k) { paintPage.last = null; paintPage(); } }); }); } }); return; }
+    if (act === "vote-start") { var de = $("dots-each"); post("session", { action: "vote", dots: de ? parseInt(de.value, 10) : 3 }).then(function (ok) { if (ok) { paintPage.last = null; paintPage(); say("Person 1, place your " + plural(sess().dots, "dot", "dots") + ". Then pass the screen on."); } }); return; }
+    if (act === "vote" || act === "unvote") { post("vote", { note: id, dir: act === "vote" ? 1 : -1 }).then(function (ok) { if (ok) { paintPage.last = null; paintPage(); var vb = $("page").querySelector('[data-act="' + act + '"][data-id="' + id + '"]:not([disabled])') || $("page").querySelector('[data-act="next-person"]'); if (vb) vb.focus(); } }); return; }
+    if (act === "next-person") { post("vote", { action: "next" }).then(function (ok) { if (ok) { paintPage.last = null; paintPage(); say("Person " + (sess().turns + 1) + ", your turn."); } }); return; }
+    if (act === "finish") { var n = s ? s.notes.length : 0; post("session", { action: "finish" }).then(function (ok) { if (ok) { paintPage.last = null; paintPage(); say(plural(n, "idea", "ideas") + " added to the backlog, kept, with " + (s.phase === "voting" ? "their votes." : "no votes.")); } }); return; }
+    if (act === "ideas") { openIdeas(); return; }
+    if (act === "idea") { var idea = IDEAS.filter(function (x) { return x.id === t.getAttribute("data-idea"); })[0]; if (idea) { closeIdeas(); ask(idea.ask(), "Asked. The Idea Keeper answers in the chat."); } return; }
+    if (act === "edit-start") { startEdit(); return; }
+    if (act === "edit-done") { doneEdit(); return; }
+    if (act === "undo") { if (S.undo.length) { S.layout = S.undo.pop(); saveLayout(); paintGrid(); paintEditbar(); } return; }
+    if (act === "reset-layout") { changeLayout(copyLayout(DEFAULT_LAYOUT)); say("Back to the first layout. Undo brings yours back."); return; }
+  });
+  (PHONE.addEventListener ? PHONE.addEventListener.bind(PHONE, "change") : PHONE.addListener.bind(PHONE))(function () { if (phone() && S.editing) { S.editing = false; S.undo = []; } drawn = {}; render(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { Object.keys(boxEls).forEach(function (id) { if (boxEls[id].isConnected) fitBox(boxEls[id]); }); });
+
+  /* ── Loading: the team's own ideas when there are some; else the Sample, until Update now brings theirs in ── */
+  // A read that fails is tried twice more: a busy Cabinet is not an empty one. A file that reads but is not JSON is
+  // damaged: once the page has shown real ideas it keeps them on screen and says so, with Try again.
+  function load() {
+    // A file over the bridge's 2 MiB limit is read from the app's own assets, which Cabinet serves to this page too.
+    var direct = function () { return fetch("data/latest.json", { credentials: "same-origin", cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("unavailable"); return r.text(); }).then(function (t) { return { l: JSON.parse(t) }; }); };
+    var tries = 0, readOnce = function () {
+      return cab.files.read(APP + "/data/latest.json").then(function (t) { try { return { l: JSON.parse(t) }; } catch (e) { return direct().catch(function () { return { bad: true }; }); } },
+        function (e) { return direct().catch(function () { return ++tries < 3 ? new Promise(function (r) { setTimeout(r, 1500); }).then(readOnce) : { gone: true }; }); });
+    };
+    var read = cab ? readOnce() : Promise.resolve(null);
+    return Promise.all([read, B.readJson("data/last-try.json")]).then(function (got) {
+      var r = got[0] || {}, l = r.l, has = !!(l && typeof l === "object" && Array.isArray(l.ideas));
+      S.lastTry = got[1] && typeof got[1] === "object" ? got[1] : null;
+      if (cab && !has && (r.bad || S.good)) say(S.good ? "Your ideas could not be read just now, so the page shows them as they were." : "Your ideas file could not be read, so nothing in it was changed.", function () { load(); }, "Try again");
+      if (cab && !has && S.good) { S.loaded = true; render(); return; }
+      if (!cab) useSample();
+      else if (!has) { if (S.ownView) { S.sample = false; S.exampleData = false; S.updated = null; apply({}); } else useSample(); }
+      else { take(l); S.good = true; }
+      if (S.iid && !findI(S.iid)) { S.iid = ""; route(); }
+      S.loaded = true; render();
+      if (!load.landed) { load.landed = true; if (S.iid) land(false); }
+    });
+  }
+  if (!location.hash) { try { var kept = sessionStorage.getItem(PLACE); if (kept) history.replaceState(null, "", location.pathname + location.search + "#" + kept); } catch (e) { } }
+  fromHash(); S.route = where();
+  window.addEventListener("popstate", function (e) { var st = e.state || {}; fromHash(); S.route = where(); keepPlace(); S.naming = false; S.merging = false; render(); if (S.iid) land(false); else scrollTo(0, st.y || 0); });
+  window.addEventListener("hashchange", function () { if ((location.hash || "").replace(/^#/, "") === S.route) return; fromHash(); S.route = where(); keepPlace(); render(); land(false); });
+  // Opened in its own tab, Cabinet never answers: after a second the page shows the sample (family-b.js).
+  B.start({
+    bridge: function (c) { cab = c; },
+    ready: function (c) {
+      if (c.mine && typeof c.mine.get === "function") S.layout = cleanLayout(c.mine.get(KEY));
+      var copied = cleanLayout(savedCopy()); if (copied) { S.layout = copied; toSave = { layout: copied }; flushLayout(); } else keepCopy(undefined);
+    },
+    here: function (h) { HERE = h; if (h.appPath) APP = h.appPath; if (h.role) ROLE = h.role; },
+    hold: function () { return !!(drag || cdrag); },
+  });
+})();
+</script>
+</body>
+</html>
