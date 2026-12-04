@@ -33,7 +33,7 @@ function amountForms(n) {
  * The quote check: the words are in the file, word for word (spaces and curly quotes aside), and they show the amount.
  * Returns { path, quote } cleaned, or { error }.
  */
-export function checkQuote(root, given, amount, label) {
+function checkQuote(root, given, amount, label) {
   const rel = String(given.path || "").replace(/^\/+/, ""), q = line(given.quote, 300);
   if (!rel) return { error: `${label}: say which file it was read from (path).` };
   const abs = path.resolve(root, rel);
@@ -49,7 +49,7 @@ export function checkQuote(root, given, amount, label) {
 }
 
 // ── Where a bill stands on `day` ──
-export function billState(b, day) {
+function billState(b, day) {
   if (b.paid) return "paid";
   if (b.notBill) return "notbill";
   if (b.snoozed && b.snoozed.until > day) return "snoozed";

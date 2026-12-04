@@ -18,16 +18,16 @@ const gap = (a, b) => Math.round((utc(b) - utc(a)) / 86400000);
 const cents = (n) => Math.round(Number(n) * 100);
 const plainName = (s) => String(s || "").replace(/^\[DEMO\]\s*/, "").trim();
 /** The key a payee is known by: its name in plain letters. The same for a bill and a receipt from them. */
-export const payeeKey = (s) => plainName(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+const payeeKey = (s) => plainName(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 /** The same day `n` months later, on the month's last day when it is shorter. */
-export function addMonths(day, n) {
+function addMonths(day, n) {
   const y = +day.slice(0, 4), m = +day.slice(5, 7) - 1 + n, d = +day.slice(8, 10);
   const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
 // ── What the owner set, checked when the list is built ──
-export const BUDGET_MAX = 1000000;
+const BUDGET_MAX = 1000000;
 export function checkPlan(given, problems) {
   const out = {};
   const b = given && given.budgets;
@@ -111,13 +111,13 @@ export function budget(budgets, bills, receipts, now, cur) {
 // ── Tax set-aside, by the US estimated-tax dates ──
 // Each payment period and the day its estimated tax is due: Jan to Mar by Apr 15, Apr and May by Jun 15,
 // Jun to Aug by Sep 15, Sep to Dec by Jan 15 of the next year.
-export function taxPeriod(now) {
+function taxPeriod(now) {
   const y = +now.slice(0, 4), list = [];
   for (const yr of [y - 1, y]) list.push([`${yr}-01-01`, `${yr}-03-31`, `${yr}-04-15`], [`${yr}-04-01`, `${yr}-05-31`, `${yr}-06-15`], [`${yr}-06-01`, `${yr}-08-31`, `${yr}-09-15`], [`${yr}-09-01`, `${yr}-12-31`, `${yr + 1}-01-15`]);
   const [from, to, due] = list.find((p) => p[2] >= now);
   return { from, to, due, days: gap(now, due) };
 }
-export const REMIND_DAYS = 14;
+const REMIND_DAYS = 14;
 export function taxSum(tax, invoices, now, cur) {
   const p = taxPeriod(now), s = { currency: cur, rate: tax ? tax.rate : null, from: p.from, to: p.to, due: p.due, days: p.days, remind: p.days <= REMIND_DAYS, in: 0, setAside: 0 };
   let c = 0;
@@ -166,7 +166,7 @@ export function recurringSum(list) {
 //   out   a bill to pay, on its due date (a snoozed one on the day it comes back); a cost that comes back, on the
 //         day it next falls, when no bill for it is on the list yet
 // Late invoices and late bills are not placed on a day: they are in Who owes you and Bills to pay.
-export const AHEAD = 90;
+const AHEAD = 90;
 export function expected(invoices, bills, regular, now, cur, stateOf) {
   const to = addDays(now, AHEAD), days = {};
   const at = (d) => (d >= now && d <= to ? (days[d] = days[d] || { in: 0, out: 0 }) : null);

@@ -22,7 +22,7 @@ const addDays = (day, n) => new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7)
 const ofClient = (l, client) => l.invoices.filter((x) => plain(x.client) === plain(client)).sort((a, b) => String(b.issued || b.due).localeCompare(String(a.issued || a.due)));
 
 /** The next number after the highest one in use, in the same style: INV-1044 then INV-1045. */
-export function nextNumber(l) {
+function nextNumber(l) {
   let best = null;
   for (const x of l.invoices.concat(l.drafts || [])) {
     const m = /^(.*?)(\d+)$/.exec(String(x.number || "")); if (!m) continue;
@@ -35,7 +35,7 @@ export function nextNumber(l) {
   return num;
 }
 /** The days a client has to pay: the terms on their latest invoice, else the business's, else 30. */
-export function termsFor(l, client) {
+function termsFor(l, client) {
   const last = ofClient(l, client).find((x) => x.issued && x.due);
   if (last) return Math.max(0, daysBetween(last.issued, last.due));
   return Number.isInteger((l.business || {}).terms) ? l.business.terms : 30;
@@ -108,7 +108,7 @@ export function setDraftAsked(id, who, cancel, now = today()) {
   return { latest: r.latest, paths: [r.path], note: `${d.number}: ${cancel ? "no longer waiting" : "waiting for the owner's OK in the chat"}` };
 }
 /** It went out after the owner approved it: an owed invoice now, due by the client's terms from the day it went. */
-export function invoiceSent(id, on = today(), now = today()) {
+function invoiceSent(id, on = today(), now = today()) {
   const l = current(), d = (l.drafts || []).find((x) => x.id === id);
   if (!d) return { error: `No draft ${id}. The owner may have discarded it: ask them.`, code: 404 };
   if (!/^\d{4}-\d\d-\d\d$/.test(on) || on > now) return { error: "The day it was sent is YYYY-MM-DD, today or earlier.", code: 400 };
@@ -121,7 +121,7 @@ export function invoiceSent(id, on = today(), now = today()) {
   return { latest: r.latest, paths: [r.path], note: `${d.number} is sent and owed: ${money(d.amount, d.currency)}, due ${inv.due}` };
 }
 /** The email the Billing Assistant sends for a draft, after the owner's OK. */
-export function invoiceText(d, business, now = today()) {
+function invoiceText(d, business, now = today()) {
   const first = String(d.contact || "").split(" ")[0], from = (business && (business.from || business.name)) || "", amt = money(d.amount, d.currency);
   const biz = shown(business && business.name);
   const rows = d.lines.map((x) => `${x.description}: ${money(x.amount, d.currency)}`);

@@ -29,17 +29,17 @@ import { buildSpend, profit, cash, billsSum, upsertSpend, setBillPaid, CAT_LABEL
 import { checkPlan, budget, taxSum, recurring, recurringSum, expected, forecast, years, yearEnd, byKind, yearCsv } from "./plan-lib.mjs";
 
 const fromEnv = process.env.CABINET_APP_DIR;
-export const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const root = path.dirname(appDir);
 export const dataDir = path.join(appDir, "data");
 const FILE = path.join(dataDir, "latest.json");
 
-export const DAY = /^\d{4}-\d\d-\d\d$/;
+const DAY = /^\d{4}-\d\d-\d\d$/;
 const ID = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const FACTS = ["number", "client", "contact", "email", "amount", "currency", "issued", "due", "for", "payLink", "source", "ref"];
 const SOURCES = ["gmail", "csv", "stripe", "file", "billing"];
-export const TONES = ["heads-up", "nudge", "firm", "final"];
-export const TONE_LABEL = { "heads-up": "Heads-up", nudge: "Friendly nudge", firm: "Firm reminder", final: "Final notice" };
+const TONES = ["heads-up", "nudge", "firm", "final"];
+const TONE_LABEL = { "heads-up": "Heads-up", nudge: "Friendly nudge", firm: "Firm reminder", final: "Final notice" };
 // Words a reminder never uses: no threats, no legal action, no fees the invoice did not state.
 const HARSH = /\b(legal|lawyers?|attorneys?|solicitors?|court|sue|lawsuit|collections?|debt collector|late fees?|interest|penalt(y|ies)|surcharge|credit (score|rating|bureau)|report you)\b/i;
 const DASH = /[–—]| - /;
@@ -91,12 +91,12 @@ export function stateOf(inv, day) {
 }
 // The tone follows how late it is, and never jumps ahead of the reminders already sent:
 // a first message is at most firm, however old the invoice.
-export function toneOf(inv, day) {
+function toneOf(inv, day) {
   const late = daysBetween(inv.due, day);
   const byAge = late <= 0 ? 0 : late <= 14 ? 1 : late <= 44 ? 2 : 3;
   return TONES[Math.min(byAge, late <= 0 ? 0 : (inv.reminders || []).length + 2)];
 }
-export function bucketOf(late) { return late <= 0 ? "notDue" : late <= 30 ? "d1to30" : late <= 60 ? "d31to60" : "over60"; }
+function bucketOf(late) { return late <= 0 ? "notDue" : late <= 30 ? "d1to30" : late <= 60 ? "d31to60" : "over60"; }
 
 // The helper's own reminder: short, specific, polite. Number, amount, due date, how to pay.
 export function reminder(inv, business, day) {
@@ -118,7 +118,7 @@ export function reminder(inv, business, day) {
 }
 // What is wrong with reminder words someone else wrote, or null. The owner's own words are theirs:
 // the page saves them as typed and the agent is told when they read as a threat.
-export function harsh(text) { const m = HARSH.exec(String(text || "")); return m ? m[0] : null; }
+function harsh(text) { const m = HARSH.exec(String(text || "")); return m ? m[0] : null; }
 
 // Checks and counts. Writes nothing. Returns the list as it would be written, and what is wrong with it.
 export function build(given, now = today()) {
@@ -290,7 +290,7 @@ export function setNoChase(l, id, why, by, on = today()) {
   inv.noChase = { by, on }; if (why) inv.noChase.why = line(why, 160); delete inv.asked;
   return { note: `${inv.number}: not chased` };
 }
-export function setDispute(l, id, why, by, on = today()) {
+function setDispute(l, id, why, by, on = today()) {
   const inv = find(l, id); if (!inv) return { error: "no such invoice", missing: true };
   if (inv.paid) return { note: `kept: ${inv.number} is paid` };
   if (by !== "hand" && handAfter(inv.back, on)) return { note: `kept: the owner put ${inv.number} back to chase on ${inv.back.on}` };
@@ -342,7 +342,7 @@ export function whyNot(inv, day) {
   return "";
 }
 // What the agent learned from the invoices themselves. It never touches what the person did by hand.
-export function upsert(l, list) {
+function upsert(l, list) {
   const notes = [], problems = [];
   for (const raw of Array.isArray(list) ? list : []) {
     const id = ID.test(raw.id || "") ? raw.id : slug(raw.number) || slug(`${raw.client}-${raw.issued || raw.due}`);
@@ -358,7 +358,7 @@ export function upsert(l, list) {
   return { notes, problems };
 }
 // "$1,900.00", "1.900,00 EUR", "1900" -> { amount, currency }
-export function amountOf(v) {
+function amountOf(v) {
   const s = String(v == null ? "" : v).trim();
   const sym = Object.keys(SYMBOL).find((k) => s.includes(k)), code = (/\b([A-Z]{3})\b/.exec(s) || [])[1];
   let n = s.replace(/[^\d.,-]/g, "");
@@ -372,7 +372,7 @@ function dateOf(v) {
   if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) return `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`; // US order, as QuickBooks, FreshBooks and Wave export it
   const t = Date.parse(s); return isNaN(t) ? null : iso(new Date(t));
 }
-export function csvRows(text) {
+function csvRows(text) {
   const rows = []; let row = [], cell = "", q = false;
   const src = String(text).replace(/^﻿/, "");
   for (let i = 0; i < src.length; i++) {
@@ -393,7 +393,7 @@ const COLS = {
   currency: ["currency"], issued: ["invoice date", "date", "issued", "issue date", "date issued"], due: ["due date", "due", "date due"],
   status: ["status", "invoice status"], paidOn: ["paid date", "date paid", "paid on", "payment date", "fully paid on"], total: ["total", "invoice total", "amount"],
 };
-export function fromCsv(text, ref, fallbackCurrency) {
+function fromCsv(text, ref, fallbackCurrency) {
   const rows = csvRows(text), problems = [];
   if (rows.length < 2) return { invoices: [], paid: [], problems: ["the file has no rows"] };
   const head = rows[0].map((h) => h.trim().toLowerCase());
@@ -420,7 +420,7 @@ export function fromCsv(text, ref, fallbackCurrency) {
   return { invoices, paid, problems };
 }
 
-export function showText(l, now = today()) {
+function showText(l, now = today()) {
   const out = [], b = l.business || {};
   out.push(b.name || b.from ? `Business: ${b.name || "?"}. Reminders are signed ${b.from || b.name}. How to pay: ${b.pay || "not set, the reminder points to the invoice"}.` : "Business: not set yet. Ask the owner (see your persona).");
   if (b.terms != null) out.push(`Payment terms: ${b.terms} days, unless a client's own invoices show other terms.`);
@@ -452,7 +452,7 @@ export function showText(l, now = today()) {
 }
 
 // Bills or receipts as the agent reads them: one line each, with its id.
-export function spendText(l, kind) {
+function spendText(l, kind) {
   const out = [];
   if (kind === "bills") {
     const s = l.billsSum; out.push(s && s.open ? `Bills to pay: ${s.open}, ${money(s.openAmount, s.currency)}. Late: ${s.late}. To pay this week: ${s.week}, ${money(s.weekAmount, s.currency)}.` : "No bills to pay.");
@@ -463,7 +463,7 @@ export function spendText(l, kind) {
   }
   return out.join("\n");
 }
-export function profitText(l) {
+function profitText(l) {
   const p = l.profit, m = (n) => money(n, p.currency), name = (k) => new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
   const out = [`Last six months: ${m(p.six.in)} in, ${m(p.six.out)} out, ${m(p.six.left)} left.`];
   for (const x of p.months) out.push(`- ${name(x.month)}: ${m(x.in)} in, ${m(x.out)} out, ${m(x.left)} left`);
@@ -472,7 +472,7 @@ export function profitText(l) {
 }
 
 // Budgets, the tax set-aside, the costs that come back and the next 90 days, as the agent reads them.
-export function planText(l, now = today()) {
+function planText(l, now = today()) {
   const out = [], b = l.budget, m = (n, c) => money(n, c || (b && b.currency) || "USD");
   if (b && b.rows.length) {
     out.push(`Budgets for ${new Date(Date.UTC(+b.month.slice(0, 4), +b.month.slice(5, 7) - 1, 1)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })} (${b.daysLeft === 1 ? "1 day" : b.daysLeft + " days"} left):`);
@@ -488,7 +488,7 @@ export function planText(l, now = today()) {
   if (f) out.push(`Next 90 days (to ${f.to}): ${m(f.in)} expected in from invoices sent, ${m(f.out)} going out in bills and costs that come back. New jobs are not in it.`);
   return out.join("\n");
 }
-export function yearText(y) {
+function yearText(y) {
   const m = (n) => money(n, y.currency);
   return [`${y.year}${y.soFar ? " so far" : ""}: ${m(y.in)} came in, ${m(y.out)} went out, ${m(y.left)} left.`].concat(y.categories.map((c) => `- ${CAT_LABEL[c.category]}: ${m(c.amount)}`)).join("\n");
 }
@@ -601,5 +601,5 @@ export function cli(argv) {
     if (DASH.test(l.business.pay || "")) fail("no long dashes in the how to pay line");
     return write([`business: ${JSON.stringify(l.business)}`]);
   }
-  fail("commands: show, add @file.json, import file.csv, paid, said, draft, asked, sent, remove, business, check, bills @file.json, receipts @file.json, bill-paid, profit, plan, year-end <year>, and for invoices for a job: invoice-draft @file.json, invoice, invoice-asked, invoice-sent, discard");
+  fail("commands: show, add @file.json, import file.csv, paid, said, draft, asked, sent, remove, business, check, bills @file.json, receipts @file.json, bill-paid, profit, plan, year-end <year>, and for invoices for a job: invoice-draft @file.json, invoice, invoice-asked, invoice-sent, discard, and prepare-owned before the jobs read the ledger");
 }
