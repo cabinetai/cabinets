@@ -67,7 +67,6 @@ const SLUG_DOMAIN = {
   "music-factory": "Media",
   newborn: "Lifestyle",
   "newsletter-factory": "Media",
-  "personal-os": "Operations",
   "physics-101": "Education",
   "physics-experiments": "Education",
   "podcast-factory": "Media",

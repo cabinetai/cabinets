@@ -1,0 +1,1396 @@
+<!doctype html>
+<!--
+  Personal Assistant: the page the cabinet opens on. One home for one person's own life.
+
+  For one person (and the household they run): their own week, habits and life projects, the dates hidden in
+  household papers, the subscriptions found in a bank statement, and the news from their own sites. Built on the layout of Cabinet's integration templates
+  (front desk, my files): a top row with an ask pill, a hero band with the next two weeks, boxes on a 12 column
+  grid the person can move and resize, and an Ideas panel with a few things to ask.
+
+  Where the numbers come from: the helper in assistant/server/lib.mjs writes data/latest.json (the agents reach
+  it through node assistant/assistant.mjs). What the person changes by hand goes through the page's own server,
+  assistant/server/main.mjs, and the same helper. The page never sends anything: a cancellation
+  is an approval card in the chat, made through cabinet.ask.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Personal Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="family.css" />
+<style>
+  :root {
+    --blue: #799eff; --mist: #eef2fd; --sky: #c9d6ff; --sky-2: #a9bfff;
+    --canvas: color-mix(in srgb, var(--mist) 42%, #fff); --page: #fdfdff; --panel: var(--mist); --panel-2: #e7ecf8; --line: #e0e5ef; --line-2: #c6cedd;
+    --ink: #0e1832; --ink-2: #15203c; --ink-3: #2a3651; --field-line: #727f96;
+    --band: color-mix(in srgb, var(--blue) 59%, var(--ink)); --band-ink: #fff; --band-ink-2: #f3f6ff;
+    --accent: #36559a; --accent-ink: #25417d; --accent-tint: #e7eeff;
+    --strip: var(--panel); --strip-line: var(--line);
+    --ok: #2f6b45; --ok-tint: #e3efe6; --warn: #774600; --warn-tint: #fde3d6; --bad: #9b2c1f; --bad-tint: #f8e3dd;
+    /* Type roles: display (the hero), box title, row title, body, metadata. */
+    --t-box: 600 21px/1.25 var(--serif); --t-row: 16px; --t-body: 16px; --t-meta: 14px;
+    --shadow-1: 0 1px 2px rgba(20, 34, 68, .05), 0 6px 18px -12px rgba(20, 34, 68, .18);
+    --shadow-2: 0 2px 4px rgba(20, 34, 68, .05), 0 16px 34px -18px rgba(20, 34, 68, .28);
+  }
+  ::selection { background: var(--accent-tint); color: var(--ink); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  b, strong { font-weight: 600; }
+  h2, h3, h4 { text-wrap: balance; }
+  p, li, .lead, .fine { text-wrap: pretty; }
+  .tag { padding: 1px 10px; font-size: var(--t-meta); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fine, .from { font-size: var(--t-meta); }
+  a { color: inherit; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--page); color: var(--ink); font-weight: 600; font-size: var(--t-body); white-space: nowrap; box-shadow: var(--shadow-1); transition: background .15s ease, border-color .15s ease, transform .1s ease; }
+  .btn:hover { background: var(--panel); border-color: var(--line-2); }
+  .btn.primary, .btn.dark { background: var(--accent-ink); border-color: var(--accent-ink); color: #fff; box-shadow: 0 8px 18px -10px rgba(20, 34, 68, .7); }
+  .btn.primary:hover:not([disabled]), .btn.dark:hover:not([disabled]) { background: var(--accent); border-color: var(--accent); }
+  .btn.quiet { border-color: transparent; box-shadow: none; background: transparent; color: var(--accent-ink); padding-inline: 10px; }
+  .btn.small { min-height: 38px; padding: 6px 13px; font-size: var(--t-meta); border-radius: 10px; }
+
+  .main { display: flex; flex-direction: column; gap: 26px; }
+
+  /* ── Top row: the Cabinet mark, the name, and the ask pill ────────────── */
+  .gsearch { flex: 1; max-width: 720px; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 6px 0 18px; border-radius: 24px; background: var(--panel); color: var(--ink-2); transition: background .15s ease, box-shadow .15s ease; }
+  .header-actions .gsearch:focus-within { background: var(--page); box-shadow: 0 0 0 2px var(--accent); }
+  .gsearch input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 16px; color: var(--ink); outline: none; }
+  .gsearch .go { min-height: 36px; padding: 6px 16px; border: 0; border-radius: 18px; background: transparent; color: var(--accent-ink); font-size: var(--t-meta); font-weight: 600; }
+  .gsearch .go:hover { background: var(--accent-tint); }
+  .runbox .upd:not([disabled]) { background: var(--sky-2); color: var(--ink); }
+  .runbox .upd:hover:not([disabled]) { background: var(--sky); }
+
+  /* ── EXAMPLE ribbon ───────────────────────────────────────────────────── */
+
+  /* ── Hero band: what needs you, and the next two weeks ───────────────── */
+  /* A warm sunrise in the bottom right corner, low enough that the white text over it keeps its contrast; the headline side stays clean blue. */
+  .hero { position: relative; overflow: hidden; padding: 30px clamp(20px, 2.6vw, 36px) 28px; border-radius: 24px; color: var(--band-ink); background: radial-gradient(ellipse 55% 95% at 100% 0%, #2c8a86, rgba(44, 138, 134, 0) 70%), radial-gradient(ellipse 50% 85% at 100% 100%, #6b55b3, rgba(107, 85, 179, 0) 70%), radial-gradient(ellipse 60% 90% at 0% 0%, #6d86d6, rgba(109, 134, 214, 0) 70%), radial-gradient(ellipse 60% 90% at 0% 100%, #3f4f9c, rgba(63, 79, 156, 0) 70%), var(--band); }
+  .hero :focus-visible { outline-color: var(--band-ink); }
+  .hero .chip { background: var(--mist); color: var(--ink); }
+  .chip span { font-weight: 500; color: var(--ink-2); }
+  .chip .lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+  .chip.idle .lamp { background: var(--field-line); box-shadow: none; }
+  .hero .btn:not(.primary) { min-height: 36px; padding: 6px 14px; font-size: var(--t-meta); background: transparent; border-color: var(--band-ink-2); color: var(--band-ink); box-shadow: none; }
+  .hero .btn:not(.primary):hover { background: rgba(20, 34, 68, .18); }
+  .hero .btn.primary { background: var(--sky); border-color: var(--sky); color: var(--ink); box-shadow: none; }
+  .hero .btn.primary:hover:not([disabled]) { background: var(--mist); border-color: var(--mist); }
+  .hl-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 46%); gap: 18px 40px; align-items: stretch; }
+  /* The greeting starts level with Coming up; the summary and Ideas follow it. */
+  .hl-left { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; }
+  .hello { margin: 0 0 6px; font-size: var(--t-body); font-weight: 500; color: var(--band-ink-2); }
+  .hello b { font-weight: 700; color: var(--band-ink); }
+  .hero h2 { margin: 0; max-width: 17ch; font-family: var(--serif); font-size: clamp(34px, 3.8vw, 52px); line-height: 1.04; font-weight: 600; letter-spacing: -.02em; font-variation-settings: "opsz" 120; }
+  .hero h2 { overflow-wrap: anywhere; }
+  .hero h2.long-fact { max-width: 25ch; font-size: clamp(28px, 3vw, 42px); }
+  .hero .lead { margin: 12px 0 0; max-width: 52ch; font-size: var(--t-body); color: var(--band-ink-2); }
+  .hero .lead b { color: var(--band-ink); font-weight: 700; }
+  .hero .lead em { font-style: normal; font-weight: 700; color: var(--band-ink); }
+  .hl-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 24px; }
+  /* Coming up: flat on the band, set off by one rule. The next few things in the two weeks, in words. */
+  .coming { --c-line: rgba(255, 255, 255, .3); display: flex; flex-direction: column; min-width: 0; padding: 0 0 0 28px; border-inline-start: 1px solid var(--c-line); }
+  .c-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 2px 0 10px; border-bottom: 1px solid var(--c-line); }
+  .c-top h3 { margin: 0; display: flex; align-items: center; gap: 9px; align-self: center; font: var(--t-box); letter-spacing: -.01em; color: var(--band-ink); }
+  .c-top h3 .icon { width: 19px; height: 19px; }
+  .c-when { font-size: var(--t-meta); font-weight: 500; color: var(--band-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .c-list { list-style: none; margin: 4px 0 0; padding: 0; }
+  .c-list li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, .14); }
+  .c-list li:last-child { border-bottom: 0; }
+  .c-day { font-size: var(--t-meta); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--band-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .c-what { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; font-size: var(--t-row); font-weight: 600; color: var(--band-ink); }
+  /* Who or the amount: one line, never wider than 40% of the row, so a long name cannot squeeze the title. */
+  .c-aside { max-width: 40cqi; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-meta); color: var(--band-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .coming { container-type: inline-size; }
+  .c-none { margin: 12px 0 4px; font-size: var(--t-body); color: var(--band-ink-2); }
+  .c-more { margin: 2px 0 0; font-size: var(--t-meta); }
+  .c-more a { color: var(--band-ink-2); text-underline-offset: 3px; }
+  .c-more a:hover { color: var(--band-ink); }
+  .coming > * { flex: none; }
+  .c-later { margin: 0; font-size: var(--t-meta); color: var(--band-ink-2); text-wrap: pretty; }
+  .c-later b { color: var(--band-ink); font-variant-numeric: tabular-nums; }
+  .c-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: auto; padding-top: 12px; }
+  /* First run: in Coming up's place, the ways to fill the page, one line each. */
+  .start-list { list-style: none; margin: 4px 0 0; padding: 0; }
+  .start-list li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, .14); font-size: var(--t-body); line-height: 1.4; color: var(--band-ink-2); }
+  .start-list li:last-child { border-bottom: 0; }
+  .start-list .icon { width: 20px; height: 20px; margin-top: 1px; color: var(--band-ink); }
+  .start-list b { color: var(--band-ink); font-weight: 600; }
+  .hero .btn.quiet { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+  .hero .btn.quiet:hover { background: rgba(20, 34, 68, .18); }
+  /* The summary's counts: each one a link to its box. */
+  .lead a.jump { color: var(--band-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; border-radius: 4px; }
+  .lead a.jump:hover { text-decoration-thickness: 2px; }
+
+  /* ── The grid of boxes ────────────────────────────────────────────────── */
+  .lane-head h3 { margin: 0; flex: 1; font: var(--t-box); letter-spacing: -.015em; }
+  .lane-head h3:focus { outline: none; }
+  /* A header action never makes its header taller than the others: every box title sits on the same line. */
+  .lane-head .head-act { flex: none; margin-inline-end: -10px; margin-block: -6px; }
+
+  /* An empty box: its one line sits close to the "+ Add" or the nudge under it. */
+  .box .lane-empty { padding: 8px 20px 10px; }
+  .rows > li.subhead { padding: 14px 20px 6px; border-bottom: 0; font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); }
+  /* A row: one title line, one detail line, a figure on the right. */
+  .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 11px 20px; }
+  .line .t { min-width: 0; }
+  /* What people type can be in any script: each name and title takes its own direction. */
+  .line .t b, .c-what, .hero h2 { unicode-bidi: plaintext; }
+  .line .t b, .line .t > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* An open row shows its whole name and line, however long: nothing is reachable only as an ellipsis. */
+  .pick.on .line .t b, .pick.on .line .t > span { white-space: normal; overflow-wrap: anywhere; }
+  .line .t b { font-size: var(--t-row); font-weight: 600; }
+  .line .t > span { font-size: var(--t-meta); color: var(--ink-3); }
+  .line .amt { font-size: var(--t-row); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+  .line .amt small { font-size: var(--t-meta); font-weight: 500; color: var(--ink-3); }
+  .line .r { display: flex; flex-direction: column; align-items: flex-end; text-align: end; }
+  .done .t b { color: var(--ink-3); font-weight: 500; }
+  /* Dates to handle: a small calendar tile, the title, who it is for, and a countdown only within the week. */
+  .dated .line { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 14px; }
+  .dt-tile { display: grid; place-items: center; align-content: center; width: 48px; height: 52px; border-radius: 10px; background: var(--mist); color: var(--ink); font: var(--t-box); line-height: 1; font-variant-numeric: tabular-nums; }
+  .dt-tile small { font-family: var(--font); font-size: var(--t-meta); font-weight: 500; line-height: 1.2; color: var(--ink-3); }
+  .dated .line .t b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+  .rows > li.dated:hover .dt-tile, .rows > li.dated.on .dt-tile { background: var(--page); }
+  button.row-main { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; text-align: start; }
+  button.row-main.line { display: grid; padding: 11px 20px; }
+  button.row-main:focus-visible { outline-offset: -3px; }
+  .rows > li.pick:hover, .rows > li.pick.on { background: var(--panel); }
+  .tag.ok { background: var(--ok-tint); color: var(--ok); } .tag.warn { background: var(--warn-tint); color: var(--warn); } .tag.bad { background: var(--bad-tint); color: var(--bad); }
+  .tag.hot { background: var(--accent-tint); color: var(--accent-ink); }
+  /* A row's own actions, under it, when it is open. */
+  .acts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 14px; }
+  .acts-row .fine { flex: 1 1 100%; margin: 0 0 2px; }
+  .acts-row .field { width: auto; min-height: 38px; padding: 6px 10px; }
+
+  /* Add a line: "+ Add" at the foot of a list, which opens one field and its button in place. */
+  /* "+ Add" lines its icon up with the rows' left edge (20px), as every other row in the box. */
+  .addrow { display: flex; padding: 6px 20px 10px; }
+  .addrow .btn { min-height: 40px; margin-inline-start: -13px; }
+  .addline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 20px 14px; }
+  .addline .field { flex: 1 1 180px; min-width: 0; }
+  .addline input[type="date"] { flex: 0 1 170px; }
+  .field { border-color: var(--field-line); font-size: var(--t-body); }
+  .field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(54, 85, 154, .22); }
+  select.field { width: auto; min-height: 38px; padding: 6px 10px; font-weight: 600; }
+
+  .x-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--ink-3); }
+  .x-btn:hover { background: var(--panel); color: var(--ink); }
+  .x-btn .icon { width: 16px; height: 16px; }
+  /* Subscriptions: the monthly total, then each charge. */
+  .nums { display: flex; gap: 28px; flex-wrap: wrap; padding: 2px 20px 6px; }
+  .nums span { display: block; font-size: var(--t-meta); color: var(--ink-3); font-weight: 500; }
+  .nums b { font-family: var(--serif); font-size: 32px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
+  .nums .then b { color: var(--ink-3); }
+  .box > .box-body.list-expanded { max-height: 28rem; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--field-line) transparent; }
+  .box-body.list-expanded:focus-visible { outline-offset: -2px; }
+
+  /* News: the sites, then the stories. */
+  .sites { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 20px 8px; }
+  .sites:empty { display: none; }
+  .site-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .site { max-width: 100%; display: inline-flex; align-items: center; gap: 2px; padding: 0 2px 0 12px; border-radius: 999px; background: var(--panel-2); font-size: var(--t-meta); font-weight: 600; color: var(--ink-2); min-height: 34px; }
+  .site button { width: 30px; height: 30px; border: 0; border-radius: 999px; background: none; display: grid; place-items: center; color: var(--ink-3); }
+  .site button:hover { background: var(--line-2); color: var(--ink); }
+  .site button .icon { width: 14px; height: 14px; }
+  .nw { white-space: nowrap; }
+  /* Box icons: a soft tile in one of the banner's hues. */
+  .lane-icon[data-tint] { width: 32px; height: 32px; border-radius: 10px; }
+  .lane-icon[data-tint="blue"] { background: #e3eafc; color: #36559a; }
+  .lane-icon[data-tint="teal"] { background: #d9efed; color: #1f6f6b; }
+  .lane-icon[data-tint="violet"] { background: #ebe6f8; color: #5b46a3; }
+  .lane-icon[data-tint] .icon { width: 18px; height: 18px; }
+  .line .t > .dt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; white-space: normal; overflow: visible; }
+  .dt-meta .who { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pick.on .dt-meta .who { white-space: normal; overflow-wrap: anywhere; }
+  .dt-meta .tag { font-size: var(--t-meta); }
+  .site.off { background: var(--warn-tint); color: var(--warn); }
+  a.row-main { display: grid; text-decoration: none; color: inherit; }
+  a.row-main:hover b { text-decoration: underline; }
+  .out { color: var(--ink-3); } .out .icon { width: 16px; height: 16px; }
+
+  /* A nudge at the foot of a box: only where there is a real action. */
+  .nudge { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--page); }
+  .nudge > .icon { color: var(--accent); }
+  .nudge p { font-size: var(--t-body); }
+  .nudge p small { display: block; font-size: var(--t-meta); font-weight: 500; color: var(--ink-3); }
+  @container (max-width: 460px) { .nudge { grid-template-columns: auto minmax(0, 1fr); } .nudge > .btn { grid-column: 2; justify-self: start; } }
+  /* An idea that acts on this box: one tap asks the agent; the answer comes in the chat. */
+  .nudge.idea-row { background: var(--panel); }
+
+  /* To-do this week and Habits: a tick is one click. */
+  .task { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; padding: 0 12px 0 8px; min-height: 48px; }
+  .tick { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+  .tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .task button.row-main.line, .task .line { padding: 8px 8px 8px 2px; }
+  .task.done .t b { color: var(--ink-3); font-weight: 500; text-decoration: line-through; }
+  /* What the Assistant found: a soft strip under the person's own list. Each: the task, where it came from, Add or Skip. */
+  .sugs { margin: 4px 12px 14px; padding: 12px 0 4px; border-radius: 14px; background: var(--mist); }
+  .sugs h4 { margin: 0; padding: 0 16px 4px; font-size: var(--t-meta); font-weight: 600; color: var(--ink-2); }
+  .sugs h4 span { font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .sug-list { list-style: none; margin: 0; padding: 0; }
+  .sug { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding-inline-end: 12px; }
+  .sug + .sug { background: linear-gradient(rgba(42, 54, 81, .12), rgba(42, 54, 81, .12)) top center / calc(100% - 32px) 1px no-repeat; }
+  .sug-main { display: block; min-width: 0; padding: 10px 0; padding-inline-start: 16px; border: 0; background: none; text-align: start; cursor: pointer; border-radius: 10px; }
+  .sug-main b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--t-row); font-weight: 600; line-height: 1.35; color: var(--ink); unicode-bidi: plaintext; }
+  .sug.on .sug-main b { display: block; }
+  .sug-main:hover b { text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+  .sug-src { display: block; margin-top: 2px; font-size: var(--t-meta); color: var(--ink-3); overflow-wrap: anywhere; }
+  .sug-acts { display: flex; gap: 4px; }
+  .sug-acts .btn { box-shadow: none; }
+  .sug .acts-row { grid-column: 1 / -1; padding: 0 16px 12px; }
+  .sug q { quotes: "\201C" "\201D"; font-style: italic; }
+  @container (max-width: 440px) { .sug { grid-template-columns: minmax(0, 1fr); padding-inline-end: 0; } .sug-main { padding-bottom: 6px; } .sug-acts { padding: 0 16px 12px; } .sug-acts .btn { min-height: 44px; min-width: 64px; } }
+  #task-day { flex: 0 0 128px; } #task-line { flex-basis: 110px; }
+  button.fold { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 10px 20px 6px; border: 0; background: none; font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); text-align: start; }
+  button.fold:hover { color: var(--ink); }
+  button.fold .icon { width: 15px; height: 15px; transition: transform .15s ease; }
+  button.fold[aria-expanded="true"] .icon { transform: rotate(90deg); }
+  .rows > li.subhead.foldhead { padding: 0; }
+  .marks { display: flex; gap: 3px; }
+  .marks i { display: block; width: 7px; height: 16px; border-radius: 3px; background: var(--panel-2); }
+  .marks i.on { background: var(--accent); }
+  @container (max-width: 380px) { .marks { display: none; } }
+  .later { color: var(--warn); font-weight: 600; }
+  /* Projects: a row per project; its checklist opens beside the page. */
+  .when { font-size: var(--t-meta); font-weight: 600; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .steps { list-style: none; margin: 0 -20px; padding: 0; }
+  .steps > li { border-bottom: 1px solid var(--line); }
+  .steps .task { grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 0 4px; }
+  .steps .t b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #step-day { flex: 0 0 150px; } #step-line { flex-basis: 120px; }
+  .steps .field[type="date"] { width: 150px; min-height: 40px; padding: 6px 8px; font-size: var(--t-meta); }
+  @container (max-width: 400px) { .steps .task { grid-template-columns: 44px minmax(0, 1fr) auto; } .steps .field[type="date"] { grid-column: 2; grid-row: 2; margin-bottom: 8px; } .steps .x-btn { grid-column: 3; grid-row: 1; } }
+  .panel-body form.addline { padding: 4px 0 0; }
+  .sheet-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+  .starters { margin: 0 -20px; padding: 0; border: 0; }
+  .starters legend { padding: 0 20px 6px; font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); }
+  .starters label { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 12px; align-items: start; padding: 11px 20px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .starters label:hover { background: var(--panel); }
+  .starters input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); }
+  .starters b { font-size: var(--t-row); } .starters span { grid-column: 2; font-size: var(--t-meta); color: var(--ink-3); }
+  .panel { container-type: inline-size; }
+
+  /* Today: the morning summary. Four short lists side by side on a wide screen, one under the other on a phone. */
+  .td { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 32px; padding: 2px 20px 6px; }
+  .td-sec { min-width: 0; padding-bottom: 6px; }
+  .td-sec h4 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 8px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: var(--t-meta); font-weight: 600; color: var(--ink-3); }
+  .td-sec h4 b { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .td-list { list-style: none; margin: 0; padding: 0; }
+  .td-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .td-list li:last-child { border-bottom: 0; }
+  .td-what { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; font-size: var(--t-row); font-weight: 600; line-height: 1.35; unicode-bidi: plaintext; }
+  .td-aside { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .td-aside.later { color: var(--warn); font-weight: 600; }
+  .td-list a { display: contents; color: inherit; text-decoration: none; }
+  .td-list a:hover .td-what { text-decoration: underline; text-underline-offset: 3px; }
+  .td-list a:focus-visible .td-what { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .td-more { margin: 0; font-size: var(--t-meta); }
+  .td-more a { color: var(--accent-ink); font-weight: 600; text-underline-offset: 3px; }
+  .td-quiet { margin: 0; padding: 6px 20px 10px; font-size: var(--t-body); font-weight: 600; }
+  .td-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 20px 12px; border-top: 1px solid var(--line); }
+  .td-foot .btn.quiet { margin-inline-start: -10px; margin-inline-end: 6px; text-decoration: none; }
+  .td-foot .btn.quiet:hover { background: var(--accent-tint); }
+  .td-foot .td-at { margin-inline-start: auto; font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .td-foot .fine { margin: 0; color: var(--ink-3); }
+  .td-first { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 6px 20px 16px; }
+  .td-first p { margin: 0; font-size: var(--t-body); font-weight: 600; }
+  .td-first p small { display: block; font-size: var(--t-meta); font-weight: 500; color: var(--ink-3); }
+  .td-first .btn .icon, .td-foot .btn .icon { width: 16px; height: 16px; }
+  @container (max-width: 520px) { .td-first { grid-template-columns: minmax(0, 1fr); } .td-first .btn { justify-self: start; } .td-foot .td-at { margin-inline-start: 0; flex-basis: 100%; } }
+  .box-move button.hide-box { padding-inline: 14px; }
+  .td-first .spinning, .td-foot .spinning { animation: spin 1.2s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .td-first .spinning, .td-foot .spinning { animation: none; } }
+
+  /* ── Editing the layout ───────────────────────────────────────────────── */
+  .editbar { position: sticky; top: 8px; z-index: 20; align-self: flex-end; display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow-2); }
+  .editbar .btn { min-height: 36px; padding: 6px 14px; font-size: var(--t-meta); gap: 6px; box-shadow: none; }
+  .grid.editing .box { position: relative; overflow: visible; cursor: grab; user-select: none; outline: 2px dashed var(--line-2); outline-offset: 5px; box-shadow: 0 14px 30px -18px rgba(20, 34, 68, .32); }
+  .box.lifted { z-index: 30; box-shadow: 0 26px 50px -18px rgba(20, 34, 68, .42); }
+  .box-move button { min-width: 44px; min-height: 36px; padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-size: var(--t-meta); font-weight: 700; }
+  .grid.stack.editing { gap: 34px; padding-top: 10px; }
+
+  /* ── Footer ───────────────────────────────────────────────────────────── */
+  .foot .btn.quiet { min-height: 40px; padding: 6px 10px; font-size: var(--t-meta); color: var(--ink-2); }
+  .cab-sign { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; color: var(--cab); white-space: nowrap; }
+
+  /* ── Ideas, beside the page ───────────────────────────────────────────── */
+  .drawer { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: flex-end; background: rgba(20, 34, 68, .38); }
+  .panel { width: min(460px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--page); box-shadow: -24px 0 60px -24px rgba(20, 34, 68, .4); outline: none; animation: in .22s cubic-bezier(.23, 1, .32, 1); }
+  @keyframes in { from { transform: translateX(24px); opacity: 0; } }
+  .panel-head h3 { margin: 0; font: var(--t-box); font-size: 23px; letter-spacing: -.01em; }
+  .panel-head .x { margin-inline-start: auto; width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--ink-2); }
+  .panel-head .x:hover { background: var(--panel); }
+  .idea { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-radius: 16px; background: var(--page); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
+  .idea h4 { margin: 0; font-size: var(--t-row); font-weight: 700; line-height: 1.3; }
+  .idea p { font-size: var(--t-body); }
+  .idea .today { padding: 6px 10px; border-radius: 10px; background: var(--accent-tint); font-size: var(--t-meta); font-weight: 600; color: var(--ink); }
+
+
+  /* ── On a phone: one column, the boxes in their order ─────────────────── */
+  .grid.fine { grid-auto-rows: 4px; row-gap: 0; }
+  .grid.fine .box { margin-bottom: var(--gap); }
+  @media (max-width: 860px) { .hl-main { grid-template-columns: minmax(0, 1fr); } .coming { padding: 16px 0 0; border-inline-start: 0; border-top: 1px solid var(--c-line); } }
+  @media (max-width: 700px) {
+    .td, .td-quiet, .td-foot, .td-first { padding-inline: 16px; }
+    .td-more a { display: inline-flex; align-items: center; min-height: 44px; }
+    .gbar { flex-wrap: wrap; gap: 10px 12px; } .gsearch { order: 3; flex-basis: 100%; height: 54px; } .gsearch .go { min-height: 44px; } .gbar-app { font-size: 18px; }
+    .wrap { padding: 12px 16px 32px; } .main { gap: 20px; }
+    .hero { padding: 18px 18px 20px; }
+    .hero .btn:not(.primary), .hero .btn { min-height: 44px; }
+    .from { margin-inline-start: 20px; }
+    .task { padding-inline: 4px 8px; }
+    .line, button.row-main.line, a.row-main.line, .nums, .sites, .addline, .addrow, .acts-row, button.fold { padding-inline: 16px; }
+    .sugs { margin-inline: 8px; } .sug-acts .btn { min-height: 44px; }
+    .btn.small, .ribbon .btn, .editbar .btn, .addrow .btn, .foot .btn.quiet, select.field, .acts-row .field { min-height: 44px; }
+    .site { min-height: 44px; } .site button { width: 44px; height: 44px; }
+    .foot { flex-wrap: wrap; } .cab-sign { margin-inline-start: 30px; }
+    .panel-body { padding-bottom: 96px; }
+  }
+</style>
+<link rel="stylesheet" href="family-b.css" />
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 8a7 7 0 0 1 12-2l2 4M4 14l2 4a7 7 0 0 0 12-2"/></symbol>
+  <symbol id="i-cab" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M5 9h14M5 15h14M10.5 6h3M10.5 12h3M10.5 18h3" /></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" /></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="10" rx="2" /><rect x="13" y="3" width="8" height="6" rx="2" /><rect x="13" y="11" width="8" height="10" rx="2" /><rect x="3" y="15" width="8" height="6" rx="2" /></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10.5 13.5" /><path d="M21 3l-6.5 18-4-7.5L3 9.5z" /></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2" /><path d="M16 2.5v4M8 2.5v4M3 10h18" /></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2.5l3 3-3 3" /><path d="M4 11V9.5a4 4 0 0 1 4-4h12" /><path d="M7 21.5l-3-3 3-3" /><path d="M20 13v1.5a4 4 0 0 1-4 4H4" /></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v10a2 2 0 0 1-4 0M8 9h5M8 13h5M8 17h3" /></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
+  <symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M12 2.5v6M8.5 5.5L12 2.5l3.5 3M4.9 10.9l1.4 1.4M2.5 18h2M19.5 18h2M19.1 10.9l-1.4 1.4M2.5 21.5h19M16 18a4 4 0 0 0-8 0" /></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" /></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="5" rx="1.2" /><path d="M4.5 6.5l1 1 1.6-2" /><rect x="3" y="14" width="5" height="5" rx="1.2" /><path d="M11 6.5h10M11 16.5h10" /></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5l8.5 6 8.5-6" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></symbol>
+</svg>
+
+<div class="wrap">
+  <main class="main">
+    <header class="gbar" id="gbar">
+      <span class="gbar-brand"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg><span class="gbar-app">Personal Assistant</span></span>
+      <div class="header-actions">
+        <form class="gsearch" id="askform" autocomplete="off" data-viewer-off>
+          <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg>
+          <label for="q" class="sr">Ask your Assistant</label>
+          <input id="q" type="text" maxlength="300" placeholder="Ask your Assistant anything" />
+          <button type="submit" class="go primary">Ask</button>
+        </form>
+        <div class="runbox" id="runbox" data-cabinet-pdf="skip"></div>
+      </div>
+    </header>
+    <div class="strip" id="strip" hidden data-cabinet-pdf="skip">
+      <div class="st-main" id="st-main"></div>
+    </div>
+    <p class="runline" id="runline" role="status" aria-live="polite" hidden></p>
+    <p class="runline bad" id="read-problem" role="status" aria-live="polite" hidden data-cabinet-pdf="skip"><span id="read-problem-text"></span> <button type="button" class="btn" data-act="retry-data">Try again</button></p>
+    <section class="reading" id="reading" aria-live="polite" hidden></section>
+
+    <section class="hero" id="hero" aria-label="Your week"></section>
+    <div class="editbar" id="editbar" role="region" aria-label="Editing your layout" hidden>
+      <button type="button" class="btn" data-act="undo" id="undo-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo</button>
+      <button type="button" class="btn quiet" data-act="show-box" data-box-id="today" id="show-today" hidden>Show Today</button>
+      <button type="button" class="btn quiet" data-act="reset-layout">Reset layout</button>
+      <button type="button" class="btn dark" data-act="edit-done"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>Done</button>
+    </div>
+    <section class="grid" id="grid" aria-label="Your home"></section>
+    <footer class="foot">
+      <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+      <p>Nothing is sent or cancelled without your OK in the chat.</p>
+      <button type="button" class="btn quiet" data-act="edit-start" id="edit-start" hidden><svg class="icon" aria-hidden="true"><use href="#i-layout" /></svg>Edit layout</button>
+      <span class="cab-sign"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg>made in your <span class="cab-word">cabinet</span></span>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer" id="ideas" data-act="ideas-close" hidden>
+  <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="ideas-title" tabindex="-1">
+    <div class="panel-head">
+      <div><h3 id="ideas-title">Ideas</h3><p>Things to ask your Assistant. The answer comes in the chat.</p></div>
+      <button type="button" class="x" data-act="ideas-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
+    </div>
+    <div class="panel-body" id="ideas-body"></div>
+  </aside>
+</div>
+<div class="drawer" id="sheet" data-act="sheet-close" hidden>
+  <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+    <div class="panel-head">
+      <div><h3 id="sheet-title"></h3><p id="sheet-sub"></p></div>
+      <button type="button" class="x" data-act="sheet-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
+    </div>
+    <div class="panel-body" id="sheet-body"></div>
+  </aside>
+</div>
+<div class="toast" id="say" role="status" aria-live="polite"></div>
+
+<script type="application/json" id="paper-sample">{"person":{"name":"[DEMO] Jess Moreno"},"settings":{"currency":"USD"},"dates":[{"id":"library-books-due-back","what":"Library books due back","when":"2026-11-23","who":"Lily","note":"Three books from the school library.","source":"papers/[DEMO] school-letter.txt","by":"agent","added":"2026-11-24","in":-2},{"id":"car-insurance-renews","what":"Car insurance renews","when":"2026-11-27","who":"The car","note":"Renewal is $612 a year, up from $548.","source":"papers/[DEMO] car-insurance-renewal.txt","by":"agent","added":"2026-11-24","in":2},{"id":"dentist-check-up","what":"Dentist check-up","when":"2026-11-30","who":"Jess","note":"Riverside Dental at 9:15.","source":"papers/[DEMO] dentist-reminder.txt","by":"agent","added":"2026-11-24","in":5},{"id":"smoke-alarm-batteries","what":"Smoke alarm batteries","when":"2026-12-01","who":"The house","note":"Told in the chat.","source":"","by":"agent","added":"2026-11-24","in":6},{"id":"boiler-service-due","what":"Boiler service due","when":"2026-12-03","who":"The house","note":"Book it, or the warranty lapses.","source":"papers/[DEMO] boiler-warranty.txt","by":"agent","added":"2026-11-24","in":8},{"id":"home-insurance-renews","what":"Home insurance renews","when":"2026-12-14","who":"The house","note":"Policy KH-88120.","source":"papers/[DEMO] home-insurance.txt","by":"agent","added":"2026-11-24","in":19},{"id":"spring-term-starts","what":"Spring term starts","when":"2027-01-05","who":"Lily","note":"","source":"papers/[DEMO] school-letter.txt","by":"agent","added":"2026-11-24","in":41},{"id":"lily-s-passport-expires","what":"Lily's passport expires","when":"2027-01-18","who":"Lily","note":"A renewal can take up to six weeks.","source":"papers/[DEMO] lily-passport.jpg.txt","by":"agent","added":"2026-11-24","in":54},{"id":"car-registration-renewal","what":"Car registration renewal","when":"2026-11-21","who":"The car","note":"","source":"papers/[DEMO] car-registration.txt","by":"agent","added":"2026-11-24","in":-4,"done":{"on":"2026-11-21","by":"hand"},"hand":["done"]}],"subs":{"read":{"on":"2026-11-24","files":["[DEMO] checking-aug-to-nov-2026.csv"],"through":"2026-11-20","charges":52},"list":[{"id":"streamline-tv","name":"Streamline TV","every":"month","charges":[{"on":"2026-08-14","amount":12.99},{"on":"2026-09-14","amount":12.99},{"on":"2026-10-14","amount":15.49},{"on":"2026-11-14","amount":15.49}],"source":"statements","amount":15.49,"last":"2026-11-14","first":"2026-08-14","count":4,"from":12.99,"next":"2026-12-14","state":"up","look":true,"monthly":15.49},{"id":"kidcode-club","name":"Kidcode Club","every":"month","charges":[{"on":"2026-10-12","amount":25},{"on":"2026-11-12","amount":25}],"source":"statements","amount":25,"last":"2026-11-12","first":"2026-10-12","count":2,"from":null,"next":"2026-12-12","state":"new","look":true,"monthly":25},{"id":"daily-ledger-digital","name":"Daily Ledger Digital","every":"month","charges":[{"on":"2026-10-05","amount":8},{"on":"2026-11-05","amount":8}],"source":"statements","amount":8,"last":"2026-11-05","first":"2026-10-05","count":2,"from":null,"next":"2026-12-05","state":"new","look":true,"monthly":8},{"id":"petguard-insurance","name":"Petguard Insurance","every":"month","charges":[{"on":"2026-08-09","amount":28.4},{"on":"2026-09-09","amount":28.4},{"on":"2026-10-09","amount":31.2},{"on":"2026-11-09","amount":31.2}],"source":"statements","amount":31.2,"last":"2026-11-09","first":"2026-08-09","count":4,"from":28.4,"next":"2026-12-09","state":"up","look":false,"monthly":31.2,"mark":{"kind":"keep","on":"2026-11-22","by":"hand","amount":31.2}},{"id":"fithouse-gym","name":"Fithouse Gym","every":"month","charges":[{"on":"2026-08-01","amount":49},{"on":"2026-09-01","amount":49},{"on":"2026-10-01","amount":49},{"on":"2026-11-01","amount":49}],"source":"statements","amount":49,"last":"2026-11-01","first":"2026-08-01","count":4,"from":null,"next":"2026-12-01","state":"active","look":false,"monthly":49},{"id":"brightcell-mobile","name":"Brightcell Mobile","every":"month","charges":[{"on":"2026-08-16","amount":45},{"on":"2026-09-16","amount":45},{"on":"2026-10-16","amount":45},{"on":"2026-11-16","amount":45}],"source":"statements","amount":45,"last":"2026-11-16","first":"2026-08-16","count":4,"from":null,"next":"2026-12-16","state":"active","look":false,"monthly":45},{"id":"tunebox-music","name":"Tunebox Music","every":"month","charges":[{"on":"2026-08-02","amount":10.99},{"on":"2026-09-02","amount":10.99},{"on":"2026-10-02","amount":10.99},{"on":"2026-11-02","amount":10.99}],"source":"statements","amount":10.99,"last":"2026-11-02","first":"2026-08-02","count":4,"from":null,"next":"2026-12-02","state":"active","look":false,"monthly":10.99},{"id":"cloudvault-storage","name":"Cloudvault Storage","every":"month","charges":[{"on":"2026-08-27","amount":2.99},{"on":"2026-09-27","amount":2.99},{"on":"2026-10-27","amount":2.99}],"source":"statements","amount":2.99,"last":"2026-10-27","first":"2026-08-27","count":3,"from":null,"next":"2026-11-27","state":"active","look":false,"monthly":2.99},{"id":"readwell-ebooks","name":"Readwell Ebooks","every":"month","charges":[{"on":"2026-08-18","amount":7.99},{"on":"2026-09-18","amount":7.99}],"source":"statements","amount":7.99,"last":"2026-09-18","first":"2026-08-18","count":2,"from":null,"next":"2026-10-18","state":"gone","look":false,"monthly":0},{"id":"homestead-property-rent","name":"Homestead Property Rent","every":"month","charges":[{"on":"2026-08-01","amount":1850},{"on":"2026-09-01","amount":1850},{"on":"2026-10-01","amount":1850},{"on":"2026-11-01","amount":1850}],"source":"statements","amount":1850,"last":"2026-11-01","first":"2026-08-01","count":4,"from":null,"next":"2026-12-01","state":"ignored","look":false,"monthly":0,"mark":{"kind":"ignore","on":"2026-11-21","by":"hand","amount":1850}}],"monthly":187.67,"yearly":2252.04,"crept":2.5},"news":{"sites":[{"id":"riverton-courier.example","added":"2026-11-24"},{"id":"worldwire.example","added":"2026-11-24"},{"id":"homeandmoney.example","added":"2026-11-24"}],"day":"2026-11-24","stories":[{"id":"riverton-school-board-approves-later-start-times-f","title":"Riverton school board approves later start times from fall","url":"https://riverton-courier.example/news/2026/11/24/school-start-times","site":"riverton-courier.example","note":"Elementary schools start at 8:45 from next September, middle schools at 9:00."},{"id":"water-rates-go-up-4-percent-in-january","title":"Water rates go up 4 percent in January","url":"https://riverton-courier.example/news/2026/11/23/water-rates","site":"riverton-courier.example","note":"The average household bill rises by about $3 a month."},{"id":"home-insurance-premiums-keep-climbing-nationwide","title":"Home insurance premiums keep climbing nationwide","url":"https://homeandmoney.example/insurance/2026/11/premiums-climb","site":"homeandmoney.example","note":"Premiums rose 9 percent this year; shopping around at renewal still saves most."},{"id":"storm-brings-first-snow-to-the-valley-this-weekend","title":"Storm brings first snow to the valley this weekend","url":"https://worldwire.example/weather/2026/11/24/valley-snow","site":"worldwire.example","note":"Up to four inches expected Saturday night."}],"unread":[]},"asOf":"2026-11-25","stats":{"coming":{"from":"2026-11-25","to":"2026-12-08","days":[{"day":"2026-11-25","items":[{"day":"2026-11-25","kind":"task","id":"borrow-two-folding-chairs-from-the-parks","label":"Borrow two folding chairs from the Parks"},{"day":"2026-11-25","kind":"task","id":"pick-up-the-turkey-from-hall-s-butcher","label":"Pick up the turkey from Hall's Butcher"}]},{"day":"2026-11-26","items":[]},{"day":"2026-11-27","items":[{"day":"2026-11-27","kind":"charge","id":"cloudvault-storage","label":"Cloudvault Storage","amount":2.99},{"day":"2026-11-27","kind":"date","id":"car-insurance-renews","label":"Car insurance renews","who":"The car"}]},{"day":"2026-11-28","items":[{"day":"2026-11-28","kind":"task","id":"call-mom-about-saturday-lunch","label":"Call Mom about Saturday lunch"}]},{"day":"2026-11-29","items":[]},{"day":"2026-11-30","items":[{"day":"2026-11-30","kind":"date","id":"dentist-check-up","label":"Dentist check-up","who":"Jess"}]},{"day":"2026-12-01","items":[{"day":"2026-12-01","kind":"charge","id":"fithouse-gym","label":"Fithouse Gym","amount":49},{"day":"2026-12-01","kind":"date","id":"smoke-alarm-batteries","label":"Smoke alarm batteries","who":"The house"},{"day":"2026-12-01","kind":"step","id":"trip-to-lisbon-in-march/s2","label":"Book the flights","project":"Trip to Lisbon in March"}]},{"day":"2026-12-02","items":[{"day":"2026-12-02","kind":"charge","id":"tunebox-music","label":"Tunebox Music","amount":10.99}]},{"day":"2026-12-03","items":[{"day":"2026-12-03","kind":"date","id":"boiler-service-due","label":"Boiler service due","who":"The house"}]},{"day":"2026-12-04","items":[]},{"day":"2026-12-05","items":[{"day":"2026-12-05","kind":"charge","id":"daily-ledger-digital","label":"Daily Ledger Digital","amount":8}]},{"day":"2026-12-06","items":[{"day":"2026-12-06","kind":"step","id":"trip-to-lisbon-in-march/s3","label":"Book the flat in Alfama","project":"Trip to Lisbon in March"}]},{"day":"2026-12-07","items":[]},{"day":"2026-12-08","items":[]}],"count":13,"charges":70.98,"next":{"day":"2026-11-27","kind":"date","id":"car-insurance-renews","label":"Car insurance renews","who":"The car"}},"todo":{"start":"2026-11-23","end":"2026-11-29"},"today":{"day":"2026-11-25","tasks":[{"id":"pick-up-the-turkey-from-hall-s-butcher","what":"Pick up the turkey from Hall's Butcher","day":"2026-11-25","late":0},{"id":"borrow-two-folding-chairs-from-the-parks","what":"Borrow two folding chairs from the Parks","day":"2026-11-25","late":0}],"dates":[{"id":"car-insurance-renews","what":"Car insurance renews","when":"2026-11-27","in":2,"who":"The car"}],"payments":[{"id":"cloudvault-storage","name":"Cloudvault Storage","amount":2.99,"day":"2026-11-27"},{"id":"fithouse-gym","name":"Fithouse Gym","amount":49,"day":"2026-12-01"}],"total":51.99,"changed":[{"id":"streamline-tv","name":"Streamline TV","state":"up","amount":15.49,"from":12.99,"every":"month"},{"id":"kidcode-club","name":"Kidcode Club","state":"new","amount":25,"from":null,"every":"month"},{"id":"daily-ledger-digital","name":"Daily Ledger Digital","state":"new","amount":8,"from":null,"every":"month"}],"suggested":[{"id":"call-riverside-dental-about-lily-s-bill","what":"Call Riverside Dental about Lily's bill","day":"2026-11-27"}],"asked":[]}},"generatedAt":"2026-11-25T15:18:42.231Z","todo":[{"id":"fix-the-squeaky-bedroom-door","what":"Fix the squeaky bedroom door","day":null,"by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"sort-the-summer-photos","what":"Sort the summer photos","day":null,"by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"drop-the-coats-at-the-dry-cleaner","what":"Drop the coats at the dry cleaner","day":"2026-11-23","by":"hand","added":"2026-11-23","hand":["what","day"],"late":0,"done":{"on":"2026-11-23"}},{"id":"email-lily-s-teacher-about-the-trip-form","what":"Email Lily's teacher about the trip form","day":"2026-11-24","by":"hand","added":"2026-11-24","hand":["what","day"],"late":0,"done":{"on":"2026-11-24"}},{"id":"pick-up-the-turkey-from-hall-s-butcher","what":"Pick up the turkey from Hall's Butcher","day":"2026-11-25","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"borrow-two-folding-chairs-from-the-parks","what":"Borrow two folding chairs from the Parks","day":"2026-11-25","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0},{"id":"call-riverside-dental-about-lily-s-bill","what":"Call Riverside Dental about Lily's bill","day":"2026-11-27","source":"papers/[DEMO] dentist-bill.txt","quote":"Please call us about this bill by December 4.","state":"suggested","by":"agent","added":"2026-11-25","late":0},{"id":"call-mom-about-saturday-lunch","what":"Call Mom about Saturday lunch","day":"2026-11-28","by":"hand","added":"2026-11-22","hand":["what","day"],"late":0}],"projects":[{"id":"holiday-gifts","name":"Holiday gifts","when":"2026-12-25","starter":"blank","steps":[{"id":"s1","what":"Sam: a cast iron pan","day":null,"by":"hand"},{"id":"s2","what":"Lily: the big art set","day":null,"by":"hand","done":{"on":"2026-11-22"}},{"id":"s3","what":"Grandma Rosa: a photo book","day":null,"by":"hand"}],"by":"hand","added":"2026-11-20","doneN":1,"next":{"id":"s1","what":"Sam: a cast iron pan","day":null,"by":"hand"}},{"id":"trip-to-lisbon-in-march","name":"Trip to Lisbon in March","when":"2027-03-12","starter":"blank","steps":[{"id":"s1","what":"Choose the dates with Sam","day":null,"by":"hand","done":{"on":"2026-11-18"}},{"id":"s2","what":"Book the flights","day":"2026-12-01","by":"hand"},{"id":"s3","what":"Book the flat in Alfama","day":"2026-12-06","by":"hand"},{"id":"s4","what":"Ask Ana next door to feed the cat","day":null,"by":"hand"},{"id":"s5","what":"Make the packing list","day":null,"by":"hand"}],"by":"hand","added":"2026-11-15","doneN":1,"next":{"id":"s2","what":"Book the flights","day":"2026-12-01","by":"hand"}}],"habits":[{"id":"walk-20-minutes","name":"Walk 20 minutes","ticks":["2026-11-13","2026-11-14","2026-11-16","2026-11-17","2026-11-19","2026-11-20","2026-11-21","2026-11-22","2026-11-23","2026-11-24"],"added":"2026-11-05","today":false,"streak":6,"days":[0,1,1,0,1,1,0,1,1,1,1,1,1,0]},{"id":"read-before-bed","name":"Read before bed","ticks":["2026-11-12","2026-11-15","2026-11-18","2026-11-19","2026-11-20","2026-11-22","2026-11-23","2026-11-24","2026-11-25"],"added":"2026-11-05","today":true,"streak":4,"days":[1,0,0,1,0,0,1,1,1,0,1,1,1,1]},{"id":"stretch-in-the-morning","name":"Stretch in the morning","ticks":["2026-11-16","2026-11-20","2026-11-22","2026-11-23","2026-11-25"],"added":"2026-11-05","today":true,"streak":1,"days":[0,0,0,0,1,0,0,0,1,0,1,1,0,1]}]}</script>
+<script src="family-b.js"></script>
+<script src="family.js"></script>
+<script>
+(function () {
+  "use strict";
+  cab = window.parent !== window && window.cabinet && window.cabinet.files ? window.cabinet : null;
+  var APP = "assistant", PA = "assistant", NR = "news-reader", HERE = null, ROLE = "owner";
+  // S.d is the list (data/latest.json) as the helper wrote it, with its counts in S.d.stats.
+  var S = { d: null, sample: false, ready: false, open: null, busy: false, refreshed: false, adding: null, showDone: false,
+    layout: null, hidden: {}, editing: false, undo: [], ideas: false, expanded: {}, need: {}, px: {}, sheet: null, habitEdit: null };
+
+  function pad(n) { return ("0" + n).slice(-2); }
+  function localToday() { var n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()); }
+  function utc(s) { return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); }
+  function fmt(day, o) { return new Date(utc(day)).toLocaleDateString(undefined, Object.assign({ timeZone: "UTC" }, o)); }
+  function short(day) { return day ? fmt(day, { month: "short", day: "numeric" }) : ""; }
+  function shortDay(day) { return fmt(day, { weekday: "short", month: "short", day: "numeric" }); }
+  function dayName(day, len) { return fmt(day, { weekday: len || "long" }); }
+  // Names on disk keep their [DEMO] mark; on screen the EXAMPLE ribbon says it instead.
+  // A hyphenated word (Co-op) never splits at its hyphen.
+  function keepWords(h) { return h.replace(/(\S+-\S+)/g, '<span class="nw">$1</span>'); }
+  function plain(v) { return String(v == null ? "" : v).replace(/^\[DEMO\]\s*/, ""); }
+  function cur() { return (S.d && S.d.settings && S.d.settings.currency) || "USD"; }
+  function money(n) { var w = Math.round(n * 100) % 100 === 0; try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur(), minimumFractionDigits: w ? 0 : 2, maximumFractionDigits: w ? 0 : 2 }).format(n); } catch (e) { return n.toFixed(2) + " " + cur(); } }
+  function inWords(n) { return n < 0 ? (n === -1 ? "yesterday" : -n + " days ago") : n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"; }
+  // The helper counts from the day it was written; the sample is frozen on its own day.
+  function today() { return (S.d && S.d.asOf) || localToday(); }
+  function st() { return (S.d && S.d.stats) || { coming: { days: [], count: 0 } }; }
+  function set() { return (S.d && S.d.settings) || {}; }
+  function dates() { return (S.d && S.d.dates) || []; }
+  function subs() { return (S.d && S.d.subs) || { list: [] }; }
+  function news() { return (S.d && S.d.news) || { sites: [], stories: [] }; }
+  function todo() { return (S.d && S.d.todo) || []; }
+  function habits() { return (S.d && S.d.habits) || []; }
+  function projects() { return (S.d && S.d.projects) || []; }
+
+  /* ── Talking to the page's server and to the agents ───────────────────── */
+  function writable() { return !S.sample && !S.readFailed && !!cab && ROLE !== "viewer"; }
+  function whyNot() { return S.readFailed ? "Your saved list could not be read, so nothing can change yet. Press Try again at the top." : S.peek ? "This is a made-up example, so nothing here changes. Press Back to my page to add your own." : S.sample ? "This is a made-up example, so nothing here changes. Open it in Cabinet to start your own." : !cab ? "Open this in Cabinet to change anything here." : "Only the cabinet's owner and editors can change this."; }
+  function canWrite() { if (writable()) return true; say(whyNot()); return false; }
+  function noAsk() { return S.sample ? "This is a made-up example. Asking works on your own page." : !cab ? "Open this in Cabinet to ask." : ROLE === "viewer" ? "Only the cabinet's owner and editors can ask." : ""; }
+  function serverUrl(route) { var p = ((HERE && HERE.cabinetPath) || "") + "/" + APP; return "/api/app-server/run/" + p.split("/").map(encodeURIComponent).join("/") + "/~/" + route; }
+  function post(route, body, quiet) {
+    // own: the page shows the person's own view. If the file still holds the made-up example, the server leaves it first.
+    var sent = Object.assign({}, body || {}); if (updateState.ownView && route !== "refresh") sent.own = true;
+    return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; }, function () { return { ok: false, j: {} }; }); })
+      .then(function (x) {
+        if (x.ok && x.j.latest) { S.d = x.j.latest; S.sample = false; return x.j; }
+        // Cabinet shows its Allow banner when the page tells it a save was refused for want of permission.
+        if (x.j.code === "app-not-allowed" && window.parent !== window) { try { window.parent.postMessage({ cabinet: "app-not-allowed" }, location.origin); } catch (e) { } }
+        if (x.j.code === "unreadable") { S.readFailed = true; }
+        if (!quiet) say(x.j.code === "app-not-allowed" ? "That did not save. Cabinet needs your OK to save from this page: press Allow just above it, then try again." : x.j.error || "That did not save. Try again.");
+        return null;
+      }, function () { if (!quiet) say("That did not save. Try again."); return null; });
+  }
+  // One change at a time: a press made while another is saving waits its turn. The page is drawn again either way.
+  var line = Promise.resolve(), waiting = 0;
+  function change(route, body, done) {
+    if (!canWrite()) { render(); return Promise.resolve(null); }
+    waiting++; S.busy = true;
+    return (line = line.then(function () { return post(route, body); }).then(function (j) { if (!--waiting) S.busy = false; if (j && done) done(j);
+      // A refused save: draw the boxes again from the list, so a tick or a choice the person made goes back.
+      if (!j) drawn = {};
+      render(); return j; }));
+  }
+  function ask(text, ok, agent, opts) {
+    if (!cab) { say("Open this in Cabinet to ask."); return Promise.resolve(false); }
+    return cab.ask(text, Object.assign({ agent: agent || PA }, opts)).then(function (r) {
+      if (r && r.conversationId) { say(ok || "Asked. The answer comes in the chat."); return true; }
+      say("It is in the chat box. Press Send there."); return false;
+    }, function (e) { say(e && e.message ? e.message : "The chat did not open. Try again."); return false; });
+  }
+
+  /* ── The top: ribbon and hero ─────────────────────────────────────────── */
+  function who() { return plain((S.d && S.d.person && S.d.person.name) || ""); }
+  function isDemo() { return !S.sample && /^\[DEMO\]/.test((S.d && S.d.person && S.d.person.name) || ""); }
+  function anything() { return !!(dates().length || subs().list.length || news().sites.length || news().stories.length || todo().length || habits().length || projects().length); }
+  var updateState = {};
+  var B = FamilyB({
+    S: updateState, cab: function () { return HERE ? cab : null; }, app: function () { return APP; }, role: function () { return ROLE; },
+    ownKey: "personal-assistant-own@1", job: "sunday-check", ownAfterAnyRun: true, say: say,
+    connect: [
+      { key: "gmail", ids: ["gmail"] },
+      { key: "google-drive", ids: ["google-drive"] }
+    ],
+    exampleName: function () { return who() || "Example"; }, exampleWords: "a made-up person.",
+    askForm: "askform", askInput: "q", askPlaceholders: ["Ask your Assistant anything", "Ask…"],
+    load: load, render: function () { render(); },
+    beforeRun: function () { if (S.peek) endPeek(); return true; },
+    reading: { title: "Checking for new dates and payments", fine: "Nothing is sent." }
+  });
+  function syncLayout() {
+    updateState.sample = S.sample;
+    updateState.exampleData = !!(isDemo());
+    if (updateState.ownView && (updateState.sample || updateState.exampleData) && !S.peek) {
+      // The example this clears is kept for "See an example" (the demo's own, with today's days), never shown as the person's.
+      if (S.d && (S.sample || isDemo())) S.example = S.d;
+      S.d = { settings: {}, dates: [], subs: { list: [] }, news: { sites: [], stories: [] }, todo: [], habits: [], projects: [] };
+      S.sample = updateState.sample = updateState.exampleData = false;
+    }
+    updateState.updated = S.d && S.d.generatedAt || null;
+    if (!updateState.sample && !updateState.exampleData && updateState.updated) B.goOwn();
+  }
+  function hello() {
+    var now = new Date(), h = now.getHours(), first = who().split(" ")[0];
+    return '<p class="hello"><b>Good ' + (h < 12 ? "morning" : h < 18 ? "afternoon" : "evening") + (first ? ", " + esc(first) : "") + ".</b> " + now.toLocaleDateString("en-US", { weekday: "long" }) + ", " + now.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ".</p>";
+  }
+  function checkedWhen() {
+    var t = Date.parse((S.d && S.d.generatedAt) || ""); if (isNaN(t)) return "";
+    var at = new Date(t), now = new Date(), y = new Date(now - 864e5);
+    return at.toDateString() === now.toDateString() ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : at.toDateString() === y.toDateString() ? "yesterday" : short(at.toISOString().slice(0, 10));
+  }
+  function waitingInChat() { return subs().list.filter(function (x) { return x.asked; }).length }
+  // The ribbon says when this is the sample, so the chip says nothing then.
+  function chipHtml() {
+    if (S.sample) return "";
+    var w = waitingInChat();
+    if (w) return '<span class="chip"><i class="lamp"></i>' + w + " waiting <span>for your OK in the chat</span></span>";
+    if (B.example()) return "";
+    var c = checkedWhen();
+    // The top row already says "Updated 7:00 AM" beside Update now: the hero does not say it twice.
+    if (c && B.canRun() && !B.example() && updateState.updated) return "";
+    return c ? '<span class="chip"><i class="lamp"></i>Updated ' + esc(c) + "</span>" : "";
+  }
+  // The title is the one fact that needs the person most, said as a sentence: the most pressing date this week, else today's list.
+  function lateWords(n) { return n === -1 ? "a day late" : -n + " days late"; }
+  // The item's own words, then when: "Harbor Finch Co-op interview on Thursday", "Car insurance renews tomorrow".
+  // Nothing is added to them ("is due" reads oddly for an interview); a date gone by says how late it is.
+  function dateSentence(d) {
+    var w = plain(d.what), n = d.in;
+    if (n < 0) return w + ", " + lateWords(n);
+    return w + " " + (n === 0 ? "today" : n === 1 ? "tomorrow" : n <= 6 ? "on " + dayName(d.when) : "on " + short(d.when));
+  }
+  function openToday() { return todo().filter(function (t) { return !t.done && !t.state && t.day && t.day <= today(); }); }
+  function heroFact() {
+    var first = dates().filter(function (d) { return !d.done && d.in <= 7; })[0];
+    if (first) return { id: first.id, text: dateSentence(first) };
+    var n = openToday().length;
+    if (n) return { id: null, text: plural(n, "task", "tasks") + " on today's list" };
+    // Nothing dated this week: the most urgent real thing still leads, never "a quiet week" while something waits.
+    var sub = subs().list.filter(function (x) { return x.look; })[0];
+    if (sub) return { id: null, kind: "subs", text: plain(sub.name) + (sub.state === "up" ? " went up to " + money(sub.amount) : " is a new subscription") };
+    var sug = todo().filter(function (t) { return t.state === "suggested"; }).length;
+    if (sug) return { id: null, kind: "sug", text: "Your Assistant suggests " + plural(sug, "task", "tasks") };
+    var later = dates().filter(function (d) { return !d.done && d.in > 7; })[0];
+    if (later) return { id: later.id, text: dateSentence(later) };
+    return { id: null, text: "Nothing due this week" };
+  }
+  // The summary, two lines at most: what else needs the person, each count a link to its box. Every figure is the helper's.
+  function jump(box, text) { return '<a class="jump" href="#box-' + box + '" data-jump="' + box + '">' + text + "</a>"; }
+  function leadHtml() {
+    var open = dates().filter(function (d) { return !d.done && d.in <= 7; }), f = heroFact();
+    var week = open.length - (f.id && open.some(function (d) { return d.id === f.id; }) ? 1 : 0), look = subs().list.filter(function (x) { return x.look; }).length, tasks = f.id ? openToday().length : 0;
+    var counts = [];
+    if (week) counts.push(jump("dates", f.id ? week + " more " + (week === 1 ? "date" : "dates") : plural(week, "date", "dates")) + " this week");
+    if (tasks) counts.push(jump("week", plural(tasks, "task", "tasks")) + " on today's list");
+    if (look && f.kind === "subs") look--;
+    if (look) counts.push(jump("subs", plural(look, "subscription", "subscriptions")) + (look === 1 ? " went up or is new" : " went up or are new"));
+    if (!counts.length) return "Nothing else needs you this week.";
+    var s = counts.join(", ") + ".";
+    return s.replace(/^(<a[^>]*>)(.)/, function (m, a, c) { return a + c.toUpperCase(); });
+  }
+  function paintHero() {
+    // The Ideas button sits with the summary it acts on; the top row holds only the waiting chip, when there is one.
+    var acts = '<div class="hl-extra">' + (S.peek ? '<button type="button" class="btn primary" data-act="peek-end">Back to my page</button>' : "") + '<button type="button" class="btn" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button></div>";
+    var chip = chipHtml(), top = chip ? '<div class="hl-top">' + chip + "</div>" : "";
+    if (!anything() && S.readFailed) {
+      $("hero").innerHTML = top + '<div class="hl-main"><div class="hl-left">' + hello() + '<h2 id="fact">Your saved list did not load</h2><p class="lead" id="lead">Nothing was changed. Press Try again above.</p></div></div>';
+      return;
+    }
+    if (!anything()) {
+      // First run: what this page is for, the ways to fill it, and an example to look at first. Nothing is written.
+      var ways = [["i-folder", "Drop a letter, bill or renewal in the <b>papers</b> folder. Your Assistant finds the date that matters."],
+        ["i-repeat", "Drop a bank statement, as a CSV file, in the <b>statements</b> folder. Your Assistant finds the payments that repeat."]];
+      if (B.canConnect()) ways.push(["i-mail", "Or connect <b>Gmail</b> or <b>Google Drive</b> above. Your Assistant then reads renewals in your mail and papers in your Drive folder."]);
+      if (ROLE !== "viewer") ways.push(["i-plus", "Or add a task, a date or a habit yourself, below."]);
+      var then = B.canRun() ? '<p class="c-later">Then press <b>Update now</b> at the top. Your Assistant reads them and fills this page.</p>' : "";
+      $("hero").innerHTML = top + '<div class="hl-main"><div class="hl-left">' + hello() + '<h2 id="fact">Your household, in one place</h2>' +
+        '<p class="lead" id="lead">Your Assistant keeps your week, the dates in your household papers and the subscriptions on your bank statements. Nothing is here yet.</p>' +
+        '<div class="hl-extra">' + (writable() ? '<button type="button" class="btn primary" data-act="first">Set up in the chat</button>' : "") +
+        '<button type="button" class="btn quiet" data-act="peek">See an example</button></div></div>' +
+        '<aside class="coming" id="coming" aria-labelledby="start-title"><div class="c-top"><h3 id="start-title">' + icon("i-flag") + "Ways to start</h3></div>" +
+        '<ul class="start-list">' + ways.map(function (w) { return "<li>" + icon(w[0]) + "<span>" + w[1] + "</span></li>"; }).join("") + "</ul>" +
+        (then ? '<div class="c-foot">' + then + "</div>" : "") + "</aside></div>";
+      return;
+    }
+    var fact = heroFact().text;
+    $("hero").innerHTML = undemo(top + '<div class="hl-main"><div class="hl-left">' + hello() + '<h2 id="fact"' + (fact.length > 55 ? ' class="long-fact"' : "") + '>' + esc(fact) + "</h2>" + '<p class="lead" id="lead">' + leadHtml() + "</p>" + acts + "</div>" + comingHtml() + "</div>");
+  }
+
+  /* Coming up: the next few things in the two weeks, in words. The one the headline names is not said twice. */
+  var KINDS = { date: 1, charge: 1, task: 1, step: 1 }, COMING_N = 4;
+  function comingHtml() {
+    var c = st().coming, fid = heroFact().id;
+    // A list written before the job hunt was dropped may still carry its follow-ups: only these kinds show.
+    var all = [].concat.apply([], (c.days || []).map(function (d) { return (d.items || []).filter(function (x) { return KINDS[x.kind]; }); }))
+      .filter(function (x) { return !(x.kind === "date" && x.id === fid); });
+    var shown = all.slice(0, COMING_N), more = all.length - shown.length;
+    var list = shown.length ? '<ul class="c-list" id="c-list">' + shown.map(function (x) {
+      var aside = x.kind === "charge" ? money(x.amount) : x.who ? plain(x.who) : "";
+      return '<li data-kind="' + x.kind + '" data-id="' + esc(x.id) + '"><span class="c-day" aria-hidden="true">' + esc(dayName(x.day, "short") + " " + (+x.day.slice(8))) + '</span><span class="sr">' + esc(shortDay(x.day)) + ": </span>" +
+        '<span class="c-what" title="' + esc(plain(x.label)) + '">' + esc(plain(x.label)) + "</span>" + (aside ? '<span class="c-aside" title="' + esc(aside) + '">' + (x.kind === "charge" ? '<span class="sr">, </span>' : '<span class="sr">, for </span>') + esc(aside) + "</span>" : "<span></span>") + "</li>";
+    }).join("") + "</ul>" : '<p class="c-none" id="c-list">Nothing else in the next two weeks.</p>';
+    if (more) list += '<p class="c-more"><a href="#box-dates" data-jump="dates">and ' + more + " more</a></p>";
+    var later = c.charges ? '<p class="c-later" id="charges"><b>' + money(c.charges) + "</b> in payments by " + short(c.to || today()) + ".</p>" : '<p class="c-later"></p>';
+    return '<aside class="coming" id="coming" aria-labelledby="coming-title"><div class="c-top"><h3 id="coming-title">' + icon("i-cal") + 'Coming up</h3><span class="c-when">' + short(c.from || today()) + " to " + short(c.to || today()) + "</span></div>" + list +
+      '<div class="c-foot">' + later + '<button type="button" class="btn" data-act="idea" data-idea="month" data-viewer-off' + (noAsk() ? " disabled" : "") + ">" + icon("i-bulb") + IDEAS.month.title + "</button></div></aside>";
+  }
+
+  /* ── The boxes ────────────────────────────────────────────────────────── */
+  // A box header: its icon and title, and at most one quiet action on the right. No counts: the hero says them.
+  // Each box's icon takes one hue from the banner: blue, teal or violet.
+  var TINT = { today: "teal", week: "blue", dates: "teal", subs: "violet", habits: "teal", projects: "violet", news: "blue" };
+  function headHtml(id, title, ic, act) {
+    return '<div class="lane-head"><span class="lane-icon" data-tint="' + (TINT[id] || "blue") + '" aria-hidden="true">' + icon(ic) + '</span><h3 id="h-' + id + '" tabindex="-1">' + esc(title) + "</h3>" + (act || "") + "</div>";
+  }
+  function fromHtml(t) { return t ? '<p class="from">' + esc(t) + "</p>" : ""; }
+  function moreHtml(one, many) { return '<button type="button" class="box-more" data-act="more-rows" data-one="' + one + '" data-many="' + many + '" hidden></button>'; }
+  function isOpen(box, id) { return S.open === box + ":" + id; }
+  function rowBtn(box, id, title, sub, right, extra) {
+    return '<li class="pick' + (isOpen(box, id) ? " on" : "") + (extra || "") + '" data-row="' + esc(id) + '"><button type="button" class="row-main line" data-open="' + box + ":" + esc(id) + '" aria-expanded="' + isOpen(box, id) + '"><span class="t"><b>' + title + "</b><span>" + sub + "</span></span>" + (right || "") + "</button>";
+  }
+  // "+ Add" at the foot of a list; pressed, the field opens in place. One form open at a time.
+  function addHtml(key, label, fields) {
+    if (S.adding !== key) return '<div class="addrow" data-viewer-off><button type="button" class="btn quiet small" data-add="' + key + '" aria-expanded="false">' + icon("i-plus") + esc(label) + "</button></div>";
+    return '<form class="addline" id="' + key + '-add" data-add-form="' + key + '" data-viewer-off>' + fields + '<button class="btn small" type="submit">Add</button><button type="button" class="btn quiet small" data-add-cancel>Cancel</button></form>';
+  }
+  // A nudge: one real action at the foot of a box. The "Read new ..." ones sit in the same spot, in the same style, in every box.
+  function nudgeHtml(ic, title, small, act, label) {
+    return '<div class="nudge" data-viewer-off>' + icon(ic) + "<p>" + title + "<small>" + small + "</small></p>" + '<button type="button" class="btn small" data-act="' + act + '">' + label + "</button></div>";
+  }
+  // An idea that acts on this box: one tap asks; the answer comes in the chat, and the page claims nothing.
+  function ideaRow(id) {
+    var idea = IDEAS[id], now = idea.now ? idea.now() : "";
+    return '<div class="nudge idea-row" data-viewer-off data-idea-row="' + id + '">' + icon("i-bulb") + "<p>" + esc(idea.title) + "<small>" + esc(now || idea.text) + "</small></p>" +
+      '<button type="button" class="btn small" data-act="idea" data-idea="' + id + '"' + (noAsk() ? " disabled" : "") + ">" + icon("i-send") + "Ask your Assistant</button></div>";
+  }
+
+  /* Today: the morning summary, short. The lists are the helper's (stats.today), the same ones the page in Files has;
+     the stories are the ones picked for this morning's summary. Up to 3 lines each; "and N more" goes to the box with the rest. */
+  var TD_N = 3, writingSince = 0;
+  function summary() { return (S.d && S.d.summary) || null; }
+  // A page in Files, as Cabinet addresses it. Only the owner's frame may open it (Cabinet seals the frame for anyone else).
+  function filesHref(rel) {
+    var c = HERE && HERE.cabinetPath; if (!cab || ROLE !== "owner" || !c) return "";
+    return "/workspace/" + ((c === "." ? "" : c + "/") + rel).split("/").filter(Boolean).map(encodeURIComponent).join("/");
+  }
+  function clockOf(iso) { var t = new Date(iso); return isNaN(t) ? "" : t.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
+  function tdRow(what, aside, cls, href) {
+    var inner = '<span class="td-what" title="' + esc(what) + '">' + esc(what) + "</span>" + (aside ? '<span class="td-aside' + (cls ? " " + cls : "") + '" title="' + esc(aside) + '"><span class="sr">, </span>' + esc(aside) + "</span>" : "<span></span>");
+    return "<li>" + (href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + inner + "</a>" : inner) + "</li>";
+  }
+  function tdSection(id, title, rows, jumpTo, head) {
+    if (!rows.length) return "";
+    var more = rows.length - TD_N, to = typeof jumpTo === "function" ? jumpTo() : jumpTo;
+    return '<section class="td-sec" aria-labelledby="td-' + id + '"><h4 id="td-' + id + '"><span>' + esc(title) + "</span>" + (head || "") + '</h4><ul class="td-list">' + rows.slice(0, TD_N).join("") + "</ul>" +
+      (more > 0 ? '<p class="td-more"><a href="#box-' + to + '" data-jump="' + to + '">and ' + more + " more" + (to === "week" ? " in To-do this week" : "") + "</a></p>" : "") + "</section>";
+  }
+  function writeBtn() {
+    if (!B.canRun()) return "";
+    return writingSince ? '<button type="button" class="btn small" disabled>' + icon("i-refresh").replace('class="icon"', 'class="icon spinning"') + "Writing…</button>"
+      : '<button type="button" class="btn small" data-act="write-summary" data-viewer-off>Write it now</button>';
+  }
+  function drawToday() {
+    var h = headHtml("today", "Today", "i-sunrise"), t = st().today, sm = summary(), ex = S.sample || isDemo();
+    if (writingSince && sm && Date.parse(sm.at) >= writingSince - 60000) writingSince = 0;
+    // Before the first summary: when it comes, and a way to write it now.
+    if (!ex && !sm) {
+      var now = new Date(), early = now.getHours() * 60 + now.getMinutes() < 390;
+      return h + '<div class="box-body"><div class="td-first"><p>Your first summary arrives ' + (early ? "this morning" : "tomorrow") + " at 6:30." +
+        "<small>What needs you today, the payments this week, what waits for your OK, and the top news.</small></p>" + writeBtn() + "</div></div>";
+    }
+    if (!t) return h + '<div class="box-body"><p class="lane-empty">Today shows here once your page is updated.</p></div>';
+    var due = t.tasks.map(function (x) { return tdRow(plain(x.what), x.late ? "Was due " + dayName(x.day, "short") : "Today", x.late ? "later" : ""); })
+      .concat(t.dates.map(function (x) { return tdRow(plain(x.what), (x.in === 0 ? "Today" : x.in === 1 ? "Tomorrow" : dayName(x.when, "short")) + (x.who ? ", " + plain(x.who) : "")); }));
+    var pays = t.payments.map(function (x) { return tdRow(plain(x.name), money(x.amount) + ", " + (x.day === today() ? "today" : dayName(x.day, "short"))); })
+      .concat(t.changed.map(function (x) { return tdRow(plain(x.name) + (x.state === "up" ? " went up" : " is new"), money(x.amount) + " " + every(x)); }));
+    var wait = t.suggested.map(function (x) { return tdRow(plain(x.what), "Suggested"); })
+      .concat(t.asked.map(function (x) { return tdRow("Cancel " + plain(x.name), "In the chat"); }));
+    // The stories picked this morning; the example shows its first ones.
+    var n = ex ? { state: news().stories.length ? "read" : "none", stories: news().stories.slice(0, 3) } : sm.day === today() ? sm.news || { state: "none" } : { state: "none" };
+    var top = n.state === "read" ? (n.stories || []).map(function (x) { return tdRow(plain(x.title), x.site, "", x.url); }) : [];
+    var body = tdSection("due", "Due soon", due, function () { return t.tasks.length > TD_N ? "week" : "dates"; }) +
+      tdSection("pay", "Payments this week", pays, "subs", t.payments.length > 1 ? "<b>" + money(t.total) + "</b>" : "") +
+      tdSection("wait", "Waiting for you", wait, function () { return t.suggested.length > TD_N || !t.asked.length ? "week" : "subs"; }) +
+      (n.state === "unread" ? '<section class="td-sec" aria-labelledby="td-news"><h4 id="td-news"><span>Top news</span></h4><p class="fine" style="margin:8px 0">News could not be read today.</p></section>' : tdSection("news", "Top news", top, "news"));
+    h += '<div class="box-body">' + (body ? '<div class="td">' + body + "</div>" : '<p class="td-quiet">Nothing needs you today.</p>') + "</div>";
+    // The footer: today's page and the earlier ones in Files, and when it was written.
+    var foot = "";
+    if (ex) foot = '<p class="fine">An example. Your own summary arrives each morning at 6:30.</p>';
+    else {
+      var page = filesHref(sm.page || "daily/" + sm.day + ".md"), all = filesHref("daily"), fresh = sm.day === today();
+      if (page) foot += (fresh ? '<a class="btn quiet small" href="' + esc(page.replace(/\.md$/, "")) + '" target="_top">Open today\'s page</a>' : "") + '<a class="btn quiet small" href="' + esc(all) + '" target="_top">Earlier days</a>';
+      else foot += '<p class="fine">Each day\'s summary is in Files, under Daily summaries.</p>';
+      if (!fresh) foot += writeBtn();
+      foot += '<span class="td-at">' + (fresh ? "Written at " + esc(clockOf(sm.at)) : "Last written " + esc(shortDay(sm.day))) + "</span>";
+    }
+    return h + '<div class="td-foot">' + foot + "</div>";
+  }
+  function writeNow() {
+    if (!B.canRun() || writingSince) return;
+    var at = Date.now(), stop = function () { setTimeout(function () { if (writingSince === at) { writingSince = 0; render(); } }, 15 * 60000); };
+    writingSince = at; render();
+    cab.jobs.run("morning-news").then(stop, function (e) {
+      if (e && e.code === "busy") { say("Your morning summary is being written now."); stop(); return; }
+      writingSince = 0; render(); say((e && e.message) || "The summary did not start. Try again.");
+    });
+  }
+
+  // Dates to handle: what is due, soonest first, each with a small calendar tile; handled ones under them.
+  // A countdown only within the week; further out, the tile says it.
+  function soonPill(d) { return d.in < 0 ? '<span class="tag bad">' + upFirst(lateWords(d.in)) + "</span>" : d.in <= 7 ? '<span class="tag hot">' + upFirst(inWords(d.in)) + "</span>" : ""; }
+  function upFirst(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function dateTile(day) { return '<span class="dt-tile" aria-hidden="true"><small>' + esc(fmt(day, { month: "short" })) + "</small>" + (+day.slice(8)) + "</span>"; }
+  function drawDates() {
+    var all = dates(), open = all.filter(function (d) { return !d.done; }), done = all.filter(function (d) { return d.done; });
+    var papers = '<button type="button" class="btn quiet small head-act" data-act="papers" data-viewer-off>Read my papers</button>';
+    var h = headHtml("dates", "Dates to handle", "i-folder", papers) + fromHtml(all.length ? "From your papers" + (all.some(function (d) { return d.source && !/\.[A-Za-z0-9]{2,5}$/.test(d.source); }) ? ", your mail" : "") + " and dates you add" : "") + (B.stoppedLine("gmail") + B.stoppedLine("google-drive")) + '<div class="box-body"><ul class="rows" id="datelist">';
+    var row = function (d) {
+      var on = isOpen("dates", d.id), x;
+      if (d.done) x = rowBtn("dates", d.id, keepWords(esc(plain(d.what))), "Done " + short(d.done.on), "", " done");
+      else x = '<li class="pick dated' + (on ? " on" : "") + '" data-row="' + esc(d.id) + '"><button type="button" class="row-main line" data-open="dates:' + esc(d.id) + '" aria-expanded="' + on + '">' + dateTile(d.when) +
+        '<span class="t"><b>' + keepWords(esc(plain(d.what))) + '</b><span class="sr">, ' + esc(shortDay(d.when)) + "</span>" + ((d.who || soonPill(d) || d.in > 300) ? '<span class="dt-meta">' + (d.who ? '<span class="who" dir="auto">' + esc(plain(d.who)) + "</span>" : "") + (d.in > 300 ? "<span>" + esc(fmt(d.when, { year: "numeric" })) + "</span>" : "") + soonPill(d) + "</span>" : "") + "</span></button>";
+      if (on) {
+        x += '<div class="acts-row">' + (d.note ? '<p class="fine">' + esc(plain(d.note)) + "</p>" : "") + (d.source ? '<p class="fine">From ' + esc(srcName(d.source)) + "</p>" : "");
+        if (writable()) x += d.done ? '<button type="button" class="btn small" data-date-act="undo">Not done yet</button>'
+          : '<button type="button" class="btn dark small" data-date-act="done">' + icon("i-check") + 'Mark done</button><label class="sr" for="when-' + esc(d.id) + '">New date</label><input class="field" type="date" id="when-' + esc(d.id) + '" data-when value="' + d.when + '" /><button type="button" class="btn small" data-date-act="move">Change the date</button><button type="button" class="btn quiet small" data-date-act="remove">Remove</button>';
+        x += "</div>";
+      }
+      return x + "</li>";
+    };
+    h += open.map(row).join("") + (done.length ? '<li class="subhead">Done</li>' + done.map(row).join("") : "") + "</ul>" + (all.length ? "" : '<p class="lane-empty">No dates yet. Drop a letter, bill or renewal in the papers folder, or add a date below.</p>') + "</div>" + moreHtml("date", "dates");
+    h += addHtml("date", "Add a date", '<input class="field" id="date-what" maxlength="90" autocomplete="off" aria-label="What is due" placeholder="Car service due" /><input class="field" id="date-when" type="date" aria-label="When" />');
+    return h;
+  }
+
+  // Subscriptions: the monthly total, then each recurring charge; new and crept up first.
+  var SUB = { up: ["Went up", "warn"], new: ["New", "hot"], gone: ["Stopped", ""], cancelled: ["Cancelled", "ok"], ignored: ["Not a subscription", ""], active: ["", ""] };
+  function every(x) { return { week: "a week", month: "a month", year: "a year" }[x.every] || ""; }
+  function drawSubs() {
+    var s = subs(), list = s.list;
+    var h = headHtml("subs", "Subscriptions", "i-repeat") + fromHtml(s.read ? "From your statements, up to " + short(s.read.through) : "") + '<div class="box-body">';
+    if (s.list.length) h += '<div class="nums" id="subnums"><div><span>A month</span><b>' + money(s.monthly) + '</b></div><div class="then"><span>A year</span><b>' + money(s.yearly) + "</b></div></div>";
+    h += '<ul class="rows" id="sublist">' + list.map(function (x) {
+      var tag = SUB[x.state], sub = (tag[0] ? '<span class="tag ' + tag[1] + '">' + tag[0] + "</span> " : "") + (x.state === "up" ? "was " + money(x.from) + ", " : "") + (x.state === "gone" ? "last paid " + short(x.last) : x.state === "cancelled" ? "cancelled " + short(x.mark.on) : x.next && x.state !== "ignored" ? "next " + short(x.next) : "");
+      if (x.asked) sub = '<span class="tag ok">Waiting for your OK in the chat</span>';
+      else if (x.mark && x.mark.kind === "keep" && !x.look && x.state !== "gone") sub += ", you are keeping it";
+      var r = rowBtn("subs", x.id, esc(plain(x.name)), sub, '<span class="amt">' + money(x.amount) + " <small>" + every(x) + "</small></span>", x.state === "gone" || x.state === "cancelled" || x.state === "ignored" ? " done" : "");
+      if (isOpen("subs", x.id) && writable()) {
+        r += '<div class="acts-row"><p class="fine">' + plural(x.count, "payment", "payments") + " since " + short(x.first) + "</p>";
+        if (x.asked) r += '<button type="button" class="btn small" data-sub-act="unask">Take back the request</button>';
+        else if (x.state === "cancelled" || x.state === "ignored") r += '<button type="button" class="btn small" data-sub-act="back">Undo</button>';
+        else r += '<button type="button" class="btn dark small" data-sub-act="cancel">' + icon("i-send") + "Help me cancel</button>" + (x.look ? '<button type="button" class="btn small" data-sub-act="keep">Keep it</button>' : x.mark ? '<button type="button" class="btn small" data-sub-act="back">Ask me again</button>' : "") + '<button type="button" class="btn quiet small" data-sub-act="ignore">Not a subscription</button>';
+        r += "</div>";
+      }
+      return r + "</li>";
+    }).join("") + "</ul>" + (list.length ? "" : '<p class="lane-empty">' + (s.read ? "No payment repeats in your statements yet." : "No statement read yet. Download a statement from your bank as a CSV file and drop it in the statements folder.") + "</p>") + "</div>" + moreHtml("subscription", "subscriptions");
+    h += nudgeHtml("i-repeat", s.read ? "Added a new statement?" : "Statement in the folder?", s.read ? "Last read " + short(s.read.on) + ", " + plural(s.read.files.length, "file", "files") : "A CSV file from your bank or card", "statements", "Read my statements");
+    if (list.length) h += ideaRow("trim");
+    return h;
+  }
+
+  // News: the stories read from your sites, each a link to the article; the sites under them.
+  function drawNews() {
+    var n = news(), when = n.day ? (n.day === today() ? "this morning" : short(n.day)) : "";
+    var h = headHtml("news", "News", "i-news") + fromHtml(n.day ? "From your " + plural(n.sites.length, "news site", "news sites") + ", " + when : "") + '<div class="box-body"><ul class="rows" id="stories">' +
+      n.stories.map(function (x) { return '<li class="pick"><a class="row-main line" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer"><span class="t"><b>' + esc(plain(x.title)) + "</b><span>" + esc(x.site) + (x.note ? ", " + esc(plain(x.note)) : "") + '</span></span><span class="out" aria-hidden="true">' + icon("i-out") + "</span></a></li>"; }).join("") +
+      "</ul>" + (n.stories.length ? "" : '<p class="lane-empty">' + (n.sites.length ? "Your News Reader reads your news sites at 6:30 each morning. The stories show here." : "Add a news site you read. Each morning your News Reader picks its main stories for you.") + "</p>") + "</div>" + moreHtml("story", "stories");
+    h += '<div class="sites" id="sites" aria-label="Your news sites">' + n.sites.map(function (x) { var off = (n.unread || []).indexOf(x.id) >= 0; return '<span class="site' + (off ? " off" : "") + '"' + (off ? ' title="Could not be read this morning"' : "") + '><span class="site-name" title="' + esc(x.id) + '">' + esc(x.id) + "</span>" + (writable() ? '<button type="button" data-site-remove="' + esc(x.id) + '" aria-label="Remove ' + esc(x.id) + '">' + icon("i-x") + "</button>" : "") + "</span>"; }).join("") + "</div>";
+    h += addHtml("site", "Add a news site", '<input class="field" id="site-line" maxlength="120" autocomplete="off" aria-label="News site address" placeholder="apnews.com" />');
+    if (n.sites.length) h += nudgeHtml("i-news", "Want the news now?", "Your News Reader reads your news sites at 6:30 each morning.", "read-news", "Read the news now");
+    return h;
+  }
+
+  // To-do this week: the person's own tasks by day, then what the Assistant found, waiting in a strip until added. Days
+  // already past fold into "Done this week". A tick is one click; a row opens to move or remove.
+  function dayChoices(cur) {
+    var t = today(), out = [[t, "Today"], [addDay(t, 1), "Tomorrow"]];
+    for (var i = 2; i < 14; i++) { var d = addDay(t, i); out.push([d, dayName(d, "short") + ", " + short(d)]); }
+    if (cur && !out.some(function (o) { return o[0] === cur; })) out.unshift([cur, shortDay(cur)]);
+    out.push(["", "Someday"]);
+    return out.map(function (o) { return '<option value="' + o[0] + '"' + ((cur || "") === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("");
+  }
+  function addDay(day, n) { return new Date(utc(day) + n * 864e5).toISOString().slice(0, 10); }
+  // A source is a paper's path (shown by its file name) or a mail's subject (shown whole, even with a slash in it).
+  function srcName(src) { var v = plain(String(src || "")); return /\.[A-Za-z0-9]{2,5}$/.test(v) ? plain(v.split("/").pop()) : v; }
+  function fromWord(src) { var v = srcName(src), file = /\.[A-Za-z0-9]{2,5}$/.test(v); return file ? v.replace(/\.(txt|pdf|jpe?g|png|docx?|eml|md|csv)(\.txt)?$/i, "").replace(/[-_]+/g, " ") : v; }
+  function taskRow(x) {
+    var on = isOpen("week", x.id), sub = x.late ? '<span class="later">Was due ' + esc(dayName(x.day, "short")) + "</span>" : x.source ? "From " + esc(fromWord(x.source)) : "";
+    var r = '<li class="pick' + (on ? " on" : "") + '" data-row="' + esc(x.id) + '"><div class="task' + (x.done ? " done" : "") + '"><label class="tick"><input type="checkbox" data-task="' + esc(x.id) + '"' + (x.done ? " checked" : "") + (writable() ? "" : " disabled") + ' aria-label="' + esc(plain(x.what)) + ' done" /></label>' +
+      '<button type="button" class="row-main line" data-open="week:' + esc(x.id) + '" aria-expanded="' + on + '"><span class="t"><b>' + esc(plain(x.what)) + "</b>" + (sub ? "<span>" + sub + "</span>" : "") + "</span></button></div>";
+    if (on && writable()) r += '<div class="acts-row"><label class="sr" for="day-' + esc(x.id) + '">Move to</label><select class="field" id="day-' + esc(x.id) + '" data-task-day>' + dayChoices(x.day) + '</select><button type="button" class="btn quiet small" data-task-act="remove">Remove</button></div>';
+    return r + "</li>";
+  }
+  // Where a suggestion came from, in plain words: "Email from Harbor Finch Co-op", "Paper: Dentist bill". The helper keeps
+  // one source (a paper's path or a mail's subject); a tag before a "|", a test stamp and a file ending never show.
+  function plainSource(x) {
+    var v = plain(String(x.source || "")).split("|").pop().replace(/\bQA \d{6,8}\b/gi, "").replace(/\[[^\]]*\]\s*/g, "").trim();
+    var file = /\.[A-Za-z0-9]{2,5}$/.test(v), name = file ? v.split("/").pop() : v;
+    var mail = !file || /\.eml$/i.test(name) || /^mail\s*[-:]\s/i.test(name) || /mail/i.test(String(x.kind || ""));
+    if (file) name = name.replace(/(\.[A-Za-z0-9]{2,5})+$/, "");
+    name = name.replace(/^mail\s*[-:]\s*/i, "").replace(/_+/g, " ").trim();
+    if (!/\s/.test(name)) name = name.replace(/-+/g, " ");
+    if (!mail) return name ? "Paper: " + upFirst(name) : "A paper";
+    var from = x.from ? plain(String(x.from)).replace(/\s*<[^>]*>\s*$/, "").trim() : senderOf(name, x);
+    return from ? "Email from " + from : "An email";
+  }
+  // A subject that starts with a name ("Harbor Finch Co-op, interview") names its sender, when the task names it too.
+  function senderOf(subject, x) {
+    var words = subject.replace(/^(re|fwd?|fw)\s*:\s*/i, "").split(/\s+/), out = [];
+    for (var i = 0; i < words.length && out.length < 4; i++) {
+      var w = words[i], stop = /[,:;]$/.test(w); w = w.replace(/[,:;]$/, "");
+      if (!/^\p{Lu}/u.test(w) || /^\d/.test(w)) break;
+      out.push(w); if (stop) break;
+    }
+    if (!out.length || /^(the|your|my|our|a|an|please|reminder|invoice|notice|new)$/i.test(out[0])) return "";
+    return (String(x.what || "") + " " + String(x.quote || "")).toLowerCase().indexOf(out[0].toLowerCase()) >= 0 ? out.join(" ") : "";
+  }
+  // "by Tue" within the coming week, else the date; nothing without a day.
+  function byDay(d) { if (!d) return ""; var n = Math.round((utc(d) - utc(today())) / 864e5); return "by " + (n >= 0 && n < 7 ? dayName(d, "short") : short(d)); }
+  function sugItem(x) {
+    var on = isOpen("sug", x.id), what = plain(x.what), by = byDay(x.day);
+    return '<li class="sug' + (on ? " on" : "") + '" data-row="' + esc(x.id) + '"><button type="button" class="sug-main" data-open="sug:' + esc(x.id) + '" aria-expanded="' + on + '" title="' + esc(what) + '">' +
+      '<b>' + keepWords(esc(what)) + '</b><span class="sug-src">' + esc(plainSource(x)) + (by ? " · " + esc(by) : "") + "</span></button>" +
+      (writable() ? '<span class="sug-acts"><button type="button" class="btn dark small" data-sug="accept" aria-label="Add ' + esc(what) + ' to my list">Add</button><button type="button" class="btn quiet small" data-sug="dismiss" aria-label="Skip ' + esc(what) + '">Skip</button></span>' : "") +
+      (on ? '<div class="acts-row">' + (x.quote ? '<p class="fine"><q>' + esc(plain(x.quote)) + "</q></p>" : "") + '<p class="fine">From ' + esc(fromWord(x.source)) + (x.day ? ", for " + esc(shortDay(x.day)) : "") + "</p></div>" : "") + "</li>";
+  }
+  function drawWeek() {
+    var all = todo(), t = today(), wk = st().todo || {}, start = wk.start || t, end = wk.end || addDay(t, 6);
+    var sug = all.filter(function (x) { return x.state === "suggested"; }), list = all.filter(function (x) { return !x.state; });
+    var h = headHtml("week", "To-do this week", "i-list") + '<div class="box-body"><ul class="rows" id="tasks">';
+    // The days already past this week hold only what was done (a late task moves to today), so they fold into one line.
+    var past = [], groups = [];
+    for (var i = 0; i < 7; i++) {
+      var d = addDay(start, i), rows = list.filter(function (x) { return x.day === d && !(x.late && d < t && !x.done); });
+      if (d < t) { past = past.concat(rows); continue; }
+      if (d === t) rows = list.filter(function (x) { return x.late && !x.done; }).concat(rows);
+      groups.push([d === t ? "Today, " + dayName(d) : dayName(d), rows]);
+    }
+    if (past.length) h += '<li class="subhead foldhead"><button type="button" class="fold" data-act="fold-done" aria-expanded="' + !!S.showDone + '">' + icon("i-chev") + "Done this week (" + past.length + ")</button></li>" + (S.showDone ? past.map(taskRow).join("") : "");
+    groups.push(["Later", list.filter(function (x) { return x.day && x.day > end; })]);
+    groups.push(["Someday", list.filter(function (x) { return !x.day; })]);
+    // Only the days that hold a task; Today too only when it does.
+    groups = groups.filter(function (g) { return g[1].length; });
+    groups.forEach(function (g) { h += '<li class="subhead">' + esc(g[0]) + "</li>" + g[1].map(taskRow).join(""); });
+    h += "</ul>" + (groups.length ? "" : '<p class="lane-empty">Nothing on your list yet.</p>') + "</div>" + moreHtml("task", "tasks");
+    h += addHtml("task", "Add a task", '<input class="field" id="task-line" maxlength="90" autocomplete="off" aria-label="Add a task" placeholder="Call the plumber" /><label class="sr" for="task-day">When</label><select class="field" id="task-day">' + dayChoices(t) + "</select>");
+    // Under the person's own list, what the Assistant found: add or skip each. Tapping one shows the words it came from.
+    if (sug.length) h += '<section class="sugs" aria-labelledby="h-sugs"><h4 id="h-sugs">Found in your mail and papers <span>(' + sug.length + ')</span></h4><ul class="sug-list">' + sug.map(sugItem).join("") + "</ul></section>";
+    return h;
+  }
+
+  // Habits: up to five, one tick a day. A streak that breaks just starts again; nothing here counts what was missed.
+  function drawHabits() {
+    var hs = habits();
+    var h = headHtml("habits", "Habits", "i-sun") + '<div class="box-body"><ul class="rows" id="habits">' + hs.map(function (x) {
+      var on = isOpen("habit", x.id), edit = S.habitEdit === x.id;
+      var sub = x.streak >= 2 ? x.streak + " days in a row" : x.today ? "Done today" : x.streak === 1 ? "Done yesterday" : "Not yet today";
+      var marks = '<span class="marks" role="img" aria-label="The last 14 days">' + (x.days || []).map(function (v) { return '<i class="' + (v ? "on" : "") + '"></i>'; }).join("") + "</span>";
+      var r = '<li class="pick' + (on ? " on" : "") + '" data-row="' + esc(x.id) + '"><div class="task"><label class="tick"><input type="checkbox" data-habit="' + esc(x.id) + '"' + (x.today ? " checked" : "") + (writable() ? "" : " disabled") + ' aria-label="' + esc(plain(x.name)) + ' today" /></label>' +
+        '<button type="button" class="row-main line" data-open="habit:' + esc(x.id) + '" aria-expanded="' + on + '"><span class="t"><b>' + esc(plain(x.name)) + "</b><span>" + sub + "</span></span>" + marks + "</button></div>";
+      if (on && writable()) r += '<div class="acts-row">' + (edit ? '<label class="sr" for="habit-name">New name</label><input class="field" id="habit-name" maxlength="40" value="' + esc(plain(x.name)) + '" /><button type="button" class="btn small" data-habit-act="save">Save</button>'
+        : '<button type="button" class="btn small" data-habit-act="rename">Rename</button>') + '<button type="button" class="btn quiet small" data-habit-act="remove">Remove</button></div>';
+      return r + "</li>";
+    }).join("") + "</ul>" + (hs.length ? "" : '<p class="lane-empty">Add something you want to do most days, like Walk 20 minutes. Tick it on the days you do it.</p>') + "</div>";
+    h += hs.length < 5 ? addHtml("habit", "Add a habit", '<input class="field" id="habit-line" maxlength="40" autocomplete="off" aria-label="Add a habit" placeholder="Stretch 5 minutes" />')
+      : '<p class="fine" style="padding:6px 20px 14px">You can keep up to five habits. Remove one to add another.</p>';
+    return h;
+  }
+
+  // Projects: each a short checklist. The checklist opens beside the page; a new one starts from a starter.
+  var STARTERS = [["trip", "Trip", "Dates, travel, a place to stay, passports, packing"], ["move", "Move", "Notice, movers, your new address, internet, keys"], ["purchase", "Big purchase", "Budget, a shortlist, reviews, the warranty"], ["gifts", "Holiday gifts", "The people, a budget, a gift each, ordering in time"], ["blank", "Blank", "Start with no steps"]];
+  function projectSub(x) {
+    var n = x.next;
+    return x.archived ? "Finished " + short(x.archived) : x.doneN + " of " + x.steps.length + " done" + (n ? ". Next: " + esc(plain(n.what)) + (n.day ? ", " + esc(short(n.day)) : "") : "");
+  }
+  function drawProjects() {
+    var ps = projects(), open = ps.filter(function (x) { return !x.archived; }), fin = ps.filter(function (x) { return x.archived; });
+    var row = function (x) { return '<li class="pick' + (x.archived ? " done" : "") + '" data-row="' + esc(x.id) + '"><button type="button" class="row-main line" data-project="' + esc(x.id) + '" aria-haspopup="dialog"><span class="t"><b>' + esc(plain(x.name)) + "</b><span>" + projectSub(x) + "</span></span>" + (x.when ? '<span class="when">' + esc(short(x.when)) + "</span>" : "") + "</button></li>"; };
+    var h = headHtml("projects", "Projects", "i-flag") + '<div class="box-body"><ul class="rows" id="projlist">' + open.map(row).join("") + (fin.length ? '<li class="subhead">Finished</li>' + fin.map(row).join("") : "") + "</ul>" +
+      (ps.length ? "" : '<p class="lane-empty">No projects yet. Plan a trip, a move or a big purchase as a short checklist.</p>') + "</div>" + moreHtml("project", "projects");
+    h += '<div class="nudge" data-viewer-off>' + icon("i-flag") + "<p>Something coming up?<small>Start from a trip, a move or gifts.</small></p>" + '<button type="button" class="btn small" data-act="project-new" aria-haspopup="dialog">New project</button></div>';
+    return h;
+  }
+  // The sheet beside the page: one project's checklist, or the starters for a new one.
+  function paintSheet() {
+    var sh = S.sheet; if (!sh) return;
+    var body = "", title = "", sub = "";
+    if (sh.kind === "new") {
+      title = "New project"; sub = "Pick a starter. You can change every step.";
+      body = '<form id="project-new" autocomplete="off"><fieldset class="starters"><legend>Start from</legend>' + STARTERS.map(function (x, i) {
+        return '<label><input type="radio" name="starter" value="' + x[0] + '"' + ((sh.starter || "trip") === x[0] ? " checked" : "") + " /><b>" + x[1] + "</b><span>" + x[2] + "</span></label>";
+      }).join("") + '</fieldset><p style="margin:14px 0 6px"><label class="fine" for="proj-name">Name</label></p><input class="field" id="proj-name" maxlength="80" placeholder="Trip to Lisbon in March" />' +
+        '<p style="margin:12px 0 6px"><label class="fine" for="proj-when">When, if it has a date</label></p><input class="field" id="proj-when" type="date" />' +
+        '<div class="sheet-acts" style="margin-top:16px"><button class="btn dark" type="submit">Start the project</button></div></form>';
+    } else {
+      var p = projects().filter(function (x) { return x.id === sh.id; })[0];
+      if (!p) { closeSheet(); return; }
+      var w = writable() && !p.archived;
+      title = plain(p.name); sub = (p.when ? shortDay(p.when) + ". " : "") + (p.archived ? "Finished " + short(p.archived) + "." : p.doneN + " of " + p.steps.length + " steps done.");
+      body = '<ul class="steps" id="steps">' + p.steps.map(function (x) {
+        return '<li data-step="' + esc(x.id) + '"><div class="task' + (x.done ? " done" : "") + '"><label class="tick"><input type="checkbox" data-step-done="' + esc(x.id) + '"' + (x.done ? " checked" : "") + (w ? "" : " disabled") + ' aria-label="' + esc(plain(x.what)) + ' done" /></label>' +
+          '<div class="line"><span class="t"><b>' + esc(plain(x.what)) + "</b>" + (w ? "" : "<span>" + (x.day ? esc(shortDay(x.day)) : "No date") + "</span>") + "</span></div>" +
+          (w ? '<input class="field" type="date" data-step-day="' + esc(x.id) + '" value="' + (x.day || "") + '" aria-label="Date for ' + esc(plain(x.what)) + '" /><button type="button" class="x-btn" data-step-remove="' + esc(x.id) + '" aria-label="Remove ' + esc(plain(x.what)) + '">' + icon("i-x") + "</button>" : "") + "</div></li>";
+      }).join("") + "</ul>" + (p.steps.length ? "" : '<p class="fine">No steps yet. Add the first one.</p>');
+      if (w) body += '<form class="addline" id="step-add" autocomplete="off"><input class="field" id="step-line" maxlength="90" aria-label="Add a step" placeholder="Add a step: book the flights" /><input class="field" id="step-day" type="date" aria-label="Date for the new step" /><button class="btn small" type="submit">Add</button></form>' +
+        '<div class="sheet-acts"><button type="button" class="btn dark small" data-act="project-ask"' + (noAsk() ? " disabled" : "") + ">" + icon("i-send") + 'Suggest next steps</button><button type="button" class="btn small" data-act="project-archive">' + icon("i-check") + "Mark finished</button></div>";
+      else if (writable()) body += '<p class="fine">Finished projects keep their steps. Reopen it to change anything.</p><div class="sheet-acts"><button type="button" class="btn small" data-act="project-reopen">Reopen</button></div>';
+    }
+    $("sheet-title").textContent = title; $("sheet-sub").textContent = sub;
+    keepFocus($("sheet-body"), undemo(body));
+  }
+  var sheetFrom = null;
+  function openSheet(sh) { if (!S.sheet) sheetFrom = document.activeElement; S.sheet = sh; paintSheet(); $("sheet").hidden = false; var f = $("sheet").querySelector("#proj-name") || $("sheet").querySelector(".panel"); f.focus(); }
+  function closeSheet() {
+    if (!S.sheet) return; var was = S.sheet; S.sheet = null; $("sheet").hidden = true;
+    // Back to where the person was: the project's row, or the button that opened the sheet.
+    var back = was.id && document.querySelector('[data-project="' + was.id.replace(/"/g, '\\"') + '"]');
+    if (back) back.focus(); else if (sheetFrom && document.contains(sheetFrom)) sheetFrom.focus();
+  }
+  // Swaps a part's HTML; the focus, and what was being typed, survive.
+  var FOCUS_KEYS = ["id", "data-act", "data-open", "data-add", "data-idea", "data-date-act", "data-sub-act", "data-site-remove", "data-task", "data-task-act", "data-sug", "data-habit", "data-habit-act", "data-project", "data-step-done", "data-step-day", "data-step-remove"];
+  function keepFocus(el, html) {
+    var active = document.activeElement, key = null, typed = null;
+    if (active && el.contains(active)) {
+      key = FOCUS_KEYS.map(function (a) { return active.getAttribute(a) ? "[" + a + '="' + active.getAttribute(a).replace(/"/g, '\\"') + '"]' : ""; }).join("");
+      if (active.tagName === "INPUT" && active.type !== "checkbox" && active.type !== "date" && active.type !== "radio") typed = { v: active.value, s: active.selectionStart };
+    }
+    el.innerHTML = html;
+    if (key) { var b = el.querySelector(key); if (b) { b.focus(); if (typed && b.tagName === "INPUT") { b.value = typed.v; try { b.setSelectionRange(typed.s, typed.s); } catch (e) { } } } }
+  }
+
+  /* ── Layout: a 12 column grid, kept per person in cabinet.mine, as on the front desk ── */
+  var COLS = 12, ROW = 64, GAP = 16, FINE = (ROW + GAP) / 4, PHONE_ROWS = 3, KEY = "personal-assistant-layout@1";
+  // Desktop: the main tool first and biggest; o is the order on a phone. To-do this week, Subscriptions and Projects in the wide
+  // column, Dates, Habits and News in the narrow one: the two columns end close together whether the page is new or full.
+  // On a phone: the hero, To-do this week, Dates to handle, then the rest. A layout saved with a box the page no longer has
+  // (Meals or Job hunt, before they were dropped) keeps the rest; that box is left out.
+  // Today, the morning summary, spans the width above them all and comes first on a phone.
+  var TODAY_H = 4, DEFAULT_LAYOUT = [
+    { id: "today", x: 0, y: 0, w: 12, h: TODAY_H, o: 0 },
+    { id: "week", x: 0, y: 4, w: 7, h: 9, o: 1 }, { id: "dates", x: 7, y: 4, w: 5, h: 9, o: 2 }, { id: "habits", x: 7, y: 13, w: 5, h: 5, o: 3 },
+    { id: "subs", x: 0, y: 13, w: 7, h: 12, o: 4 }, { id: "projects", x: 0, y: 25, w: 7, h: 5, o: 5 }, { id: "news", x: 7, y: 18, w: 5, h: 8, o: 6 }
+  ];
+  var BOXES = {
+    today: { title: "Today", draw: drawToday },
+    week: { title: "To-do this week", draw: drawWeek }, dates: { title: "Dates to handle", draw: drawDates }, habits: { title: "Habits", draw: drawHabits },
+    subs: { title: "Subscriptions", draw: drawSubs }, projects: { title: "Projects", draw: drawProjects },
+    news: { title: "News", draw: drawNews }
+  };
+  /** A saved layout keeps only boxes the page has, on the grid; a box missing from it goes back where it starts. */
+  function cleanLayout(v) {
+    if (!Array.isArray(v)) return null;
+    var seen = {}, out = v.filter(function (b) { var ok = b && BOXES[b.id] && !seen[b.id] && whole(b.x) && whole(b.y) && whole(b.w) && whole(b.h) && b.w >= 1 && b.h >= 1 && b.x + b.w <= COLS && b.h <= 40; if (ok) seen[b.id] = 1; return ok; }).map(copyEntry);
+    if (!out.length) return null;
+    // A layout saved before Today existed: everything moves down one box, and Today goes on top (and first on a phone).
+    if (!seen.today) { seen.today = 1; out.forEach(function (b) { b.y += TODAY_H; if (whole(b.o)) b.o++; }); out.unshift(copyEntry(DEFAULT_LAYOUT[0])); }
+    DEFAULT_LAYOUT.forEach(function (b) { if (!seen[b.id]) out.push(copyEntry(b)); });
+    return out;
+  }
+  /** Where the boxes land: each keeps its columns, is pushed down past any box it would overlap (out of Edit layout a box
+   *  is as tall as its content; while editing it keeps at least the rows it was given), then rises into the space above it. A pinned box goes first, exactly where it was put. */
+  function placed(src, pinId) {
+    var out = [];
+    function hits(b, y, h) { return out.some(function (o) { return b.x < o.x + o.w && o.x < b.x + b.w && y < o.y + o.h && o.y < y + h; }); }
+    var boxes = shown(src || layout()).sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    boxes.forEach(function (b) { if (b.id === pinId) out.push(copyEntry(b)); });
+    boxes.forEach(function (b) {
+      if (b.id === pinId) return;
+      // Out of Edit layout the grid packs on 4px rows (FINE to a 64px row and its gap) and a box takes its content's height.
+      var fine = !S.editing && !pinId, px = S.px[b.id], h = fine ? (px ? Math.ceil((px + GAP) / 4) : b.h * FINE) : Math.max(b.h, S.need[b.id] || 0), y = fine ? b.y * FINE : b.y;
+      while (hits(b, y, h)) y++;
+      while (y > 0 && !hits(b, y - 1, h)) y--;
+      out.push({ id: b.id, x: b.x, y: y, w: b.w, h: h });
+    });
+    return out.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+  }
+
+  // A hidden box (only Today can be hidden) is left out of the grid; Edit layout brings it back. Kept per person.
+  var HIDE_KEY = "personal-assistant-hidden@1";
+  function shown(l) { return l.filter(function (b) { return !S.hidden[b.id]; }); }
+  function setHidden(id, on) {
+    S.hidden[id] = on; if (!on) delete S.hidden[id];
+    if (cab && cab.mine && typeof cab.mine.set === "function") cab.mine.set(HIDE_KEY, Object.keys(S.hidden)).catch(function () { say("That could not be kept. It comes back next time."); });
+    drawn = {}; render();
+  }
+  familyGrid({ S: S, BOXES: BOXES, DEFAULT_LAYOUT: DEFAULT_LAYOUT, COLS: COLS, ROW: ROW, GAP: GAP, KEY: KEY, paintGrid: paintGrid, paintEditbar: paintEditbar, fitBox: fitBox, placed: placed });
+  var drawn = {};
+  function placeBoxes() {
+    var grid = $("grid"), stack = phone(), spots = stack ? phoneOrder(placed()) : placed();
+    Object.keys(S.hidden).forEach(function (id) { if (boxEls[id] && boxEls[id].parentNode) boxEls[id].remove(); });
+    grid.classList.toggle("stack", stack); grid.classList.toggle("editing", S.editing); grid.classList.toggle("fine", !stack && !S.editing);
+    spots.forEach(function (s, i) {
+      var el = boxEl(s.id);
+      if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
+      el.style.gridColumn = stack ? "" : s.x + 1 + " / span " + s.w;
+      el.style.gridRow = stack ? "" : s.y + 1 + " / span " + s.h;
+      if (S.editing) { el.tabIndex = 0; el.removeAttribute("aria-labelledby"); el.setAttribute("aria-label", BOXES[s.id].title + (stack ? ". Up and down arrows move it." : ". Arrow keys move it. Shift and arrow keys change its size.")); }
+      else { el.removeAttribute("tabindex"); el.removeAttribute("aria-label"); el.setAttribute("aria-labelledby", "h-" + s.id); }
+    });
+    return spots;
+  }
+  function paintGrid() {
+    // An empty list of the person's own still shows its boxes, each saying it has nothing yet, so they can add by hand.
+    var grid = $("grid"); grid.hidden = !anything() && (S.sample || S.readFailed);
+    if (grid.hidden) return;
+    placeBoxes().forEach(function (s) { drawBox(boxEl(s.id)); });
+  }
+  /** Draws one box, only when its content changed. Where the focus was survives a redraw. */
+  function drawBox(el) {
+    var id = el.getAttribute("data-box"), stack = phone(), order = stack ? phoneOrder(placed()).map(function (s) { return s.id; }) : [];
+    var html = undemo(BOXES[id].draw()), hide = id === "today" ? '<button type="button" class="hide-box" data-act="hide-box" aria-label="Hide ' + esc(BOXES[id].title) + '">Hide</button>' : "";
+    if (S.editing && hide && !stack) html += '<div class="box-move">' + hide + "</div>";
+    if (S.editing) html += stack
+      ? '<div class="box-move">' + hide + '<button type="button" data-act="move-up" aria-label="Move ' + esc(BOXES[id].title) + ' up"' + (order[0] === id ? " disabled" : "") + '>Up</button><button type="button" data-act="move-down" aria-label="Move ' + esc(BOXES[id].title) + ' down"' + (order[order.length - 1] === id ? " disabled" : "") + ">Down</button></div>"
+      : '<span class="box-resize" title="Drag to resize" aria-hidden="true"></span>';
+    if (drawn[id] === html) { fitBox(el); return; }
+    var previousBody = el.querySelector(".box-body"), scrollTop = previousBody ? previousBody.scrollTop : 0;
+    keepFocus(el, html); drawn[id] = html;
+    fitBox(el);
+    if (scrollTop) el.querySelector(".box-body").scrollTop = scrollTop;
+  }
+  /** Preview what fits the box. Long lists can expand and scroll inside it. */
+  function fitBox(el) {
+    var id = el.getAttribute("data-box"), body = el.querySelector(".box-body"), more = el.querySelector(".box-more"), stack = phone();
+    if (!body || !el.offsetWidth) return;
+    var rows = [].slice.call(body.querySelectorAll(".rows > li"));
+    var list = rows.filter(function (r) { return r.hasAttribute("data-row") || r.parentNode.id === "stories"; });
+    var expanded = !!S.expanded[id];
+    var e = spotIn(layout(), id), room = e.h * (ROW + GAP) - GAP;
+    var others = function () { var n = 0; [].forEach.call(el.children, function (c) { if (c === body || c.hidden || c.matches(".box-resize, .box-move")) return; var cs = getComputedStyle(c); n += c.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0); }); return n; };
+    rows.forEach(function (r) { r.hidden = false; });
+    body.classList.toggle("list-expanded", expanded);
+    if (more && !expanded) {
+      // Bound the measurement loop to the rows that could fit this box.
+      var limit = stack ? PHONE_ROWS : Math.max(1, Math.floor(room / 44));
+      list.forEach(function (r, i) { r.hidden = i >= limit && !r.classList.contains("on"); });
+      bare(rows);
+      if (!stack) {
+        more.hidden = false;
+        var available = room - others();
+        for (var i = Math.min(limit, list.length) - 1; i > 0 && rowsHeight(body) > available; i--) {
+          if (list[i].classList.contains("on")) continue;
+          list[i].hidden = true;
+          bare(rows);
+        }
+      }
+    }
+    if (more) {
+      var cut = list.filter(function (r) { return r.hidden; }).length;
+      more.hidden = !cut && !expanded;
+      more.textContent = cut ? "Show " + cut + " more " + more.getAttribute(cut === 1 ? "data-one" : "data-many") : "Show less";
+      more.setAttribute("aria-expanded", String(expanded));
+    }
+    var height = rowsHeight(body), cap = parseFloat(getComputedStyle(body).maxHeight);
+    if (expanded && height > cap) {
+      body.tabIndex = 0;
+      body.setAttribute("role", "region");
+      body.setAttribute("aria-label", BOXES[id].title);
+    } else {
+      body.removeAttribute("tabindex");
+      body.removeAttribute("role");
+      body.removeAttribute("aria-label");
+    }
+    if (stack) return;
+    var px = Math.ceil(others() + (expanded ? Math.min(height, cap) : height) + 2), need = Math.ceil((px + GAP) / (ROW + GAP));
+    if ((S.need[id] || 0) !== need || S.px[id] !== px) { S.need[id] = need; S.px[id] = px; if (!drag) placeBoxes(); }
+  }
+  function bare(rows) {
+    var hasVisibleRow = false;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var row = rows[i];
+      if (row.classList.contains("subhead")) {
+        row.hidden = !hasVisibleRow && !row.classList.contains("foldhead");
+        hasVisibleRow = false;
+      } else if (!row.hidden) hasVisibleRow = true;
+    }
+  }
+
+  function startEdit() { S.editing = true; S.undo = []; S.expanded = {}; S.open = null; S.adding = null; S.habitEdit = null; render(); document.querySelector('[data-act="edit-done"]').focus(); say(phone() ? "Press Up or Down on a box to move it." : "Drag a box to move it. Pull its corner to change its size."); }
+  function doneEdit() { S.editing = false; S.undo = []; render(); var b = document.querySelector('[data-act="edit-start"]'); if (b) b.focus(); }
+  function paintEditbar() { $("editbar").hidden = !S.editing; $("undo-btn").disabled = !S.undo.length; $("show-today").hidden = !S.hidden.today; }
+
+  /* ── Rendering ────────────────────────────────────────────────────────── */
+  function render() {
+    if (S.d) syncLayout();
+    if (!S.d || !S.ready) return;
+    var a = document.activeElement, keepAsk = $("q") && a && a.id === "q";
+    // A viewer, and anyone looking at the Sample, sees no controls that would change the list.
+    document.documentElement.setAttribute("data-role", ROLE === "viewer" || S.sample ? "viewer" : "editor");
+    B.paint();
+    $("read-problem").hidden = !S.readFailed;
+    if (S.readFailed) $("read-problem-text").textContent = anything() ? "Your saved list could not be read just now. This is the last copy that loaded, and nothing was changed." : "Your saved list could not be read. Nothing was changed.";
+    $("askform").hidden = S.sample || !cab; paintHero(); paintGrid(); paintEditbar();
+    $("edit-start").hidden = !anything() || S.editing;
+    if (S.ideas) paintIdeas();
+    if (S.sheet) paintSheet();
+    if (keepAsk) $("q").focus();
+  }
+
+  /* Ideas: a few real asks, each in the box it acts on (the month in Coming up, subscriptions) and all of them in
+     the Ideas drawer. One tap asks; the answer comes in the chat. The page claims nothing. */
+  var IDEAS = {
+    month: { who: PA, title: "What needs me this month", text: "Every date and payment in the next 30 days, soonest first.",
+      ask: function () { return "From assistant/data/latest.json (run node assistant/assistant.mjs show), list everything due in the next 30 days: the dates from my papers and the subscription charges, soonest first. Keep it short, in the chat. Change nothing and send nothing."; } },
+    trim: { who: PA, title: "Which subscriptions could go", text: "The ones that went up, overlap or look unused, and what each saves in a year.",
+      now: function () { var s = subs(), up = s.list.filter(function (x) { return x.state === "up"; }).length; return s.list.length ? money(s.monthly) + " a month now" + (up ? ", " + up + " went up." : ".") : ""; },
+      ask: function () { return "Look at my subscriptions (node assistant/assistant.mjs show) and tell me which ones went up, overlap or might be unused, and what dropping each would save in a year, using the helper's numbers. Show it in the chat. Cancel nothing and send nothing."; } }
+  };
+  function paintIdeas() {
+    var why = writable() ? "" : whyNot();
+    $("ideas-body").innerHTML = undemo((why ? '<p class="fine">' + esc(why) + "</p>" : "") +
+      Object.keys(IDEAS).map(function (id) {
+        var idea = IDEAS[id], now = idea.now ? idea.now() : "";
+        return '<article class="idea" id="idea-' + id + '"><h4>' + esc(idea.title) + "</h4><p>" + esc(idea.text) + "</p>" + (now ? '<p class="today">' + esc(now) + "</p>" : "") +
+          '<div><button type="button" class="btn small" data-act="idea" data-idea="' + id + '" data-viewer-off' + (noAsk() ? " disabled" : "") + ">" + icon("i-send") + "Ask your Assistant</button></div></article>";
+      }).join(""));
+  }
+  var ideasFrom = null;
+  function openIdeas() { ideasFrom = document.activeElement; S.ideas = true; paintIdeas(); $("ideas").hidden = false; $("ideas").querySelector(".panel").focus(); }
+  function closeIdeas() { if (!S.ideas) return; S.ideas = false; $("ideas").hidden = true; if (ideasFrom && document.contains(ideasFrom)) ideasFrom.focus(); }
+
+  /* ── Presses ──────────────────────────────────────────────────────────── */
+  function rowId(t) { var li = t.closest("li[data-row]"); return li ? li.getAttribute("data-row") : ""; }
+  function find(list, id) { return list.filter(function (x) { return x.id === id; })[0] || null; }
+  // After an add, the field stays open and takes the focus again, for the next one.
+  function refocus(id) { setTimeout(function () { var el = $(id); if (el) el.focus(); }, 0); }
+  function saveHabit() {
+    var el = $("habit-name"), id = S.habitEdit; if (!el || !id) return;
+    var v = el.value.trim(); S.habitEdit = null;
+    var h = habits().filter(function (x) { return x.id === id; })[0];
+    if (!v || (h && plain(h.name) === v)) { render(); return; }
+    change("habit-rename", { id: id, name: v }, function () { say("Renamed to " + v + "."); });
+  }
+  // A cancellation: the ask goes to the chat first; only when it is there is the item marked waiting.
+  function askThenMark(text, route, id, ok) {
+    if (!canWrite()) return;
+    ask(text, ok).then(function (sent) { if (sent) change(route, { id: id }); });
+  }
+  document.addEventListener("submit", function (e) {
+    var f = e.target; e.preventDefault();
+    if (f.id === "askform") { var q = $("q").value.trim(); if (!q) return; if (noAsk()) { say(noAsk()); return; } ask(q, "Asked your Assistant. The answer comes in the chat.").then(function (ok) { if (ok) $("q").value = ""; }); return; }
+    if (f.id === "date-add") {
+      var w = $("date-what").value.trim(), d = $("date-when").value;
+      if (!w || !d) { say(!w ? "Type what is due first." : "Pick the date first."); (w ? $("date-when") : $("date-what")).focus(); return; }
+      change("date-add", { what: w, when: d }, function () { $("date-what").value = ""; $("date-when").value = ""; say("Added: " + w + ", " + short(d) + "."); refocus("date-what"); }); return;
+    }
+    if (f.id === "site-add") { var sv = $("site-line").value.trim(); if (!sv) return; change("site-add", { site: sv }, function (j) { $("site-line").value = ""; say(j.note ? "That site is already on your list." : "Added. Your News Reader reads it tomorrow morning."); refocus("site-line"); }); return; }
+    if (f.id === "task-add") { var tw = $("task-line").value.trim(), td = $("task-day").value; if (!tw) { say("Type the task first."); return; } change("task-add", { what: tw, day: td || null }, function () { $("task-line").value = ""; say("Added: " + tw + ", " + (td ? (td === today() ? "today" : shortDay(td)) : "someday") + "."); refocus("task-line"); }); return; }
+    if (f.id === "habit-add") { var hn = $("habit-line").value.trim(); if (!hn) return; change("habit-add", { name: hn }, function (j) { if ($("habit-line")) $("habit-line").value = ""; if (habits().length >= 5) S.adding = null; say(j.note ? "That is already one of your habits." : "Added. Tick it on the days you do it."); refocus("habit-line"); }); return; }
+    if (f.id === "step-add") { var sw = $("step-line").value.trim(), sd = $("step-day").value; if (!sw) { say("Type the step first."); return; } change("step-add", { project: S.sheet.id, what: sw, day: sd || null }, function () { $("step-line").value = ""; $("step-day").value = ""; $("step-line").focus(); }); return; }
+    if (f.id === "project-new") {
+      var stv = (f.querySelector('input[name="starter"]:checked') || {}).value || "blank", pn = $("proj-name").value.trim(), pw = $("proj-when").value;
+      if (stv === "blank" && !pn) { say("Name the project first."); $("proj-name").focus(); return; }
+      change("project-add", { name: pn, when: pw || null, starter: stv }, function (j) { if (j.id) { S.sheet = { kind: "project", id: j.id }; setTimeout(function () { var q = $("sheet").querySelector(".panel"); if (q) q.focus(); }, 0); } say("Project started. Tick a step when it is done, or give it a date."); });
+      return;
+    }
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.matches("[data-task]")) { var tk = t.checked; if (!writable()) { t.checked = !tk; say(whyNot()); return; } change("task-done", { id: t.getAttribute("data-task"), undo: !tk }); return; }
+    if (t.matches("[data-habit]")) { var hk = t.checked; if (!writable()) { t.checked = !hk; say(whyNot()); return; } change("habit-tick", { id: t.getAttribute("data-habit"), on: hk }); return; }
+    if (t.matches("[data-task-day]")) { var tid = rowId(t), dv = t.value; change("task-move", { id: tid, day: dv || null }, function () { say("Moved to " + (dv ? (dv === today() ? "today" : shortDay(dv)) : "someday") + "."); }); return; }
+    if (t.matches("[data-step-done]")) { var sk2 = t.checked; change("step-done", { project: S.sheet.id, id: t.getAttribute("data-step-done"), undo: !sk2 }); return; }
+    if (t.matches("[data-step-day]")) { change("step-date", { project: S.sheet.id, id: t.getAttribute("data-step-day"), day: t.value || null }); return; }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (S.ideas || S.sheet) {
+      if (e.key === "Escape") { if (S.sheet) closeSheet(); else closeIdeas(); return; }
+      if (e.target.id === "habit-name") return;
+      if (e.key !== "Tab") return;
+      var P = S.sheet ? $("sheet") : $("ideas");
+      trapTab(e, P, [].slice.call(P.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled])")).filter(function (x) { return x.offsetParent && !(x.type === "radio" && !x.checked); }));
+      return;
+    }
+    if (e.target.id === "habit-name") { if (e.key === "Enter") { e.preventDefault(); saveHabit(); } else if (e.key === "Escape") { S.habitEdit = null; render(); } return; }
+    var af = e.target.closest && e.target.closest("[data-add-form]");
+    if (af && e.key === "Escape") { closeAdd(af.getAttribute("data-add-form")); return; }
+    var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (S.editing && !drag && ARROWS[e.key] && document.activeElement && document.activeElement.matches("#grid > .box")) { e.preventDefault(); keyMove(document.activeElement, ARROWS[e.key], e.shiftKey); return; }
+    if (e.key === "Escape" && S.open) { var was = S.open; S.open = null; render(); var b = document.querySelector('[data-open="' + was.replace(/"/g, '\\"') + '"]'); if (b) b.focus(); }
+  });
+  /* See an example: the made-up household, shown read only over the empty page. Nothing is written, and the
+     person's own (empty) page comes back with Back to my page. */
+  function startPeek() {
+    var embedded = function () { return JSON.parse($("paper-sample").textContent); };
+    var got = S.example ? Promise.resolve(S.example) : read(APP + "/data/EXAMPLE-latest.json").then(function (x) { return okList(x) ? x : embedded(); }, embedded);
+    got.then(function (x) {
+      S.peek = true; S.own = S.d; S.d = x; S.sample = true; S.open = null; S.adding = null; drawn = {};
+      render(); window.scrollTo(0, 0); var b = document.querySelector('[data-act="peek-end"]'); if (b) b.focus();
+    }, function () { say("The example did not open. Try again."); });
+  }
+  function endPeek() {
+    if (!S.peek) return;
+    S.peek = false; S.sample = false; S.d = S.own || emptyList(); S.own = null; S.open = null; drawn = {};
+    render(); load(); var b = document.querySelector('[data-act="peek"]'); if (b) b.focus();
+  }
+  function closeAdd(key) { S.adding = null; render(); var b = document.querySelector('[data-add="' + key + '"]'); if (b) b.focus(); }
+  document.addEventListener("click", function (e) {
+    if (S.editing && e.target.closest("#grid") && !e.target.closest(".box-move")) return;
+    var t = e.target;
+    var jp = t.closest("[data-jump]");
+    if (jp) {
+      e.preventDefault(); var to = boxEls[jp.getAttribute("data-jump")]; if (!to || !to.isConnected) return;
+      to.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      var hd = $("h-" + jp.getAttribute("data-jump")); if (hd) hd.focus({ preventScroll: true });
+      return;
+    }
+    var ad = t.closest("[data-add]");
+    if (ad) { if (!canWrite()) return; var key = ad.getAttribute("data-add"); S.adding = key; render(); var ff = document.querySelector('[data-add-form="' + key + '"] .field'); if (ff) ff.focus(); return; }
+    var ac = t.closest("[data-add-cancel]"); if (ac) { closeAdd(ac.closest("[data-add-form]").getAttribute("data-add-form")); return; }
+    var op = t.closest("[data-open]");
+    if (op) { var k = op.getAttribute("data-open"); S.open = S.open === k ? null : k; render(); return; }
+    var da = t.closest("[data-date-act]");
+    if (da) {
+      var id = rowId(da), a = da.getAttribute("data-date-act"), d = find(dates(), id); if (!d) return;
+      if (a === "done") change("date-done", { id: id }, function () { S.open = null; say(plain(d.what) + ": done."); });
+      else if (a === "undo") change("date-done", { id: id, undo: true }, function () { say(plain(d.what) + " is back on the list."); });
+      else if (a === "move") { var v = da.parentNode.querySelector("[data-when]").value; if (!v || v === d.when) { say("Pick the new date first."); return; } change("date-edit", { id: id, when: v }, function () { say(plain(d.what) + " moved to " + short(v) + "."); }); }
+      else if (a === "remove") change("date-remove", { id: id }, function () { S.open = null; say("Removed " + plain(d.what) + "."); });
+      return;
+    }
+    var sa = t.closest("[data-sub-act]");
+    if (sa) {
+      var sid = rowId(sa), sk = sa.getAttribute("data-sub-act"), x = find(subs().list, sid); if (!x) return;
+      if (sk === "keep") change("sub-mark", { id: sid, kind: "keep" }, function () { S.open = null; say("Kept " + plain(x.name) + " at " + money(x.amount) + "."); });
+      else if (sk === "ignore") change("sub-mark", { id: sid, kind: "ignore" }, function () { S.open = null; say(plain(x.name) + " no longer counts in your total."); });
+      else if (sk === "back") change("sub-mark", { id: sid, kind: "" }, function () { say(plain(x.name) + " is back on the list."); });
+      else if (sk === "unask") change("sub-asked", { id: sid, cancel: true }, function () { say("Request taken back. Close the card in the chat too, so it is not sent by mistake."); });
+      else if (sk === "cancel") askThenMark("Help me cancel " + plain(x.name) + " (" + money(x.amount) + " " + every(x) + ", " + sid + " in my subscriptions). Find how to cancel it, and if it is done by email, draft the email for me to approve. Send nothing without my OK.", "sub-asked", sid, "In the chat. Nothing is sent until you approve it there.");
+      return;
+    }
+    var pj = t.closest("[data-project]"); if (pj) { openSheet({ kind: "project", id: pj.getAttribute("data-project") }); return; }
+    var ta = t.closest("[data-task-act]"); if (ta) { var tid2 = rowId(ta), tx = find(todo(), tid2); if (tx) change("task-remove", { id: tid2 }, function () { S.open = null; say("Removed " + plain(tx.what) + "."); }); return; }
+    var sg = t.closest("[data-sug]");
+    if (sg) { var sid2 = rowId(sg), acc = sg.getAttribute("data-sug") === "accept", sx = find(todo(), sid2); if (sx) change(acc ? "task-accept" : "task-dismiss", { id: sid2 }, function () { say(acc ? plain(sx.what) + " is on your list." : "Left it out. It will not be suggested again."); }); return; }
+    var ha = t.closest("[data-habit-act]");
+    if (ha) {
+      var hid = rowId(ha), hk2 = ha.getAttribute("data-habit-act"), hx = find(habits(), hid); if (!hx) return;
+      if (hk2 === "rename") { S.habitEdit = hid; render(); var hn2 = $("habit-name"); if (hn2) { hn2.focus(); hn2.select(); } }
+      else if (hk2 === "save") saveHabit();
+      else if (hk2 === "remove") change("habit-remove", { id: hid }, function () { S.open = null; S.habitEdit = null; say("Removed " + plain(hx.name) + " from your habits."); });
+      return;
+    }
+    var srm = t.closest("[data-step-remove]"); if (srm) { change("step-remove", { project: S.sheet.id, id: srm.getAttribute("data-step-remove") }); return; }
+    var sr = t.closest("[data-site-remove]"); if (sr) { var host = sr.getAttribute("data-site-remove"); change("site-remove", { id: host }, function () { say("Removed " + host + " from your news sites."); }); return; }
+    var b = t.closest("[data-act]"); if (!b) return;
+    var act = b.getAttribute("data-act");
+    if (act === "sheet-close") { if (e.target === b || b.tagName === "BUTTON") closeSheet(); return; }
+    if (act === "project-new") { if (!canWrite()) return; openSheet({ kind: "new" }); return; }
+    if (act === "project-archive" || act === "project-reopen") { var pid = S.sheet && S.sheet.id; change("project-archive", { id: pid, undo: act === "project-reopen" }, function () { say(act === "project-reopen" ? "Reopened. You can change its steps again." : "Well done. It moves to Finished."); }); return; }
+    if (act === "project-ask") {
+      var pp = find(projects(), S.sheet && S.sheet.id); if (!pp || noAsk()) { if (noAsk()) say(noAsk()); return; }
+      ask("Suggest the next 3 steps for my project \"" + plain(pp.name) + "\" (" + pp.id + (pp.when ? ", on " + pp.when : "") + "). It has these steps now: " + pp.steps.map(function (x) { return plain(x.what) + (x.done ? " (done)" : ""); }).join("; ") + ". Show them in the chat, short. Add only the ones I agree to, with node assistant/assistant.mjs step-add " + pp.id + " \"<step>\" and --day YYYY-MM-DD when it has a date. Send nothing.", "Asked your Assistant. The steps come in the chat.");
+      return;
+    }
+    if (act === "ideas-close") { if (e.target === b || b.tagName === "BUTTON") closeIdeas(); return; }
+    if (act === "ideas") { openIdeas(); return; }
+    if (act === "idea") { var idea = IDEAS[b.getAttribute("data-idea")]; if (!idea) return; if (noAsk()) { say(noAsk()); return; } closeIdeas(); ask(idea.ask(), "Asked. The answer comes in the chat.", idea.who); return; }
+    if (act === "fold-done") { S.showDone = !S.showDone; render(); return; }
+    if (act === "more-rows") { var box = b.closest(".box").getAttribute("data-box"); S.expanded[box] = !S.expanded[box]; fitBox(boxEls[box]); return; }
+    if (act === "own") {
+      if (!cab) { say("Open this in Cabinet to start your own page."); return; }
+      if (ROLE === "viewer") { say("Only the cabinet's owner and editors can start your own."); return; }
+      S.sample = false; post("start", {}).then(function (j) { if (!j) { S.sample = true; } render(); });
+      return;
+    }
+    if (act === "retry-data") { load(); return; }
+    if (act === "peek") { startPeek(); return; }
+    if (act === "peek-end") { endPeek(); return; }
+    if (act === "statements") { change("statements", {}, function (j) { say(j.note ? "Read your statements: " + j.note + "." : "Read your statements."); }); return; }
+    if (noAsk() && ["papers", "read-news", "first"].indexOf(act) >= 0) { say(noAsk()); return; }
+    if (act === "papers") { ask("Read the new papers in the papers folder, find the dates that matter, and add them through the helper. When a paper asks me to do something, suggest it as a task with its words quoted. Tell me what you added in the chat.", "Your Assistant is reading your papers. The answer comes in the chat."); return; }
+    if (act === "read-news") { ask("Read my news sites now and write this morning's edition through the helper. Tell me the headlines in the chat.", "Your News Reader is reading your news sites. The stories show here when it is done.", NR); return; }
+    if (act === "first") { ask("Set me up: ask me at most three short questions (my name, who lives with me, and the currency I pay in), then read my papers and statements folders.", "Your Assistant asks you a few questions in the chat.", PA); return; }
+    if (act === "edit-start") { startEdit(); return; }
+    if (act === "edit-done") { doneEdit(); return; }
+    if (act === "undo") { if (S.undo.length) { S.layout = S.undo.pop(); saveLayout(); paintGrid(); paintEditbar(); } return; }
+    if (act === "write-summary") { writeNow(); return; }
+    if (act === "hide-box") { var hb = b.closest(".box").getAttribute("data-box"); setHidden(hb, true); say(BOXES[hb].title + " is hidden. Press Show " + BOXES[hb].title + " to bring it back."); var sb = $("show-" + hb); if (sb) sb.focus(); return; }
+    if (act === "show-box") { var shb = b.getAttribute("data-box-id"); setHidden(shb, false); say(BOXES[shb].title + " is back."); return; }
+    if (act === "reset-layout") { if (S.hidden.today) setHidden("today", false); changeLayout(copyLayout(DEFAULT_LAYOUT)); say("Back to the original layout. Press Undo to get yours back."); return; }
+    if (act === "move-up" || act === "move-down") { var bx = b.closest(".box").getAttribute("data-box"); moveInStack(bx, act === "move-up" ? -1 : 1); var again = boxEls[bx].querySelector('[data-act="' + act + '"]'); if (again && !again.disabled) again.focus(); else boxEls[bx].focus(); return; }
+  });
+  (PHONE.addEventListener ? PHONE.addEventListener.bind(PHONE, "change") : PHONE.addListener.bind(PHONE))(function () { drawn = {}; render(); });
+
+  /* ── Start ────────────────────────────────────────────────────────────── */
+  function read(path) {
+    if (cab) return cab.files.read(path).then(function (t) { return typeof t === "string" ? JSON.parse(t) : t; });
+    var url = path.indexOf(APP + "/") === 0 ? path.slice(APP.length + 1) : "../" + path;
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("not-found"); return r.json(); });
+  }
+  var loadN = 0;
+  function emptyList() { return { settings: {}, dates: [], subs: { list: [] }, news: { sites: [], stories: [] }, todo: [], habits: [], projects: [] }; }
+  // The same test the helper makes: a list is an object whose lists are lists of items.
+  function okList(l) {
+    var rows = function (v) { return v == null || (Array.isArray(v) && v.every(function (x) { return x && typeof x === "object" && !Array.isArray(x); })); };
+    var obj = function (v) { return v == null || (typeof v === "object" && !Array.isArray(v)); };
+    return !!l && typeof l === "object" && !Array.isArray(l) && ["dates", "todo", "projects", "habits"].every(function (k) { return rows(l[k]); }) &&
+      ["person", "settings", "subs", "news"].every(function (k) { return obj(l[k]); }) && (!l.subs || rows(l.subs.list)) && (!l.news || (rows(l.news.sites) && rows(l.news.stories)));
+  }
+  /** The saved list: undefined when there is none yet; throws when it is there but cannot be read. */
+  function readLatest() {
+    var path = APP + "/data/latest.json";
+    if (!cab) return read(path).then(function (l) { if (!okList(l)) throw new Error("damaged"); return l; }, function () { return undefined; });
+    return cab.files.read(path).then(function (t) { return typeof t === "string" ? JSON.parse(t) : t; }, function (e) {
+      if (e && e.code === "not-found") return undefined;
+      if (!e || e.code !== "too-big") throw e || new Error("unavailable");
+      // A long list passes the bridge's 2 MiB text limit. Cabinet also serves this app's own files to its page.
+      return fetch("data/latest.json", { credentials: "same-origin", cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("unavailable"); return r.json(); });
+    }).then(function (l) { if (l !== undefined && !okList(l)) throw new Error("damaged"); return l; });
+  }
+  function load() {
+    // While the person looks at the example, their own list is read again when they leave it.
+    if (S.peek) return Promise.resolve();
+    // Browsers can open the sample as a local file but cannot fetch its sibling JSON.
+    if (!cab && location.protocol === "file:") {
+      S.d = JSON.parse($("paper-sample").textContent);
+      S.ready = S.sample = true;
+      render();
+      return Promise.resolve();
+    }
+    if (cab && cab.mine && cab.mine.get && cab.mine.get("personal-assistant-own@1") === true) updateState.ownView = true;
+    var n = ++loadN;
+    return readLatest().then(function (l) {
+      if (n !== loadN) return;
+      S.readFailed = false;
+      if (l !== undefined) { S.d = l; S.sample = false; return; }
+      return read(APP + "/data/EXAMPLE-latest.json").then(function (x) { if (n === loadN) { S.d = x; S.sample = true; } }, function () { if (n === loadN) { S.d = emptyList(); S.sample = false; } });
+    }, function () {
+      if (n !== loadN) return;
+      // The saved list is there but could not be read (half written, damaged, Cabinet busy). What is on screen stays:
+      // the last good copy, or nothing yet. Never the example, and nothing can be saved over the file from here.
+      S.readFailed = true;
+      if (!S.d || S.sample) { S.d = emptyList(); S.sample = false; }
+    }).then(function () {
+      if (n !== loadN) return;
+      S.ready = true; render();
+      // A new day changes what is due and what is late: count again, once.
+      if (cab && !S.sample && !S.readFailed && !S.refreshed && ROLE !== "viewer" && S.d.asOf && (S.d.asOf !== localToday() || !st().today)) { S.refreshed = true; post("refresh", {}, true).then(function (j) { if (j) render(); }); }
+    });
+  }
+  // The agents write through the helper; the page follows the file, unless the person is in the middle of something.
+  function quiet() { var a = document.activeElement; return !S.busy && !S.editing && !drag && !S.adding && !S.habitEdit && !(a && a.tagName === "INPUT" && a.type !== "checkbox" && a.value); }
+  function refresh() { if (quiet()) load(); }
+  if (!cab) { load(); return; }
+  (cab.ready || Promise.resolve()).then(function () {
+    if (cab.mine && typeof cab.mine.get === "function") { try { S.layout = cleanLayout(cab.mine.get(KEY)); } catch (e) { S.layout = null; } }
+    try { var hid = cab.mine && cab.mine.get ? cab.mine.get(HIDE_KEY) : null; if (Array.isArray(hid)) hid.forEach(function (id) { if (id === "today") S.hidden[id] = true; }); } catch (e) { }
+    var copied = cleanLayout(savedCopy()); if (copied) { S.layout = copied; toSave = { layout: copied }; flushLayout(); } else keepCopy(undefined);
+    return cab.here().then(function (h) { HERE = h || {}; ROLE = HERE.role || "owner"; if (HERE.appPath) APP = HERE.appPath; }, function () { }).then(load).then(function () {
+      B.observe(cab);
+      cab.files.onChange(APP + "/data", refresh);
+    });
+  });
+})();
+</script>
+</body>
+</html>

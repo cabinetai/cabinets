@@ -11,7 +11,7 @@ order: 1
 ---
 # Keto HQ
 
-A specialty cabinet for running a ketogenic protocol. Installs standalone or alongside Personal OS — if `personal-os/health/` exists, Keto HQ reads labs, weight, and workouts from it and stays in lane on diet.
+A specialty cabinet for running a ketogenic protocol.
 
 > **Open the [[macro-day/index|🥑 Macro Day]] first.** Full-screen Liquid Glass dashboard — three big macro dials (net carbs / protein / fat) showing today's intake against your target, today's meals with macro breakdowns, weight + ketone + carb sparklines, and a quick-add row to log common meals in two taps.
 
@@ -31,17 +31,6 @@ A specialty cabinet for running a ketogenic protocol. Installs standalone or alo
 
 - **Keto Coach** — weekly brief, adherence review, stall diagnostics, adjustments, electrolyte floor (sodium / potassium / magnesium).
 - **Meal Architect** — meal rotation, macro-hit planning, pantry staples, grocery lists.
-
-## Plugs into Personal OS
-
-When `personal-os/health/` is present:
-
-- Reads labs (fasting glucose, A1c, triglycerides, HDL, LDL, ApoB, uric acid, electrolytes) for interpretation.
-- Reads `wearables/` for weight, HRV, workouts.
-- Defers protocol-independent advice to Personal OS agents (Longevity Physician reads labs, Strength Coach programs training). Keto HQ only adds keto-specific lenses.
-- Writes its weekly brief both locally and as a cross-posted summary to `personal-os/health/briefs/keto-week-YYYY-WW.md` so the Care Coordinator can see it.
-
-Standalone mode: just use the local `logs/` and let Keto HQ drive its own briefs.
 
 ## Goals the protocol can serve
 

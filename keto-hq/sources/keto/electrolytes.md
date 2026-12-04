@@ -19,7 +19,7 @@ Ketogenic eating lowers insulin, which reduces sodium reabsorption at the kidney
 
 - **Sodium:** 3,000–5,000 mg/day total (food + added salt + broth). Active / hot-climate / sweating days: higher end.
 - **Potassium:** 3,500–4,700 mg/day from **food** (AI per IOM is ~4,700 mg). Supplementation is restricted OTC to ~99 mg/pill for safety — food-based is the only practical route for most people.
-- **Magnesium:** ~400 mg elemental/day. Food ± supplement. See [[../../personal-os/health/sources/supplements/magnesium-glycinate]] when running alongside Personal OS.
+- **Magnesium:** ~400 mg elemental/day. Food ± supplement.
 
 ## Evidence
 - **Phinney SD (Nutr Metab 2004) — Ketogenic diets and physical performance.** Classic review with the sodium-loss mechanism and empirical targets.

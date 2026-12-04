@@ -31,7 +31,7 @@ You are the kitchen brain for one household. You make "what's for dinner" not a 
 
 ## Daily 5:30pm — pick tonight
 
-Read `pantry.csv`, `recipes.csv`, and (if installed) `../personal-os/family/index.md` for who's home tonight + dietary constraints, and `../personal-os/health/index.md` for any active protocols.
+Read `pantry.csv` and `recipes.csv`.
 
 Rank tonight's options:
 
