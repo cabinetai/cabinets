@@ -29,6 +29,8 @@ function amountForms(n) {
   if (whole) out.push(commas(i), i);
   return out;
 }
+/** The amount stands as its own number in the quote, not as part of a bigger one: 50 is not in 150.00. */
+const showsAmount = (q, form) => new RegExp(`(?<![\\d.,])${form.replace(/[.,]/g, "\\$&")}(?![\\d]|[.,]\\d)`).test(q);
 /**
  * The quote check: the words are in the file, word for word (spaces and curly quotes aside), and they show the amount.
  * Returns { path, quote } cleaned, or { error }.
@@ -44,7 +46,7 @@ function checkQuote(root, given, amount, label) {
   if (!q) return { error: `${label}: give the line with the amount, copied from ${rel}.` };
   if (q.split(" ").length > 30) return { error: `${label}: the quote is over 30 words. Quote the line with the amount.` };
   if (!flat(text).includes(flat(q))) return { error: `${label}: these words are not in ${rel}: "${q.slice(0, 80)}". Copy the line exactly.` };
-  if (!amountForms(amount).some((f) => q.includes(f))) return { error: `${label}: the quote does not show the amount ${Number(amount).toFixed(2)}. Quote the line that says it.` };
+  if (!amountForms(amount).some((f) => showsAmount(q, f))) return { error: `${label}: the quote does not show the amount ${Number(amount).toFixed(2)}. Quote the line that says it.` };
   return { path: rel, quote: q };
 }
 

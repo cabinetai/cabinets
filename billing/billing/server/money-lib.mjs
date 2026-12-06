@@ -45,7 +45,7 @@ const HARSH = /\b(legal|lawyers?|attorneys?|solicitors?|court|sue|lawsuit|collec
 const DASH = /[–—]| - /;
 const SYMBOL = { "$": "USD", "€": "EUR", "£": "GBP", "₪": "ILS" };
 
-export const iso = (d) => { const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+const iso = (d) => { const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 export const today = () => iso(new Date());
 const utc = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
 export const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 86400000);
@@ -62,7 +62,7 @@ export function longDate(day, ref) {
   const d = new Date(utc(day));
   return d.toLocaleDateString("en-US", Object.assign({ month: "long", day: "numeric", timeZone: "UTC" }, ref && ref.slice(0, 4) !== day.slice(0, 4) ? { year: "numeric" } : {}));
 }
-export const weekday = (day) => new Date(utc(day)).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+const weekday = (day) => new Date(utc(day)).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max || 160);
 export const slug = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
 
@@ -82,7 +82,7 @@ export const hasList = () => fs.existsSync(FILE);
 export const relFile = () => path.relative(root, FILE).split(path.sep).join("/");
 
 // Where an invoice stands on `day`. One word, used by the page, the agent and the drafts.
-export function stateOf(inv, day) {
+function stateOf(inv, day) {
   if (inv.paid) return "paid";
   if (inv.dispute) return "disputed";
   if (inv.noChase) return "quiet";
@@ -99,7 +99,7 @@ function toneOf(inv, day) {
 function bucketOf(late) { return late <= 0 ? "notDue" : late <= 30 ? "d1to30" : late <= 60 ? "d31to60" : "over60"; }
 
 // The helper's own reminder: short, specific, polite. Number, amount, due date, how to pay.
-export function reminder(inv, business, day) {
+function reminder(inv, business, day) {
   const tone = toneOf(inv, day), late = daysBetween(inv.due, day), amt = money(inv.amount, inv.currency), due = longDate(inv.due, day);
   const first = line(inv.contact, 60).split(" ")[0];
   const pay = inv.payLink ? `You can pay here: ${inv.payLink}` : business && business.pay ? `How to pay: ${business.pay}` : "The payment details are on the invoice.";
@@ -199,7 +199,7 @@ function buildDrafts(list, invoiceIds, problems) {
 // Sums in cents, one line per currency, largest first. Money that is still owed counts whether or not it is chased,
 // but what is not chased (disputed, or the owner said don't chase) is held apart: it is in `outstanding` and in
 // `notChased`, never in `overdue` or the ageing buckets, so "overdue" is only money a reminder can go out for.
-export function totals(invoices) {
+function totals(invoices) {
   const by = {};
   for (const inv of invoices) {
     if (inv.state === "paid") continue;
@@ -215,7 +215,7 @@ export function totals(invoices) {
 }
 // The numbers behind the Paid and Clients boxes: money in by week and by month, and how each client pays.
 // Weeks start on Monday. A payment with no known day is counted in no week. Money in is in one currency (`cur`).
-export function stats(invoices, now, cur) {
+function stats(invoices, now, cur) {
   const monday = addDays(now, -((new Date(utc(now)).getUTCDay() + 6) % 7));
   const weeks = Array.from({ length: 8 }, (_, i) => ({ start: addDays(monday, (i - 7) * 7), amount: 0, count: 0 }));
   const month = now.slice(0, 7), prev = new Date(Date.UTC(+now.slice(0, 4), +now.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
@@ -252,7 +252,7 @@ export function saveYear(built, y, year, now) {
   return yearCsv(Object.assign({}, y, { byKind: byKind(built.bills, built.receipts, year, now, y.currency) }), root);
 }
 // Builds and writes, or returns what is wrong.
-export function save(given, now = today()) {
+function save(given, now = today()) {
   const { l, problems } = build(given, now);
   if (problems.length) return { problems };
   return { latest: commit(l) };
@@ -333,7 +333,7 @@ export function setAsked(l, id, who, cancel, on = today()) {
   inv.asked = { on, by: who };
   return { note: `${inv.number}: waiting for the owner's OK in the chat` };
 }
-export function whyNot(inv, day) {
+function whyNot(inv, day) {
   const st = stateOf(inv, day);
   if (st === "paid") return `${inv.number} was paid${inv.paid.on ? " on " + inv.paid.on : ""}. There is nothing to chase.`;
   if (st === "disputed") return `${inv.client} disputes ${inv.number}${inv.dispute.why ? ` (${inv.dispute.why})` : ""}. A reminder would make it worse: the owner settles the dispute first, then puts it back on the list.`;
