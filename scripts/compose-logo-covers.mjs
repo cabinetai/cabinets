@@ -27,8 +27,6 @@ const LOGOS = {
   'gmail-inbox': app('logos/gmail.svg'),
   'google-calendar-week': app('logos/google-calendar.svg'),
   'microsoft-365-brief': app('logos/microsoft-365.svg'),
-  'notion-library': app('logos/notion.svg'),
-  'notion-project-status': app('logos/notion.svg'),
   'obsidian-kb': icon('siObsidian'),
   'sharepoint-bid-room': app('logos/sharepoint.svg'),
   'sharepoint-policy-desk': app('logos/sharepoint.svg'),

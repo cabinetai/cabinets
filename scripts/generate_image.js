@@ -101,8 +101,6 @@ const CABINET_ICONS = {
   'gmail-inbox':              { object: 'an open envelope standing upright in a small letter tray', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'google-calendar-week':     { object: 'a desk flip-calendar block with one page mid-turn', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'microsoft-365-brief':      { object: 'a four-pane window tile leaning against a small stack of documents', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
-  'notion-library':           { object: 'a small bookshelf of cube compartments, each holding one tiny book', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
-  'notion-project-status':    { object: 'a small easel holding a page with three progress bars of different lengths', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'obsidian-kb':              { object: 'a faceted gemstone on a stand with three small notes linked to it by thin threads', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'sharepoint-week':          { object: 'a round table with four document tiles arranged evenly around its center', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'teams-digest':             { object: 'two overlapping speech bubbles of different sizes on a small stand', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
