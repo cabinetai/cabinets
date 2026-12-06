@@ -86,6 +86,7 @@ const CABINET_ICONS = {
   // ─── Wooden lifestyle templates ──────────────────────────────────────────────
   'family-hq':                { object: 'a small toy house with a pitched roof, round chimney, and a tiny front door', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'food-diary':               { object: 'an open journal with a small apple resting on its pages and a pencil beside it', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
+  'billing':                  { object: 'a small wooden cash box with its lid open and a shallow tray inside holding a few folded green banknotes and a short stack of gold coins', bgHex: '#BCDDD3', bgName: 'soft jade' },
   'freelance-desk':           { object: 'a tiny desk with a slim laptop, a small desk lamp, and one coffee cup', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'good-morning':             { object: 'a rising sun with carved rays peeking over a steaming coffee cup', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'job-hunt':                 { object: 'a briefcase with a magnifying glass leaning against its side', bgHex: '#F2E8D5', bgName: 'soft warm cream' },

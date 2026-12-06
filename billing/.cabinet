@@ -1,0 +1,33 @@
+schemaVersion: 1
+id: billing
+name: Money Drawer
+kind: root
+version: 0.2.1
+description: Invoice each job, chase who owes you, keep your bills and receipts, and see what is left each month.
+entry: index.md
+domain: Finance
+app: billing
+
+# What this cabinet connects to. References only: accounts and keys never appear here.
+# Gmail is the one it needs: invoices, replies, bills and receipts all arrive there.
+connectors:
+  - id: gmail
+    need: better-with
+    access: [read, send]
+    why: Finds invoices, replies, bills and receipts, and sends invoices and reminders you approve.
+    usedBy: [agents/billing-assistant, agents/bookkeeper, jobs/morning-check, jobs/evening-receipts]
+  - id: google-drive
+    need: better-with
+    access: [read]
+    why: Reads receipts and bills you keep in a Drive folder. It never changes a file.
+    usedBy: [agents/billing-assistant, agents/bookkeeper, jobs/morning-check, jobs/evening-receipts]
+
+prompts:
+  - text: Who owes me money right now?
+  - text: Invoice the job I just finished
+  - text: Which bills are due this week?
+    connector: gmail
+  - text: Find this month's receipts in my email
+    connector: gmail
+  - text: How much did I make last month after costs?
+  - text: Make the reminder to my most overdue client warmer
