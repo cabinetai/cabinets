@@ -565,7 +565,7 @@
     // A meeting transcript names the app it was recorded in ("from"); Teams comes from Cabinet, Meet carries its own
     // icon here because the Idea Keeper reads its transcripts as files, not through a connection.
     var from = kind === "meeting" && s && s.from ? String(s.from).toLowerCase() : "";
-    if (/meet/.test(from)) return '<span class="stile app" title="Google Meet"><img src="' + MEET_LOGO.meet + '" alt="Google Meet" /></span>';
+    if (/\bmeet\b/.test(from)) return '<span class="stile app" title="Google Meet"><img src="' + MEET_LOGO.meet + '" alt="Google Meet" /></span>';
     var app = s && (s.app === "microsoft-teams" || /teams/.test(from)) ? ["microsoft-teams", "Microsoft Teams"] : KIND_APP[kind], c = app && B.conn(app[0]), logo = c && typeof c.logo === "string" && /^data:image\//.test(c.logo) ? c.logo : "";
     if (logo) return '<span class="stile app" title="' + esc(app[1]) + '"><img src="' + esc(logo) + '" alt="' + esc(app[1]) + '" /></span>';
     return '<span class="stile" aria-hidden="true">' + icon(KIND_ICON[kind] || "i-note") + "</span>";
@@ -1275,7 +1275,10 @@
         var t2 = $("note-text");
         // Refused or not sent: the words go back, unless someone has started the next note.
         if (!ok) { if (t2 && !t2.value.trim()) { t2.value = text; S.noteDraft = text; } return; }
-        S.noteDraft = t2 ? t2.value : ""; paintPage.last = null; paintPage();
+        // The popup may have closed meanwhile: its draft is then already kept in S.noteDraft.
+        if (t2) S.noteDraft = t2.value; paintPage.last = null; paintPage();
+        // A save started from the Add note button leaves focus on a button the repaint replaced: back to the box.
+        if (S.noteOpen && !$("note-form").contains(document.activeElement)) { var t3 = $("note-text"); if (t3) t3.focus(); }
         say(sess().phase === "writing" ? "Added face down. The next person can write." : "Note added.");
       });
       return;
