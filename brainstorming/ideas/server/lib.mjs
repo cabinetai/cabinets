@@ -113,7 +113,7 @@ export function segments(src, l) {
     return msgs.filter((m) => m && typeof m.text === "string").map((m) => ({ text: slackText(m.text), who: (m.user_profile && (m.user_profile.real_name || m.user_profile.display_name)) || m.user_name || null, at: m.ts ? new Date(parseFloat(m.ts) * 1000).toISOString() : src.when }));
   }
   if (src.kind === "meeting") {
-    // A transcript as Zoom saves it: WEBVTT cues, each "start --> end" then "Name: what they said".
+    // A WebVTT transcript, as meeting apps save it: cues, each "start --> end" then "Name: what they said".
     const out = [], start = Date.parse(src.when);
     for (const block of raw.replace(/\r/g, "").split(/\n{2,}/)) {
       const lines = block.split("\n"), t = lines.findIndex((x) => x.includes("-->"));
@@ -123,7 +123,7 @@ export function segments(src, l) {
       out.push({ text: m ? m[2] : body, who: m ? m[1].trim() : null, at: new Date(start + (off || 0)).toISOString(), cue: off });
     }
     if (out.length || raw.includes("-->")) return out;
-    // A .txt transcript as Zoom saves it from the meeting: "[Name] 10:01:40" then what they said. Times count from the first.
+    // A .txt transcript as some meeting apps save it: "[Name] 10:01:40" then what they said. Times count from the first.
     let first = null;
     for (const block of raw.replace(/\r/g, "").split(/\n\s*\n/)) {
       const lines = block.trim().split("\n"), h = /^\[([^\]]{1,60})\]\s+(\d{1,2}:\d\d(?::\d\d)?)\s*$/.exec(lines[0].trim());
