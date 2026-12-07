@@ -1,0 +1,40 @@
+id: daily-pull
+name: Daily supporters pull
+enabled: true
+schedule: 0 9 * * *
+provider: claude-code
+adapterType: claude_local
+adapterConfig:
+  model: sonnet
+ownerAgent: launch-desk
+agentSlug: launch-desk
+timeout: 1200
+prompt: |-
+  Bring Launch Supporters up to date and draft a launch message for everyone new.
+
+  Your working directory is the cabinet root. Your persona holds the rules.
+
+  1. Read `setup.md`. If **Your name**, **What you are launching** or **Words that mark a
+     post as about it** is still a hint in brackets, write `daily/<today, YYYY-MM-DD>.md`
+     with one line saying which answers are missing and that the Launch Desk asks for them
+     in a chat, then stop.
+  2. Run `node scripts/x-pull.mjs` and read the JSON it prints.
+     - `skipped`: note the warning and stop the X part.
+     - `refused` (above the cap in setup.md): note the estimate. Never add `--yes` on a
+       scheduled run.
+     - A rate limit, or something the owner turned off: note it and go on.
+  3. Run `node scripts/ingest.mjs` and read its JSON.
+  4. For every page in `needs_dm`, write a draft under `## Launch DM`, following your
+     persona. At most 25 drafts per run, highest influence first; the rest wait for
+     tomorrow. Then run `node scripts/ingest.mjs` once more so their stage moves to
+     Outreach Drafted.
+  5. Write `daily/<today, YYYY-MM-DD>.md`, under 250 words:
+     - Warnings, only if there are any.
+     - New since yesterday: name, tier, what they did (their words, shortened), with a link
+       to their page.
+     - Drafts written today, and how many still wait.
+     - Counts by stage and by tier, and what this pull cost (`estimated_dollars`).
+     If nothing new came in and there were no warnings, write no file.
+  6. Never send, post, like, reply or follow.
+
+  Finish in one or two plain sentences: who is new, and what the pull cost.
