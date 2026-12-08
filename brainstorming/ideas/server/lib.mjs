@@ -168,8 +168,6 @@ function judged(o, where, problems) {
 export function build(given) {
   const g = given || {}, problems = [];
   const l = { company: line(g.company, 80), updated: g.updated || null, sources: [], ideas: [], groups: [], actions: [], session: null, sessions: [] };
-  // The example as the page showed it, saved on its first change: the page still asks no agent about it.
-  if (g.fromPage && isExample(g)) l.fromPage = true;
   const seen = new Set(), uniq = (kind, id) => { const k = kind + ":" + id; if (seen.has(k)) return false; seen.add(k); return true; };
   const bad = (name) => `${name}: the id must be lower case letters, numbers and hyphens, 3 to 60 long, and used once`;
 
@@ -424,18 +422,7 @@ export function propose(cur, inc) {
 /* ── What the team does by hand. Each returns { latest, message } or throws { status, message } ── */
 const no = (status, message) => Object.assign(new Error(message), { status });
 const SORT_WORDS = { keep: "kept", park: "parked", not: "marked not an idea" };
-/** The first save on the example the page shows: that example, with its days as shown, becomes the board on disk, and
-    the save lands on it. A board that is already there is never written over. */
-function example(l) {
-  if (fs.existsSync(FILE) && fs.statSync(FILE).size) return { latest: current(), note: "unchanged" };
-  if (!isExample(l)) throw no(400, "Only the example is saved this way.");
-  const built = build(Object.assign({}, l, { fromPage: true }));
-  if (built.problems.length) throw no(409, "The example could not be saved: " + built.problems.slice(0, 3).join("; "));
-  return { latest: commit(built.l) };
-}
-
 export function apply(route, b, by) {
-  if (route === "example") return example(b.latest);
   const cur = current(), who = line(by || "you", 60), now = new Date().toISOString();
   // On the example, what a person makes by hand is theirs: it stays when every example item goes. The example's own
   // story is written by its [DEMO] people, so it is never marked.

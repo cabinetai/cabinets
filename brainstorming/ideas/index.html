@@ -449,9 +449,9 @@
     running: false, moving: "", editNote: "", propNames: {}, renameSG: "", noteDraft: "", noteOpen: false };
   var SAMPLE = JSON.parse($("sample-data").textContent);
 
-  function canWrite() { return !!cab && ROLE !== "viewer"; }
+  function canWrite() { return !!cab && !S.sample && ROLE !== "viewer"; }
   /** Why the Idea Keeper can't be asked from here, or "" when it can. */
-  function noAsk() { return S.sample || S.fromPage ? "This is the sample. Connect your own first, then press Update now." : !cab ? "Open this in Cabinet to ask the Idea Keeper." : ROLE === "viewer" ? "Only the owner and editors can ask the Idea Keeper." : ""; }
+  function noAsk() { return S.sample ? "This is the sample. Connect your own first, then press Update now." : !cab ? "Open this in Cabinet to ask the Idea Keeper." : ROLE === "viewer" ? "Only the owner and editors can ask the Idea Keeper." : ""; }
   /** Only what the team made by hand on the example (marked own), every example item gone: the same as the helper's
       ownPart, so the person's own view never changes when the routine drops the example on disk. */
   function ownPart(l) {
@@ -489,7 +489,7 @@
     S.updated = S.exampleData ? null : l.updated || null;
     apply(S.ownView && S.exampleData ? ownPart(l) : l);
   }
-  function apply(l) { S.fromPage = !!l.fromPage; S.company = l.company || ""; ["sources", "ideas", "groups", "actions", "sessions"].forEach(function (k) { S[k] = Array.isArray(l[k]) ? l[k] : []; }); S.session = l.session && typeof l.session === "object" ? l.session : null; }
+  function apply(l) { S.company = l.company || ""; ["sources", "ideas", "groups", "actions", "sessions"].forEach(function (k) { S[k] = Array.isArray(l[k]) ? l[k] : []; }); S.session = l.session && typeof l.session === "object" ? l.session : null; }
   /* The sample's days are written for the week of its anchor; they move to this week, and nothing lands after now. */
   function useSample() {
     var shift = between(SAMPLE.anchor || monday(today()), monday(today())), now = Date.now();
@@ -501,9 +501,8 @@
     (l.actions || []).forEach(function (a) { a.due = day(a.due); a.doneOn = day(a.doneOn); if (a.quote) a.quote.at = time(a.quote.at); });
     (l.sessions || []).forEach(function (s) { s.on = time(s.on); (s.notes || []).forEach(function (n) { n.at = time(n.at); }); });
     if (l.session) { l.session.startedAt = time(l.session.startedAt); (l.session.notes || []).forEach(function (n) { n.at = time(n.at); }); if (l.session.proposal) l.session.proposal.at = time(l.session.proposal.at); if (l.session.timer) l.session.timer.endsAt = null; }
-    S.sample = true; SHOWN = l; apply(l);
+    S.sample = true; apply(l);
   }
-  var SHOWN = null;
 
   var sayTimer, undoFn = null;
   function say(text, undo, label) {
@@ -529,9 +528,7 @@
   var queue = Promise.resolve();
   function post(route, body) {
     if (!canWrite()) return Promise.resolve(false);
-    // The first save on the example stores the example as shown, as the board on disk, then lands on it.
-    var r = queue.then(function () { return !S.sample ? true : send("example", { latest: SHOWN }).then(function (j) { if (j && j.latest) take(j.latest); return !!j; }); })
-      .then(function (ok) { return ok ? send(route, body) : null; }).then(function (j) { if (j && j.latest) { take(j.latest); return true; } return false; });
+    var r = queue.then(function () { return send(route, body); }).then(function (j) { if (j && j.latest) { take(j.latest); return true; } return false; });
     queue = r.catch(function () { });
     return r;
   }
@@ -1070,7 +1067,7 @@
       h += '<section class="sheet"><form class="start" id="start-form"><label class="wide">What is the session about<input class="field" name="title" maxlength="100" required placeholder="Spring line: making repairs easy"' + (w ? "" : " disabled") + ' /></label>' +
         '<label class="wide">The question everyone answers<input class="field" name="prompt" maxlength="200" placeholder="How might we make a repair easier than a return?"' + (w ? "" : " disabled") + ' /></label>' +
         '<div class="nums wide"><label>Minutes to write<input class="field" type="number" name="minutes" min="1" max="60" value="5"' + (w ? "" : " disabled") + ' /></label><label>Dots each<input class="field" type="number" name="dots" min="1" max="10" value="3"' + (w ? "" : " disabled") + " /></label></div>" +
-        '<div class="acts"><button type="submit" class="btn primary"' + (w ? "" : " disabled") + ">" + icon("i-play") + "Start the session</button>" + (last ? '<p class="fine">Last session: ' + esc(last.title) + ", " + esc(dshort(localDay(last.on))) + ". Its ideas are in the backlog.</p>" : "") + (!w ? '<p class="fine">' + esc(!cab ? "This is the sample. Press Update now to bring in your own." : "Only the owner and editors run a session.") + "</p>" : "") + "</div></form></section>";
+        '<div class="acts"><button type="submit" class="btn primary"' + (w ? "" : " disabled") + ">" + icon("i-play") + "Start the session</button>" + (last ? '<p class="fine">Last session: ' + esc(last.title) + ", " + esc(dshort(localDay(last.on))) + ". Its ideas are in the backlog.</p>" : "") + (!w ? '<p class="fine">' + esc(S.sample ? "This is the sample. Press Update now to bring in your own." : "Only the owner and editors run a session.") + "</p>" : "") + "</div></form></section>";
       return h;
     }
     var left = timeLeft(s), running = !!(s.timer && s.timer.endsAt), up = left <= 0;
