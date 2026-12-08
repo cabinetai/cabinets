@@ -1,5 +1,6 @@
 // Brainstorming's own server: what the team does by hand on the page.
 //   GET  /ping
+//   POST /example { latest }                the example the page shows, saved as the board before its first change
 //   POST /sort    { id, action, into? }       keep, park, not, new, merge (into another idea), unmerge
 //   POST /idea    { id, text }                an idea's name, in the team's words; an agent never replaces it
 //   POST /theme   { action, id?, name?, idea?, to? }   a group of the backlog: add, rename, or move an idea into it
@@ -17,7 +18,7 @@ import { apply } from "./lib.mjs";
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
 const LIMIT = 64 * 1024;
-const ROUTES = ["/sort", "/log", "/unlog", "/idea", "/theme", "/place", "/item", "/session", "/note", "/timer", "/vote", "/group"];
+const ROUTES = ["/example", "/sort", "/log", "/unlog", "/idea", "/theme", "/place", "/item", "/session", "/note", "/timer", "/vote", "/group"];
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 function who(req) {
