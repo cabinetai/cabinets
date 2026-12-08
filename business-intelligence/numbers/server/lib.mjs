@@ -418,12 +418,9 @@ export function build(given = current()) {
 
   // Goals: this month so far against the goal, at the pace the month has run.
   const m0 = asOf.slice(0, 8) + "01", dim = new Date(Date.UTC(+asOf.slice(0, 4), +asOf.slice(5, 7), 0)).getUTCDate(), ran = +asOf.slice(8, 10);
-  out.month = { from: m0, to: asOf, days: dim, ran };
-  out.goalsView = st.goals.filter((g) => METRIC[g.metric]).map((g) => {
-    const actual = value(F, g.metric, [m0, asOf], null, null), ratio = METRIC[g.metric].unit === "ratio" || g.metric === "average";
-    const pace = ratio ? g.target : round2(g.target * ran / dim), good = METRIC[g.metric].good === "up" ? actual >= pace : actual <= pace;
-    return { id: g.id, metric: g.metric, target: g.target, actual, pace, status: good ? "on track" : "behind", share: g.target ? Math.round(actual / g.target * 100) : 0, by: g.by, on: g.on, hand: !!g.hand };
-  });
+  // Every number's month so far, so a goal added later on the example the page showed has its number too.
+  out.month = { from: m0, to: asOf, days: dim, ran, actual: Object.fromEntries(METRICS.map((m) => [m.id, value(F, m.id, [m0, asOf], null, null)])) };
+  out.goalsView = goalsView(st.goals, out.month);
 
   // Notes: an Analyst's explanation of a move, with the export lines it rests on. A line that changed marks it out of date.
   out.notesView = st.notes.map((n) => {
@@ -437,6 +434,34 @@ export function build(given = current()) {
   out.digestsView = st.digests.map((dg) => digestView(F, dg, st.company, files)).sort((a, b) => b.week.localeCompare(a.week));
   out.rows = {}; for (const id of used) if (F.rows[id]) out.rows[id] = F.rows[id];
   return { l: out, problems, facts: F };
+}
+
+function goalsView(goals, month) {
+  return goals.filter((g) => METRIC[g.metric]).map((g) => {
+    const actual = month.actual[g.metric] || 0, ratio = METRIC[g.metric].unit === "ratio" || g.metric === "average";
+    const pace = ratio ? g.target : round2(g.target * month.ran / month.days), good = METRIC[g.metric].good === "up" ? actual >= pace : actual <= pace;
+    return { id: g.id, metric: g.metric, target: g.target, actual, pace, status: good ? "on track" : "behind", share: g.target ? Math.round(actual / g.target * 100) : 0, by: g.by, on: g.on, hand: !!g.hand };
+  });
+}
+
+/* The example as the page showed it (fromPage): its numbers came with the page, not from files, so they are kept as
+   they are, and only what a person changes by hand (goals, a mismatch explained, a digest's decision) is laid on them. */
+function shown(base, st) {
+  const out = Object.assign({}, base, st, { updated: new Date().toISOString() });
+  out.goalsView = goalsView(st.goals, base.month);
+  if (base.recon) out.recon = Object.assign({}, base.recon, { explained: st.checks[base.recon.id] || null });
+  out.digestsView = st.digests.map((dg) => { const v = (base.digestsView || []).find((x) => x.id === dg.id); return v && Object.assign({}, v, dg, { changes: v.changes }); }).filter(Boolean);
+  for (const v of out.digestsView) v.body = digestText(v);
+  return out;
+}
+/** The first save on the example the page shows stores it, with its days as shown, as the numbers on disk. A file that
+    is already there is never written over. */
+function example(l) {
+  if (fs.existsSync(FILE) && fs.statSync(FILE).size) return { latest: current(), note: "unchanged" };
+  if (!l || !isExample(l) || !l.metrics || !l.month || !l.month.actual) throw no(400, "Only the example is saved this way.");
+  const out = Object.assign({}, l, state(l), { fromPage: true });
+  delete out.sample; delete out.note;
+  return { latest: commit(shown(out, state(out))) };
 }
 
 /** A digest's week runs Monday to Sunday. Each change is a number (and maybe one segment of it), that week against the week before. */
@@ -561,7 +586,9 @@ export function merge(cur, inc) {
 
 /* ── What the owner does by hand. Each returns { latest, message } or throws { status, message } ── */
 export function apply(route, b, by) {
-  const cur = state(current()), who = line(by || "you", 60), now = new Date().toISOString();
+  if (route === "example") return example(b.latest);
+  const base = current(), fixed = !!base.fromPage && isExample(base), view = () => fixed ? shown(base, cur) : build(cur).l;
+  const cur = state(base), who = line(by || "you", 60), now = new Date().toISOString();
   let message;
   if (route === "build") message = `${who} read the exports again`;
   else if (route === "goal") {
@@ -577,7 +604,7 @@ export function apply(route, b, by) {
       message = `${who} set a goal`;
     }
   } else if (route === "check") {
-    const built = build(cur).l;
+    const built = view();
     if (!built.recon || built.recon.id !== b.id) throw no(404, "That mismatch is not here any more. Reload and try again.");
     if (b.action === "reopen") { if (!cur.checks[b.id]) throw no(409, "That mismatch is not marked explained."); delete cur.checks[b.id]; message = `${who} reopened a mismatch`; }
     else if (b.action === "explained") {
@@ -597,11 +624,11 @@ export function apply(route, b, by) {
       const t = line(b.text, 400);
       if (!t) throw no(400, "The decision needs words.");
       if (t.length > 240) throw no(400, "Keep the decision to 240 characters.");
-      if (t === d.decision) return { latest: build(cur).l, note: "unchanged" };
+      if (t === d.decision) return { latest: view(), note: "unchanged" };
       d.decision = t; d.decisionBy = who; message = `${who} edited the digest's decision`;
     } else throw no(400, "That is not something a digest can do.");
   } else throw no(404, "Not found.");
-  return { latest: save(cur).l, message };
+  return { latest: fixed ? commit(view()) : save(cur).l, message };
 }
 
 /* ── The Numbers Analyst's commands. Every one prints JSON ── */
