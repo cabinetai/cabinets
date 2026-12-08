@@ -8,8 +8,8 @@ How the Stock Scout finds an opportunity. Follow the steps in order, every run. 
 not to find something every day. It is to be right about when there is something.
 
 The method has two halves. **The engine counts.** It reads the market, finds every stock
-that fits a setup, works out the buy zone, the stop and the target, and tests each setup on
-the past. That is arithmetic, and a model gets arithmetic wrong. **You judge.** You decide
+that fits a setup, works out the buy zone, the stop and the target, and replays each setup
+over the past to rule out the ones that did worse than no reason. That is arithmetic, and a model gets arithmetic wrong. **You judge.** You decide
 which candidate deserves a person's attention, what the news changes, and when the right
 answer is "nothing today". You never do the engine's sums again, and you never change its
 numbers.
@@ -54,14 +54,13 @@ is usually the right answer.
 
 Read `candidates.json`. If it has a `problem`, prices could not be fetched: make no call
 today and say so in `nothing`. Each item is a stock that fits one of the five setups today, from
-the list, the day's movers, or a wider list of about 100 large US stocks. It
-carries:
+the list or a wider list of about 100 large US stocks. It carries:
 
 - `setup`, and the numbers built for it: `buy`, `stop`, `target`, and `pay` (how far the
   target is against how far the stop is, from the top of the zone).
 - `notes`: what the engine saw, with the numbers.
 - `spoilers`: reasons to pass that the engine could decide. An empty list means none.
-- `verdict`: how this setup has done on the past, in a market like today's (step 3).
+- `verdict`: whether this setup was ruled out on the past, in a market like today's (step 3).
 - `facts`: the stock's trend, averages, RSI, usual daily move, and its strength against
   the market (`rs`: its return minus the fund's over 1, 3 and 6 months).
 
@@ -72,24 +71,27 @@ you think the engine missed something, say so in your closing summary. Do not ca
 Leave out at once every candidate with anything in `spoilers`. If one of them is a stock
 the person would be tempted by, it goes in `passed` with the reason.
 
-## Step 3. Trust a setup only as far as its record
+## Step 3. Never call a setup the record rules out
 
 `setups.json` replays every setup over the saved charts: each day as if it were today, each
 candidate then followed to its stop or its target, exactly as your own calls are scored.
-The `verdict` on a candidate comes from there:
+Each setup is set beside a call made for no reason on any day (`any`). The `verdict` on a
+candidate comes from there:
 
 | Verdict | Meaning | What you may do |
 |---|---|---|
-| `pays` | At least 30 finished calls, and an average result clearly above a call made for no reason | Call it, at conviction 2 at most |
-| `unproven` | Too few finished calls to say | Call it at conviction 1 only, and at most one such call a day |
 | `fails` | At least 30 finished calls, and an average result under a call made for no reason | Never call it. If it is tempting, it goes in `passed` |
+| `unproven` | Everything else: too few finished calls, or a result no worse than no reason | Call it if it survives steps 5 and 6. The record has not ruled it out, and that is all it says |
 
 `verdictFrom` says whether the verdict is for today's stance (`stance`) or, when that slice
 is too small, for the whole record (`overall`).
 
-Keep the record in proportion. It covers about 14 months and 100 large companies, in one
-stretch of one market. A verdict of `pays` means "not contradicted yet". It does not mean
-the setup will pay next month. Say this whenever you quote the record.
+Keep the record in proportion. It is small and it leans one way. It covers about 14 months
+of about 100 companies, picked in November 2026 because they are large today: the
+companies that shrank, were bought or failed in those months are not in it, so every setup
+looks better there than it would have looked at the time. That is why the record can rule
+a setup out, but never in. No verdict says a setup works. Say this whenever you quote the
+record.
 
 Conviction 3 is not available yet. It opens for a setup only when your own scorecard
 (`score.bySetup` in `outcomes.json`) shows 20 or more finished calls of that setup with an
@@ -137,7 +139,7 @@ read the last 60 rows of `candles/<SYMBOL>.1d.json` and check that the picture m
 
 From the candidates that are left, pick the ones you would put in front of the person. Prefer:
 
-- a better verdict, then a higher `pay`;
+- a higher `pay`;
 - strength against the market (`rs` above zero over three and six months);
 - a stock from the list (`from` is `list`) over one the person may never have heard of;
 - different industries. Never two calls from the same industry on one day: they rise and
@@ -155,13 +157,6 @@ trade**:
   `calendar.json` or the headlines when it matters, and say when the company reports.
 - **Does the chart agree with the numbers?** Look at the candles. A "breakout" that has
   already given back half its move, a "turn" on a day that closed near its low: pass.
-- **What does the rule record say?** If a chart rule flagged the stock (`signals.json`),
-  read that rule in `record.json` under `rules.<id>.h["10"]`. With 20 or more cases (`n`)
-  and an average move (`avg`) under the same measure for any day (`anyAvg`), count it
-  against the call. `bySym.<SYMBOL>` says how the rule did on this one stock (`n` and
-  `avg` only): under 20 cases it is a hint, not a finding.
-- **Crowded short.** `short.daysToCover` of five or more cuts both ways. It helps only
-  after the stock has already turned up.
 
 If the case against is as strong as the case for, pass. Each tempting candidate you pass
 on goes in `passed`, with the reason in one or two plain sentences. This is where the
@@ -171,8 +166,10 @@ person learns the most.
 
 | Conviction | When |
 |---|---|
-| 2, good | The verdict is `pays`, the market is not against you, the stock is stronger than the market, and your case against it found nothing |
-| 1, worth a look | Everything else that survived: an unproven setup, a market against you, or a real doubt. Say what the doubt is |
+| 2, good | The market is not against you, the stock is stronger than the market (`rs` above zero over three and six months), and your case against it found nothing |
+| 1, worth a look | Everything else that survived: a market against you, a stock no stronger than the market, or a real doubt. Say what the doubt is |
+
+The record never raises a conviction. It is too thin to.
 
 ## Step 7. Say what it rests on
 
@@ -180,7 +177,8 @@ person learns the most.
 
 - The setup's record from `setups.json`, for today's stance when `verdictFrom` is
   `stance`: how many finished calls, the average result in units of the risk taken, and
-  the same for a call made for no reason (`any`). Always with the caution from step 3.
+  the same for a call made for no reason (`any`). Always with the caution from step 3:
+  it shows the setup was not ruled out, not that it works.
 - Your own scorecard for this setup, when `score.bySetup` has finished calls.
 - Anything you checked outside the files, with its source.
 
@@ -189,7 +187,7 @@ person learns the most.
 After you write the file, run `node app/engine/refresh.mjs`, then
 `node app/engine/check-calls.mjs`. It holds the file against everything above that can be
 counted: each call is a candidate with its numbers copied and no spoiler, the number of
-calls fits the stance, no setup fails, conviction fits the verdict. It prints `OK` for each
+calls fits the stance, no setup fails, conviction is 1 or 2. It prints `OK` for each
 call or the problem in a plain sentence. A call with a problem is fixed or removed, and the
 check is run again, until it ends with "All in order."
 

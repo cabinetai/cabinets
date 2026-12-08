@@ -220,7 +220,7 @@
     if (hit && Date.now() - hit.at < 120000) return Promise.resolve(hit.list);
     const keep = (c) => { const list = c.map((r) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] })); candleCache[sym] = { at: Date.now(), list }; return list; };
     const fromFile = () => readJson(candleFile(sym)).then((j) => { if (!j || !j.c) throw new Error("none"); return keep(j.c); });
-    return live ? engine("/candles?sym=" + encodeURIComponent(sym) + "&frame=1d").then((j) => { if (!arr(j.c).length) throw new Error("none"); return keep(j.c); }).catch(fromFile) : fromFile();
+    return live ? engine("/candles?sym=" + encodeURIComponent(sym)).then((j) => { if (!arr(j.c).length) throw new Error("none"); return keep(j.c); }).catch(fromFile) : fromFile();
   }
   // A file that failed to load keeps what the page already had: a refresh half-written is not a reason to go blank.
   function loadData() {
@@ -337,10 +337,19 @@
     labels[0][2] = Math.min(labels[0][2], labels[1][2] - 14); labels[2][2] = Math.max(labels[2][2], labels[1][2] + 14);
     labels.forEach((l) => { g.fillStyle = l[1]; g.fillText(l[0], plot + 7, clamp(l[2], 8, h - 8)); });
   }
+  // Before the first refresh there are no candles: the box says so instead of staying blank.
+  function noChart(cv) {
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    cv.width = w * dpr; cv.height = h * dpr;
+    const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    g.fillStyle = css("--muted"); g.font = "13px " + css("--font"); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("The chart appears after the first price refresh.", w / 2, h / 2);
+  }
   function paintMinis() {
     document.querySelectorAll("canvas[data-mini]").forEach((cv) => {
       const o = findOpp(cv.dataset.mini);
-      if (o) getCandles(o.sym).then((list) => drawMini(cv, list, o), () => {});
+      if (o) getCandles(o.sym).then((list) => drawMini(cv, list, o), () => noChart(cv));
     });
   }
 
@@ -359,8 +368,9 @@
       <form class="askrow" data-ask="${esc(o.id)}"><input type="text" maxlength="400" autocomplete="off" aria-label="Ask the Stock Scout about ${esc(o.sym)}" placeholder="Ask the Stock Scout about ${esc(o.sym)}" /><button class="btn primary" type="submit">${icon("chat")}Ask</button></form></article>`;
   }
   function allowNote() {
-    if (live || !D.market) return "";
-    if (needsAllow) return `<div class="note info">${icon("info")}<div class="grow"><b>Turn on live prices.</b> Press Allow in the bar above this page. Prices then update while this page is open, for free. Until then you see the prices saved ${esc(ago(D.market.at))}.</div></div>`;
+    if (live) return "";
+    if (needsAllow) return `<div class="note info">${icon("info")}<div class="grow"><b>Turn on live prices.</b> Press Allow in the bar above this page. Prices then update while this page is open, for free. ${D.market ? `Until then you see the prices saved ${esc(ago(D.market.at))}.` : "Until then the page has no prices: none come with this cabinet."}</div></div>`;
+    if (!D.market) return "";
     return Date.now() - Date.parse(D.market.at) > 36e5 ? `<div class="note">${icon("warn")}<div class="grow">These prices were saved ${esc(ago(D.market.at))}.</div></div>` : "";
   }
   function lede() {

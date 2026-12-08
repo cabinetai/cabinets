@@ -184,7 +184,7 @@ export function broken(call, { atr, reports, day }) {
  * the day; `recentHigh` is the highest high of the 20 days before it (today's own high is
  * the move itself, not a ceiling). Bad news and the rule's record stay with the Scout.
  */
-export function spoilers(found, { facts: f, recentHigh, reports, day }) {
+function spoilers(found, { facts: f, recentHigh, reports, day }) {
   const top = found.buy[1], room = top - found.stop, out = broken(found, { atr: f.atr, reports, day });
   if (f.close > f.ema20 + 2 * f.atr)
     out.push({ rule: "stretched", text: `The price (${f.close}) is ${r1((f.close - f.ema20) / f.atr)} usual daily moves above its 20-day average (${f.ema20}), more than two.` });

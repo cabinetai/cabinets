@@ -1,10 +1,10 @@
 // The setups run over charts, two ways. Today: which stocks fit a setup on their newest
 // candle (candidates.json). The past: every day of the saved candles as if it were today,
 // each candidate then followed as a call of the Scout is (setups.json), so a person can see
-// whether a setup has earned their trust. It costs no AI.
+// whether a setup has done worse than no reason at all. It costs no AI.
 
 import { avgVolume, nyDay, nyMinute, NY_CLOSE } from "./indicators.mjs";
-import { series, factsAt } from "./signals.mjs";
+import { series, factsAt } from "./facts.mjs";
 import { STANCES, regime } from "./market.mjs";
 import { SETUPS, WARMUP, detect, anyDay } from "./setups.mjs";
 import { outcome, tally, FOLLOW_DAYS } from "./calls.mjs";
@@ -13,7 +13,7 @@ import { verdictOf, verdictFor } from "./verdict.mjs";
 // The method's floor for a stock worth a call: its price, and the shares it trades on a usual day.
 const MIN_PRICE = 5, MIN_VOLUME = 500000;
 // The order of a verdict in today's candidates.
-const BEST_FIRST = ["pays", "unproven", "fails"];
+const BEST_FIRST = ["unproven", "fails"];
 
 /**
  * The full days of a saved chart, `fetchedAt` being when it was fetched. A newest candle

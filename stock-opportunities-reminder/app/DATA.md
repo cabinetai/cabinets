@@ -1,7 +1,9 @@
 # The app's files
 
 What `app/engine/refresh.mjs` writes into `app/data/`, and what the Stock Scout writes.
-Times are ISO strings in UTC unless a field says otherwise.
+Nothing in `app/data/` is kept in git (`data/.gitignore`): a new cabinet starts with the
+folder empty, and its first refresh fills it. Times are ISO strings in UTC unless a field
+says otherwise.
 Symbols are written the way Yahoo Finance writes them: `NVDA`, `BRK.B`, `^VIX`.
 
 | File | Written by | What |
@@ -10,17 +12,13 @@ Symbols are written the way Yahoo Finance writes them: `NVDA`, `BRK.B`, `^VIX`.
 | `data/candidates.json` | refresh | The stocks that fit one of the method's five setups today, with their numbers, the reasons to pass and their setup's verdict |
 | `data/setups.json` | refresh | Each setup's record and its verdict: the same detectors replayed over the saved candles, every candidate followed as a call is |
 | `data/reports.json` | refresh | When each US company's earnings report trades, from seven weekdays back to eight ahead |
-| `data/universe.json` | refresh | Two years of daily candles for the wider list, about 100 large US stocks (`engine/lib/universe.mjs`). Only the engine reads it. Not kept in git: the first refresh fetches it |
+| `data/universe.json` | refresh | Two years of daily candles for the wider list, about 100 large US stocks (`engine/lib/universe.mjs`). Only the engine reads it |
 | `data/candles/<SYMBOL>.1d.json` | refresh | Two years of daily candles. In the file name, any character other than a letter, digit, dot or hyphen becomes `_` (`^VIX` is `_VIX`) |
-| `data/signals.json` | refresh | What the rules flagged, newest first, three weeks |
-| `data/record.json` | refresh | Each rule's record on the list, over the saved daily candles |
 | `data/outcomes.json` | refresh | Where each of the Scout's calls stands, and the scorecard |
-| `data/movers.json` | refresh | Gainers, losers and the busiest US stocks. Rows worth a look carry `facts` |
-| `data/calendar.json` | refresh | Earnings and US economic news |
+| `data/calendar.json` | refresh | Earnings for the next eight weekdays |
 | `data/news.json` | refresh | Headlines by symbol. Each has `title`, `link`, `at` and `site`, the host the link leads to |
-| `data/short.json` | refresh | Short interest by symbol, each with the `source` that reported it |
 | `data/status.json` | refresh | The last run: when, how long, what failed, and what each source last did |
-| `data/refresh.lock` | refresh | Present while a refresh runs, so two never run at once. Not kept in git |
+| `data/refresh.lock` | refresh | Present while a refresh runs, so two never run at once |
 | `../opportunities/YYYY-MM-DD.json` | The Stock Scout | One day's calls. At the cabinet's root, outside this folder |
 
 "The list" in this file is the fixed starter list in `engine/refresh.mjs`: the two index
@@ -71,9 +69,8 @@ What it checks, beyond the `problems` of `data/outcomes.json` (below):
 - The file names a stance, and holds no more calls than the stance allows: three when it is
   `with-you`, two when `mixed`, one when `against-you`. The stance is the harsher of the
   file's and the engine's `regime.stance` in `market.json`, when that is of the same day.
-- `conviction` is 1 or 2. It is 1 for a setup whose verdict under that stance is
-  `unproven`, and a day holds at most one such call. 3 is accepted once `score.bySetup`
-  in `outcomes.json` has 20 finished calls of the setup with an `avgR` above zero.
+- `conviction` is 1 or 2. 3 is accepted once `score.bySetup` in `outcomes.json` has 20
+  finished calls of the setup with an `avgR` above zero.
 
 ## data/market.json
 
@@ -100,8 +97,7 @@ The values below show the shape. They are not today's prices.
       "spark": [151.2, 151.4],
       "facts": { "close": 150.96, "ema20": 171.3, "sma50": 189.2, "sma200": 176.4, "rsi": 21.1, "atr": 9.8, "atrPercent": 6.5, "rvol": 1.4, "high52": 219.0, "low52": 101.2, "fromHigh": -31.1, "trend": "down",
                  "rs": { "m1": -12.4, "m3": -20.1, "m6": 3.2 }, "ten": { "stock": -9.6, "market": -4.8 } },
-      "earnings": { "date": "2026-11-25", "when": "after the close" },
-      "short": { "asOf": "10/30/2026", "shares": 279579505, "avgVolume": 99940095, "daysToCover": 2.8, "source": "FINRA" }
+      "earnings": { "date": "2026-11-25", "when": "after the close" }
     }
   }
 }
@@ -135,8 +131,7 @@ The values below show the shape. They are not today's prices.
   Above zero, it beat the market. A value is null while the history is shorter than that.
 - `facts.ten`: the last 10 trading days, the symbol's move beside the fund's, in percent.
   Null with under 10 days of history.
-- `earnings` and `short` appear when known. `short.asOf` is month/day/year. `short.source` is
-  `FINRA` or `Nasdaq`: FINRA's terms ask that it is named beside its numbers.
+- `earnings` appears when a report is due within seven days.
 
 ## data/candles/<SYMBOL>.1d.json
 
@@ -149,30 +144,12 @@ Each row is `[time in seconds, open, high, low, close, volume]`, oldest first. D
 session the last row is today so far. `source` is `Yahoo Finance` or `Nasdaq`.
 `kind` is the source's word for what it is (`EQUITY`, `ETF`, `INDEX`).
 There is one file for every listed symbol, the S&P 500 fund, every stock the Scout called,
-the day's movers that carry `facts`, and every stock in `candidates.json`. A mover's or a
-candidate's file is removed once it leaves the lists.
-
-## data/signals.json
-
-```json
-{ "schema": "reminder/signals@1", "at": "2026-11-19T13:31:53Z",
-  "items": [ { "id": "TSLA:bullFlag:2026-11-19", "sym": "TSLA", "name": "Tesla", "kind": "chart", "rule": "bullFlag", "side": "long",
-               "text": "Ran up 17.7% and has rested for 3 days on lighter volume. A close above 404.4 is the trigger.",
-               "level": 404.4, "price": 383.72, "day": "2026-11-19", "at": "2026-11-19T13:31:53Z" } ] }
-```
-
-- `day` is the New York date of the candle the signal was read from. Before the open that
-  is yesterday.
-- `kind`: `chart` (a rule fired) or `earnings` (a report is due within a week).
-- `rule`: a rule id from `engine/lib/signals.mjs`, or `earnings`.
-- `side`: `long`, `short` or `both`. `at` is when it was first seen.
-- An id is the symbol, the rule and `day`. It never repeats, so a signal is listed once
-  however many times, and on however many days, the refresh reads that candle.
+and every stock in `candidates.json`. A candidate's file is removed once it leaves the list.
 
 ## data/candidates.json
 
 The five setups of `playbooks/method.md`, looked for in code (`engine/lib/setups.mjs`) on
-the list's US stocks, the movers that carry `facts` and the wider list. Rebuilt on a full
+the list's US stocks and the wider list. Rebuilt on a full
 refresh, when older than six hours, and whenever `setups.json` is rebuilt.
 
 ```json
@@ -198,7 +175,7 @@ refresh, when older than six hours, and whenever `setups.json` is rebuilt.
   candidates of the same day were already saved, which stay. `check-calls.mjs` reports a
   day's file that holds a call beside a `problem`. The file is built again on the next refresh.
 - A stock whose own chart ends before `asOf` could not be fetched again and is left out.
-- `from`: `list`, `movers` or `universe`, the first of the three places the stock was found.
+- `from`: `list` or `universe`, the first of the two places the stock was found.
 - `setup`: one of the method's five names. A stock that fits two setups is listed twice.
 - `buy`, `stop`, `target`: built as the method's step 4 describes for each setup. `pay` is
   the target's distance from the top of the zone divided by the stop's distance from it. The stop is one and a half
@@ -209,19 +186,18 @@ refresh, when older than six hours, and whenever `setups.json` is rebuilt.
   if nearer (gap), twice the stop's distance (turn).
 - `notes`: what the detector saw, with the numbers.
 - `spoilers`: the reasons to pass that arithmetic can decide. Empty means none was found,
-  not that there is none: bad news and the rule's record are not checked here. `rule` is
+  not that there is none: bad news is not checked here. `rule` is
   `room` (stop nearer than one usual daily move), `zone` (zone wider than one), `pay` (under
   2 to 1), `far` (stop more than 8% under the zone), `earnings` (a report within five
   trading days), `stretched` (more than two usual daily moves above the 20-day average) or
   `ceiling` (the 200-day average or the high of the last 20 days between zone and target,
   nearer than the stop is far).
-- `verdict`: what the record in `setups.json` says of this setup, `pays`, `fails` or
-  `unproven`. `verdictFrom` says which record it is: `stance`, the setup's record under
+- `verdict`: what the record in `setups.json` says of this setup, `fails` or `unproven`. `verdictFrom` says which record it is: `stance`, the setup's record under
   today's `stance`, or `overall`, the setup's whole record, used when the stance's own is
   `unproven`.
 - `facts`: the same object a quote has, as of `asOf`.
-- Items with no spoilers come first. Among those, `pays` comes before `unproven` before
-  `fails`, then the higher `pay`.
+- Items with no spoilers come first. Among those, `unproven` comes before `fails`, then the
+  higher `pay`.
 - Left out: funds, a price under 5 dollars, fewer than 500,000
   shares on a usual day, a chart younger than 200 days, and any stock still waiting or open
   from a call of an earlier day. A stock called today stays in, so today's file can be
@@ -229,20 +205,20 @@ refresh, when older than six hours, and whenever `setups.json` is rebuilt.
 
 ## data/setups.json
 
-Does the method work? Every day of the saved candles of the list's US stocks and the wider
+Has a setup done worse than no reason? Every day of the saved candles of the list's US stocks and the wider
 list, judged as if it were today (a detector on one day sees no later candle), and every
 candidate followed through the days after it exactly as a call is (`engine/lib/scan.mjs`).
 Rebuilt on a full refresh, at least every 12 hours, and when the saved file is of an older
 `schema`.
 
 ```json
-{ "schema": "reminder/setups@2", "at": "2026-11-23T15:20:00Z", "from": "2025-09-16", "to": "2026-11-20",
+{ "schema": "reminder/setups@3", "at": "2026-11-23T15:20:00Z", "from": "2025-09-16", "to": "2026-11-20",
   "symbols": ["NVDA", "AAPL"], "stanceFrom": "fund and fear gauge",
   "setups": {
     "A leader holding up in a weak market": {
       "candidates": 206, "entered": 148, "closed": 134, "won": 42, "target": 13, "avgR": 0.04, "verdict": "unproven",
       "byStance": { "with-you": { "candidates": 0, "entered": 0, "closed": 0, "won": 0, "target": 0, "avgR": null, "verdict": "unproven" },
-                    "mixed": { "candidates": 156, "entered": 111, "closed": 102, "won": 34, "target": 11, "avgR": 0.1, "verdict": "pays" },
+                    "mixed": { "candidates": 156, "entered": 111, "closed": 102, "won": 34, "target": 11, "avgR": 0.1, "verdict": "unproven" },
                     "against-you": { "candidates": 50, "entered": 37, "closed": 32, "won": 8, "target": 2, "avgR": -0.14, "verdict": "fails" } },
       "spoiled": { "candidates": 631, "entered": 437, "closed": 410, "won": 172, "target": 138, "avgR": 0.18, "why": { "pay": 371, "ceiling": 300 } }
     }
@@ -263,18 +239,21 @@ Rebuilt on a full refresh, at least every 12 hours, and when the saved file is o
   are followed apart, to show what passing saved or cost. `why` counts each reason.
 - `any`: the yardstick. A call with no reason behind it, made on any day: a buy zone half a
   usual daily move deep under the close, the stop one usual daily move under the top of
-  the zone, the target twice that above it, one at a time for each stock. A setup has
-  earned nothing until its `avgR` beats this one's. It has the same counts overall and
+  the zone, the target twice that above it, one at a time for each stock. A setup whose
+  `avgR` is under this one's did worse than no reason at all. It has the same counts overall and
   under `byStance`, and no `verdict`.
 - `verdict`, on a setup and on each stance under `byStance`: the record in one word, read
   beside `any` for the same slice (`engine/lib/verdict.mjs` holds the two numbers).
-  `pays`: 30 or more closed, and an `avgR` more than 0.05 above the yardstick's. `fails`:
-  30 or more closed, and an `avgR` under the yardstick's. `unproven`: anything else. To
+  `fails`: 30 or more closed, and an `avgR` under the yardstick's. `unproven`: anything
+  else. There is no word for a setup that works: the record cannot show it (below). To
   judge a call, read the verdict of its setup under the market's stance, and the setup's
   overall verdict when that one is `unproven`.
 - The verdict is counted again on every rebuild, over about 14 months of about 100 large
   stocks. It can change as days are added, and it says nothing about small or thinly
-  traded stocks.
+  traded stocks. The wider list was picked in November 2026 from companies that are large
+  now, so companies that shrank or failed during those months are missing and every setup
+  looks better than it would have at the time. That is why it can rule a setup out but
+  never in.
 - What the replay cannot know: past earnings dates. The `earnings` reason to pass is never
   applied, and "A gap up on results that holds" counts every gap of that size and volume,
   whether or not results caused it.
@@ -311,41 +290,11 @@ stock from it that becomes a candidate gets its own file in `candles/`.
 
 ```json
 { "at": "...",
-  "earnings": [ { "sym": "WMT", "name": "Walmart Inc.", "date": "2026-11-19", "when": "before the open", "cap": 1011711340000, "estimate": "$0.64", "lastYear": "$0.62", "mine": false } ],
-  "economy": [ { "title": "Unemployment Claims", "country": "USD", "at": "2026-11-19T08:30:00-05:00", "impact": "High", "forecast": "198K", "previous": "200K" } ] }
+  "earnings": [ { "sym": "WMT", "name": "Walmart Inc.", "date": "2026-11-19", "when": "before the open", "cap": 1011711340000, "estimate": "$0.64", "lastYear": "$0.62", "mine": false } ] }
 ```
 
 `earnings` holds every symbol on the list (`mine: true`) plus the six largest
-companies reporting each day that are worth 20 billion dollars or more. `economy` is this week's US news of medium or high impact.
-
-## data/record.json
-
-Every day in the saved daily candles of the list when a rule would have fired, the rules too
-noisy to flag a chart with included. Rebuilt when the list changes, and at least every 12 hours.
-
-```json
-{
-  "schema": "reminder/record@1", "at": "2026-11-22T15:30:00Z", "key": "...",
-  "from": "2024-12-22", "to": "2026-11-22", "symbols": ["SPY", "NVDA"], "horizons": [5, 10, 20],
-  "rules": {
-    "breakout": {
-      "fired": 146,
-      "h": { "10": { "n": 145, "won": 51.7, "avg": 1.4, "median": 0.2, "read": "way", "anyWon": 53.6, "anyAvg": 1.1 } },
-      "bySym": { "NVDA": { "n": 9, "avg": 2.1 } }
-    },
-    "squeeze": { "fired": 71, "h": { "10": { "n": 71, "size": 6.6, "read": "size", "anySize": 6.4 } }, "bySym": {} }
-  },
-  "any": { "10": { "n": 6914, "up": 53.6, "down": 46.4, "avg": 1.1, "size": 6.4 } }
-}
-```
-
-- `fired`: the days the rule fired. `h.<days>.n`: those with that many trading days after them.
-- `read: "way"`: judged by the side the rule named that day. `won` is the % of days the price
-  went that way, `avg` and `median` the move that way in %. `anyWon` and `anyAvg` are the same
-  over every day of the same charts, as often long and short as the rule was.
-- `read: "size"`: a rule with no side. `size` is the average move either way in %, `anySize`
-  the same over every day.
-- `bySym`: per symbol, 10 trading days later only.
+companies reporting each day that are worth 20 billion dollars or more.
 
 ## data/outcomes.json
 
@@ -419,18 +368,6 @@ first; `stop` is a number above zero and under `buy[0]`; `target` is a number ab
 items with the same symbol in one file, the first counts. Any other item is ignored by the
 engine and by the page.
 
-## data/movers.json
-
-```json
-{ "at": "2026-11-23T14:14:00Z",
-  "gainers": [ { "sym": "GAP", "name": "Gap, Inc. (The)", "price": 20.94, "change": 11.4, "volume": 31000000, "avgVolume": 9000000, "facts": { "trend": "up", "rsi": 61.2 } } ],
-  "losers": [], "active": [] }
-```
-
-Twelve rows at most in each list. Up to 16 of the gainers and busiest stocks priced at 5
-dollars or more carry `facts`, the same object a quote in `market.json` has, and have a
-candle file. Fetched on a full refresh and when older than six hours.
-
 ## Where the numbers come from
 
 `engine/lib/sources.mjs` holds the order. "No licence" means a public endpoint that needs no
@@ -446,8 +383,5 @@ value, so `sources` covers more than the last run.
 |---|---|---|---|
 | Stock and fund prices, today's candles, charts | Yahoo Finance, then Nasdaq (daily candles only) | None | No licence for this use |
 | The fear gauge (`^VIX`) | Yahoo Finance | None | No licence for this use |
-| Gainers, losers, most traded | Yahoo Finance | None | No licence for this use |
-| Short interest | FINRA, then Nasdaq when FINRA has no report | None | Clean for personal use: FINRA's terms allow it and ask that FINRA is named as the source. Nasdaq: no licence for this use |
 | Earnings calendar | Nasdaq | None | No licence for this use |
-| Economic calendar | Forex Factory's weekly file | None | No licence for this use |
 | Headlines | Yahoo Finance's RSS feed | None | No licence for this use: a feed made for feed readers, with no terms to rely on |

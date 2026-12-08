@@ -14,13 +14,13 @@ const DAYS = { weekdays: "1-5", daily: "*", 0: "0", 1: "1", 2: "2", 3: "3", 4: "
 const LINE = /^(schedule:[ \t]*)(["']?)(.*?)\2((?:[ \t]+#.*)?[ \t]*)$/m;
 
 /** `{ days, time }` as a cron line, or null when either is not one the page offers. `time` is "HH:MM". */
-export function toCron({ days, time } = {}) {
+function toCron({ days, time } = {}) {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time || "");
   return m && Object.hasOwn(DAYS, days) ? `${+m[2]} ${+m[1]} * * ${DAYS[days]}` : null;
 }
 
 /** The reverse. Null for a schedule the page could not have written, such as one typed in Cabinet's own routine editor. */
-export function fromCron(cron) {
+function fromCron(cron) {
   const m = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/.exec(String(cron).trim());
   if (!m || +m[1] > 59 || +m[2] > 23) return null;
   return { days: Object.keys(DAYS).find((k) => DAYS[k] === m[3]), time: `${m[2].padStart(2, "0")}:${m[1].padStart(2, "0")}` };

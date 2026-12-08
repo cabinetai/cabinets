@@ -87,30 +87,6 @@ export function atr(candles, n = 14) {
   return out;
 }
 
-export function macd(closes, fast = 12, slow = 26, signal = 9) {
-  const f = ema(closes, fast), s = ema(closes, slow);
-  const line = closes.map((_, i) => f[i] == null || s[i] == null ? null : f[i] - s[i]);
-  const start = line.findIndex((v) => v != null);
-  const sig = new Array(closes.length).fill(null);
-  if (start >= 0) {
-    const part = ema(line.slice(start), signal);
-    for (let i = 0; i < part.length; i++) sig[start + i] = part[i];
-  }
-  return { line, signal: sig };
-}
-
-/** Bollinger band width as a share of the middle band: small means the price is coiled. */
-export function bandWidth(closes, n = 20, k = 2) {
-  const mid = sma(closes, n);
-  return closes.map((_, i) => {
-    if (mid[i] == null) return null;
-    let sq = 0;
-    for (let j = i - n + 1; j <= i; j++) sq += (closes[j] - mid[i]) ** 2;
-    const sd = Math.sqrt(sq / n);
-    return mid[i] === 0 ? null : (2 * k * sd) / mid[i];
-  });
-}
-
 /** Highest high and lowest low of the n candles BEFORE index i (i itself left out). */
 export function priorHigh(candles, i, n) {
   let m = -Infinity;

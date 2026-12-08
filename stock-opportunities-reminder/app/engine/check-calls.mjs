@@ -15,7 +15,6 @@ import { CALLS_DIR, readData, readCandles } from "./lib/io.mjs";
 import { nyDay } from "./lib/indicators.mjs";
 import { readDay, readCalls, follow } from "./lib/calls.mjs";
 import { STANCES, MOST_CALLS, harsher } from "./lib/market.mjs";
-import { verdictFor } from "./lib/verdict.mjs";
 
 // Conviction 3 opens for a setup when the Scout's own scorecard holds this many finished calls of it, averaging above zero.
 const PROVEN_CALLS = 20;
@@ -56,18 +55,14 @@ async function checkDay(day) {
   if (!compared && !(candidates && candidates.day > day)) whole.push(`app/data/candidates.json is ${candidates ? `of ${candidates.day}` : "missing"}, so the calls cannot be held against it. Run node app/engine/refresh.mjs --full, then check again.`);
 
   const lines = whole.map((text) => `FILE  PROBLEM  ${text}`);
-  let ok = !whole.length && !file.dropped.length, unproven = 0;
+  let ok = !whole.length && !file.dropped.length;
   for (const call of file.calls) {
     const why = [...(problems.find((p) => p.id === call.id) || { why: [] }).why];
     if (compared) why.push(...againstCandidates(call, candidates.items));
-    const judged = record && verdictFor(record, call.setup, stance), mine = Object.hasOwn(score.bySetup, call.setup) ? score.bySetup[call.setup] : null;
+    const mine = Object.hasOwn(score.bySetup, call.setup) ? score.bySetup[call.setup] : null;
     const proven = mine && mine.closed >= PROVEN_CALLS && mine.avgR > 0;
     if (![1, 2, ...(proven ? [3] : [])].includes(call.conviction))
       why.push(`\`conviction\` is ${JSON.stringify(call.conviction) ?? "missing"}. It is 1 or 2${call.conviction === 3 ? `: 3 opens when your own scorecard has ${PROVEN_CALLS} finished calls of this setup averaging above zero` : ""}.`);
-    if (judged && judged.verdict === "unproven") {
-      if (call.conviction !== 1) why.push(`The record of "${call.setup}" is unproven (setups.json), so its conviction is 1.`);
-      if (++unproven > 1) why.push("It is the second call today of a setup whose record is unproven. One such call a day at most.");
-    }
     if (!daily[call.sym]) lines.push(`${call.sym}  NOT FOLLOWED  No saved candles for it yet. Run node app/engine/refresh.mjs, then check again.`);
     else if (!why.length) lines.push(`${call.sym}  OK`);
     for (const text of why) lines.push(`${call.sym}  PROBLEM  ${text}`);

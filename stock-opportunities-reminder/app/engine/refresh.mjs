@@ -1,5 +1,5 @@
-// The refresh: fetches prices for the list, judges every chart against the
-// rules, follows each of the Scout's calls, and writes plain JSON into app/data/ for the
+// The refresh: fetches prices for the list, finds the stocks that fit a setup, follows
+// each of the Scout's calls, and writes plain JSON into app/data/ for the
 // page and the Scout. It costs no AI: it is arithmetic over public prices.
 //
 //   node app/engine/refresh.mjs          what is due now
@@ -14,8 +14,7 @@ import { DATA_DIR, CALLS_DIR, LOCK, lock, readData, writeJson, announce, toCandl
 import * as src from "./lib/sources.mjs";
 import { eachLimited } from "./lib/net.mjs";
 import { nyDay, nyMinute, NY_OPEN, NY_CLOSE, DAY_MS, r2 } from "./lib/indicators.mjs";
-import { RULES, SCAN_WARMUP, scanDaily, signalOf, facts, series } from "./lib/signals.mjs";
-import { ruleRecord, recordKey } from "./lib/record.mjs";
+import { facts, series } from "./lib/facts.mjs";
 import { readCalls, follow, heldBefore } from "./lib/calls.mjs";
 import { regime, breadth } from "./lib/market.mjs";
 import { candidatesOf, setupRecord, fullDays, endingOn } from "./lib/scan.mjs";
@@ -35,17 +34,17 @@ const FUND = { sym: "SPY", name: "S&P 500 fund" };
 // The fear gauge the stance is counted from. Priced and charted like the fund.
 const FEAR = { sym: "^VIX", name: "Fear gauge (VIX)" };
 // The shape of setups.json. A file of an older shape carries no verdicts, so it is rebuilt.
-const SETUPS_SCHEMA = "reminder/setups@2";
+const SETUPS_SCHEMA = "reminder/setups@3";
 
 /** What candidates.json says when it holds none because the market's own chart is missing or old. */
-export const NO_PRICES = "Prices could not be fetched, so the engine found no candidates today.";
+const NO_PRICES = "Prices could not be fetched, so the engine found no candidates today.";
 
 const MIN = 60 * 1000, HOUR = 60 * MIN;
 const age = (iso) => (iso ? Date.now() - Date.parse(iso) : Infinity);
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** The US stock session right now, by the New York clock. Holidays are caught later from the exchange's own hours. */
-export function usSession(now = new Date()) {
+function usSession(now = new Date()) {
   if (["Sat", "Sun"].includes(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(now))) return "closed";
   const m = nyMinute(now / 1000);
   return m < 240 ? "closed" : m < NY_OPEN ? "pre" : m < NY_CLOSE ? "open" : m < 1200 ? "after" : "closed";
@@ -61,7 +60,7 @@ function weekdays(t, way, count) {
 // `calls` are the Scout's calls still being followed: their symbols get prices and charts
 // too, whether or not they are on the list.
 /** Every symbol a refresh prices and charts, with its name. */
-export function symbolsOf(calls) {
+function symbolsOf(calls) {
   const names = new Map();
   for (const w of [FUND, FEAR, ...LIST]) names.set(w.sym, w.name);
   for (const c of calls) if (!names.has(c.sym)) names.set(c.sym, c.name);
@@ -175,30 +174,15 @@ async function run(full, log) {
     }
   });
 
-  // 3. Judge every chart on the list against the rules.
+  // 3. Every chart's facts.
   const day = today();
-  const found = [];
-  for (const s of syms) {
-    const list = daily[s];
-    if (quotes[s] && list) quotes[s].facts = facts(list, daily[FUND.sym]);
-    // A signal belongs to the day of the candle it was read from: before the open, that is yesterday.
-    if (watchSet.has(s) && list) for (const hit of scanDaily(list, RULES)) found.push(signalOf(s, names.get(s) || s, hit, nyDay(list[list.length - 1].t), quotes[s] ? quotes[s].price : null, new Date().toISOString()));
-  }
+  for (const s of syms) if (quotes[s] && daily[s]) quotes[s].facts = facts(daily[s], daily[FUND.sym]);
   // The market's stance, counted. The stocks of the list are its US stocks, without the funds.
   const listed = [...watchSet].filter((s) => daily[s] && quotes[s] && quotes[s].facts && src.isUsStock(s) && quotes[s].kind === "EQUITY");
   const fund = daily[FUND.sym];
   const stance = fund ? regime(series(fund), fund.length - 1, quotes[FEAR.sym] ? quotes[FEAR.sym].price : null, breadth(listed.map((s) => quotes[s].facts))) : null;
 
-  // 3b. Each rule's track record on the list, replayed over the saved daily candles. It
-  // changes only with a new daily candle, a rule's settings or the list, so it is kept.
-  const recordOld = await readData("record.json");
-  const key = recordKey(RULES, watchSet);
-  if (full || !recordOld || recordOld.key !== key || age(recordOld.at) > 12 * HOUR) {
-    const bySym = Object.fromEntries([...watchSet].filter((s) => daily[s]).map((s) => [s, daily[s]]));
-    await writeJson("record.json", { schema: "reminder/record@1", at: new Date().toISOString(), key, ...ruleRecord(bySym, RULES) });
-  }
-
-  // 4. Slower things: the calendar, the movers, the headlines, short interest.
+  // 4. Slower things: the earnings calendar and the headlines.
   let calendar = await readData("calendar.json");
   let reports = await readData("reports.json");
   if (full || !calendar || !reports || age(calendar.at) > 6 * HOUR) {
@@ -232,37 +216,18 @@ async function run(full, log) {
       }
       reports = { at: new Date().toISOString(), bySym };
       await writeJson("reports.json", reports);
+      calendar = { at: new Date().toISOString(), earnings };
+      await writeJson("calendar.json", calendar);
     }
-    let economy = (calendar && calendar.economy) || [];
-    try { economy = (await src.economicWeek()).filter((e) => e.country === "USD" && e.impact !== "Low" && e.impact !== "Holiday"); note("Forex Factory", true); }
-    catch (e) { note("Forex Factory", false); errors.push(`No economic calendar: ${e.message}. The saved one is kept.`); }
-    if (earnings.length || economy.length) { calendar = { at: new Date().toISOString(), earnings, economy }; await writeJson("calendar.json", calendar); }
   }
   if (calendar) {
     const soon = Date.now() + 7 * DAY_MS;
     for (const e of calendar.earnings) {
       if (!quotes[e.sym] || Date.parse(e.date) > soon || e.date < day) continue;
       quotes[e.sym].earnings = { date: e.date, when: e.when };
-      if (watchSet.has(e.sym)) found.push({ id: `${e.sym}:earnings:${e.date}`, sym: e.sym, name: names.get(e.sym) || e.sym, kind: "earnings", rule: "earnings", side: "both", level: null, price: quotes[e.sym].price, day, at: new Date().toISOString(), text: `Reports earnings on ${e.date}${e.when ? ", " + e.when : ""}. Prices often jump on the report, in either direction.` });
     }
   }
 
-  // The day's movers are where the Scout looks beyond the list, so the ones worth a look
-  // carry the same facts a listed chart has. Nobody watches them live: a few times a day is enough.
-  const moversOld = await readData("movers.json");
-  if (full || !moversOld || age(moversOld.at) > 6 * HOUR) {
-    try {
-      const m = await src.movers();
-      const worth = [...new Set([...m.gainers, ...m.active].filter((x) => x.price >= 5).map((x) => x.sym))].slice(0, 16);
-      const charts = await eachLimited(worth, 3, (s) => src.candles(s));
-      const about = Object.fromEntries(worth.map((s, i) => [s, charts[i] && facts(charts[i].candles, fund)]));
-      // Their candles are saved too, so the Scout can read levels off a mover as it does off a listed chart.
-      for (const [i, s] of worth.entries()) if (charts[i]) await writeCandleFile(s, candleFile(s, charts[i]));
-      const withFacts = (rows) => rows.map((x) => (about[x.sym] ? { ...x, facts: about[x.sym] } : x));
-      if (m.gainers.length || m.active.length) await writeJson("movers.json", { at: new Date().toISOString(), gainers: withFacts(m.gainers), losers: m.losers, active: withFacts(m.active) });
-    } catch (e) { errors.push(`No movers: ${e.message}`); }
-  }
-  const moversNow = (await readData("movers.json")) || { gainers: [], active: [] };
   const newsOld = await readData("news.json");
   if (full || !newsOld || age(newsOld.at) > 30 * MIN) {
     const list = [...watchSet].filter((s) => !/[=^]/.test(s));
@@ -271,16 +236,6 @@ async function run(full, log) {
     list.forEach((s, i) => { bySym[s] = all[i] || (newsOld && newsOld.bySym && newsOld.bySym[s]) || []; });
     if (Object.values(bySym).some((x) => x.length)) await writeJson("news.json", { at: new Date().toISOString(), bySym });
   }
-  const shortOld = await readData("short.json");
-  let short = shortOld;
-  if (full || !shortOld || age(shortOld.at) > DAY_MS) {
-    const list = [...watchSet].filter(src.isUsStock);
-    const all = await eachLimited(list, 2, (s) => src.shortInterest(s, note));
-    const bySym = {};
-    list.forEach((s, i) => { if (all[i]) bySym[s] = all[i]; else if (shortOld && shortOld.bySym[s]) bySym[s] = shortOld.bySym[s]; });
-    if (Object.keys(bySym).length) { short = { at: new Date().toISOString(), bySym }; await writeJson("short.json", short); }
-  }
-  if (short) for (const s of Object.keys(short.bySym)) if (quotes[s]) quotes[s].short = short.bySym[s];
 
   // 5. Each setup's record, replayed over the list and the wider list. Today's candidates
   // carry its verdicts, so a new record means a new scan.
@@ -312,7 +267,7 @@ async function run(full, log) {
       record = { schema: SETUPS_SCHEMA, at: new Date().toISOString(), ...setupRecord(Object.fromEntries([...mine, ...far].map((x) => [x.sym, x.candles])), fund, daily[FEAR.sym] || null) };
       await writeJson("setups.json", record);
     }
-    charts = { mine, far, wider, whole, asOf };
+    charts = { mine, far, wider, asOf };
   }
 
   // 6. The Scout's calls: where each one stands, from the candles since the day it was
@@ -327,16 +282,12 @@ async function run(full, log) {
   // Today's candidates: the setups, looked for in code.
   let candidates = candidatesOld;
   if (charts) {
-    const { mine, far, wider, whole, asOf } = charts, moving = [];
-    for (const x of [...moversNow.gainers, ...moversNow.active].filter((x) => x.facts)) {
-      const file = await readCandleFile(x.sym);
-      if (file && file.kind === "EQUITY") moving.push({ sym: x.sym, name: x.name, from: "movers", candles: whole(toCandles(file.c), file.at) });
-    }
-    // The method's order: the list, then the movers, then the wider list. A stock still
+    const { mine, far, wider, asOf } = charts;
+    // The method's order: the list, then the wider list. A stock still
     // held from an earlier day is no candidate; one called today stays, so today's file
     // can be checked against this one and written again.
     // A chart that ends before the fund's last full day could not be fetched again: its newest day is not today's picture.
-    const items = candidatesOf(endingOn([...mine, ...moving, ...far], asOf), { fund, stance: stance.stance, reports: reports && reports.bySym, day, skip: heldBefore(followed.calls, day), record });
+    const items = candidatesOf(endingOn([...mine, ...far], asOf), { fund, stance: stance.stance, reports: reports && reports.bySym, day, skip: heldBefore(followed.calls, day), record });
     candidates = { schema: "reminder/candidates@1", at: new Date().toISOString(), day, asOf, stance: stance.stance, items };
     await writeJson("candidates.json", candidates);
     // A candidate's candles are saved, so the Scout can read levels off it as it does off a listed chart.
@@ -347,36 +298,19 @@ async function run(full, log) {
     await writeJson("candidates.json", candidates);
   }
 
-  // 7. Write. A signal keeps the moment it was first seen; three weeks of them stay.
-  const was = (await readData("signals.json")) || { items: [] };
-  // A first run looks back two weeks, so the list starts with what the charts already did.
-  if (!was.items.length) {
-    for (const s of watchSet) {
-      const list = daily[s];
-      if (!list) continue;
-      for (let back = Math.min(10, list.length - SCAN_WARMUP - 1); back >= 1; back--) {
-        const upTo = list.slice(0, list.length - back), bar = upTo[upTo.length - 1];
-        for (const hit of scanDaily(upTo, RULES)) was.items.unshift(signalOf(s, names.get(s) || s, hit, nyDay(bar.t), r2(bar.c), new Date(bar.t * 1000 + 6.5 * HOUR).toISOString()));
-      }
-    }
-    was.items.sort((a, b) => (a.at < b.at ? 1 : -1));
-  }
-  const seen = new Map(was.items.map((x) => [x.id, x]));
-  const fresh = found.filter((x) => !seen.has(x.id));
-  const items = [...fresh, ...was.items].filter((x) => age(x.at) < 21 * DAY_MS).slice(0, 400);
-  await writeJson("signals.json", { schema: "reminder/signals@1", at: new Date().toISOString(), items });
+  // 7. Write.
   await writeJson("market.json", { schema: "reminder/market@1", at: new Date().toISOString(), session: market, regime: stance, quotes });
-  // Candles of a mover or a candidate that has since left the lists are of no use to anyone.
-  const wanted = new Set([...syms, ...[...moversNow.gainers, ...moversNow.active].filter((x) => x.facts).map((x) => x.sym), ...(candidates ? candidates.items.map((x) => x.sym) : [])].map(candleName));
+  // Candles of a candidate that has since left the list are of no use to anyone.
+  const wanted = new Set([...syms, ...(candidates ? candidates.items.map((x) => x.sym) : [])].map(candleName));
   for (const name of await fs.readdir(path.join(DATA_DIR, "candles"))) if (!wanted.has(name)) await fs.rm(path.join(DATA_DIR, "candles", name));
   // A source that was not asked this run keeps what it last did.
   const before = (await readData("status.json")) || {};
   // The one problem that empties the day comes first: the list below is cut at twelve.
   if (candidates && candidates.problem) errors.unshift(candidates.problem);
-  const status = { at: new Date().toISOString(), ok: !errors.length, took: Date.now() - began, symbols: syms.length, newSignals: fresh.length, sources: { ...before.sources, ...sources }, errors: errors.slice(0, 12) };
+  const status = { at: new Date().toISOString(), ok: !errors.length, took: Date.now() - began, symbols: syms.length, candidates: candidates ? candidates.items.length : 0, sources: { ...before.sources, ...sources }, errors: errors.slice(0, 12) };
   await writeJson("status.json", status);
   announce();
-  log(`${syms.length} symbols, ${fresh.length} new signals, ${errors.length} problems, ${status.took} ms`);
+  log(`${syms.length} symbols, ${status.candidates} candidates, ${errors.length} problems, ${status.took} ms`);
   return status;
 }
 

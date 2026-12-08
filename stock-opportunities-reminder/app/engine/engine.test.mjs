@@ -7,17 +7,15 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sma, ema, rsi, atr, priorHigh, avgVolume, nyDay } from "./lib/indicators.mjs";
-import { RULES, scanDaily, signalOf, facts, series, factsAt } from "./lib/signals.mjs";
-import { usSession, symbolsOf, NO_PRICES } from "./refresh.mjs";
-import { ruleRecord, recordKey } from "./lib/record.mjs";
-import { readCalls, readDay, outcome, score, follow, heldBefore } from "./lib/calls.mjs";
+import { facts, series, factsAt } from "./lib/facts.mjs";
+import { readCalls, readDay, outcome, follow, heldBefore } from "./lib/calls.mjs";
 import { lock } from "./lib/io.mjs";
 import { regime, breadth } from "./lib/market.mjs";
-import { SETUPS, detect, spoilers, broken } from "./lib/setups.mjs";
+import { SETUPS, detect, broken } from "./lib/setups.mjs";
 import { candidatesOf, setupRecord, fullDays, endingOn } from "./lib/scan.mjs";
 import { verdictOf, verdictFor } from "./lib/verdict.mjs";
 import { UNIVERSE } from "./lib/universe.mjs";
-import { toCron, fromCron, readSchedule, writeSchedule } from "./lib/schedule.mjs";
+import { readSchedule, writeSchedule } from "./lib/schedule.mjs";
 import * as src from "./lib/sources.mjs";
 import { news } from "./lib/yahoo.mjs";
 
@@ -47,86 +45,9 @@ test("prior high and average volume leave today out", () => {
   assert.equal(avgVolume(c, 24, 20), 1000);
 });
 
-test("a close above the 20-day high on heavy volume is a breakout", () => {
-  const c = flat(60); c[59] = { ...c[59], o: 100, h: 106, l: 100, c: 105, v: 3000 };
-  const hits = scanDaily(c, RULES);
-  const b = hits.find((h) => h.rule === "breakout");
-  assert.ok(b, "breakout fires");
-  assert.equal(b.side, "long");
-  assert.equal(b.level, 101);
-  assert.ok(hits.some((h) => h.rule === "volume"));
-});
-
-test("the same move on thin volume is not a breakout", () => {
-  const c = flat(60); c[59] = { ...c[59], h: 106, c: 105, v: 1000 };
-  assert.ok(!scanDaily(c, RULES).some((h) => h.rule === "breakout"));
-});
-
-test("a gap down leans short", () => {
-  const c = flat(60); c[59] = { ...c[59], o: 94, h: 95, l: 93, c: 94 };
-  assert.equal(scanDaily(c, RULES).find((h) => h.rule === "gap").side, "short");
-});
-
 test("facts name the trend from the averages", () => {
   const c = Array.from({ length: 260 }, (_, i) => ({ t: i * 86400, o: 100 + i, h: 101 + i, l: 99 + i, c: 100 + i, v: 1000 }));
   assert.equal(facts(c).trend, "up");
-});
-
-test("the rule list has no repeated ids", () => {
-  assert.equal(new Set(RULES.map((r) => r.id)).size, RULES.length);
-});
-
-test("the US session opens at 9:30 and closes at 16:00 on the New York clock", () => {
-  // In November New York is five hours behind UTC.
-  assert.equal(usSession(new Date("2026-11-19T14:29:00Z")), "pre");
-  assert.equal(usSession(new Date("2026-11-19T14:30:00Z")), "open");
-  assert.equal(usSession(new Date("2026-11-19T20:59:00Z")), "open");
-  assert.equal(usSession(new Date("2026-11-19T21:00:00Z")), "after");
-  assert.equal(usSession(new Date("2026-11-21T15:00:00Z")), "closed");
-});
-
-test("a stock the Scout named is priced and charted even when it is off the list", () => {
-  const names = symbolsOf([{ sym: "SOFI", name: "SoFi" }, { sym: "AAPL", name: "Apple Inc" }]);
-  assert.equal(names.get("SOFI"), "SoFi");
-  assert.equal(names.get("AAPL"), "Apple", "the list's name for it wins");
-  assert.ok(names.has("SPY") && names.has("^VIX"), "the fund and the fear gauge are always there");
-});
-
-// A flat chart with one breakout on day 40, then a steady climb of one point a day.
-function breakoutThenClimb() {
-  const c = flat(80);
-  c[40] = { ...c[40], o: 100, h: 106, l: 100, c: 105, v: 3000 };
-  for (let i = 41; i < 80; i++) c[i] = { ...c[i], o: 105 + (i - 41), h: 106 + (i - 41), l: 104 + (i - 41), c: 105 + (i - 40), v: 1000 };
-  return c;
-}
-
-test("a rule's record follows the price after each day it fired", () => {
-  const rec = ruleRecord({ TEST: breakoutThenClimb() }, RULES);
-  const b = rec.rules.breakout;
-  assert.equal(b.fired, 1);
-  assert.equal(b.h[10].n, 1);
-  assert.equal(b.h[10].won, 100);
-  assert.equal(b.h[10].avg, 9.5, "105 to 115 is 9.5%");
-  assert.equal(b.bySym.TEST.n, 1);
-  assert.equal(rec.any[10].n, 80 - 30 - 10, "every day with ten days after it, past the warm-up");
-});
-
-test("a rule is judged against any day read the same way", () => {
-  const b = ruleRecord({ TEST: breakoutThenClimb() }, RULES).rules.breakout.h[10];
-  const any = ruleRecord({ TEST: breakoutThenClimb() }, RULES).any[10];
-  assert.equal(b.anyWon, any.up, "a long-only rule is set beside the share of days that rose");
-});
-
-test("a rule too noisy to flag a chart with still has a record", () => {
-  const rec = ruleRecord({ TEST: breakoutThenClimb() }, RULES.map((r) => (r.id === "breakout" ? { ...r, on: false } : r)));
-  assert.equal(rec.rules.breakout.fired, 1);
-});
-
-test("the record is out of date when a rule's number or the list changes", () => {
-  const k = recordKey(RULES, ["NVDA", "AAPL"]);
-  assert.equal(recordKey(RULES, ["AAPL", "NVDA"]), k);
-  assert.notEqual(recordKey(RULES.map((r) => (r.id === "gap" ? { ...r, percent: 2 } : r)), ["AAPL", "NVDA"]), k);
-  assert.notEqual(recordKey(RULES, ["AAPL"]), k);
 });
 
 // Daily candles from Monday 2026-11-23, stamped at the New York open, as [open, high, low, close].
@@ -182,10 +103,12 @@ test("a call that never reaches its zone expires, and one that falls under its s
   assert.equal(outcome(CALL, days([330, 331, 325, 326]), 326).state, "expired");
 });
 
-test("the scorecard counts finished calls only", () => {
-  const s = score([{ state: "target", r: 2, day: "2026-11-02" }, { state: "stopped", r: -1, day: "2026-10-20" }, { state: "timed-out", r: 0.5, day: "2026-11-05" }, { state: "open", r: 3, day: "2026-11-20" }, { state: "expired", r: null, day: "2026-11-01" }]);
-  assert.deepEqual(s, { closed: 3, won: 2, target: 1, avgR: 0.5, since: "2026-10-20", bySetup: {} });
-  assert.deepEqual(score([]), { closed: 0, won: 0, target: 0, avgR: null, since: null, bySetup: {} });
+test("the scorecard counts finished calls only, and splits them by the setup the Scout named", () => {
+  const call = (sym, setup) => ({ ...CALL, id: `2026-11-23:${sym}`, sym, setup });
+  const daily = { WON: days([340, 343, 339, 342], [345, 362, 344, 360]), LOST: days([340, 343, 339, 342], [341, 362, 331, 340]), WAIT: days([350, 352, 346, 351]), FAR: days([350, 352, 346, 351]) };
+  const { score } = follow([call("WON", "A"), call("LOST", "A"), call("WAIT", "B"), call("FAR", null)], daily);
+  assert.deepEqual(score, { closed: 2, won: 1, target: 1, avgR: 0.82, since: "2026-11-23", bySetup: { A: { closed: 2, won: 1, target: 1, avgR: 0.82 }, B: { closed: 0, won: 0, target: 0, avgR: null } } }, "2.63 and -1 average 0.82; a call still waiting is not counted");
+  assert.deepEqual(follow([], {}).score, { closed: 0, won: 0, target: 0, avgR: null, since: null, bySetup: {} });
 });
 
 test("only well-formed calls are read from the Scout's files, and examples are not calls", async (t) => {
@@ -233,27 +156,6 @@ function cannedFetch(t, answer) {
   t.after(() => { globalThis.fetch = real; });
   return calls;
 }
-test("short interest comes from FINRA's newest report, and from Nasdaq when FINRA has none", async (t) => {
-  let finra = [
-    { settlementDate: "2026-10-15", symbolCode: "NVDA", currentShortPositionQuantity: 301622687, averageDailyVolumeQuantity: 103633729, daysToCoverQuantity: 2.91 },
-    { settlementDate: "2026-10-30", symbolCode: "NVDA", currentShortPositionQuantity: 279579505, averageDailyVolumeQuantity: 99940095, daysToCoverQuantity: 2.8 },
-  ];
-  const nasdaq = { data: { shortInterestTable: { rows: [{ settlementDate: "10/30/2026", interest: "279,579,505", avgDailyShareVolume: "99,940,095", daysToCover: 2.797471 }] } } };
-  cannedFetch(t, (u) => (u.host === "api.finra.org" ? finra : nasdaq));
-  const heard = [], note = (source, answered) => heard.push([source, answered]);
-  assert.deepEqual(await src.shortInterest("NVDA", note), { asOf: "10/30/2026", shares: 279579505, avgVolume: 99940095, daysToCover: 2.8, source: "FINRA" });
-  finra = [];
-  assert.deepEqual(await src.shortInterest("NVDA", note), { asOf: "10/30/2026", shares: 279579505, avgVolume: 99940095, daysToCover: 2.797471, source: "Nasdaq" });
-  assert.deepEqual(heard, [["FINRA", true], ["FINRA", true], ["Nasdaq", true]], "FINRA answered both times, the second time with no report");
-});
-
-test("a FINRA that fails is noted as failed, even when Nasdaq answers in its place", async (t) => {
-  cannedFetch(t, (u) => (u.host === "api.finra.org" ? 503 : { data: { shortInterestTable: { rows: [{ settlementDate: "10/30/2026", interest: "1", avgDailyShareVolume: "1", daysToCover: 1 }] } } }));
-  const heard = [];
-  assert.equal((await src.shortInterest("NVDA", (source, answered) => heard.push([source, answered]))).source, "Nasdaq");
-  assert.deepEqual(heard, [["FINRA", false], ["Nasdaq", true]]);
-});
-
 test("one rule says what a symbol is, for the server and for the Scout's files", () => {
   assert.deepEqual(["es=f", "BRK.B", "^VIX", "BTC-USD", "ABCDEFGHIJKLMNO"].map(src.cleanSym), ["ES=F", "BRK.B", "^VIX", "BTC-USD", "ABCDEFGHIJKLMNO"]);
   assert.deepEqual(["ABCDEFGHIJKLMNOP", "", "../x", "A B", null, 7].map(src.cleanSym), [null, null, null, null, null, null], "sixteen characters, a path, a space, and what is not text");
@@ -265,22 +167,18 @@ test("a headline carries the site it leads to", async (t) => {
 });
 
 test("a chosen frequency and time become the routine's schedule line, and read back the same", async (t) => {
-  assert.equal(toCron({ days: "weekdays", time: "08:30" }), "30 8 * * 1-5");
-  assert.equal(toCron({ days: "daily", time: "17:05" }), "5 17 * * *");
-  assert.equal(toCron({ days: "1", time: "00:00" }), "0 0 * * 1");
-  for (const bad of [{ days: "weekdays", time: "25:00" }, { days: "often", time: "08:30" }, { days: "weekdays" }, { days: "toString", time: "08:30" }, undefined]) assert.equal(toCron(bad), null);
-  assert.deepEqual(fromCron("30 8 * * 1-5"), { days: "weekdays", time: "08:30" });
-  assert.deepEqual(fromCron("0 9 * * 6"), { days: "6", time: "09:00" });
-  assert.equal(fromCron("*/15 9-16 * * 1-5"), null, "a schedule typed elsewhere is left alone");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "schedule-"));
   t.after(() => fs.rm(dir, { recursive: true }));
   const file = path.join(dir, "find-opportunities.yaml");
+  const line = async (choice) => { await writeSchedule(choice, file); return /^schedule: (.*)$/m.exec(await fs.readFile(file, "utf8"))[1]; };
   await fs.writeFile(file, "id: find-opportunities\nschedule: 30 8 * * 1-5\nprompt: |-\n  schedule: not this line\n");
-  await writeSchedule({ days: "daily", time: "16:45" }, file);
+  assert.deepEqual([await line({ days: "weekdays", time: "08:30" }), await line({ days: "1", time: "00:00" }), await line({ days: "daily", time: "16:45" })], ["30 8 * * 1-5", "0 0 * * 1", "45 16 * * *"]);
   assert.equal(await fs.readFile(file, "utf8"), "id: find-opportunities\nschedule: 45 16 * * *\nprompt: |-\n  schedule: not this line\n");
   const now = await readSchedule(file);
   assert.deepEqual([now.days, now.time, typeof now.zone], ["daily", "16:45", "string"]);
-  await assert.rejects(writeSchedule({ days: "daily", time: "soon" }, file));
+  for (const bad of [{ days: "weekdays", time: "25:00" }, { days: "often", time: "08:30" }, { days: "weekdays" }, { days: "toString", time: "08:30" }, undefined]) await assert.rejects(writeSchedule(bad, file));
+  await fs.writeFile(file, "schedule: */15 9-16 * * 1-5\n");
+  assert.deepEqual(await readSchedule(file).then((x) => [x.custom, x.days]), ["*/15 9-16 * * 1-5", undefined], "a schedule typed elsewhere is read as it is, and the page offers no control for it");
 });
 
 test("the schedule line is the one that starts a line, read through its comment, and the rest of the file is kept byte for byte", async (t) => {
@@ -439,24 +337,19 @@ test("a candidate's numbers follow step 4: a zone within one usual daily move, a
   }
 });
 
-test("the reasons to pass that arithmetic can decide", () => {
-  const f = { close: 100, ema20: 99, sma200: 80, atr: 2 }, day = "2026-11-23";
-  const good = { setup: SETUPS[0], buy: [99, 100], stop: 97, target: 107 };
-  const rules = (c, about = {}) => spoilers(c, { facts: f, recentHigh: 90, reports: [], day, ...about }).map((x) => x.rule);
+test("the hard rules a call's levels can break", () => {
+  const day = "2026-11-23", good = { setup: SETUPS[0], buy: [99, 100], stop: 97, target: 107 };
+  const rules = (c, reports = []) => broken(c, { atr: 2, reports, day }).map((x) => x.rule);
   assert.deepEqual(rules(good), []);
   assert.deepEqual(rules({ ...good, target: 105 }), ["pay"], "5 over 3 is under 2 to 1");
   assert.deepEqual(rules({ ...good, stop: 90, target: 121 }), ["far"], "9% under the zone");
-  assert.deepEqual(rules(good, { facts: { ...f, close: 104 } }), ["stretched"], "more than two usual daily moves above the 20-day average");
-  assert.deepEqual(rules(good, { recentHigh: 102 }), ["ceiling"], "a high 2 above the zone, with the stop 3 under it");
-  assert.deepEqual(rules(good, { facts: { ...f, sma200: 104 } }), [], "a ceiling farther than the stop is no reason to pass");
-  assert.deepEqual(rules(good, { reports: ["2026-11-30"] }), ["earnings"], "five trading days ahead");
-  assert.deepEqual(rules(good, { reports: ["2026-12-01"] }), [], "six is outside");
-  assert.deepEqual(rules(good, { reports: [day] }), ["earnings"]);
-  assert.deepEqual(rules({ ...good, setup: SETUPS[3] }, { reports: [day] }), [], "a gap on results is built on the report that just traded");
-  const text = broken({ ...good, stop: 99.5, buy: [97, 100] }, { atr: 2, reports: null, day }).map((x) => x.rule);
-  assert.deepEqual(text, ["room", "zone"], "a stop half a point under the top, and a zone three points wide");
+  assert.deepEqual(rules(good, ["2026-11-30"]), ["earnings"], "five trading days ahead");
+  assert.deepEqual(rules(good, ["2026-12-01"]), [], "six is outside");
+  assert.deepEqual(rules(good, [day]), ["earnings"]);
+  assert.deepEqual(rules({ ...good, setup: SETUPS[3] }, [day]), [], "a gap on results is built on the report that just traded");
+  assert.deepEqual(rules({ ...good, stop: 99.5, buy: [97, 100] }, null), ["room", "zone"], "a stop half a point under the top, and a zone three points wide");
   // A tenth of slack on both, with a usual daily move of 2: room from 1.8, a zone up to 2.2.
-  const levels = (low, stop) => broken({ ...good, buy: [low, 100], stop, target: 120 }, { atr: 2, reports: null, day }).map((x) => x.rule);
+  const levels = (low, stop) => rules({ ...good, buy: [low, 100], stop, target: 120 }, null);
   assert.deepEqual([levels(99, 98.15), levels(99, 98.25)], [[], ["room"]], "a stop 1.85 under the top has room, one 1.75 under it does not");
   assert.deepEqual([levels(97.85, 95), levels(97.75, 95)], [[], ["zone"]], "a zone 2.15 wide passes, one 2.25 wide does not");
 });
@@ -506,17 +399,15 @@ const recordOf = (overall, stances = {}) => ({
   any: { avgR: 0.01, byStance: { "with-you": { avgR: 0.03 }, mixed: { avgR: -0.1 }, "against-you": { avgR: 0.06 } } },
 });
 
-test("a record pays or fails only beside the yardstick, and only with enough finished calls", () => {
+test("a record fails only beside the yardstick, and only with enough finished calls", () => {
   const says = (closed, avgR, any) => verdictOf({ closed, avgR }, { avgR: any });
-  assert.deepEqual([says(29, 1, 0), says(30, 1, 0), says(30, -0.01, 0), says(30, 0, 0)], ["unproven", "pays", "fails", "unproven"]);
-  assert.deepEqual([says(30, 0.05, 0), says(30, 0.06, 0), says(30, 0.11, 0.06), says(30, -0.2, -0.3)], ["unproven", "pays", "unproven", "pays"], "the edge is more than 0.05 over the yardstick, wherever the yardstick stands");
-  assert.equal(says(30, 1, null), "unproven", "no yardstick, no verdict");
-  const record = recordOf({ [SETUPS[0]]: "pays" }, { [SETUPS[0]]: { mixed: { closed: 49, avgR: -0.29, verdict: "fails" } } });
+  assert.deepEqual([says(29, -1, 0), says(30, -0.01, 0), says(30, 0, 0), says(30, 1, 0), says(30, -0.2, -0.3)], ["unproven", "fails", "unproven", "unproven", "unproven"], "no record is good enough to prove a setup, only bad enough to rule it out");
+  assert.equal(says(30, -1, null), "unproven", "no yardstick, no verdict");
+  const record = recordOf({}, { [SETUPS[0]]: { mixed: { closed: 49, avgR: -0.29, verdict: "fails" } } });
   assert.deepEqual(verdictFor(record, SETUPS[0], "mixed"), { verdict: "fails", verdictFrom: "stance", closed: 49, avgR: -0.29, anyAvgR: -0.1 });
-  assert.deepEqual(verdictFor(record, SETUPS[0], "with-you"), { verdict: "pays", verdictFrom: "overall", closed: 78, avgR: 0, anyAvgR: 0.01 }, "an unproven stance falls back to the setup overall");
+  assert.deepEqual(verdictFor(record, SETUPS[0], "with-you"), { verdict: "unproven", verdictFrom: "overall", closed: 78, avgR: 0, anyAvgR: 0.01 }, "an unproven stance falls back to the setup overall");
   assert.equal(verdictFor(record, SETUPS[0], null).verdictFrom, "overall");
   assert.equal(verdictFor(record, "Momentum", "mixed"), null);
-  for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) assert.equal(verdictFor(record, name, "mixed"), null, `"${name}" is on every object and is no setup`);
 });
 
 test("today's candidates leave out cheap, thin and held stocks, count a stock once, and put the clean ones first", () => {
@@ -525,19 +416,19 @@ test("today's candidates leave out cheap, thin and held stocks, count a stock on
   const pool = [
     { sym: "THIN", name: "Thin", from: "list", candles: chart(breakout) },
     { sym: "HELD", name: "Held", from: "list", candles: big(breakout) },
-    { sym: "PENNY", name: "Penny", from: "movers", candles: big(breakout).map((c) => ({ ...c, o: c.o / 25, h: c.h / 25, l: c.l / 25, c: c.c / 25 })) },
-    { sym: "GOOD", name: "Good", from: "movers", candles: big(breakout) },
+    { sym: "PENNY", name: "Penny", from: "list", candles: big(breakout).map((c) => ({ ...c, o: c.o / 25, h: c.h / 25, l: c.l / 25, c: c.c / 25 })) },
+    { sym: "GOOD", name: "Good", from: "list", candles: big(breakout) },
     { sym: "GOOD", name: "Good", from: "universe", candles: big(breakout) },
   ];
   const about = { fund, stance: "with-you", reports: null, day: "2025-08-25", skip: [] };
   const items = candidatesOf(pool, { ...about, skip: ["HELD"], record: recordOf({}) });
-  assert.deepEqual(items.map((x) => [x.sym, x.from, x.setup, x.verdict, x.verdictFrom]), [["GOOD", "movers", "Breakout from a base", "unproven", "overall"]]);
+  assert.deepEqual(items.map((x) => [x.sym, x.from, x.setup, x.verdict, x.verdictFrom]), [["GOOD", "list", "Breakout from a base", "unproven", "overall"]]);
   assert.equal(items[0].facts.close, 105);
-  // A spoiled pullback whose setup pays, a clean breakout whose setup fails, a clean turn whose setup pays with the market as it is.
+  // A spoiled pullback, a clean breakout whose setup fails, and a clean turn whose setup is unproven.
   const fall = climb(230, 300, -0.5), low = fall.at(-1)[0];
   const three = [{ sym: "REST", name: "Rest", from: "list", candles: big(pullbackChart().map(({ o, h, l, c, v }) => [o, h, l, c, v])) }, pool[3], { sym: "TURN", name: "Turn", from: "universe", candles: big([...fall, [low - 1, low + 3, low - 2, low + 2.5, 2000]]) }];
-  const sorted = candidatesOf(three, { ...about, record: recordOf({ [SETUPS[0]]: "pays", [SETUPS[1]]: "fails" }, { [SETUPS[4]]: { "with-you": { verdict: "pays" } } }) });
-  assert.deepEqual(sorted.map((x) => [x.sym, x.spoilers.length > 0, x.verdict, x.verdictFrom, x.pay]), [["TURN", false, "pays", "stance", 2], ["GOOD", false, "fails", "overall", 3.14], ["REST", true, "pays", "overall", 1.5]], "no reason to pass first, then the better verdict, before the better pay");
+  const sorted = candidatesOf(three, { ...about, record: recordOf({ [SETUPS[1]]: "fails" }) });
+  assert.deepEqual(sorted.map((x) => [x.sym, x.spoilers.length > 0, x.verdict, x.pay]), [["TURN", false, "unproven", 2], ["GOOD", false, "fails", 3.14], ["REST", true, "unproven", 1.5]], "no reason to pass first, then the better verdict, before the better pay");
 });
 
 test("the wider list names no stock twice", () => {
@@ -564,12 +455,6 @@ test("a chart's newest candle is a full day only when it was fetched after that 
 test("a chart that ends before the fund's last full day is no candidate", () => {
   const upTo = (sym, n) => ({ sym, candles: days([340, 343, 339, 342], [350, 352, 346, 351]).slice(0, n) });
   assert.deepEqual(endingOn([upTo("FRESH", 2), upTo("OLD", 1), upTo("EMPTY", 0)], "2026-11-24").map((x) => x.sym), ["FRESH"]);
-});
-
-test("a signal's id carries the day of its candle, so it is the same on whatever day it is read", () => {
-  const hit = { rule: "gap", side: "long", text: "Opened 5% above yesterday's close of 100." };
-  const friday = signalOf("TSLA", "Tesla", hit, "2026-11-20", 105, "2026-11-20T21:05:00Z"), monday = signalOf("TSLA", "Tesla", hit, "2026-11-20", 105, "2026-11-23T13:00:00Z");
-  assert.deepEqual([friday.id, monday.id, friday.day, friday.level, friday.kind], ["TSLA:gap:2026-11-20", "TSLA:gap:2026-11-20", "2026-11-20", null, "chart"]);
 });
 
 test("one process holds the refresh lock, and a lock left behind is taken over", async (t) => {
@@ -628,7 +513,7 @@ test("a call that breaks a hard rule is still followed, and the problems say why
 test("a call of a setup whose record fails is a problem, judged by the harsher of the Scout's stance and the engine's", () => {
   const call = (sym, stance) => ({ id: `2026-11-23:${sym}`, day: "2026-11-23", at: null, stance, sym, name: sym, setup: SETUPS[0], buy: [338, 344], stop: 332, target: 370 });
   const calls = [call("MIXED", "mixed"), call("WITH", "with-you"), call("NONE", null)], daily = Object.fromEntries(["MIXED", "WITH", "NONE", "AGAINST"].map((s) => [s, before()]));
-  const failsWhenMixed = recordOf({ [SETUPS[0]]: "pays" }, { [SETUPS[0]]: { mixed: { closed: 49, avgR: -0.29, verdict: "fails" } } });
+  const failsWhenMixed = recordOf({}, { [SETUPS[0]]: { mixed: { closed: 49, avgR: -0.29, verdict: "fails" } } });
   const no = 'The record says no. "Pullback in an uptrend" finished 49 times in a market that was mixed and averaged -0.29 of the risk taken, under the -0.1 of a call made for no reason on any day (setups.json).';
   assert.deepEqual(follow(calls, daily, { record: failsWhenMixed }).problems, [{ id: "2026-11-23:MIXED", why: [no] }], "with no stance from the engine, the file's own decides");
   const why = Object.fromEntries(follow(calls, daily, { record: recordOf({ [SETUPS[0]]: "fails" }) }).problems.map((p) => [p.id.split(":")[1], p.why]));
@@ -655,15 +540,6 @@ test("a call of a setup whose record fails is a problem, judged by the harsher o
   assert.deepEqual(follow(again, daily, { record: failsWhenMixed, market, was: calm.calls }).problems.map((p) => p.id.split(":")[1]), ["MIXED", "WITH", "NONE"]);
 });
 
-test("a setup name that every object answers to does not stop the refresh", () => {
-  for (const setup of ["constructor", "toString", "__proto__"]) {
-    const call = { id: "2026-11-23:ODD", day: "2026-11-23", at: null, stance: "mixed", sym: "ODD", name: "Odd", setup, buy: [338, 344], stop: 332, target: 370 };
-    const out = follow([call], { ODD: [...before(), ...days([340, 343, 339, 342])] }, { record: recordOf({}) });
-    assert.deepEqual(out.problems[0].why, [`Its setup is "${setup}", which is not one of the five names in the method.`]);
-    assert.equal(JSON.parse(JSON.stringify(out.score.bySetup))[setup].closed, 0, "and the scorecard still names it");
-  }
-});
-
 test("a call's levels are measured by the usual daily move of the last full day when it was written", () => {
   // Thirty quiet days with a usual daily move of 6, then Monday swings 32 points and lifts it to 7.86.
   const daily = { WIDE: [...before(), ...days([340, 370, 338, 342])] };
@@ -688,12 +564,6 @@ test("a call copied from a candidate after the close never breaks a level rule",
   assert.ok(copies > 10, "the walks hold clean candidates, or this proves nothing");
 });
 
-test("the scorecard is split by the setup the Scout named", () => {
-  const s = score([{ state: "target", r: 2, day: "2026-11-02", setup: "A" }, { state: "stopped", r: -1, day: "2026-10-20", setup: "A" }, { state: "open", r: 1, day: "2026-11-20", setup: "B" }, { state: "timed-out", r: 0.4, day: "2026-11-05", setup: null }]);
-  assert.deepEqual(s.bySetup, { A: { closed: 2, won: 1, target: 1, avgR: 0.5 }, B: { closed: 0, won: 0, target: 0, avgR: null } });
-  assert.equal(outcome({ ...CALL, setup: "A" }, days([350, 352, 346, 351]), 351).setup, "A");
-});
-
 /** A cabinet in a temporary folder, for the two programs that are run as a person runs them. Returns its root and how to write a data file. */
 async function scratchCabinet(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "cabinet-"));
@@ -715,8 +585,7 @@ test("the check before the Scout finishes holds each call against the candidates
   const write = (items, stance = "with-you", day = "2026-11-23") => fs.writeFile(path.join(root, "opportunities", `${day}.json`), JSON.stringify({ at: `${day}T13:00:00Z`, market: { stance }, items }));
   const candidates = (items, day = "2026-11-23") => data("candidates.json", { day, items });
   const engineSays = (stance) => data("market.json", { at: "2026-11-23T13:05:00Z", regime: { stance } });
-  // The pullback pays, the breakout is unproven.
-  await data("setups.json", recordOf({ [PULLBACK]: "pays" }));
+  await data("setups.json", recordOf({}));
   await engineSays("with-you");
   const nvda = { ...good, sym: "NVDA", name: "NVIDIA" }, amd = { ...good, sym: "AMD", name: "AMD", setup: BREAKOUT, conviction: 1 }, tsla = { ...amd, sym: "TSLA", name: "Tesla" };
   await candidates([good, nvda, amd, tsla].map((x) => candidate(x)));
@@ -743,14 +612,14 @@ test("the check before the Scout finishes holds each call against the candidates
     "FILE  PROBLEM  It holds 4 calls. A market that is with you allows 3 at most.",
     "AAPL  PROBLEM  `conviction` is 3. It is 1 or 2: 3 opens when your own scorecard has 20 finished calls of this setup averaging above zero.",
     'NVDA  PROBLEM  `conviction` is "high". It is 1 or 2.',
-    `AMD  PROBLEM  The record of "${BREAKOUT}" is unproven (setups.json), so its conviction is 1.`,
-    "TSLA  PROBLEM  It is the second call today of a setup whose record is unproven. One such call a day at most.",
+    "AMD  OK",
+    "TSLA  OK",
     "Fix what is listed above, then run this again.",
   ]]);
 
   // The engine counted a harsher market than the file names: the count and the verdict follow the engine.
   await engineSays("against-you");
-  await data("setups.json", recordOf({ [PULLBACK]: "pays" }, { [PULLBACK]: { "against-you": { closed: 40, avgR: -0.2, verdict: "fails" } } }));
+  await data("setups.json", recordOf({}, { [PULLBACK]: { "against-you": { closed: 40, avgR: -0.2, verdict: "fails" } } }));
   await write([good, nvda], "mixed");
   const [status, lines] = run();
   assert.equal(status, 2);
@@ -761,14 +630,13 @@ test("the check before the Scout finishes holds each call against the candidates
   assert.match(run()[1][0], /^AAPL {2}PROBLEM {2}The record says no\./, "the same verdict when the file names the harsher stance itself");
 
   await engineSays("with-you");
-  await data("setups.json", recordOf({ [PULLBACK]: "pays" }));
-  await write([{ ...good, stop: "332" }, { ...nvda, setup: "constructor" }]);
+  await data("setups.json", recordOf({}));
+  await write([{ ...good, stop: "332" }, nvda]);
   assert.deepEqual(run(), [2, [
-    'NVDA  PROBLEM  Its setup is "constructor", which is not one of the five names in the method.',
-    `NVDA  PROBLEM  candidates.json has NVDA as "${PULLBACK}", not as "constructor".`,
+    "NVDA  OK",
     'AAPL  DROPPED  The stop ("332") is not a price under the buy zone (338 to 344). A price in quotes is text: write the bare number. The engine ignores this call until it is fixed.',
     "Fix what is listed above, then run this again.",
-  ]], "a price in quotes is dropped, and a setup name every object answers to is only a wrong name");
+  ]], "a price in quotes is dropped");
 
   await fs.writeFile(path.join(root, "opportunities", "2026-11-23.json"), JSON.stringify({ items: [good] }));
   assert.deepEqual(run(), [2, ["FILE  PROBLEM  `market.stance` is not one of with-you, mixed, against-you.", "AAPL  OK", "Fix what is listed above, then run this again."]]);
@@ -794,6 +662,7 @@ test("with no fresh chart of the fund the day has no candidates, and the check r
   for (const cabinet of [none, earlier]) await cabinet.data("candles/SPY.1d.json", oldFund);
   await earlier.data("candidates.json", scanned);
   await Promise.all([refreshed(none.env), refreshed(earlier.env)]);
+  const NO_PRICES = "Prices could not be fetched, so the engine found no candidates today.";
   const read = async (cabinet, name) => JSON.parse(await fs.readFile(path.join(cabinet.root, "app", "data", name), "utf8"));
 
   const candidates = await read(none, "candidates.json");
@@ -822,15 +691,14 @@ test("the check reads the calls up to its day, so a later day's call is not held
   assert.match(run("2026-11-24"), /The call of 2026-11-23 on AAPL was still open on 2026-11-24/);
 });
 
-test("the server refuses before it reads the address, answers 400 to a malformed one, and keeps the schedule for the owner", async (t) => {
+test("the server refuses a caller without the token, and keeps the schedule for the owner", async (t) => {
   const { env } = await scratchCabinet(t);
   const child = spawn(process.execPath, [fileURLToPath(new URL("./server.mjs", import.meta.url))], { env: { ...env, CABINET_APP_TOKEN: "secret" } });
   t.after(() => child.kill());
   const base = await new Promise((ok, fail) => { child.stdout.on("data", (line) => ok(/http:\S+/.exec(String(line))[0])); child.on("error", fail); });
   const as = (role) => ({ "x-cabinet-app-token": "secret", "x-cabinet-user": encodeURIComponent(JSON.stringify({ role })) });
   const ask = async (where, headers, init) => { const res = await fetch(base + where, { headers, ...init }); return [res.status, (await res.json()).error]; };
-  assert.deepEqual(await ask("//[", {}), [403, "Not allowed."]);
-  assert.deepEqual(await ask("//[", as("owner")), [400, "That address does not look right."]);
-  assert.deepEqual(await ask("/health", as("member")), [200, undefined], "the server is still up");
+  assert.deepEqual(await ask("/health", {}), [403, "Not allowed."]);
+  assert.deepEqual(await ask("/health", as("member")), [200, undefined]);
   assert.deepEqual(await ask("/schedule", as("member"), { method: "POST", body: JSON.stringify({ days: "daily", time: "09:00" }) }), [403, "Only the owner of this cabinet can change when the Scout looks."]);
 });

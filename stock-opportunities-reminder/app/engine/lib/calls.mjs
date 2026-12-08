@@ -134,7 +134,7 @@ export function tally(outcomes) {
 }
 
 /** The scorecard: every finished call, the day of the oldest, and the same count for each setup the Scout named. */
-export function score(outcomes) {
+function score(outcomes) {
   const days = outcomes.filter((o) => FINISHED.includes(o.state)).map((o) => o.day).sort();
   const named = [...new Set(outcomes.map((o) => o.setup).filter(Boolean))];
   return { ...tally(outcomes), since: days[0] ?? null, bySetup: Object.fromEntries(named.map((n) => [n, tally(outcomes.filter((o) => o.setup === n))])) };

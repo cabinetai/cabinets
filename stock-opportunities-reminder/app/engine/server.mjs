@@ -39,12 +39,12 @@ async function readBody(req) {
 }
 const routes = {
   "/health": async () => ({ ok: true }),
-  // Daily candles, the one size there is: whatever `frame` a caller names, the answer is `1d`.
+  // Two years of daily candles for one symbol.
   "/candles": async (q) => {
     const sym = cleanSym(q.get("sym"));
     if (!sym) throw refuse(400, "That symbol does not look right.");
     const res = await keep(sym, 120000, () => candles(sym));
-    return { sym, frame: "1d", source: res.source, meta: res.meta, c: res.candles.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]) };
+    return { sym, source: res.source, meta: res.meta, c: res.candles.map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]) };
   },
   // One refresh at a time: a second request joins the first.
   "/refresh": async () => {

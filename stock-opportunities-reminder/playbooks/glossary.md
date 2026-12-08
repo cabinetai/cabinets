@@ -25,5 +25,3 @@ order: 4
 | Pre-market, after hours | Trading before 9:30 and after 16:00 New York time, on thin volume |
 | Earnings | A company's quarterly results. Prices often jump on the report |
 | VIX | How much movement option prices expect in the S&P 500. High means nervous |
-| Short interest | How many shares are sold short. Published twice a month |
-| Days to cover | Short interest divided by a normal day's volume |

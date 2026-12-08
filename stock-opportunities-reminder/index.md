@@ -17,11 +17,13 @@ and says so.
 - **A reminder when you want it.** Pick how often and at what time on the page: every
   weekday, every day, or one day a week. It starts as weekday mornings at 8:30. The answer
   is short: what the market is doing, and up to three stocks worth a look, or none.
-- **It only points at what the numbers support.** The engine finds every stock that fits
-  one of five setups across about 100 large US stocks and the day's movers, and tests each
-  setup on the past. A setup is dropped once it has finished at least 30 times there and
-  done worse than buying on any day for no reason. The Scout adds the judgement: which
-  candidate, what the news changes, and when to say no.
+- **Code finds the candidates, the Scout judges them.** The engine looks for five chart
+  setups across about 100 large US stocks and works out each one's numbers. It also
+  replays each setup over the last 14 months of those stocks, and holds a setup back once
+  it has done worse there than buying on any day for no reason. That replay is small and
+  leans one way (today's large companies, so the ones that failed are missing): it can
+  rule a setup out, never prove it works. The Scout adds the judgement: which candidate,
+  what the news changes, and when to say no.
 - **Every opportunity is complete.** A buy zone, a stop (the price where the idea was
   wrong) and a target, each read off the chart and explained in plain words. No
   opportunity without a stop.
@@ -46,7 +48,7 @@ about it. At the bottom you choose the days and the time the Scout looks.
 The first time you open this cabinet, Cabinet asks whether to allow the app to run its own
 code. That code is a small script in `app/engine`: it reads public prices while the page is
 open, costs no AI, and cannot buy or sell anything. Until you press Allow, the page shows
-the prices saved the last time the Scout ran.
+the prices saved the last time the Scout ran, and none before its first run.
 
 ## What it is not
 
@@ -61,6 +63,6 @@ financial advice, and a good share of them will be wrong: that is what the stop 
 | `opportunities/` | One file for each day the Scout ran: that day's reminder, with its opportunities and what it passed on |
 | `playbooks/method.md` | How the Scout finds an opportunity. Read it to see how it thinks |
 | `playbooks/lessons.md` | What the Scout learned from its own opportunities. It rewrites this weekly |
-| `app/data/` | The prices and charts the engine saved, and the scorecard |
+| `app/data/` | The prices and charts the engine saved on this computer, and the scorecard. Empty until the first run: no prices come with the cabinet |
 
 Prices come from public sources and can be late by minutes.

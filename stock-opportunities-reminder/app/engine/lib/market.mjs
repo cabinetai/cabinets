@@ -2,7 +2,7 @@
 // fund's trend, the fear gauge, and whether today was a hard fall on heavy volume. The Scout
 // starts from this and may only make it stricter.
 
-import { factsAt } from "./signals.mjs";
+import { factsAt } from "./facts.mjs";
 import { HEAVY_VOLUME, r2 } from "./indicators.mjs";
 
 /** The three stances, from the kindest market to the harshest. */

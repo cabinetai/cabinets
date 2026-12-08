@@ -28,20 +28,18 @@ node app/engine/refresh.mjs --full   # everything, whatever its age
 ```
 
 It fetches public prices for the list, counts the market's stance, finds every
-stock that fits a setup, tests the setups on the past, follows each of your calls, and writes
-the files below. `app/DATA.md` describes each file
+stock that fits a setup, replays the setups over the past, follows each of your calls, and
+writes the files below. A new cabinet has none of them until its first refresh: no prices
+come with it. `app/DATA.md` describes each file
 field by field.
 
 | File | What is in it |
 |---|---|
-| `app/data/market.json` | `regime`: the market's stance, counted by the engine. Then the newest price of every symbol, with `facts` (trend, averages, RSI, usual daily move, distance from the 52-week high, strength against the market), the next earnings date and short interest |
+| `app/data/market.json` | `regime`: the market's stance, counted by the engine. Then the newest price of every symbol, with `facts` (trend, averages, RSI, usual daily move, distance from the 52-week high, strength against the market) and the next earnings date |
 | `app/data/candidates.json` | Today's candidates: every stock that fits a setup, with its buy zone, stop, target, reasons to pass and the setup's verdict. Your calls come from here. With a `problem`, prices could not be fetched and there are none |
-| `app/data/setups.json` | How each setup did when replayed over the saved charts, overall and by market stance, with a verdict |
-| `app/data/candles/<SYMBOL>.1d.json` | Two years of daily candles: `[time, open, high, low, close, volume]`. One for every listed symbol, every candidate, every stock you called, and today's movers |
-| `app/data/signals.json` | What the rules flagged, newest first, three weeks of it |
-| `app/data/record.json` | How each rule did on this list over the saved candles (below) |
-| `app/data/movers.json` | The day's biggest gainers, losers and busiest US stocks. Rows worth a look carry `facts` |
-| `app/data/calendar.json` | Earnings for the next eight weekdays (the list's stocks and each day's largest companies) and this week's US economic news |
+| `app/data/setups.json` | How each setup did when replayed over the saved charts, overall and by market stance, with a verdict that can rule it out |
+| `app/data/candles/<SYMBOL>.1d.json` | Two years of daily candles: `[time, open, high, low, close, volume]`. One for every listed symbol, every candidate and every stock you called |
+| `app/data/calendar.json` | Earnings for the next eight weekdays: the list's stocks and each day's largest companies |
 | `app/data/reports.json` | The day each US company's report trades, from seven weekdays back to eight ahead |
 | `app/data/news.json` | The newest headlines for each symbol on the list |
 | `app/data/outcomes.json` | Every call you made in the last 90 days and where it stands, with your scorecard |
@@ -60,8 +58,6 @@ Things the files leave unsaid:
 
 - **"The price" before the open or after the close** is `ext.price` when a quote has one,
   and `price` otherwise. Say which you used.
-- **A signal's `day` is the day of its candle.** Before the US open the newest signals are
-  dated yesterday, because they come from yesterday's close.
 - **"20-day average" is an exponential average** (`ema20`). The 50 and 200-day are simple
   averages. Use the values in `facts`. Do not work out your own.
 - **`earnings` on a quote** is there only for a report in the next seven days, and only
@@ -69,7 +65,6 @@ Things the files leave unsaid:
   day. A quote without it can still report tomorrow. For the date of any US company, read
   `reports.json` (`bySym.<SYMBOL>`): the days its report trades, from seven weekdays back
   to eight ahead.
-- **`short` is published twice a month**, so it can be three weeks old. Funds have none.
 - **`calendar.json` holds forecasts, not results.**
 - **Headlines in `news.json`** are filed under a symbol by their source and are sometimes
   about another company. Read the title before you lean on one.
@@ -78,8 +73,8 @@ Things the files leave unsaid:
 
 "The list" is a fixed starter list: the S&P 500 fund, the Nasdaq 100 fund, ten heavily
 traded US stocks. `market.json` shows every symbol on it. The engine
-also scans a wider list of about 100 large US stocks, and the day's movers. The page has no
-control to change the list, and you do not change it either.
+also scans a wider list of about 100 large US stocks. The page has no control to change
+either list, and you do not change them either.
 
 ## The file you write
 
@@ -128,8 +123,7 @@ from a file whose name starts with `EXAMPLE-`.
 - `buy` is `[low, high]`. `stop` is under `low`. `target` is over `high`. Each is a bare
   number: `332`, never `"332"`. A call that breaks this is thrown away by the engine and
   by the page.
-- `conviction` is 1 or 2, and 1 for a setup whose verdict is `unproven`. See the method
-  for when 3 opens.
+- `conviction` is 1 or 2, as step 6 of the method says. See step 3 for when 3 opens.
 - `items` holds as many calls as the stance allows (three, two or one) and may be empty.
   When it is empty, `nothing` says why in one or two sentences, and `passed` still lists
   what you looked at.
@@ -141,7 +135,7 @@ After you write it, run `node app/engine/refresh.mjs`, then
 a plain sentence: malformed numbers, a call that is not a candidate or whose numbers are
 not the candidate's, a candidate with a spoiler, too many calls for the stance, a stance
 kinder than the engine's, a stop with too little room, pay under 2 to 1, earnings too
-close, a setup whose record says no, a conviction the verdict does not allow. A line that
+close, a setup whose record says no, a conviction other than 1 or 2. A line that
 starts with `FILE` is about the file as a whole. Fix or remove the call and run the check
 again until it ends with "All in order." The problems that do not depend on the day's
 candidates are also kept in `problems` in `app/data/outcomes.json`.
@@ -167,14 +161,3 @@ little more when a day after the entry opened under the stop.
 `score` counts finished calls only: `closed`, `won` (finished above zero), `target`
 (reached the target) and `avgR`. `score.bySetup` gives the same for each setup. Under 20
 finished calls, luck decides. Say so whenever you quote it.
-
-## A rule's record
-
-`record.json` replays every rule over the saved candles of the list. For each rule,
-`rules.<id>.h["10"]` holds how often it fired (`n`), how often the price went the rule's
-way 10 trading days later (`won`, in percent: higher for a rule that leans long, lower for
-one that leans short), and the average move that way (`avg`). `anyWon` and `anyAvg` are the
-same measure over every day of the same charts. A rule is only worth something where it
-beats "any day". A rule with no side (`read: "size"`) has `size` and `anySize` instead: the
-average move either way. `bySym.<SYMBOL>` gives the count and average for one stock. Under
-20 cases, the record is a hint and not a finding.

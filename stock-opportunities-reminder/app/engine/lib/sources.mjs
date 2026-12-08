@@ -9,8 +9,8 @@ import { DAY_MS } from "./indicators.mjs";
 /**
  * The unofficial sources: public endpoints with no key and no licence for this use. Every
  * one of them is wrapped in `unlicensed` below and answers only while this is true.
- * Set to false, only FINRA's short interest is left: every price, chart, calendar
- * and headline goes, so it is a switch to pull when a licensed source has replaced them.
+ * Set to false, every price, chart, calendar and headline goes, so it is a switch to
+ * pull when a licensed source has replaced them.
  */
 const UNLICENSED_FALLBACK = true;
 const unlicensed = (fn) => (...args) => (UNLICENSED_FALLBACK ? fn(...args) : Promise.reject(new Error("This source is switched off")));
@@ -20,12 +20,11 @@ const unlicensed = (fn) => (...args) => (UNLICENSED_FALLBACK ? fn(...args) : Pro
  * for what is a symbol: the server's requests and the Scout's files both pass through it.
  */
 export const cleanSym = (s) => (typeof s === "string" && /^[A-Z0-9.^=-]{1,15}$/i.test(s) ? s.toUpperCase() : null);
-/** Written like a US stock or fund: what Nasdaq and FINRA cover. */
+/** Written like a US stock or fund: what Nasdaq covers. */
 export const isUsStock = (sym) => /^[A-Z.]{1,6}$/.test(sym);
 
 const yahooToday = unlicensed(yahoo.today);
 const yahooChart = unlicensed(yahoo.chart);
-const yahooMovers = unlicensed(yahoo.movers);
 export const news = unlicensed(yahoo.news);
 
 /** For a source that sends candles and nothing else: the newest candle stands in for the quote. */
@@ -69,9 +68,6 @@ export async function candles(sym) {
 /** Today so far for every symbol in `syms`, as `{ meta, candles }` in the same order, null where the source did not answer. */
 export const todayAll = (syms) => eachLimited(syms, 4, yahooToday);
 
-/** The day's biggest gainers, losers and most traded US stocks. */
-export const movers = yahooMovers;
-
 /** Who reports earnings on one day, biggest companies first. */
 export const earningsOn = unlicensed(async (date) => {
   const j = await get(`https://api.nasdaq.com/api/calendar/earnings?date=${isoDay(date)}`);
@@ -83,45 +79,3 @@ export const earningsOn = unlicensed(async (date) => {
     estimate: r.epsForecast || "", lastYear: r.lastYearEPS || "",
   })).sort((a, b) => b.cap - a.cap);
 });
-
-/** This week's scheduled economic news, with how much it usually moves markets. */
-export const economicWeek = unlicensed(async () => {
-  const rows = await get("https://nfs.faireconomy.media/ff_calendar_thisweek.json");
-  return rows.map((r) => ({ title: r.title, country: r.country, at: r.date, impact: r.impact, forecast: r.forecast || "", previous: r.previous || "" }));
-});
-
-/**
- * FINRA's short-interest reports: the regulator every broker reports to, so the numbers
- * Nasdaq shows are these. Its terms allow personal use and ask that FINRA is named as the
- * source, which `source` carries to the Scout. Null when FINRA has no recent report.
- */
-async function finraShort(sym) {
-  const rows = await get("https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest", {
-    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      limit: 10, compareFilters: [{ compareType: "EQUAL", fieldName: "symbolCode", fieldValue: sym }],
-      dateRangeFilters: [{ fieldName: "settlementDate", startDate: isoDay(new Date(Date.now() - 60 * DAY_MS)), endDate: isoDay(new Date()) }],
-    }),
-  });
-  const row = rows.sort((a, b) => (a.settlementDate < b.settlementDate ? 1 : -1))[0];
-  if (!row) return null;
-  const [y, m, d] = row.settlementDate.split("-");
-  return { asOf: `${m}/${d}/${y}`, shares: row.currentShortPositionQuantity, avgVolume: row.averageDailyVolumeQuantity, daysToCover: row.daysToCoverQuantity, source: "FINRA" };
-}
-
-const nasdaqShort = unlicensed(async (sym) => {
-  const j = await get(`https://api.nasdaq.com/api/quote/${encodeURIComponent(sym)}/short-interest?assetClass=stocks`);
-  const row = j && j.data && j.data.shortInterestTable && j.data.shortInterestTable.rows && j.data.shortInterestTable.rows[0];
-  return row ? { asOf: row.settlementDate, shares: plainNumber(row.interest), avgVolume: plainNumber(row.avgDailyShareVolume), daysToCover: plainNumber(row.daysToCover), source: "Nasdaq" } : null;
-});
-
-/**
- * How much of a US stock is sold short. Published twice a month, so always a little old.
- * `asOf` is month/day/year. `note(source, answered)` hears of each source that was asked,
- * so a FINRA that is down is not hidden by Nasdaq answering in its place.
- */
-export async function shortInterest(sym, note) {
-  const heard = (source, asked) => asked.then((row) => { note(source, true); return row; }, (e) => { note(source, false); throw e; });
-  const fromFinra = await heard("FINRA", finraShort(sym)).catch(() => null);
-  return fromFinra || heard("Nasdaq", nasdaqShort(sym));
-}
