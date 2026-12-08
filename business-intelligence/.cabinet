@@ -1,0 +1,40 @@
+schemaVersion: 1
+id: business-intelligence-root
+name: Business Intelligence
+kind: root
+version: 0.1.2
+description: Your key numbers each morning, why they moved with the exact rows behind it, goals, and a weekly digest.
+entry: index.md
+domain: Operations
+app: numbers
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: exports dropped in as CSV files always work. Stripe's charges, Meta Ads' report and the books
+# (an accounting export such as QuickBooks or Xero) come that way.
+connectors:
+  - id: google-ads
+    need: better-with
+    access: [read]
+    why: Reads ad spend by campaign and day. Read-only, it changes no campaign.
+    usedBy: [jobs/refresh-and-explain, agents/numbers-analyst]
+  - id: google-drive
+    need: better-with
+    access: [read]
+    why: Reads the store sales sheet or CSV exports you keep in a folder. Read-only.
+    usedBy: [jobs/refresh-and-explain, agents/numbers-analyst]
+  - id: gmail
+    need: better-with
+    access: [send]
+    why: Emails the weekly digest to your own address, only after you OK it.
+    usedBy: [jobs/weekly-digest, agents/numbers-analyst]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: Why did revenue move this week? Show me the rows.
+  - text: Read the payments export I dropped in, and tell me what changed
+  - text: Where do my books and my payments disagree, and by how much?
+  - text: Which ad campaign changed the most since last week?
+    connector: google-ads
+  - text: Draft this week's digest with three changes and one decision
+  - text: Email me the weekly digest
+    connector: gmail
