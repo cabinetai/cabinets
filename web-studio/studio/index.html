@@ -86,6 +86,13 @@
   .open:focus-visible { outline: none; box-shadow: var(--cabinet-focus-ring); }
   .hint { margin-top: 18px; font-size: 14px; color: var(--cabinet-ink-muted); }
   .foot { margin-top: 18px; font-size: 13px; color: var(--cabinet-ink-muted); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner steps aside. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg); --cabinet-film-text: var(--cabinet-ink);
+    --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border); --cabinet-film-accent: var(--cabinet-wood);
+    --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding: 28px 24px; }
 </style>
 </head>
 <body>
@@ -161,6 +168,7 @@
               'want — &ldquo;a page for my sister&rsquo;s pottery classes, warm and ' +
               'simple&rdquo; is a complete brief.</div>';
       root.innerHTML = html + foot();
+      paintFilm(folders);
       return;
     }
 
@@ -192,6 +200,39 @@
     }
 
     root.innerHTML = html + foot();
+    paintFilm(folders);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     Cabinet plays the made-up shelf (docs/apps/EXAMPLE_FILM.md in Cabinet) while the
+     lemonade stand is the only site on it. A site comes from the developer, not from the
+     Monday routine, so the end press opens the chat to describe one. */
+  var FILM = {
+    frame: '.wrap',
+    shots: [{ rest: 2200, find: '.site', press: function () {} }],
+    words: {
+      title: 'This is how your websites look in Cabinet',
+      made: 'A made-up lemonade stand',
+      endTitle: 'Now, your own site',
+      button: 'Describe my first site',
+      connecting: 'Opening...'
+    }
+  };
+
+  function paintFilm(folders) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    if (!folders.length || !folders.every(function (f) { return /^EXAMPLE/i.test(f); })) { film.stop(); return; }
+    var canAsk = typeof cab.ask === 'function';
+    FILM.press = canAsk ? describeSite : undefined;
+    FILM.words.line = canAsk ? 'Say what you want in your own words. The developer builds it here, ready to open.'
+      : 'Tell the developer what you want in this cabinet\'s chat. It builds your site here, ready to open.';
+    film.play(FILM);
+  }
+
+  /* Opens the chat with the developer, the box started for the person to finish and send. */
+  function describeSite() {
+    return window.cabinet.ask('Please build me a website. Here is what I want: ', { agent: 'web-developer', send: false });
   }
 
   function foot() {
@@ -258,6 +299,8 @@
       var rel = n.path.indexOf(base + '/') === 0
         ? n.path.slice(base.length + 1).split('/') : null;
       if (rel && rel.length === 2 && /^index\.html$/i.test(n.name || '')) out.push(rel[0]);
+      /* A newer Cabinet lists such a folder as one website (or app) node, without children. */
+      if (rel && rel.length === 1 && (n.type === 'website' || n.type === 'app')) out.push(rel[0]);
       if (n.children) listSiteFolders(n.children, base, out);
     });
     return out;

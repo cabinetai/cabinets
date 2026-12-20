@@ -90,6 +90,13 @@
   .shop-list li { margin-top: 5px; break-inside: avoid; }
   .shop-list li:first-child { margin-top: 0; }
   @media (max-width: 560px) { .shop-list { columns: 1; } }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner steps aside. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg); --cabinet-film-text: var(--cabinet-ink);
+    --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border); --cabinet-film-accent: var(--cabinet-wood);
+    --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding: 28px 24px; }
 </style>
 </head>
 <body>
@@ -179,6 +186,48 @@
 
     root.innerHTML = html;
     bind(files);
+    paintFilm(files);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     Cabinet plays the made-up week (docs/apps/EXAMPLE_FILM.md in Cabinet) while it is the
+     only plan in the folder. Its end press runs the routine for the first real plan. */
+  var FILM_JOB = 'saturday-meal-plan';
+  var filmRun = false;
+  var FILM = {
+    frame: '.wrap',
+    shots: [{ rest: 2200, find: '.shop-list', press: function () {} }],
+    words: {
+      title: 'This is how your week of dinners looks in Cabinet',
+      made: 'A made-up week',
+      endTitle: 'Now, your own week',
+      line: 'Press and Cabinet plans seven dinners and one shopping list for you now.',
+      button: 'Make my first plan',
+      connecting: 'Starting...'
+    }
+  };
+
+  function paintFilm(files) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    if (!files.every(function (f) { return /^EXAMPLE/i.test(f); })) { film.stop(); return; }
+    FILM.press = cab.jobs && !filmRun ? firstRun : undefined;
+    film.play(FILM);
+  }
+
+  /* Starts the routine. When it is done the page opens again, on the new plan. */
+  function firstRun() {
+    var cab = window.cabinet;
+    return cab.jobs.run(FILM_JOB).then(function () {
+      filmRun = true;
+      FILM.press = undefined;
+      FILM.words.line = 'Your first plan is being made. It shows here when it is ready.';
+      cab.film.play(FILM);
+      var off = cab.jobs.onChange(function (list) {
+        var mine = (list || []).filter(function (j) { return j.id === FILM_JOB; })[0];
+        if (mine && !mine.running) { if (typeof off === 'function') off(); location.reload(); }
+      });
+    });
   }
 
   /* ================= shared Cabinet Kit plumbing (digest apps) =================

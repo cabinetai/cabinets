@@ -103,6 +103,13 @@
   .svc { font-weight: 600; }
   .amt { font-family: var(--cabinet-font-mono); font-size: 13.5px; white-space: nowrap; }
   .when, .every { color: var(--cabinet-ink-muted); font-size: 14px; white-space: nowrap; }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner steps aside. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg); --cabinet-film-text: var(--cabinet-ink);
+    --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border); --cabinet-film-accent: var(--cabinet-wood);
+    --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding: 28px 24px; }
 </style>
 </head>
 <body>
@@ -189,6 +196,7 @@
       html += '<div class="card empty">No recurring charges listed in this audit.</div>';
       root.innerHTML = html;
       bind(files);
+      paintFilm(files);
       return;
     }
 
@@ -219,6 +227,63 @@
 
     root.innerHTML = html + t;
     bind(files);
+    paintFilm(files);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     Cabinet plays the made-up audit (docs/apps/EXAMPLE_FILM.md in Cabinet) while it is the
+     only audit in the folder. Its end press runs the routine for the first real one, once
+     statements/ holds a statement to read: without one the routine writes nothing. */
+  var FILM_JOB = 'monthly-audit';
+  var filmRun = false;
+  var statementIn = false;
+  var FILM = {
+    frame: '.wrap',
+    shots: [{ rest: 2200, find: '.pill.s-increased', press: function () {} }],
+    words: {
+      title: 'This is how your subscriptions look in Cabinet',
+      made: 'Made-up charges',
+      endTitle: 'Now, your own subscriptions',
+      button: 'Make my first audit',
+      connecting: 'Starting...'
+    }
+  };
+
+  function paintFilm(files) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    if (!files.every(function (f) { return /^EXAMPLE/i.test(f); })) { film.stop(); return; }
+    var canRun = !!cab.jobs && statementIn && !filmRun;
+    FILM.press = canRun ? firstRun : undefined;
+    if (!filmRun) {
+      FILM.words.line = canRun ? 'Press and Cabinet reads your statements and lists every charge that repeats.'
+        : 'Put a bank or card statement (a CSV file) in the statements folder. Then open this page again to make your first audit.';
+    }
+    film.play(FILM);
+  }
+
+  /* Starts the routine. When it is done the page opens again, on the new audit. */
+  function firstRun() {
+    var cab = window.cabinet;
+    return cab.jobs.run(FILM_JOB).then(function () {
+      filmRun = true;
+      FILM.press = undefined;
+      FILM.words.line = 'Your first audit is being made. It shows here when it is ready.';
+      cab.film.play(FILM);
+      var off = cab.jobs.onChange(function (list) {
+        var mine = (list || []).filter(function (j) { return j.id === FILM_JOB; })[0];
+        if (mine && !mine.running) { if (typeof off === 'function') off(); location.reload(); }
+      });
+    });
+  }
+
+  /* A file in statements/ other than its README: something for the audit to read. */
+  function hasStatement(nodes, dir) {
+    return (nodes || []).some(function (n) {
+      if (!n || !n.path) return false;
+      if (n.path.indexOf(dir + '/') === 0 && !n.children && !/^readme(\.md)?$/i.test(n.name || '')) return true;
+      return hasStatement(n.children, dir);
+    });
   }
 
   /* ================= shared Cabinet Kit plumbing (digest apps) =================
@@ -417,6 +482,7 @@
         if (kv) job[kv[1]] = kv[2].replace(/^['"]|['"]$/g, '').trim();
       });
       var files = listFiles(tree, cabinetDir() + '/' + DIR, []);
+      statementIn = hasStatement(tree, cabinetDir() + '/statements');
       if (!files.length) {
         root.innerHTML = picker('', []) + '<div class="card empty">Nothing yet. This page ' +
           'fills in after the routine runs for the first time.</div>';
