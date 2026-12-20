@@ -8,10 +8,14 @@
   newly connected source needs no page change at all. "## Checked" is the honesty
   footer: what the routine looked at and what it could not reach.
 
-  The look: a morning newspaper. The nameplate with the greeting and the controls in its
-  ears, a dateline and the morning's headline. Under it the lead story (the one thing
-  that matters most), then one column per source, then what was checked and which apps
-  the mornings read.
+  The look: a morning newspaper. The nameplate with the greeting in one ear and the day
+  arrows in the other, one strip with the edition's facts and the two things a person can
+  do, then the morning's headline. Under it the lead story (the one thing that matters
+  most), one column per source, and a colophon: what was read and which apps the
+  mornings read.
+
+  Picking apps is its own page of the paper: the apps the person connected, ticked, and
+  under Show more every other app this Cabinet can connect, each with a Connect button.
 
   How it talks to Cabinet: window.cabinet v2 (files, connectors, jobs, me). In an older
   Cabinet it lists the folder through /api/tree and reads files over relative URLs, so
@@ -62,12 +66,13 @@
 
   /* A thick rule over a thin one, the way a paper closes its masthead. */
   .double { border-top: 1px solid var(--ink); position: relative; }
+  header > .double { margin-top: 6px; }
   .double::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 3px; background: var(--ink); }
 
   /* ── The masthead ───────────────────────────────────────────────────── */
   .ears { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 20px; }
   .ear { font-family: var(--small); font-size: 13px; line-height: 1.4; color: var(--ink-2); padding-bottom: 12px; }
-  .ear-r { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ear-r { display: flex; justify-content: flex-end; }
   .greet { margin: 0; font-family: var(--news); font-style: italic; font-size: 19px; line-height: 1.25; color: var(--ink); }
   .eyebrow { margin: 3px 0 0; max-width: 30ch; }
   .nameplate {
@@ -75,60 +80,69 @@
     font-size: clamp(44px, 7.4vw, 96px); line-height: 1; letter-spacing: -.005em; padding: 2px 0 10px;
   }
   .daynav { display: inline-flex; align-items: center; border: 1px solid var(--ink); border-radius: 8px; overflow: hidden; }
-  .daynav button { border: 0; background: transparent; width: 34px; height: 32px; display: grid; place-items: center; cursor: pointer; }
+  .daynav button { border: 0; background: transparent; width: 36px; height: 34px; display: grid; place-items: center; cursor: pointer; }
   .daynav button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
   .daynav button:disabled { opacity: .3; cursor: default; }
-  .daynav span { font-weight: 600; font-size: 13px; color: var(--ink); padding: 0 6px; min-width: 84px; text-align: center; border-inline: 1px solid var(--ink); line-height: 32px; }
-  .btn, .add, .ghost {
-    display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-family: var(--small); font-size: 13px; font-weight: 600;
-    background: transparent; color: var(--ink); border: 1px solid var(--ink); border-radius: 8px; padding: 0 13px; min-height: 34px;
-  }
-  .btn:hover:not(:disabled), .add:hover, .ghost:hover { background: var(--ink); color: var(--paper); }
-  .btn:disabled { cursor: default; opacity: .7; }
-  .btn svg { width: 15px; height: 15px; }
-  .btn.spin svg { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .daynav span { font-weight: 600; font-size: 13px; color: var(--ink); padding: 0 6px; min-width: 84px; text-align: center; border-inline: 1px solid var(--ink); line-height: 34px; }
 
-  .dateline {
-    border-bottom: 1px solid var(--ink); margin-top: 6px; min-height: 33px; padding: 7px 0;
-    display: flex; justify-content: space-between; gap: 6px 24px; flex-wrap: wrap;
+  /* One strip under the nameplate: the edition's facts, then what the person can do. */
+  .strip {
+    padding: 5px 0; min-height: 38px; border-bottom: 1px solid var(--ink);
+    display: flex; align-items: center; justify-content: space-between; gap: 2px 24px; flex-wrap: wrap;
     font-family: var(--small); font-size: 12.5px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums;
   }
+  .facts { display: flex; flex-wrap: wrap; gap: 0 10px; }
+  .facts span + span::before { content: "·"; margin-right: 10px; color: var(--ink-3); }
+  .acts { display: flex; gap: 4px; margin-left: auto; }
+  .act {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--ink); font-family: var(--small); font-size: 12.5px; font-weight: 600;
+  }
+  .act:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+  .act:disabled { cursor: default; opacity: .7; }
+  .act svg { width: 14px; height: 14px; }
+  .act.spin svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
   .headline {
     font-family: var(--news); font-weight: 600; font-size: clamp(34px, 4.7vw, 62px); line-height: 1.03;
     letter-spacing: -.018em; margin: 26px 0 0; max-width: 24ch; text-wrap: balance;
   }
 
+  /* ── Buttons ────────────────────────────────────────────────────────── */
+  .solid, .ghost {
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 8px; border: 1px solid var(--ink);
+    padding: 0 16px; min-height: 40px; font-family: var(--small); font-size: 14px; font-weight: 600;
+  }
+  .solid { background: var(--ink); color: var(--paper); }
+  .solid:hover:not(:disabled) { background: #2b3445; }
+  .solid:disabled { opacity: .45; cursor: default; }
+  .ghost { background: transparent; color: var(--ink); }
+  .ghost:hover { background: var(--ink); color: var(--paper); }
+  .linkish { border: 0; background: none; padding: 0; font-size: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
   /* ── Under the fold ─────────────────────────────────────────────────── */
   .note {
     margin-top: 26px; padding: 12px 0; border-block: 1px solid var(--hair); font-size: 16px; color: var(--ink-2);
-    display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap;
+    display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap;
   }
-  .note > span { flex: 1 1 420px; }
+  .note > span { flex: 1 1 320px; }
   .note b { color: var(--ink); font-weight: 600; }
   .tag { font-style: italic; font-weight: 600; color: var(--red); }
-  .first-run {
-    border: 1px solid var(--ink); cursor: pointer; background: var(--ink); color: var(--paper); border-radius: 8px;
-    padding: 0 16px; min-height: 38px; font-family: var(--small); font-size: 14px; font-weight: 600;
-  }
-  .first-run:hover:not(:disabled) { background: #2b3445; }
-  .first-run:disabled { opacity: .65; cursor: default; }
   .note.warn { color: var(--warn); border-color: #dcc79e; }
   .note.warn b { color: var(--warn); }
 
   /* The lead story: the one thing across every source. */
-  .first {
-    margin-top: 30px; padding: 4px 0 26px; border-bottom: 1px solid var(--ink);
-    display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 6px var(--gutter);
-  }
-  .first .label { grid-row: 1 / span 2; font-style: italic; font-size: 24px; line-height: 1.15; color: var(--red); padding-top: 2px; }
-  .first .what { font-family: var(--small); font-size: 13px; font-weight: 600; color: var(--ink-2); }
-  .first .verdict { margin: 4px 0 0; font-size: clamp(24px, 2.5vw, 32px); line-height: 1.28; max-width: 36ch; }
+  .first { margin-top: 30px; padding-bottom: 26px; border-bottom: 1px solid var(--ink); }
+  .first .label { font-style: italic; font-size: 21px; line-height: 1.15; color: var(--red); }
+  .first .what { margin-top: 2px; font-family: var(--small); font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .first .verdict { margin: 8px 0 0; font-size: clamp(24px, 2.5vw, 32px); line-height: 1.28; max-width: 36ch; }
   .first .verdict .cap {
     float: left; font-weight: 700; font-size: 2.72em; line-height: .78; margin: .07em .08em 0 0; color: var(--red);
   }
 
-  /* One column per source, a rule between columns, as on a printed page. */
+  /* One column per source, a rule between columns, as on a printed page. The negative
+     margin tucks each row's first rule out of sight, at every width. */
   .cols { margin-top: 30px; overflow: hidden; }
   .grid {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
@@ -139,9 +153,7 @@
   .sheet-head .ico { width: 18px; height: 18px; color: var(--ink); flex: none; align-self: center; }
   .sheet-head .ico img { width: 18px; height: 18px; display: block; border-radius: 3px; }
   .sheet-head h2 { font-weight: 600; font-size: 27px; line-height: 1.05; margin: 0; flex: 1; letter-spacing: -.01em; }
-  .pill { font-style: italic; font-size: 15px; white-space: nowrap; }
-  .pill.clear { color: var(--clear); }
-  .pill.count { color: var(--red); }
+  .clear { font-style: italic; font-size: 15px; white-space: nowrap; color: var(--clear); }
   .items { list-style: none; margin: 0; padding: 0; }
   .items li { display: grid; grid-template-columns: 82px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); line-height: 1.42; }
   .items li:last-child { border-bottom: 0; }
@@ -149,45 +161,37 @@
   .items .t { font-family: var(--small); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; padding-top: 3px; }
   .items .num { font-weight: 650; font-variant-numeric: tabular-nums lining-nums; }
   .items li.ok { color: var(--clear); font-style: italic; }
-  .items li.ok .t svg { width: 16px; height: 16px; vertical-align: -3px; }
 
-  /* What was looked at, and a way to grow the paper. */
-  .looked { margin-top: 44px; padding-top: 12px; }
-  .looked h2 { font-weight: 400; font-style: italic; font-size: 23px; margin: 0 0 10px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px 26px; list-style: none; margin: 0; padding: 0; }
-  .chip { display: inline-flex; align-items: center; gap: 7px; font-family: var(--small); font-size: 13.5px; color: var(--ink-2); }
-  .chip img, .chip .dot { width: 16px; height: 16px; border-radius: 3px; flex: none; }
-  .chip .dot { display: grid; place-items: center; color: var(--clear); }
-  .chip.off { color: var(--warn); }
-  .chip.off .dot { color: var(--warn); }
-  .chip .dot svg { width: 14px; height: 14px; }
-  .grow { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--hair); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .grow p { margin: 0 0 2px; color: var(--ink-2); font-size: 16px; font-style: italic; flex-basis: 100%; }
-  .add { padding-left: 8px; }
-  .add img { width: 18px; height: 18px; border-radius: 3px; }
-  .add .plus { width: 18px; height: 18px; display: grid; place-items: center; font-size: 16px; }
-  .foot { margin: 30px 0 0; padding-top: 10px; border-top: 1px solid var(--ink); font-size: 14.5px; font-style: italic; color: var(--ink-3); text-align: center; }
+  /* The colophon: what was read, and which apps the mornings read. */
+  .looked { margin-top: 44px; padding-top: 12px; font-size: 16px; color: var(--ink-2); }
+  .looked p { margin: 0 0 4px; }
+  .looked b { color: var(--ink); font-weight: 600; }
+  .looked .off { color: var(--warn); }
+  .foot { margin: 22px 0 0; padding-top: 10px; border-top: 1px solid var(--ink); font-size: 14.5px; font-style: italic; color: var(--ink-3); text-align: center; }
 
   /* Picking the apps the mornings read: first time, and whenever the person changes them. */
-  .pick { margin-top: 34px; padding-top: 16px; }
-  .pick h2 { font-weight: 600; font-size: clamp(28px, 3vw, 40px); line-height: 1.08; margin: 0 0 8px; letter-spacing: -.015em; }
-  .pick > p { margin: 0 0 16px; color: var(--ink-2); max-width: 62ch; }
-  .apps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: 32px; border-top: 1px solid var(--ink); }
-  .apps li { border-bottom: 1px solid var(--hair); }
-  .apps label { display: flex; align-items: center; gap: 12px; padding: 10px 2px; min-height: 52px; cursor: pointer; }
+  .pick { margin-top: 14px; }
+  .deck { margin: 0 0 24px; font-size: 19px; color: var(--ink-2); max-width: 52ch; }
+  .kicker { margin: 0; padding: 9px 0 8px; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); font-family: var(--small); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+  .apps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); column-gap: 32px; }
+  .apps li { border-bottom: 1px solid var(--hair); display: flex; align-items: center; gap: 10px; min-height: 52px; }
+  .apps label { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; align-self: stretch; padding: 0 2px; cursor: pointer; }
   .apps input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--ink); cursor: pointer; }
   .apps img, .apps .ph { width: 22px; height: 22px; border-radius: 4px; flex: none; }
   .apps .ph { display: grid; place-items: center; border: 1px solid var(--ink-3); font: 600 12px var(--small); color: var(--ink-2); }
-  .apps .nm { font-weight: 500; min-width: 0; }
-  .apps .st { margin-left: auto; font-family: var(--small); font-size: 12.5px; color: var(--ink-3); text-align: right; }
-  .apps .st.warn { color: var(--warn); }
+  .apps .nm { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .apps .st { font-family: var(--small); font-size: 12.5px; color: var(--warn); white-space: nowrap; }
   .apps .st.new { color: var(--red); font-weight: 600; }
-  .pick-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  .apps .plain { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 0 2px; }
+  .mini {
+    flex: none; cursor: pointer; border: 1px solid var(--ink); border-radius: 7px; background: transparent; color: var(--ink);
+    min-height: 32px; padding: 0 12px; font-family: var(--small); font-size: 13px; font-weight: 600;
+  }
+  .mini:hover { background: var(--ink); color: var(--paper); }
+  .more { margin-top: 18px; }
+  .more .kicker { margin-top: 18px; }
+  .pick-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--ink); }
   .pick-foot .count { margin-right: auto; color: var(--ink-2); font-style: italic; }
-  .ghost { min-height: 38px; font-size: 14px; }
-  .linkish { border: 0; background: none; padding: 0; font-size: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-  .mine { margin: 14px 0 0; font-size: 16px; color: var(--ink-2); }
-  .mine b { color: var(--ink); font-weight: 600; }
 
   .empty { margin-top: 26px; padding: 24px 0; border-block: 1px solid var(--hair); font-size: 18px; font-style: italic; color: var(--ink-2); }
 
@@ -200,17 +204,17 @@
     .ear { text-align: center; padding-bottom: 10px; }
     .ear-l .eyebrow { margin-inline: auto; }
     .ear-r { justify-content: center; }
-    .dateline { justify-content: center; text-align: center; }
+    .strip { justify-content: center; text-align: center; }
+    .facts { justify-content: center; }
+    .acts { margin-inline: auto; }
     .headline { margin-top: 20px; }
-    .first { grid-template-columns: 1fr; }
-    .first .label { grid-row: auto; }
-    .grid { margin-inline: 0; }
-    .sheet { border-left: 0; padding: 0; }
     .items li { grid-template-columns: 1fr; gap: 0; }
     .items .t:empty { display: none; }
+    .pick-foot .count { flex-basis: 100%; }
+    .pick-foot .solid { flex: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .btn.spin svg { animation: none; }
+    .act.spin svg { animation: none; }
     .toast { transition: none; }
   }
 </style>
@@ -230,11 +234,16 @@
           <span id="daylabel" aria-live="polite">Today</span>
           <button type="button" id="newer" aria-label="Later morning"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
         </div>
-        <button type="button" class="btn" id="again" data-cabinet-pdf="skip" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg><span>Check again</span></button>
-        <button type="button" class="btn" id="pdf" data-cabinet-pdf="skip" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>Download PDF</span></button>
       </div>
     </div>
-    <div class="dateline double" id="when"></div>
+    <div class="double"></div>
+    <div class="strip" id="strip" hidden>
+      <div class="facts" id="when"></div>
+      <div class="acts" data-cabinet-pdf="skip">
+        <button type="button" class="act" id="again" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg><span>Check again</span></button>
+        <button type="button" class="act" id="pdf" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>Download PDF</span></button>
+      </div>
+    </div>
     <h1 class="headline" id="headline">Reading this morning&rsquo;s page&hellip;</h1>
   </header>
   <main id="root"></main>
@@ -255,11 +264,11 @@
   /* The apps the person picked, kept in this app's own store (report/.data/shared.json),
      where the routine reads them: { apps: [{ id, name }], at }. */
   var APPS_KEY = "morningApps";
-  /* With nothing connected yet, the few worth offering first. */
-  var POPULAR = ["gmail", "google-calendar", "microsoft-365", "slack", "notion", "stripe", "whatsapp"];
+  /* Cabinet's own picture, video, voice and music makers hold nothing to read in a morning. */
+  var MAKERS = /^ai-/;
 
   var state = { pinned: false, morning: 0, files: [], at: 0, data: null, name: "", connectors: [], connectorsLoaded: false, jobs: [], role: "owner", running: false, jobFile: null,
-                picks: null, picking: false, draft: null, saving: false, printing: false };
+                picks: null, picking: false, draft: null, wanted: {}, more: false, saving: false, printing: false };
   var $ = function (id) { return document.getElementById(id); };
   var root = $("root");
 
@@ -356,8 +365,8 @@
   // ── Which connector a section is about ─────────────────────────────────
 
   var SOURCE_WORDS = [
-    [/mail|inbox|gmail|outlook/i, ["gmail", "microsoft-365"], "mail"],
-    [/calendar|meeting|schedule/i, ["google-calendar", "microsoft-365"], "calendar"],
+    [/mail|inbox|gmail|outlook/i, ["gmail", "outlook", "microsoft-365"], "mail"],
+    [/calendar|meeting|schedule/i, ["google-calendar", "outlook-calendar", "microsoft-365"], "calendar"],
     [/money|stripe|payment|sales|revenue/i, ["stripe"], "money"],
     [/slack/i, ["slack"], "chat"],
     [/telegram/i, ["telegram"], "chat"],
@@ -403,21 +412,20 @@
 
   function drawMast() {
     var now = new Date(), name = state.name, d = stamp(name), data = state.data;
-    var me = myName();
+    var me = myName(), picking = showPicker();
     var ago = morningsAgo(name), today = ago === null || ago === 0;
     var eyebrow = dayWords(today ? morningStart(now) : d) + ".";
     // Opened on its own because this morning is not written yet: say so, and when it comes.
     if (!today && !state.pinned) eyebrow = (ago === 1 ? "Yesterday's morning." : "Your last morning, " + dayWords(d) + ".") +
       " Today's " + (now.getHours() * 60 + now.getMinutes() < morningAt().h * 60 + morningAt().m ? "comes at " + morningClock() + "." : "is not written yet.");
-    if (showPicker() && !state.picks) eyebrow = dayWords(now) + ".";
+    if (picking) eyebrow = dayWords(now) + ".";
     $("eyebrow").textContent = eyebrow;
-    $("greet").textContent = today || !state.pinned ? greeting(now) + (me ? ", " + me + "." : ".") : DAYS[d.getDay()] + " morning.";
+    $("greet").textContent = picking || today || !state.pinned ? greeting(now) + (me ? ", " + me + "." : ".") : DAYS[d.getDay()] + " morning.";
     var meta = data ? data.meta : {};
-    $("headline").textContent = meta.headline ? meta.headline.replace(/\s*This page is a made-up example\.?$/i, "") : (data ? "Here is what came in." : $("headline").textContent);
-    // Picking for the first time: nothing from the example shows in the masthead.
-    var firstPick = showPicker() && !state.picks;
-    $("when").innerHTML = data && !firstPick ? whenWords(meta, d).map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("") : "";
-    if (firstPick) $("headline").textContent = "First, pick the apps your mornings should read.";
+    // Picking is its own page of the paper: its own headline, and nothing of a morning's facts.
+    if (picking) $("headline").textContent = pickHeadline();
+    else $("headline").textContent = meta.headline ? meta.headline.replace(/\s*This page is a made-up example\.?$/i, "") : (data ? "Here is what came in." : $("headline").textContent);
+    $("when").innerHTML = data && !picking ? whenWords(meta, d).map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("") : "";
     drawNav();
   }
 
@@ -430,42 +438,42 @@
     if (g) bits.push("Written at " + two(+g[1]) + ":" + g[2]);
     else if (d) bits.push("Written at " + two(d.getHours()) + ":" + two(d.getMinutes()));
     var srcs = (state.data.sections || []).filter(function (s) { return !/^checked$/i.test(s.title); }).length;
-    if (srcs) bits.push(srcs + (srcs === 1 ? " source" : " sources"));
+    if (srcs) bits.push(srcs + (srcs === 1 ? " app" : " apps"));
     var next = nextRunWords();
     if (next) bits.push(next);
     return bits;
   }
 
   function drawNav() {
-    var n = state.files.length;
-    $("daynav").hidden = n < 2;
+    var n = state.files.length, picking = showPicker();
+    $("daynav").hidden = n < 2 || picking;
     $("older").disabled = state.at >= n - 1;
     $("newer").disabled = state.at <= 0;
     var d = stamp(state.name), ago = morningsAgo(state.name);
     $("daylabel").textContent = !d ? "Example" : ago === 0 ? "Today" : ago === 1 ? "Yesterday" : d.getDate() + " " + MONTHS[d.getMonth()].slice(0, 3);
     var again = $("again");
-    again.hidden = !canRun() || (showPicker() && !state.picks);
+    again.hidden = !canRun() || picking;
     again.disabled = state.running;
     again.classList.toggle("spin", state.running);
     again.querySelector("span").textContent = state.running ? "Checking…" : "Check again";
     var pdf = $("pdf");
-    pdf.hidden = !canPrint();
+    pdf.hidden = !canPrint() || picking;
     pdf.disabled = state.printing;
     pdf.querySelector("span").textContent = state.printing ? "Saving…" : "Download PDF";
+    $("strip").hidden = picking || (!$("when").innerHTML && again.hidden && pdf.hidden);
     var fr = $("first-run");
-    if (fr) { fr.disabled = state.running; fr.textContent = state.running ? "Writing your first morning…" : "Write my first morning now"; }
+    if (fr) { fr.disabled = state.running; fr.textContent = state.running ? "Writing your first morning…" : "Write my first morning"; }
   }
 
   function drawBody() {
     var data = state.data, html = "";
-    if (showPicker()) { root.innerHTML = picker(); wirePicker(); wireConnect(); return; }
+    if (showPicker()) { root.innerHTML = picker(); wirePicker(); return; }
     if (!data) return;
     var meta = data.meta;
 
     if (isExample(state.name)) {
-      html += '<div class="note"><span><span class="tag">Sample edition.</span> <b>This morning is made up.</b> It shows the shape of the paper. ' +
-        (state.picks ? "Your first real morning, from the apps you picked, takes its place.</span>" : "Connect Gmail, Google Calendar or another app, and your first real morning takes its place.</span>") +
-        (canRun() && connectedCount() ? '<button type="button" class="first-run" id="first-run">Write my first morning now</button>' : "") + "</div>";
+      html += '<div class="note"><span><span class="tag">Sample edition.</span> <b>This morning is made up.</b> Your first real one takes its place.</span>' +
+        (canRun() && connectedCount() ? '<button type="button" class="solid" id="first-run">Write my first morning</button>' : "") + "</div>";
     }
     if (meta.status && meta.status !== "ok") {
       html += '<div class="note warn"><b>The last run had a problem:</b> ' + esc(meta.status) + "</div>";
@@ -491,52 +499,37 @@
     if (fr) fr.addEventListener("click", runAgain);
     var change = $("change-apps");
     if (change) change.addEventListener("click", openPicker);
-    wireConnect();
-  }
-  function wireConnect() {
-    root.querySelectorAll("[data-connect]").forEach(function (b) {
-      b.addEventListener("click", function () { connect(b.getAttribute("data-connect"), b.getAttribute("data-name")); });
-    });
   }
 
   function sheet(s) {
     var rows = s.items.map(function (it) { var p = splitTime(it); p.ok = isClear(it); return p; });
     var timed = rows.some(function (r) { return r.time; });
-    var open = rows.filter(function (r) { return !r.ok; }).length;
     var allClear = rows.length && rows.every(function (r) { return r.ok; });
-    var pill = allClear ? '<span class="pill clear">All clear</span>' : open ? '<span class="pill count">' + open + (open === 1 ? " item" : " items") + "</span>" : "";
-    var check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-    return '<section class="sheet"><div class="sheet-head">' + iconFor(s.title) + "<h2>" + esc(s.title) + "</h2>" + pill + "</div>" +
+    return '<section class="sheet"><div class="sheet-head">' + iconFor(s.title) + "<h2>" + esc(s.title) + "</h2>" +
+      (allClear ? '<span class="clear">All clear</span>' : "") + "</div>" +
       '<ul class="items' + (timed ? "" : " no-times") + '">' + rows.map(function (r) {
-        if (r.ok) return '<li class="ok">' + (timed ? '<span class="t">' + check + "</span>" : "") + "<span>" + (timed ? "" : "✓ ") + esc(r.text) + "</span></li>";
+        if (r.ok) return '<li class="ok">' + (timed ? '<span class="t"></span>' : "") + "<span>" + esc(r.text) + "</span></li>";
         return "<li>" + (timed ? '<span class="t">' + esc(r.time) + "</span>" : "") + "<span>" + richText(r.text) + "</span></li>";
       }).join("") + "</ul></section>";
   }
 
-  /* The honesty footer, plus a way to connect one more source. */
+  /* The colophon: what the routine read, what it could not reach, and the apps the mornings read. */
   function looked(checked) {
-    var lines = checked ? checked.items : [];
-    var chips = lines.map(function (line) {
+    var lines = (checked ? checked.items : []).map(function (line) {
       var off = /not connected|couldn|could not|failed|unreachable|no access|error/i.test(line);
-      var name = line.split(/\s*[:—–-]\s+/)[0];
-      var c = connectorFor(name);
-      var mark = c && c.logo ? '<img src="' + esc(c.logo) + '" alt="">' :
-        '<span class="dot">' + (off ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 7v6M12 17v.01"/></svg>'
-                                    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>') + "</span>";
-      return '<li class="chip' + (off ? " off" : "") + '">' + mark + "<span>" + esc(line.replace(/\s+[—–-]\s+/, ": ")) + "</span></li>";
-    }).join("");
+      return (off ? '<span class="off">' : "<span>") + esc(line.replace(/\s+[—–-]\s+/, ": ")) + "</span>";
+    }).join(" · ");
 
-    /* Which apps the mornings read, and a way to change them; a newly connected app is named. */
-    var mine = "";
+    var reads = "";
     if (state.picks && canPick()) {
-      var fresh = linked().filter(function (c) { return c.state === "connected" && !picked(c.id) && !wasThere(c.id); });
-      mine = '<p class="mine">Your mornings read <b>' + esc(listWords(state.picks.apps.map(function (a) { return a.name; }))) + "</b>. " +
-        (fresh.length ? "You also connected " + esc(listWords(fresh.map(function (c) { return c.name; }))) + ". " : "") +
-        '<button type="button" class="linkish" id="change-apps">' + (fresh.length ? "Add to my mornings" : "Change apps") + "</button></p>";
+      var fresh = setUp().filter(function (c) { return c.state === "connected" && !picked(c.id) && !wasThere(c.id); });
+      reads = "<p>Your mornings read <b>" + esc(listWords(state.picks.apps.map(function (a) { return a.name; }))) + "</b>. " +
+        (fresh.length ? "New: " + esc(listWords(fresh.map(function (c) { return c.name; }))) + ". " : "") +
+        '<button type="button" class="linkish" id="change-apps" data-cabinet-pdf="skip">' + (fresh.length ? "Add to my mornings" : "Change apps") + "</button></p>";
     }
-    if (!chips && !mine) return "";
-    return '<section class="looked double" aria-labelledby="looked-h"><h2 id="looked-h">What I looked at</h2>' +
-      (chips ? '<ul class="chips">' + chips + "</ul>" : "") + mine +
+    if (!lines && !reads) return "";
+    return '<section class="looked double" aria-label="What this morning read">' +
+      (lines ? "<p>" + lines + "</p>" : "") + reads +
       "</section>" + '<p class="foot">Read only, everywhere. This page never sends, replies or changes anything.</p>';
   }
 
@@ -548,93 +541,116 @@
     return v && Array.isArray(v.apps) ? v : null;
   }
   function picked(id) { return !!(state.picks && state.picks.apps.some(function (a) { return a.id === id; })); }
+  function byId(id) { return state.connectors.filter(function (c) { return c.id === id; })[0] || null; }
+  function readable(c) { return !MAKERS.test(c.id); }
   /* Every app the person connected to Cabinet, working or not. */
-  function linked() { return state.connectors.filter(function (c) { return c.state !== "not-added" && c.state !== "not-available-here"; }); }
+  function setUp() { return state.connectors.filter(function (c) { return readable(c) && c.state !== "not-added" && c.state !== "not-available-here"; }); }
+  /* A picked app that is no longer connected: it keeps its row, so the person sees why it went quiet. */
+  function gone() {
+    return (state.picks ? state.picks.apps : []).filter(function (a) { var c = byId(a.id); return !c || c.state === "not-added" || c.state === "not-available-here"; })
+      .map(function (a) { var c = byId(a.id); return { id: a.id, name: a.name, logo: c ? c.logo : null, state: "not-added", canConnect: !!(c && c.canConnect) }; });
+  }
+  /* The rows a person ticks: what they connected, then what they picked and lost. */
+  function mine() { return setUp().concat(gone()); }
+  /* Every other app this Cabinet can connect: the Show more list. */
+  function others() { return state.connectors.filter(function (c) { return readable(c) && c.state === "not-added" && c.canConnect && !picked(c.id); }); }
   function canPick() { return V2 && storeOk() && state.role === "owner" && (typeof cab.canWrite !== "function" || cab.canWrite()); }
   /* The picker shows the first time (nothing picked yet) and whenever asked for. */
   function showPicker() { return canPick() && (state.picking || !state.picks); }
+  function pickHeadline() {
+    if (state.picks) return "Your morning apps.";
+    if (!state.connectorsLoaded) return "Looking at your apps…";
+    return mine().length ? "Pick the apps for your mornings." : "Connect an app to start your mornings.";
+  }
 
   function openPicker() {
-    state.picking = true; state.draft = null;
+    state.picking = true; state.draft = {}; state.wanted = {}; state.more = false;
     drawMast(); drawBody();
-    var p = root.querySelector(".pick"); if (p) p.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  function draftOf() {
-    if (!state.draft) {
-      state.draft = {};
-      linked().forEach(function (c) { state.draft[c.id] = picked(c.id); });
-    }
-    return state.draft;
-  }
-  function statusWords(c) {
-    if (c.state === "connected") return state.picks && !picked(c.id) && !wasThere(c.id) ? ["new", "New"] : ["", "Connected"];
-    if (c.state === "needs-sign-in") return ["warn", "Needs you to sign in"];
-    return ["warn", c.problem && c.problem.text ? c.problem.text : "Needs you"];
+  function closePicker() { state.picking = false; state.draft = null; state.more = false; drawMast(); drawBody(); }
+  /* Ticked as the person left it; untouched, an app is ticked when it was picked before, when it
+     was connected from this page, and, the first time, whenever it works. */
+  function ticked(c) {
+    var draft = state.draft || (state.draft = {});
+    if (Object.prototype.hasOwnProperty.call(draft, c.id)) return draft[c.id];
+    return state.picks ? picked(c.id) || !!state.wanted[c.id] : c.state === "connected";
   }
   /* An app connected after the person last picked: "seen" lists what the picker showed then. */
   function wasThere(id) { return !!(state.picks && Array.isArray(state.picks.seen) && state.picks.seen.indexOf(id) >= 0); }
+  function logoOf(c) {
+    return c.logo ? '<img src="' + esc(c.logo) + '" alt="" onerror="this.style.visibility=&quot;hidden&quot;">' : '<span class="ph" aria-hidden="true">' + esc(c.name.charAt(0)) + "</span>";
+  }
+  /* What stands beside a ticked row: nothing while the app works, else what is wrong and the way to fix it. */
+  function beside(c) {
+    var fix = function (word) { return c.canConnect ? '<button type="button" class="mini" data-connect="' + esc(c.id) + '" data-name="' + esc(c.name) + '">' + word + "</button>" : ""; };
+    if (c.state === "connected") return state.picks && !picked(c.id) && !wasThere(c.id) ? '<span class="st new">New</span>' : "";
+    if (c.state === "not-added") return '<span class="st">Not connected</span>' + fix("Connect");
+    return '<span class="st">' + (c.state === "needs-sign-in" ? "Signed out" : "Needs you") + "</span>" + fix("Fix");
+  }
 
   function picker() {
     if (!state.connectorsLoaded) return '<div class="empty">Looking at the apps you connected&hellip;</div>';
-    var apps = linked(), draft = draftOf(), first = !state.picks;
-    var html = '<section class="pick double" aria-labelledby="pick-h"><h2 id="pick-h">' + (first ? "Which apps should your mornings read?" : "Your morning apps") + "</h2>";
-    if (!apps.length) {
-      return html + "<p>You have not connected any apps to Cabinet yet. Connect one below and it shows up here, ready to pick.</p>" + addButtons(POPULAR) + "</section>";
+    var apps = mine(), rest = others(), first = !state.picks;
+    var n = apps.filter(ticked).length;
+    // With nothing to tick yet, the apps to connect are the page.
+    var open = state.more || !apps.length;
+    var html = '<section class="pick" aria-label="Your morning apps">' +
+      '<p class="deck">One short section for each app, every morning at ' + morningClock() + ". I only read.</p>";
+    if (apps.length) {
+      html += '<h2 class="kicker">Connected</h2><ul class="apps">' + apps.map(function (c) {
+        return '<li><label><input type="checkbox" data-pick="' + esc(c.id) + '"' + (ticked(c) ? " checked" : "") + ">" + logoOf(c) +
+          '<span class="nm">' + esc(c.name) + "</span></label>" + beside(c) + "</li>";
+      }).join("") + "</ul>";
     }
-    html += "<p>These are all the apps you connected to Cabinet. Pick the ones you want. Every morning I read only these and sum them up on this page, one section each.</p>";
-    html += '<ul class="apps">' + apps.map(function (c) {
-      var st = statusWords(c);
-      return '<li><label><input type="checkbox" data-pick="' + esc(c.id) + '"' + (draft[c.id] ? " checked" : "") + ">" +
-        (c.logo ? '<img src="' + esc(c.logo) + '" alt="" onerror="this.style.visibility=&quot;hidden&quot;">' : '<span class="ph" aria-hidden="true">' + esc(c.name.charAt(0)) + "</span>") +
-        '<span class="nm">' + esc(c.name) + '</span><span class="st' + (st[0] ? " " + st[0] : "") + '">' + esc(st[1]) + "</span></label></li>";
-    }).join("") + "</ul>";
-    var n = apps.filter(function (c) { return draft[c.id]; }).length;
-    html += '<div class="pick-foot"><span class="count" id="pick-count">' + countWords(n, apps.length) + "</span>" +
-      '<button type="button" class="ghost" id="pick-all">' + (n === apps.length ? "Clear all" : "Pick all") + "</button>" +
-      (first ? "" : '<button type="button" class="ghost" id="pick-cancel">Cancel</button>') +
-      '<button type="button" class="first-run" id="pick-save"' + (n && !state.saving ? "" : " disabled") + ">" +
-      (state.saving ? "Saving&hellip;" : first ? "Start my mornings" : "Save my apps") + "</button></div>";
-    return html + '<p class="mine">Another app joins this list once you connect it in Integrations in Cabinet.</p></section>';
+    if (rest.length) {
+      html += '<div class="more">' +
+        (apps.length ? '<button type="button" class="ghost" id="pick-more" aria-expanded="' + open + '">' + (open ? "Show fewer" : "Show more") + "</button>" : "") +
+        (open ? '<h2 class="kicker">' + (apps.length ? "More apps" : "Apps you can connect") + '</h2><ul class="apps">' + rest.map(function (c) {
+          return '<li><span class="plain">' + logoOf(c) + '<span class="nm">' + esc(c.name) + "</span></span>" +
+            '<button type="button" class="mini" data-connect="' + esc(c.id) + '" data-name="' + esc(c.name) + '">Connect</button></li>';
+        }).join("") + "</ul>" : "") + "</div>";
+    } else if (!apps.length) {
+      html += '<div class="empty">There is no app to connect here yet. Connect one in Integrations in Cabinet and it shows up on this page.</div>';
+    }
+    if (apps.length) {
+      html += '<div class="pick-foot"><span class="count" id="pick-count">' + countWords(n) + "</span>" +
+        (first ? "" : '<button type="button" class="ghost" id="pick-cancel">Cancel</button>') +
+        '<button type="button" class="solid" id="pick-save"' + (n && !state.saving ? "" : " disabled") + ">" +
+        (state.saving ? "Saving&hellip;" : first ? "Start my mornings" : "Save") + "</button></div>";
+    } else if (!first) {
+      html += '<div class="pick-foot"><span class="count"></span><button type="button" class="ghost" id="pick-cancel">Cancel</button></div>';
+    }
+    return html + "</section>";
   }
-  function countWords(n, of) { return n ? n + " of " + of + " picked" : "Pick at least one app"; }
-  function addButtons(ids) {
-    if (state.role !== "owner") return "";
-    var adds = ids.map(function (id) { return state.connectors.filter(function (c) { return c.id === id && c.state === "not-added" && c.canConnect; })[0]; })
-      .filter(Boolean).map(function (c) {
-        return '<button type="button" class="add" data-connect="' + esc(c.id) + '" data-name="' + esc(c.name) + '">' +
-          (c.logo ? '<img src="' + esc(c.logo) + '" alt="">' : '<span class="plus">+</span>') + "Connect " + esc(c.name) + "</button>";
-      }).join("");
-    return adds ? '<div class="grow"><p>Connect one more and it joins this list. Everything else is in Integrations in Cabinet.</p>' + adds + "</div>" : "";
-  }
+  function countWords(n) { return n ? n + (n === 1 ? " app picked" : " apps picked") : "Pick at least one app"; }
   function wirePicker() {
     root.querySelectorAll("[data-pick]").forEach(function (box) {
       box.addEventListener("change", function () {
-        draftOf()[box.getAttribute("data-pick")] = box.checked;
-        var apps = linked(), n = apps.filter(function (c) { return state.draft[c.id]; }).length;
-        $("pick-count").textContent = countWords(n, apps.length);
-        $("pick-all").textContent = n === apps.length ? "Clear all" : "Pick all";
+        state.draft[box.getAttribute("data-pick")] = box.checked;
+        var n = mine().filter(ticked).length;
+        $("pick-count").textContent = countWords(n);
         $("pick-save").disabled = !n || state.saving;
       });
     });
-    var all = $("pick-all");
-    if (all) all.addEventListener("click", function () {
-      var apps = linked(), on = apps.some(function (c) { return !draftOf()[c.id]; });
-      apps.forEach(function (c) { state.draft[c.id] = on; });
-      drawBody();
+    root.querySelectorAll("[data-connect]").forEach(function (b) {
+      b.addEventListener("click", function () { connect(b.getAttribute("data-connect"), b.getAttribute("data-name")); });
     });
+    var more = $("pick-more");
+    if (more) more.addEventListener("click", function () { state.more = !state.more; drawBody(); });
     var cancel = $("pick-cancel");
-    if (cancel) cancel.addEventListener("click", function () { state.picking = false; state.draft = null; drawMast(); drawBody(); });
+    if (cancel) cancel.addEventListener("click", closePicker);
     var save = $("pick-save");
     if (save) save.addEventListener("click", savePicks);
   }
   function savePicks() {
-    var draft = draftOf(), apps = linked(), first = !state.picks;
-    var chosen = apps.filter(function (c) { return draft[c.id]; }).map(function (c) { return { id: c.id, name: c.name }; });
+    var apps = mine(), first = !state.picks;
+    var chosen = apps.filter(ticked).map(function (c) { return { id: c.id, name: c.name }; });
     if (!chosen.length || state.saving) return;
     var value = { apps: chosen, seen: apps.map(function (c) { return c.id; }), at: new Date().toISOString() };
     state.saving = true; drawBody();
     cab.store.set(APPS_KEY, value).then(function () {
-      state.saving = false; state.picks = value; state.picking = false; state.draft = null;
+      state.saving = false; state.picks = value; state.picking = false; state.draft = null; state.more = false;
       // No real morning yet: write the first one now from the apps just picked.
       var real = state.files.some(function (n) { return !isExample(n); });
       if (first && !real && canRun()) { runAgain(); toast("Saved. Writing your first morning from " + chosen.length + (chosen.length === 1 ? " app" : " apps") + " now."); }
@@ -680,13 +696,15 @@
     if (state.running) return;
     state.pinned = false;
     state.running = true; drawNav();
-    cab.jobs.run(JOB).then(function () { toast("Checking everything you connected. This takes a minute or two."); })
+    cab.jobs.run(JOB).then(function () { toast("Reading your apps. This takes a minute or two."); })
       .catch(function (e) { state.running = false; drawNav(); toast((e && e.message) || "That could not start. Try again in a moment."); });
   }
+  /* Cabinet's own connect sheet, opened from a row. An app connected from this page is wanted on it. */
   function connect(id, name) {
-    cab.connectors.connect(id).then(function () {
-      return cab.connectors.list().then(function (items) { state.connectors = items || []; drawBody(); });
-    }).catch(function (e) { toast((e && e.message) || "Could not open " + name + " right now."); });
+    state.wanted[id] = true;
+    cab.connectors.connect(id).then(function () { return cab.connectors.list(); })
+      .then(function (items) { state.connectors = items || []; drawMast(); drawBody(); })
+      .catch(function (e) { toast((e && e.message) || "Could not open " + name + " right now."); });
   }
 
   // ── The printed mornings ───────────────────────────────────────────────
