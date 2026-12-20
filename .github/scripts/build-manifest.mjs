@@ -72,7 +72,7 @@ const SLUG_DOMAIN = {
   "physics-experiments": "Education",
   "podcast-factory": "Media",
   "reading-room": "Education",
-  "real-estate": "Operations",
+  "real-estate": "Sales",
   "saas-startup": "Software",
   "text-your-mom": "Software",
   "usa-travel-planner": "Lifestyle",
