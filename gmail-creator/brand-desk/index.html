@@ -62,6 +62,11 @@
   .btn.dark:hover { background: #000; }
   .btn.gold { background: var(--gold); color: #1b1408; border-color: var(--gold); }
   .btn.gold:hover { background: #d8a64c; }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own say nothing. */
+  :root { --cabinet-film-bg: var(--canvas); --cabinet-film-window: var(--sheet); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--muted);
+    --cabinet-film-line: var(--line-2); --cabinet-film-accent: var(--gold); --cabinet-film-accent-text: #1b1408; --cabinet-film-font: var(--sans); }
+  html.cabinet-film-on #notice { display: none !important; }
   .btn.small { padding: 6px 12px; font-size: 13px; }
   .btn.quiet { background: transparent; border-color: transparent; color: var(--ink-2); padding-left: 8px; padding-right: 8px; }
   .btn.quiet:hover { color: var(--ink); border-color: transparent; text-decoration: underline; }
@@ -757,11 +762,11 @@
     paint();
   }
   function connect() {
-    if (!V2) { toast("Open this cabinet in Cabinet to connect Gmail."); return; }
-    if (state.connecting) return;
+    if (!V2) { toast("Open this cabinet in Cabinet to connect Gmail."); return Promise.resolve(); }
+    if (state.connecting) return Promise.resolve();
     state.connecting = true;
     paintNotice();
-    cab.connectors.connect("gmail").then(function (result) {
+    return cab.connectors.connect("gmail").then(function (result) {
       state.connecting = false;
       return cab.connectors.list().then(function (items) {
         state.gmail = pickGmail(items) || state.gmail;
@@ -800,6 +805,11 @@
   // ── Painting ───────────────────────────────────────────────────────────
 
   function paint() {
+    paintPage();
+    paintFilm();
+  }
+
+  function paintPage() {
     paintNotice();
     if (!state.loaded) return;
     paintRead();
@@ -814,6 +824,46 @@
     }
     paintStage();
     paintMain();
+  }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up creator before Gmail is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): the first reply opens, it turns to Hinglish, then the press to connect Gmail.
+  // The page has no one wrapper, and the reply drawer must show in the window, so the film
+  // shows the whole page.
+
+  /** A reply button whose draft is already written, so the press only opens the drawer. */
+  function draftedReply() {
+    var el = document.querySelector('#stage [data-act="reply"]') || document.querySelector('#main [data-act="reply"]');
+    var x = el && findItem(el.getAttribute("data-list"), el.getAttribute("data-id"));
+    return x && str(x.reply) ? el : null;
+  }
+  var FILM = {
+    connector: "gmail",
+    press: function () { return connect(); },
+    shots: [
+      { rest: 900, find: draftedReply },
+      { rest: 2200, find: '#drawer.on [data-act="lang"][data-lang="hi"]' }
+    ],
+    onReplay: function () { closeReply(); },
+    words: {
+      title: "This is how your brand deals look in Cabinet",
+      made: "A made-up travel creator",
+      endTitle: "Now, your own brand deals",
+      line: "Connect Gmail and Cabinet finds your brand offers, late payments and fake emails every morning. It never sends an email on its own.",
+      button: "Connect Gmail",
+      connected: "Gmail is connected. Your first sort starts now.",
+      askOwner: "Ask the person who owns this cabinet to connect Gmail."
+    }
+  };
+
+  /** The example plays while it is the page and Gmail is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var on = state.loaded && state.example && !!state.data && V2 && gmailState() !== "connected" && !state.running && !firstRead();
+    if (on) film.play(FILM);
+    else film.stop();
   }
 
   function paintNotice() {

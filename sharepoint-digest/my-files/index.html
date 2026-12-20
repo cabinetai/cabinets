@@ -137,6 +137,11 @@
   .btn[disabled] { cursor: default; opacity: .6; transform: none; }
   .btn.primary { background: var(--brass); border-color: var(--brass); color: #fff; box-shadow: 0 8px 18px -10px rgba(3, 108, 112, .7); }
   .btn.primary:hover { background: var(--navy); border-color: var(--navy); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own say nothing. */
+  :root { --cabinet-film-bg: var(--canvas); --cabinet-film-window: var(--page); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--ink-3);
+    --cabinet-film-line: var(--line-2); --cabinet-film-accent: var(--brass); --cabinet-film-font: var(--font); }
+  html.cabinet-film-on #ribbon, html.cabinet-film-on #hero, html.cabinet-film-on #topbar { display: none !important; }
   .btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
   .btn.dark:hover { background: #2d3442; }
   .btn.big { min-height: 52px; padding: 13px 26px; font-size: 17px; }
@@ -1085,11 +1090,11 @@
   }
 
   function connect() {
-    if (!V2 || state.connecting) return;
+    if (!V2 || state.connecting) return Promise.resolve();
     state.connecting = true;
     state.connectNote = "";
     paint();
-    cab.connectors.connect(CONNECTOR).then(function (result) {
+    return cab.connectors.connect(CONNECTOR).then(function (result) {
       state.connecting = false;
       return cab.connectors.list().then(function (items) {
         state.conn = pickConn(items) || state.conn;
@@ -1454,6 +1459,42 @@
     paintGrid();
     if (state.drawerOpen) paintDrawer();
     if (state.loaded && state.data) state.animate = false;
+    paintFilm();
+  }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up company before SharePoint is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): two files that touch you open, then the press to connect SharePoint.
+
+  function firstRows() { return document.querySelectorAll('#grid [data-act="toggle"]'); }
+  var FILM = {
+    frame: ".wrap",
+    connector: CONNECTOR,
+    press: function () { return connect(); },
+    shots: [
+      { rest: 900, find: function () { return firstRows()[0]; } },
+      { rest: 1500, find: function () { return firstRows()[1]; } }
+    ],
+    onReplay: function () { state.open = {}; paintGrid(); },
+    words: {
+      title: "This is how your files look in Cabinet",
+      made: "A made-up company",
+      endTitle: "Now, your own files",
+      line: "Connect SharePoint and Cabinet shows the files that changed for you every morning. It only reads, and never changes a file.",
+      button: "Connect SharePoint",
+      connected: "SharePoint is connected. Your first reading starts now.",
+      askOwner: "Ask the person who owns this cabinet to connect SharePoint."
+    }
+  };
+
+  /** The example plays while it is the page and SharePoint is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var s = connState();
+    var on = state.loaded && state.example && !!state.data && V2 && s !== "connected" && !state.running && !revealing();
+    if (on) film.play(FILM);
+    else film.stop();
   }
 
   /**
