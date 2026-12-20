@@ -232,7 +232,7 @@
     return h + '</div>';
   }
 
-  function render(entries) {
+  function render(entries, names) {
     var html = '';
     var next = nextRunText();
     if (next) html += '<span class="next">' + esc(next) + '</span>';
@@ -250,17 +250,18 @@
 
     entries.forEach(function (e) { html += card(e.name, e.data); });
     root.innerHTML = html;
-    paintFilm(entries);
+    paintFilm(names);
   }
 
   /* ---- the example film -------------------------------------------------------------
      While the made-up post is the only one, Cabinet plays it as its example film
      (docs/apps/EXAMPLE_FILM.md in Cabinet), and its end offers Cabinet's own TikTok
      connect flow. The first real post stops it. */
-  function paintFilm(entries) {
+  /* `names` are the logs listed, read or not: an unreadable real one still stops it. */
+  function paintFilm(names) {
     var film = window.cabinet && window.cabinet.film;
     if (!film) return;
-    var onlyExample = entries.length > 0 && entries.every(function (e) { return e.name.indexOf('EXAMPLE-') === 0; });
+    var onlyExample = names.length > 0 && names.every(function (name) { return name.indexOf('EXAMPLE-') === 0; });
     if (!onlyExample) { film.stop(); return; }
     film.play({
       frame: '.wrap',
@@ -396,7 +397,7 @@
             DIR + '/</code>. Reload in a moment.</div>';
           return;
         }
-        render(entries);
+        render(entries, files);
       });
     })
     .catch(function (err) {

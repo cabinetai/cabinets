@@ -168,10 +168,10 @@
     return Math.floor(monday.getTime() / 604800000);
   }
 
-  function render(items, failed) {
+  function render(items, failed, names) {
     setupReady.then(function (setupText) {
       draw(items, failed, weeklyGoal(setupText));
-      paintFilm(items);
+      paintFilm(names);
     });
   }
 
@@ -180,10 +180,11 @@
      example film (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real one stops it.
      The routine only walks applications the person already has, so the end's press
      puts a starting line in the clerk's chat box (never sent) instead of running it. */
-  function paintFilm(items) {
+  /* `names` are the files listed, read or not: an unreadable real one still stops it. */
+  function paintFilm(names) {
     var cab = window.cabinet, film = cab && cab.film;
     if (!film) return;
-    var onlyExample = items.length > 0 && items.every(function (it) { return /^EXAMPLE/i.test(it.name); });
+    var onlyExample = names.length > 0 && names.every(function (name) { return /^EXAMPLE/i.test(name); });
     if (!onlyExample) { film.stop(); return; }
     film.play({
       frame: '.wrap',
@@ -497,7 +498,7 @@
           .catch(function () { failed++; return null; });
       }))
         .then(function (items) {
-          render(items.filter(Boolean), failed);
+          render(items.filter(Boolean), failed, wanted.map(function (w) { return w.name; }));
         });
     })
     .catch(function (err) {
