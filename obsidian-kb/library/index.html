@@ -89,6 +89,13 @@
   .panel button:disabled { opacity: 0.45; cursor: default; }
   .panel .status { font-size: 13px; color: var(--muted); }
   .panel .status.err { color: var(--terracotta); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own note says nothing. */
+  :root { --cabinet-film-bg: color-mix(in srgb, var(--line) 45%, var(--parchment)); --cabinet-film-window: var(--parchment);
+    --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--muted); --cabinet-film-line: var(--line);
+    --cabinet-film-accent: var(--ink); --cabinet-film-font: Geist, "Geist Fallback", system-ui, sans-serif; }
+  html.cabinet-film-on .seeded { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
 </style>
 </head>
 <body>
@@ -340,6 +347,7 @@
           '</span></div>' : '';
         if (!names.length) {
           root.innerHTML = nextHtml + renderCards([]);
+          paintFilm([]);
           return;
         }
         /* Every page's frontmatter is a few bytes; fetching all of them in parallel keeps
@@ -351,12 +359,39 @@
             .catch(function () { return { name: name, meta: {} }; });
         })).then(function (pages) {
           root.innerHTML = nextHtml + renderCards(pages);
+          paintFilm(pages);
         });
       })
       .catch(function (err) {
         root.innerHTML = '<div class="card empty">Could not list <code>' + DIR + '/</code> (' +
           esc(err.message) + '). Reload in a moment.</div>';
       });
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up pages are the only ones, Cabinet plays them as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet), and its end offers Cabinet's own Obsidian
+     connect flow. The first real page stops it. */
+  function paintFilm(pages) {
+    var film = window.cabinet && window.cabinet.film;
+    if (!film) return;
+    var onlyExample = pages.length > 0 && pages.every(function (p) { return p.name.indexOf('EXAMPLE-') === 0; });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      connector: 'obsidian',
+      shots: [
+        { rest: 900, find: function () { return document.querySelectorAll('.page-card')[0]; }, press: function () {} },
+        { rest: 1300, find: function () { return document.querySelectorAll('.page-card')[1]; }, press: function () {} }
+      ],
+      words: {
+        title: 'This is how your library looks in Cabinet',
+        made: 'Made-up notes',
+        endTitle: 'Now, your own library',
+        line: 'Connect Obsidian and Cabinet turns your notes into pages you can ask questions of.',
+        button: 'Connect Obsidian'
+      }
+    });
   }
 
   load();

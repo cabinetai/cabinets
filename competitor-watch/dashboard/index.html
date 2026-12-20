@@ -158,6 +158,13 @@
   .foot-note{color:var(--ink-3);font-size:12px;text-align:center;margin-top:34px;line-height:1.7}
   .empty{color:var(--ink-3);text-align:center;padding:50px 0}
   @media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
+
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner says nothing. */
+  :root{--cabinet-film-bg:color-mix(in srgb,var(--line) 45%,var(--bg));--cabinet-film-window:var(--bg);
+    --cabinet-film-text:var(--ink);--cabinet-film-meta:var(--ink-2);--cabinet-film-line:var(--line);
+    --cabinet-film-accent:var(--accent);--cabinet-film-font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  html.cabinet-film-on #examplebanner{display:none !important}
 </style>
 </head>
 <body>
@@ -388,8 +395,35 @@
     };
   });
 
+  // ---- the example film ----
+  // While data.js is still the shipped 2004 example (it carries _note until the Make-it-yours
+  // prompt replaces it), Cabinet plays it as its example film (docs/apps/EXAMPLE_FILM.md in
+  // Cabinet): What changed opens, then one change's details, and the cursor points at why it matters. The daily routine does not run on
+  // the example, so the end only says how to make the cabinet yours.
+  function tab(view){ return document.querySelector('.tab[data-view="'+view+'"]'); }
+  function paintFilm(){
+    var film = window.cabinet && window.cabinet.film;
+    if(!film) return;
+    if(DATA===FALLBACK || !DATA._note){ film.stop(); return; }
+    film.play({
+      shots:[
+        { rest:700, find:function(){ return tab("changed"); } },
+        { rest:600, find:"#feed .feeditem" },
+        { rest:1000, find:"#drawer .callout", press:function(){} }
+      ],
+      onReplay:function(){ closeDrawer(); tab("overview").click(); },
+      words:{
+        title:"This is how your competitor watch looks in Cabinet",
+        made:"The iPod in 2004",
+        endTitle:"Now, your own market",
+        line:"Open this cabinet's front page and run the Make it yours prompt with your product and your rivals."
+      }
+    });
+  }
+
   // ---- go ----
   renderStats(); renderOverview(); renderFilters(); renderFeed();
+  paintFilm();
 })();
 </script>
 </body>

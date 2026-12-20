@@ -90,6 +90,11 @@
      question anyone has about a routine that posts for them. */
   .privacy { font-weight: 600; color: var(--live); }
   @media (max-width: 560px) { .pill { margin-left: 0; } }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. */
+  :root { --cabinet-film-bg: color-mix(in srgb, var(--line) 45%, var(--bg)); --cabinet-film-window: var(--bg);
+    --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--dim); --cabinet-film-line: var(--line);
+    --cabinet-film-accent: var(--brand); --cabinet-film-font: Geist, "Geist Fallback", system-ui, sans-serif; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
 </style>
 </head>
 <body>
@@ -245,6 +250,33 @@
 
     entries.forEach(function (e) { html += card(e.name, e.data); });
     root.innerHTML = html;
+    paintFilm(entries);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up post is the only one, Cabinet plays it as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet), and its end offers Cabinet's own TikTok
+     connect flow. The first real post stops it. */
+  function paintFilm(entries) {
+    var film = window.cabinet && window.cabinet.film;
+    if (!film) return;
+    var onlyExample = entries.length > 0 && entries.every(function (e) { return e.name.indexOf('EXAMPLE-') === 0; });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      connector: 'tiktok',
+      shots: [
+        { rest: 900, find: '.card.post .file', press: function () {} },
+        { rest: 1300, find: '.card.post .privacy', press: function () {} }
+      ],
+      words: {
+        title: 'This is how your posting history looks in Cabinet',
+        made: 'A made-up post',
+        endTitle: 'Now, your own posts',
+        line: 'Connect TikTok. Each evening your finished videos go up as private posts that only you can see.',
+        button: 'Connect TikTok'
+      }
+    });
   }
 
   /* ---- when the routine next runs ---------------------------------------------------

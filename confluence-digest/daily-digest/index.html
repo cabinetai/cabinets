@@ -87,6 +87,13 @@
     border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; margin-left: 6px;
   }
   .picker .next { display: block; margin-top: 7px; color: var(--faint); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own note says nothing. */
+  :root { --cabinet-film-bg: color-mix(in srgb, var(--line) 45%, var(--parchment)); --cabinet-film-window: var(--parchment);
+    --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--muted); --cabinet-film-line: var(--line);
+    --cabinet-film-accent: var(--accent); --cabinet-film-font: Geist, "Geist Fallback", system-ui, sans-serif; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
+  html.cabinet-film-on .seeded { display: none !important; }
   .seeded {
     margin: 0 0 14px; padding: 9px 12px; border-radius: 8px;
     background: var(--parchment); border: none; color: var(--muted); font-size: 13.5px;
@@ -185,6 +192,7 @@
       html += '<div class="card empty">Nothing to show for this day.</div>';
       root.innerHTML = html;
       bind(files);
+      paintFilm(files);
       return;
     }
 
@@ -221,6 +229,33 @@
 
     root.innerHTML = html + t;
     bind(files);
+    paintFilm(files);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up digest is the only summary, Cabinet plays it as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet), and its end offers Cabinet's own connect flow.
+     The first real summary stops it. */
+  function paintFilm(files) {
+    var film = window.cabinet && window.cabinet.film;
+    if (!film) return;
+    var onlyExample = files.length > 0 && files.every(function (f) { return f.indexOf('EXAMPLE-') === 0; });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      connector: 'confluence',
+      shots: [
+        { rest: 900, find: '#root .lead', press: function () {} },
+        { rest: 1300, find: '#root tbody tr', press: function () {} }
+      ],
+      words: {
+        title: 'This is how your wiki digest looks in Cabinet',
+        made: 'A made-up team wiki',
+        endTitle: 'Now, your own digest',
+        line: 'Connect Confluence and every morning you see what changed in your wiki, and what needs you.',
+        button: 'Connect Confluence'
+      }
+    });
   }
 
   /* ---- the folder of summaries ------------------------------------------------------ */

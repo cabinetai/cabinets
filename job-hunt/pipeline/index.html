@@ -36,6 +36,13 @@
     --cabinet-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
     --cabinet-focus-ring: 0 0 0 3px rgba(92,38,3,.35);
   }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner says nothing. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg);
+    --cabinet-film-text: var(--cabinet-ink); --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border);
+    --cabinet-film-accent: var(--cabinet-wood); --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 32px 20px; background: var(--cabinet-bg); color: var(--cabinet-ink);
@@ -164,6 +171,36 @@
   function render(items, failed) {
     setupReady.then(function (setupText) {
       draw(items, failed, weeklyGoal(setupText));
+      paintFilm(items);
+    });
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up Riverline application is the only one, Cabinet plays it as its
+     example film (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real one stops it.
+     The routine only walks applications the person already has, so the end's press
+     puts a starting line in the clerk's chat box (never sent) instead of running it. */
+  function paintFilm(items) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    var onlyExample = items.length > 0 && items.every(function (it) { return /^EXAMPLE/i.test(it.name); });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      shots: [
+        { rest: 900, find: '#root .bignum', press: function () {} },
+        { rest: 1300, find: '.app-row', press: function () {} }
+      ],
+      press: typeof cab.ask === 'function'
+        ? function () { return cab.ask('I applied for a job. The company, the role and the date: ', { send: false }); }
+        : undefined,
+      words: {
+        title: 'This is how your job hunt looks in Cabinet',
+        made: 'A made-up application',
+        endTitle: 'Now, your own job hunt',
+        line: 'Tell the clerk about a job you applied for. It shows up here, and the clerk reminds you to follow up.',
+        button: 'Tell the clerk'
+      }
     });
   }
 

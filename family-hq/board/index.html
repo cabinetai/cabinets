@@ -35,6 +35,13 @@
     --cabinet-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
     --cabinet-focus-ring: 0 0 0 3px rgba(92,38,3,.35);
   }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner says nothing. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg);
+    --cabinet-film-text: var(--cabinet-ink); --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border);
+    --cabinet-film-accent: var(--cabinet-wood); --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 32px 20px; background: var(--cabinet-bg); color: var(--cabinet-ink);
@@ -175,6 +182,34 @@
     if (undated.length) html += group('No date yet', undated, '');
 
     root.innerHTML = html + foot();
+    paintFilm(items);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up dates are the only ones, Cabinet plays them as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real date stops it. The end's
+     press runs the Sunday routine, which reads the papers drawer and writes the dates. */
+  var JOB_ID = 'sunday-paper-check';
+  function paintFilm(items) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    var onlyExample = items.length > 0 && items.every(function (it) { return /^EXAMPLE/i.test(it.name); });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      shots: [
+        { rest: 900, find: '.next-what', press: function () {} },
+        { rest: 1300, find: '.group-card .row', press: function () {} }
+      ],
+      press: cab.jobs ? function () { return cab.jobs.run(JOB_ID); } : undefined,
+      words: {
+        title: 'This is how your family board looks in Cabinet',
+        made: 'Made-up dates',
+        endTitle: 'Now, your own family board',
+        line: 'Put a letter, a bill or a warranty in the papers folder. Then press below, and the clerk puts its dates here.',
+        button: 'Read my papers now'
+      }
+    });
   }
 
   function inWords(d) {

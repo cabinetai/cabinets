@@ -35,6 +35,13 @@
     --cabinet-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
     --cabinet-focus-ring: 0 0 0 3px rgba(92,38,3,.35);
   }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner says nothing. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg);
+    --cabinet-film-text: var(--cabinet-ink); --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border);
+    --cabinet-film-accent: var(--cabinet-wood); --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 32px 20px; background: var(--cabinet-bg); color: var(--cabinet-ink);
@@ -185,6 +192,36 @@
     if (settled.length) html += section('Settled', settled, '', 'state--settled');
 
     root.innerHTML = html + foot();
+    paintFilm(items);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up invoice and proposal are the only ones, Cabinet plays them as its
+     example film (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real one stops it.
+     The routine only walks what the person already filed, so the end's press puts a
+     starting line in the clerk's chat box (never sent) instead of running it. */
+  function paintFilm(items) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    var onlyExample = items.length > 0 && items.every(function (it) { return /^EXAMPLE/i.test(it.name); });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      shots: [
+        { rest: 900, find: '#root .bignum', press: function () {} },
+        { rest: 1300, find: '.state-card .row', press: function () {} }
+      ],
+      press: typeof cab.ask === 'function'
+        ? function () { return cab.ask('I sent an invoice. The client, the amount and the due date: ', { send: false }); }
+        : undefined,
+      words: {
+        title: 'This is how your desk looks in Cabinet',
+        made: 'A made-up client',
+        endTitle: 'Now, your own desk',
+        line: 'Tell the clerk about an invoice or a proposal. It shows up here, and the clerk tells you when to chase it.',
+        button: 'Tell the clerk'
+      }
+    });
   }
 
   function section(title, group, headCls, cardCls) {
