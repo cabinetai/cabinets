@@ -285,7 +285,7 @@ function lockReading() {
 // ── The gift: one thing the owner can act on now, shown while the reading goes on ──
 // Each template names its kinds and what each one needs (CONFIG.gift).
 const GIFT_KINDS = (CONFIG.gift && CONFIG.gift.kinds) || {};
-/** A date as Gmail wrote it ("Tue, 23 Sep 2026 16:40:00 -0400", or internalDate in ms). A
+/** A date as a saved answer wrote it (ISO from the Gmail skill, a mail header, or ms). A
  *  date with no year ("October 15") is the next one from today. */
 function gmailDate(v) {
   const s = String(v).trim();

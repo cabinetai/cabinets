@@ -262,11 +262,11 @@ reads those names). Then, on top of the usual searches, up to three more:
 - the exact count of their inbox and of their money mail in the last 30 days: one search
   each, page by page, each answer one line of its file, at most 10 pages:
   ```bash
-  N=inbox30.ndjson; F=money-desk/data/.work/$N; Q="in:inbox newer_than:30d"; P=
+  N=inbox30.ndjson; F=money-desk/data/.work/$N; Q="in:inbox newer_than:30d"; P=; : > $F
   get() { curl -s -H "$A" --get "$G/search" --data-urlencode "q=$Q" --data-urlencode "limit=200" --data-urlencode "page=$P"; }
   for i in 1 2 3 4 5 6 7 8 9 10; do
     R=$(get); case "$R" in *'"results"'*) ;; *) R=$(get) ;; esac
-    [ -n "$R" ] || R='{"error":"no answer"}'; echo "$R" >> $F
+    [ -n "$R" ] || R='{"error":"no answer"}'; printf '%s\n' "$R" >> $F
     P=$(node money-desk/first-sort.mjs next $N); [ -z "$P" ] && break
   done
   ```
