@@ -419,6 +419,8 @@ if (cmd === "window") {
   const line = fill(typed, "the line");
   if (!line) fail("empty line");
   if (/\bundefined\b|\bNaN\b|\bnull\b|\[object|\{|\}/.test(line)) fail(`refused, the line is broken: ${line}`);
+  // "**Your regulars**:" with no names after it: a list that came out empty.
+  if (/[:,]$/.test(line.replace(/[*\s]+$/, ""))) fail("refused, the line names nothing after its last colon or comma: leave it out when there is nothing to name");
   if (line.length > 200) fail("refused, the line is longer than 200 characters");
   if (r.lines.includes(line)) fail("that line is already there");
   r.lines.push(line);
