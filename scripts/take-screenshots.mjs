@@ -25,7 +25,6 @@ const SHOTS = [
   ['biology-experiments',    'miller-urey'],
   ['career-ops',             'pipeline'],
   ['competitive-intelligence','dashboard'],
-  ['content-creator',        'content-calendar'],
   ['cooking',                'recipe-tonight'],
   ['ecommerce',              'dashboard'],
   ['fitness',                'strength-console'],
