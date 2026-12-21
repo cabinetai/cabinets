@@ -29,7 +29,8 @@
 //   {dates:<file>|one|many}  Calendar: birthdays and anniversaries in the next 30 days.
 // A money amount typed straight into a line must be written, as it is, in a saved answer.
 // A <file> is relative to data/.work/: a saved +triage or messages list answer, a --page-all
-// answer (one JSON page per line), a calendar events answer, or empty (= 0).
+// answer (one JSON page per line), a Gmail skill search answer, a calendar events answer, or
+// empty (= 0).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
