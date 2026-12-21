@@ -143,7 +143,7 @@
   var root = document.getElementById('root');
   var job = null;
   /* folder name -> the text of its BRIEF.md, for the sites that have one. */
-  var briefs = {};
+  var briefs = Object.create(null);
 
   var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   var MONTHS = ['January','February','March','April','May','June','July','August',
@@ -461,13 +461,15 @@
       folders = folders.filter(function (f, i) { return folders.indexOf(f) === i; }).sort();
 
       /* Each site's brief is read before the shelf is drawn, so its button opens at once.
-         A site without one simply has no button. */
+         A site without one, or whose brief is late, simply has no button. */
       var readBriefs = Promise.all(folders.map(function (f) {
         return fetch('../' + SITES + '/' + encodeURIComponent(f) + '/BRIEF.md', { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : ''; })
           .catch(function () { return ''; })
           .then(function (text) { if (text) briefs[f] = text; });
       }));
+      /* A brief is an extra: a read that never answers must not hold the shelf back. */
+      readBriefs = Promise.race([readBriefs, new Promise(function (done) { setTimeout(done, 4000); })]);
 
       var reviewName = newestReview(tree, base + '/' + REVIEWS);
       if (!reviewName) { return readBriefs.then(function () { render(folders, {}, null); }); }

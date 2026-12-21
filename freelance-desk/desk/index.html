@@ -213,11 +213,14 @@
      example film (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real one stops it.
      The routine only walks what the person already filed, so the end's press puts a
      starting line in the clerk's chat box (never sent) instead of running it. */
+  /* True once the folders list a file that is not an example, read or not. */
+  var listedReal = false;
   function paintFilm(items) {
     var cab = window.cabinet, film = cab && cab.film;
     if (!film) return;
     var onlyExample = items.length > 0 && items.every(function (it) { return /^EXAMPLE/i.test(it.name); });
-    if (!onlyExample) { film.stop(); return; }
+    /* A real file that is listed but could not be read is still a real one. */
+    if (!onlyExample || listedReal) { film.stop(); return; }
     film.play({
       frame: '.wrap',
       shots: [
@@ -498,6 +501,7 @@
 
       /* Fetch every item; one unreadable file dims to a count, it never blanks the page. */
       var failed = 0;
+      listedReal = wanted.some(function (w) { return !/^EXAMPLE/i.test(w.name); });
       Promise.all(wanted.map(function (w) {
         return fetch('../' + w.dir + '/' + encodeURIComponent(w.name), { cache: 'no-store' })
           .then(function (r) {
