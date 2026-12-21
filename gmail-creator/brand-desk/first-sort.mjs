@@ -121,12 +121,12 @@ function countFile(spec) {
   const max = atSign > 0 ? Number(spec.slice(atSign + 1)) || 40 : 40;
   let n = 0, more = false, capped = false;
   for (const p of pagesOf(name)) {
-    let list = Array.isArray(p) ? p : p.messages || p.items || p.threads || p.events || [];
+    let list = Array.isArray(p) ? p : p.messages || p.results || p.items || p.threads || p.events || [];
     if (!Array.isArray(list)) fail(`${name} has no list in it`);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
     list = list.filter((e) => !(e && typeof e === "object" && (e.status === "cancelled" || allDay(e) || declined(e))));
     n += list.length;
-    more = !!(p && p.nextPageToken);
+    more = !!(p && (p.nextPageToken || p.next));
     // gws gmail +triage stops at --max and says nothing more: a full list is a cap.
     if (p && !Array.isArray(p) && "query" in p && list.length >= max) capped = true;
   }
