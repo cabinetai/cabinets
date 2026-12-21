@@ -454,6 +454,7 @@
     if (g) bits.push("Written at " + two(+g[1]) + ":" + g[2]);
     else if (d) bits.push("Written at " + two(d.getHours()) + ":" + two(d.getMinutes()));
     var srcs = (state.data.sections || []).filter(function (s) { return !/^checked$/i.test(s.title); }).length;
+    if (isExample(state.name) && sceneShown && sceneShown.length) srcs = sceneShown.length;
     if (srcs) bits.push(srcs + (srcs === 1 ? " app" : " apps"));
     var next = nextRunWords();
     if (next) bits.push(next);
@@ -515,7 +516,8 @@
       html += '<div class="empty">This report has no sections yet. The file may still be being written. Look again in a moment.</div>';
     }
 
-    html += looked(data.sections.filter(function (s) { return /^checked$/i.test(s.title); })[0]);
+    // The made-up list of what was read names apps the example's own picking may have left out.
+    html += looked(isExample(state.name) && sceneShown ? null : data.sections.filter(function (s) { return /^checked$/i.test(s.title); })[0]);
     root.innerHTML = html;
     var fr = $("first-run");
     if (fr) fr.addEventListener("click", runAgain);
