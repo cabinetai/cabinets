@@ -87,6 +87,13 @@
   .empty { color: var(--dim); font-size: 14px; }
   .empty code { font-size: 13px; }
   .scroll { overflow-x: auto; }
+  /* One press narrows the table to one kind; All puts every row back. */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .chip {
+    font: inherit; font-size: 13px; font-weight: 600; padding: 4px 13px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--dim); cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
   .picker { margin-top: 18px; font-size: 14px; color: var(--dim); }
   .picker select {
     font: inherit; color: var(--ink); background: var(--card); max-width: 100%;
@@ -205,8 +212,21 @@
     }
 
     var urlCol = data.cols.findIndex(function (c) { return isUrl(c.toLowerCase()); });
+    var filterCol = data.cols.findIndex(function (c) { return c.toLowerCase() === 'kind'; });
+    function filterKey(r) { return filterCol > -1 ? String(r[filterCol] || '').toLowerCase() : ''; }
+    var seen = [], chips = '';
+    data.rows.forEach(function (r) {
+      var k = filterKey(r);
+      if (!k || seen.indexOf(k) > -1) return;
+      seen.push(k);
+      chips += '<button type="button" class="chip" data-f="' + esc(k) + '" aria-pressed="false">' +
+               esc(r[filterCol]) + '</button>';
+    });
+    /* A filter over one value filters nothing, so the chips show from two values up. */
+    chips = seen.length > 1 ? '<div class="chips"><button type="button" class="chip" data-f="" ' +
+            'aria-pressed="true">All</button>' + chips + '</div>' : '';
 
-    var t = '<div class="card scroll"><table><thead><tr>';
+    var t = chips + '<div class="card scroll"><table><thead><tr>';
     data.cols.forEach(function (c) {
       if (isUrl(c.toLowerCase())) return;
       t += '<th>' + esc(c) + '</th>';
@@ -214,7 +234,7 @@
     t += '</tr></thead><tbody>';
     data.rows.forEach(function (r) {
       var url = urlCol > -1 ? r[urlCol] : '';
-      t += '<tr>';
+      t += '<tr data-f="' + esc(filterKey(r)) + '">';
       r.forEach(function (cell, i) {
         var head = (data.cols[i] || '').toLowerCase();
         if (isUrl(head)) {
@@ -244,7 +264,7 @@
   /* ---- the example film -------------------------------------------------------------
      While the made-up day is the only summary, Cabinet plays it as its example film
      (docs/apps/EXAMPLE_FILM.md in Cabinet), and its end offers Cabinet's own connect flow.
-     The first real summary stops it. */
+     Its shots press the kind chips, which only hide rows. The first real summary stops it. */
   function paintFilm(files) {
     var film = window.cabinet && window.cabinet.film;
     if (!film) return;
@@ -254,9 +274,11 @@
       frame: '.wrap',
       connector: 'microsoft-365',
       shots: [
-        { rest: 900, find: '#root .lead', press: function () {} },
-        { rest: 1300, find: '#root tbody tr', press: function () {} }
+        { rest: 600, find: '#root .chip[data-f="task"]' },
+        { rest: 900, find: '#root .chip[data-f="meeting"]' },
+        { rest: 900, find: '#root .chip[data-f=""]' }
       ],
+      onReplay: function () { filterRows(''); },
       words: {
         title: 'This is how your day brief looks in Cabinet',
         made: 'A made-up day',
@@ -313,6 +335,19 @@
   function bind(files) {
     var sel = document.getElementById('pick');
     if (sel) sel.addEventListener('change', function () { show(sel.value, files); });
+    Array.prototype.forEach.call(root.querySelectorAll('.chip'), function (b) {
+      b.addEventListener('click', function () { filterRows(b.getAttribute('data-f')); });
+    });
+  }
+
+  /* Shows the rows of one kind ('' shows them all). It only hides rows: nothing is saved. */
+  function filterRows(f) {
+    Array.prototype.forEach.call(root.querySelectorAll('.chip'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-f') === f ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('tbody tr'), function (tr) {
+      tr.hidden = !!f && tr.getAttribute('data-f') !== f;
+    });
   }
 
   function show(name, files) {

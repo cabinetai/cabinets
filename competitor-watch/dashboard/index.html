@@ -398,9 +398,14 @@
   // ---- the example film ----
   // While data.js is still the shipped 2004 example (it carries _note until the Make-it-yours
   // prompt replaces it), Cabinet plays it as its example film (docs/apps/EXAMPLE_FILM.md in
-  // Cabinet): What changed opens, then one change's details, and the cursor points at why it matters. The daily routine does not run on
+  // Cabinet): What changed opens, the pricing filter narrows the list, then one change's details open. The daily routine does not run on
   // the example, so the end only says how to make the cabinet yours.
   function tab(view){ return document.querySelector('.tab[data-view="'+view+'"]'); }
+  function filterBtn(type){
+    var all=document.querySelectorAll("#filters .fbtn");
+    for(var i=0;i<all.length;i++){ if(all[i].textContent===type) return all[i]; }
+    return null;
+  }
   function paintFilm(){
     var film = window.cabinet && window.cabinet.film;
     if(!film) return;
@@ -408,10 +413,10 @@
     film.play({
       shots:[
         { rest:700, find:function(){ return tab("changed"); } },
-        { rest:600, find:"#feed .feeditem" },
-        { rest:1000, find:"#drawer .callout", press:function(){} }
+        { rest:700, find:function(){ return filterBtn("pricing"); } },
+        { rest:800, find:"#feed .feeditem" }
       ],
-      onReplay:function(){ closeDrawer(); tab("overview").click(); },
+      onReplay:function(){ closeDrawer(); activeType="all"; q=""; renderFilters(); renderFeed(); tab("overview").click(); },
       words:{
         title:"This is how your competitor watch looks in Cabinet",
         made:"The iPod in 2004",

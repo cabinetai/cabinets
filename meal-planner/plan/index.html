@@ -86,9 +86,14 @@
   .takes { font-family: var(--cabinet-font-mono); font-size: 13px; white-space: nowrap; color: var(--cabinet-ink-muted); }
   .note { color: var(--cabinet-ink-muted); }
   /* The list a person carries into a shop: two columns when the screen allows. */
-  .shop-list { margin: 0; padding-left: 18px; columns: 2; column-gap: 36px; }
+  .shop-list { margin: 0; padding-left: 0; list-style: none; columns: 2; column-gap: 36px; }
   .shop-list li { margin-top: 5px; break-inside: avoid; }
   .shop-list li:first-child { margin-top: 0; }
+  /* Each item ticks off as it goes in the basket. The ticks live in this page only. */
+  .shop-list label { display: flex; align-items: baseline; gap: 9px; cursor: pointer; }
+  .shop-list .tick { flex: none; margin: 0; position: relative; top: 2px; accent-color: var(--cabinet-wood); cursor: pointer; }
+  .shop-list .tick:focus-visible { outline: none; box-shadow: var(--cabinet-focus-ring); }
+  .shop-list .got { color: var(--cabinet-ink-muted); text-decoration: line-through; }
   @media (max-width: 560px) { .shop-list { columns: 1; } }
   /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
      its heading says Example, so the page's own example banner steps aside. */
@@ -129,6 +134,19 @@
   var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   var MONTHS = ['January','February','March','April','May','June','July','August',
                 'September','October','November','December'];
+
+  /* What is already in the basket: plan file + item -> true. Kept in memory only, so a
+     tick never writes to the cabinet and a reload starts the list clean. */
+  var got = {};
+  var shown = '';
+
+  root.addEventListener('change', function (e) {
+    var box = e.target;
+    if (!box || box.className !== 'tick') return;
+    got[shown + '|' + box.value] = box.checked;
+    var li = box.parentNode.parentNode;
+    li.className = box.checked ? 'got' : '';
+  });
 
   function render(data, name, files) {
     var meta = data.meta, html = picker(name, files);
@@ -180,10 +198,16 @@
     if (shop.length) {
       html += '<div class="card"><span class="tag tag--quiet">Shopping list</span>' +
               '<ul class="shop-list">' +
-              shop.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') +
+              shop.map(function (s) {
+                var on = got[name + '|' + s] === true;
+                return '<li' + (on ? ' class="got"' : '') + '><label><input type="checkbox" class="tick" ' +
+                       'value="' + esc(s) + '"' + (on ? ' checked' : '') + ' /><span>' + esc(s) +
+                       '</span></label></li>';
+              }).join('') +
               '</ul></div>';
     }
 
+    shown = name;
     root.innerHTML = html;
     bind(files);
     paintFilm(files);
@@ -196,7 +220,20 @@
   var filmRun = false;
   var FILM = {
     frame: '.wrap',
-    shots: [{ rest: 2200, find: '.shop-list', press: function () {} }],
+    /* The cursor shops: three items go in the basket, each one struck off the list. */
+    shots: [
+      { rest: 400, find: function () { return tick(0); } },
+      { rest: 500, find: function () { return tick(1); } },
+      { rest: 500, find: function () { return tick(4); } }
+    ],
+    onReplay: function () {
+      got = {};
+      var boxes = root.querySelectorAll('.shop-list .tick');
+      for (var i = 0; i < boxes.length; i++) {
+        boxes[i].checked = false;
+        boxes[i].parentNode.parentNode.className = '';
+      }
+    },
     words: {
       title: 'This is how your week of dinners looks in Cabinet',
       made: 'A made-up week',
@@ -206,6 +243,12 @@
       connecting: 'Starting...'
     }
   };
+
+  /* The nth tick box of the shopping list, or the last one of a shorter list. */
+  function tick(n) {
+    var boxes = root.querySelectorAll('.shop-list .tick');
+    return boxes[Math.min(n, boxes.length - 1)] || null;
+  }
 
   function paintFilm(files) {
     var cab = window.cabinet, film = cab && cab.film;

@@ -84,6 +84,28 @@
   .open:hover { opacity: .85; }
   .open:active { transform: translateY(1px); }
   .open:focus-visible { outline: none; box-shadow: var(--cabinet-focus-ring); }
+  /* A site's brief (what was asked for) opens under its card, across the whole shelf. */
+  .site-acts { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+  .site-acts .open { margin-top: 0; }
+  .brief-btn {
+    height: 30px; padding: 0 12px; border-radius: var(--cabinet-radius);
+    border: 1px solid var(--cabinet-border); background: none; color: var(--cabinet-wood);
+    font: 500 13.5px var(--cabinet-font-sans); cursor: pointer;
+  }
+  .brief-btn:hover { border-color: var(--cabinet-wood); }
+  .brief-btn:focus-visible, .brief-tab:focus-visible { outline: none; box-shadow: var(--cabinet-focus-ring); }
+  .brief-btn[aria-expanded="true"] { background: var(--cabinet-surface-muted); border-color: var(--cabinet-wood); }
+  .brief { grid-column: 1 / -1; margin-top: 0; font-size: 14px; }
+  .brief[hidden], .brief-part[hidden] { display: none; }
+  .brief p { margin: 0; }
+  .brief p + p { margin-top: 8px; }
+  .brief-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .brief-tab {
+    font: 600 12px var(--cabinet-font-sans); padding: 3px 11px; border-radius: 20px;
+    border: 1px solid var(--cabinet-border); background: none; color: var(--cabinet-ink-muted);
+    cursor: pointer; white-space: nowrap;
+  }
+  .brief-tab.is-on { background: var(--cabinet-wood); border-color: var(--cabinet-wood); color: #fff; }
   .hint { margin-top: 18px; font-size: 14px; color: var(--cabinet-ink-muted); }
   .foot { margin-top: 18px; font-size: 13px; color: var(--cabinet-ink-muted); }
   /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
@@ -120,6 +142,8 @@
   var JOB = '.jobs/monday-studio-review.yaml';
   var root = document.getElementById('root');
   var job = null;
+  /* folder name -> the text of its BRIEF.md, for the sites that have one. */
+  var briefs = {};
 
   var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   var MONTHS = ['January','February','March','April','May','June','July','August',
@@ -154,6 +178,80 @@
     return out;
   }
 
+  /* A site's BRIEF.md -> its paragraphs. One that starts with a bold label ("**Asked
+     for:** ...") keeps the label apart, so the brief can show one part at a time. */
+  function parseBrief(text) {
+    var lines = String(text || '').split(/\r?\n/), i = 0, parts = [], cur = [];
+    if (lines[0] === '---') {
+      for (i = 1; i < lines.length; i++) { if (lines[i] === '---') { i++; break; } }
+    }
+    function close() {
+      if (!cur.length) return;
+      var body = cur.join(' '), m = body.match(/^\*\*([^*]+?):?\*\*:?\s*([\s\S]*)$/);
+      parts.push(m ? { label: m[1].trim(), body: m[2] } : { label: '', body: body });
+      cur = [];
+    }
+    for (; i < lines.length; i++) {
+      var L = lines[i].trim();
+      if (!L) { close(); continue; }
+      if (/^#/.test(L)) { close(); continue; }
+      cur.push(L);
+    }
+    close();
+    return parts.map(function (p) {
+      return { label: p.label, body: p.body.replace(/\*\*|`/g, '') };
+    }).filter(function (p) { return p.label || p.body; });
+  }
+
+  /* The brief of one site, shut until its button is pressed. Tabs when every part has a label. */
+  function briefHtml(folder, n) {
+    var parts = parseBrief(briefs[folder]);
+    var tabbed = parts.length > 1 && parts.every(function (p) { return p.label; });
+    var html = '<div class="card brief" data-brief="' + n + '" hidden>';
+    if (tabbed) {
+      html += '<div class="brief-tabs">' + parts.map(function (p, i) {
+        return '<button type="button" class="brief-tab' + (i ? '' : ' is-on') + '" data-part="' + i +
+               '" aria-pressed="' + (i ? 'false' : 'true') + '">' + esc(p.label) + '</button>';
+      }).join('') + '</div>';
+      html += parts.map(function (p, i) {
+        return '<div class="brief-part" data-part="' + i + '"' + (i ? ' hidden' : '') + '><p>' + esc(p.body) + '</p></div>';
+      }).join('');
+    } else {
+      html += parts.map(function (p) {
+        return '<p>' + (p.label ? '<b>' + esc(p.label) + '.</b> ' : '') + esc(p.body) + '</p>';
+      }).join('');
+    }
+    return html + '</div>';
+  }
+
+  /* Open or shut one brief. Only the page changes. */
+  function setBrief(n, open) {
+    var panel = root.querySelector('.brief[data-brief="' + n + '"]');
+    var btn = root.querySelector('.brief-btn[data-brief="' + n + '"]');
+    if (panel) panel.hidden = !open;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  /* Show one part of a brief and mark its tab. */
+  function setPart(panel, part) {
+    var tabs = panel.querySelectorAll('.brief-tab'), bodies = panel.querySelectorAll('.brief-part'), i;
+    for (i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-part') === part;
+      tabs[i].className = 'brief-tab' + (on ? ' is-on' : '');
+      tabs[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    for (i = 0; i < bodies.length; i++) bodies[i].hidden = bodies[i].getAttribute('data-part') !== part;
+  }
+
+  root.addEventListener('click', function (e) {
+    var el = e.target, cls = (el && el.className) || '';
+    if (cls === 'brief-btn') {
+      setBrief(el.getAttribute('data-brief'), el.getAttribute('aria-expanded') !== 'true');
+    } else if (/^brief-tab\b/.test(cls)) {
+      setPart(el.parentNode.parentNode, el.getAttribute('data-part'));
+    }
+  });
+
   function render(folders, review, reviewStamp) {
     var html = '';
 
@@ -173,7 +271,7 @@
     }
 
     html += '<div class="shelf">';
-    folders.forEach(function (f) {
+    folders.forEach(function (f, n) {
       var r = review[f];
       var ok = r && /^healthy$/i.test(r.verdict);
       var look = r && /^needs a look$/i.test(r.verdict);
@@ -183,8 +281,14 @@
         html += '<div class="verdict verdict--look">Needs a look</div>' +
                 (r.note ? '<div class="verdict-note">' + esc(r.note) + '</div>' : '');
       }
-      html += '<a class="open" href="../' + SITES + '/' + encodeURIComponent(f) +
-              '/index.html" target="_blank" rel="noopener">Open &rarr;</a></div>';
+      html += '<div class="site-acts"><a class="open" href="../' + SITES + '/' + encodeURIComponent(f) +
+              '/index.html" target="_blank" rel="noopener">Open &rarr;</a>';
+      if (briefs[f]) {
+        html += '<button type="button" class="brief-btn" data-brief="' + n +
+                '" aria-expanded="false">Brief</button>';
+      }
+      html += '</div></div>';
+      if (briefs[f]) html += briefHtml(f, n);
     });
     html += '</div>';
 
@@ -209,7 +313,19 @@
      Monday routine, so the end press opens the chat to describe one. */
   var FILM = {
     frame: '.wrap',
-    shots: [{ rest: 2200, find: '.site', press: function () {} }],
+    /* The cursor opens the lemonade stand's brief, then reads its other parts. */
+    shots: [
+      { rest: 500, find: '.brief-btn[aria-expanded="false"]' },
+      { rest: 900, find: '.brief:not([hidden]) .brief-tab[data-part="1"]' },
+      { rest: 900, find: '.brief:not([hidden]) .brief-tab[data-part="2"]' }
+    ],
+    onReplay: function () {
+      var panels = root.querySelectorAll('.brief');
+      for (var i = 0; i < panels.length; i++) {
+        setBrief(panels[i].getAttribute('data-brief'), false);
+        if (panels[i].querySelector('.brief-tab')) setPart(panels[i], '0');
+      }
+    },
     words: {
       title: 'This is how your websites look in Cabinet',
       made: 'A made-up lemonade stand',
@@ -344,9 +460,20 @@
       listSiteFolders(tree, base + '/' + SITES, folders);
       folders = folders.filter(function (f, i) { return folders.indexOf(f) === i; }).sort();
 
+      /* Each site's brief is read before the shelf is drawn, so its button opens at once.
+         A site without one simply has no button. */
+      var readBriefs = Promise.all(folders.map(function (f) {
+        return fetch('../' + SITES + '/' + encodeURIComponent(f) + '/BRIEF.md', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.text() : ''; })
+          .catch(function () { return ''; })
+          .then(function (text) { if (text) briefs[f] = text; });
+      }));
+
       var reviewName = newestReview(tree, base + '/' + REVIEWS);
-      if (!reviewName) { render(folders, {}, null); return; }
-      fetch('../' + REVIEWS + '/' + encodeURIComponent(reviewName), { cache: 'no-store' })
+      if (!reviewName) { return readBriefs.then(function () { render(folders, {}, null); }); }
+      return readBriefs.then(function () {
+        return fetch('../' + REVIEWS + '/' + encodeURIComponent(reviewName), { cache: 'no-store' });
+      })
         .then(function (r) { return r.ok ? r.text() : ''; })
         .catch(function () { return ''; })
         .then(function (text) {
