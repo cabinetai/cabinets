@@ -234,8 +234,8 @@ SCHEDULE_JOB: brand-manager | <a plain name> | <cron> | <what to read, what to w
 ```
 
 When the page asks you to "put this reply in my Gmail drafts" with the text, that press is
-the creator's yes: with "save a draft through a card" in your Gmail line, propose the Gmail
-draft card (`gmail.save-draft`, `replyTo` the id of the newest email in that thread) and say
+the creator's yes: when your Gmail line says you may "save a draft through a card" or
+"draft or send an email through a card", propose the Gmail draft card (`gmail.save-draft`, `replyTo` the id of the newest email in that thread) and say
 in one line that it goes to their Drafts when they approve the card; otherwise say Drafts
 are not possible with this connection and that the Copy button on the page works.
 
