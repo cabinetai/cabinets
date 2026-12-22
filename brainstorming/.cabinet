@@ -1,0 +1,40 @@
+schemaVersion: 1
+id: brainstorming-root
+name: Brainstorming
+kind: root
+version: 0.1.1
+description: Catch ideas where they come up, with the exact quote, sort one backlog, and run a live session with a timer and dot votes.
+entry: index.md
+domain: Operations
+app: ideas
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: threads, transcripts and voice memos can be dropped in as files.
+connectors:
+  - anyOf: [slack, microsoft-teams]
+    need: better-with
+    access: [read, post]
+    why: Reads the channels you name for ideas, and posts a recap only after you OK it.
+    usedBy: [jobs/gather-ideas, agents/idea-keeper]
+  - id: apple-voice-memos
+    need: better-with
+    access: [read]
+    why: Reads the voice memos you pick, as transcripts. Read-only, it changes nothing.
+    usedBy: [jobs/gather-ideas, agents/idea-keeper]
+  - id: google-calendar
+    need: better-with
+    access: [read]
+    why: Reads brainstorm invites so the next session is ready. Read-only, it changes nothing.
+    usedBy: [jobs/repeats-and-actions, agents/idea-keeper]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: Gather today's ideas from Slack and our meeting transcripts
+    connector: slack
+  - text: Which ideas keep coming up, and where were they said?
+  - text: Bring in the ideas from the meeting transcript I added
+  - text: Draft a recap of what we decided for the team channel
+    connector: slack
+  - text: Get the board ready for our next brainstorm
+    connector: google-calendar
+  - text: Which kept ideas have no action yet?
