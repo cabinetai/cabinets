@@ -1,0 +1,1562 @@
+<!doctype html>
+<!--
+  Money Drawer: the page the cabinet opens on. The money page of a business that bills by the job.
+
+  One app, three pages, as Marketing (approved Nov 25):
+    Home                 am I okay? Profit so far this month, the next 90 days, who owes you, profit and tax.
+    Invoices             invoice a job (the form, then the draft in its own box: send for approval, PDF, discard), then
+                         All invoices with a filter: all, unpaid, late, paid, and by client.
+    Bills and spending   the bills to pay (late, due, snoozed, paid lately), the receipts already paid, and Monthly costs
+                         (budgets, and the costs that come back).
+  Each fact shows once. The page and the item open are kept in the address (#invoices?inv=...) and for this tab, so a
+  reload lands on them; an invoice opened from Home opens in Invoices and closing it goes back Home.
+
+  Where the numbers come from: the helper in billing/server/ writes data/latest.json (node billing/money.mjs).
+  What the owner changes by hand goes through the page's own server, billing/server/main.mjs, and the same helper.
+  The page never sends and never pays anything: an invoice or a reminder is an approval card in the chat, made
+  through cabinet.ask, and "Mark paid" on a bill only records that the owner paid it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Money Drawer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500..700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="family.css" />
+<style>
+  /* Money Drawer's theme: warm stone desk, a deep teal band, one teal accent (mint on the band). */
+  :root {
+    --canvas: #eae9e4; --page: #ffffff; --panel: #f6f4ef; --panel-2: #eeebe3; --line: #e9e5dc; --line-2: #d8d2c4;
+    --ink: #172019; --ink-2: #39443c; --ink-3: #5b665e;
+    --band-top: #0f3a33; --band-low: #1a4a41; --band-ink: #f1f5f2; --band-ink-2: #bcd2ca; --mint: #8fe3c6;
+    --accent: #1d6a5a; --accent-ink: #17574a; --accent-tint: #e2f0eb;
+    /* The band's money colours: came in, expected in, went out, bills due. */
+    --in: #86e0b4; --exp: #ece4cf; --miss: #ff9483; --due: #ffd3c9;
+    /* What is owed, by days late, on a white box. */
+    --a0: #1d6a5a; --a1: #b7791f; --a2: #c4541c; --a3: #9b2c1f; --a4: #6f7a72;
+    --out: #b4532a;
+    --ok: #2f6b45; --ok-tint: #e3efe6; --warn: #8a5a06; --warn-tint: #f6efe2; --bad: #9b2c1f; --bad-tint: #f8e3dd;
+    --shadow-1: 0 1px 2px rgba(27, 37, 30, .05), 0 6px 18px -12px rgba(27, 37, 30, .18);
+    --shadow-2: 0 2px 4px rgba(27, 37, 30, .05), 0 16px 34px -18px rgba(27, 37, 30, .28);
+  }
+  /* Boxes make room for a box being moved; the page must not scroll to follow them. */
+  ::selection { background: var(--accent-tint); color: var(--ink); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  b, strong { font-weight: 600; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--page); color: var(--ink); font-weight: 600; font-size: 15px; white-space: nowrap; box-shadow: var(--shadow-1); transition: background .15s ease, border-color .15s ease, transform .1s ease; }
+  .btn:hover { background: var(--panel); border-color: #c9c5bb; }
+  .btn.primary, .btn.dark { background: var(--band-top); border-color: var(--band-top); color: #fff; box-shadow: 0 8px 18px -10px rgba(15, 58, 51, .7); }
+  .btn.primary:hover:not([disabled]), .btn.dark:hover:not([disabled]) { background: var(--band-low); border-color: var(--band-low); }
+  .btn.quiet { border-color: transparent; box-shadow: none; background: transparent; color: var(--accent-ink); padding-inline: 10px; }
+  .btn.small { min-height: 38px; padding: 6px 13px; font-size: 14px; border-radius: 10px; }
+
+  .main { display: flex; flex-direction: column; gap: 22px; }
+
+  /* ── Top row: the Cabinet mark, the name, the Example chip, and the search pill ── */
+  .gsearch { flex: 1; max-width: 560px; margin-inline-start: auto; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 5px 0 16px; border-radius: 23px; background: #f5f4ef; color: var(--ink-2); transition: background .15s ease, box-shadow .15s ease; }
+  .gsearch:focus-within { background: #fff; box-shadow: 0 1px 1px rgba(40, 45, 41, .25), 0 1px 3px 1px rgba(40, 45, 41, .12); }
+  .gsearch input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 15.5px; color: var(--ink); outline: none; }
+  .gsearch input::-webkit-search-cancel-button { display: none; }
+  .gsearch .go { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 18px; background: transparent; color: var(--accent-ink); font-size: 14px; font-weight: 700; }
+  .gsearch .go:hover { background: var(--accent-tint); }
+
+  /* Example: a chip after the name while the example shows. Its sentence is in a small popover. */
+  .example { position: relative; display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+  .ex-chip { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 12px; border: 0; border-radius: 999px; background: #f6efe2; color: var(--ink-2); font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+  .ex-chip:hover { background: #efe4d2; }
+
+  .main { container: money-drawer / inline-size; }
+  .ideas-action:empty { display: none; }
+  .ideas-action .btn { min-height: 34px; padding: 4px 14px; font-size: 13.5px; }
+
+  /* ── Page tabs ───────────────────────────────────────────────────────── */
+  .pages button { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 14px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-3); font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .pages button[aria-current="page"] { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 1px 2px rgba(27, 37, 30, .12); }
+
+  /* ── Hero band (Home only): what is left this month, and two weeks of cash in and out ── */
+  .hero { position: relative; overflow: hidden; padding: 24px clamp(20px, 2.6vw, 36px) 24px; border-radius: 24px; color: var(--band-ink); background: linear-gradient(168deg, var(--band-top) 0%, var(--band-low) 100%); }
+  /* The band's one drawing: a small still life of money, two notes and a stack of coins with one gold coin on top,
+     in its own strip under the last row on the right so it never sits behind words or the chart. */
+  .hero { padding-bottom: 48px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='148' height='36' viewBox='0 0 148 36' fill='none' stroke-width='1.2'%3E%3Crect x='9' y='5' width='64' height='25' rx='3' transform='rotate(-7 41 17)' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.32'/%3E%3Crect x='2' y='9' width='64' height='25' rx='3' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.6'/%3E%3Crect x='7' y='13' width='54' height='17' rx='2' stroke='%238fe3c6' stroke-opacity='.22'/%3E%3Ccircle cx='34' cy='21.5' r='5' stroke='%238fe3c6' stroke-opacity='.6'/%3E%3Ccircle cx='14' cy='21.5' r='1.4' fill='%238fe3c6' fill-opacity='.5' stroke='none'/%3E%3Ccircle cx='54' cy='21.5' r='1.4' fill='%238fe3c6' fill-opacity='.5' stroke='none'/%3E%3Cpath d='M84 28v4a14 4 0 0 0 28 0v-4' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.55'/%3E%3Cellipse cx='98' cy='28' rx='14' ry='4' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.55'/%3E%3Cpath d='M84 23v4a14 4 0 0 0 28 0v-4' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.55'/%3E%3Cellipse cx='98' cy='23' rx='14' ry='4' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.55'/%3E%3Cpath d='M84 18v4a14 4 0 0 0 28 0v-4' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.55'/%3E%3Cellipse cx='98' cy='18' rx='14' ry='4' fill='%23123f37' stroke='%238fe3c6' stroke-opacity='.55'/%3E%3Cpath d='M84 13v4a14 4 0 0 0 28 0v-4' fill='%23123f37' stroke='%23f2c879' stroke-opacity='.75'/%3E%3Cellipse cx='98' cy='13' rx='14' ry='4' fill='%23123f37' stroke='%23f2c879' stroke-opacity='.75'/%3E%3Ccircle cx='131' cy='26' r='8' fill='%23123f37' stroke='%23f2c879' stroke-opacity='.75'/%3E%3Ccircle cx='131' cy='26' r='5' stroke='%23f2c879' stroke-opacity='.4'/%3E%3C/svg%3E") no-repeat right clamp(20px, 2.6vw, 36px) bottom 8px,
+    radial-gradient(ellipse 45% 70% at 100% 0%, rgba(143, 227, 198, .10), rgba(143, 227, 198, 0) 70%),
+    linear-gradient(168deg, var(--band-top) 0%, var(--band-low) 100%); }
+  .hero :focus-visible { outline-color: var(--mint); }
+  .hero .btn.primary { background: var(--mint); border-color: var(--mint); color: #0b2a24; box-shadow: none; }
+  .hero .btn.primary:hover:not([disabled]) { background: #b0ecd7; border-color: #b0ecd7; }
+  .hl-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 46%); gap: 18px 40px; align-items: stretch; }
+  .hl-left { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .hello { margin: 0 0 10px; font-size: 15px; font-weight: 500; color: var(--band-ink-2); }
+  .hello b { font-weight: 700; color: var(--mint); }
+  .hero h1 { margin: 0; font-family: var(--serif); font-size: clamp(34px, 3.8vw, 54px); line-height: 1.04; font-weight: 600; letter-spacing: -.02em; font-variation-settings: "opsz" 120; }
+  .hero h1 em { font-style: normal; color: var(--mint); }
+  .hero .lead { margin: 14px 0 0; max-width: 46ch; font-size: 17px; color: var(--band-ink-2); }
+  .hero .lead em { font-style: normal; font-weight: 700; color: var(--band-ink); }
+  .hl-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 22px; }
+  .hl-next { font-size: 14.5px; color: var(--band-ink-2); }
+  .week-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 9px 0 0; font-size: 13px; color: var(--band-ink-2); }
+  .week-key span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .week-key i { width: 9px; height: 9px; border-radius: 3px; }
+  .k-in { background: var(--in); } .k-exp { background: var(--exp); }
+
+  .mk { display: block; width: min(70%, 22px); border-radius: 4px; }
+  .mk.exp { background: var(--exp); } .mk.due { background: var(--due); }
+  .k-due { background: var(--due); }
+
+  /* ── Home's boxes, and each page's sections: the same white sheet ─────── */
+  /* Not editing: each box is as tall as what it holds, so the grid runs on 4px rows and the gap is kept by hand. */
+  #page .box > .box-body { overflow: visible; }
+  .lane-head h2, .lane-head h3 { margin: 0; flex: 1; font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: -.015em; }
+  .lane-head .count { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--ink-3); }
+  .lane-head .count.hot { color: var(--accent-ink); }
+  /* A header with a button: the count stays by the title, the button takes the end. */
+  .lane-head:has(> .btn) h2 { flex: 0 1 auto; }
+  .lane-head > .btn { margin-inline-start: auto; }
+
+  .rows > li.subhead { padding: 14px 20px 6px; border-bottom: 0; font-size: 13px; font-weight: 700; color: var(--ink-3); }
+  /* A row: one title line, one detail line, the amount on the right. */
+  .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 11px 20px; }
+  .line .t b, .line .t > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .line .t b { font-size: 15.5px; font-weight: 700; }
+  .line .num { margin-inline-start: 8px; font-weight: 500; color: var(--ink-3); font-size: 14px; }
+  .line .amt { font-family: var(--serif); font-size: 19px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
+  .line .late { font-weight: 600; color: var(--warn); } .line .late.old { color: var(--bad); }
+  .line q { color: var(--ink-2); font-style: italic; } .line q::before { content: "\201C"; } .line q::after { content: "\201D"; }
+  .done .amt, .done .t b { color: var(--ink-3); font-weight: 500; }
+  button.row-main { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; text-align: start; }
+  button.row-main.line { display: grid; padding: 11px 20px; }
+  button.row-main:focus-visible { outline-offset: -3px; }
+  .rows > li.pick:hover, .rows > li.pick.on { background: var(--panel); }
+  .rows > li.pick.on { box-shadow: inset 3px 0 0 var(--accent); }
+  .tag.ok { background: var(--ok-tint); color: var(--ok); } .tag.warn { background: var(--warn-tint); color: var(--warn); }
+  .tag.tone { background: var(--accent-tint); color: var(--accent-ink); }
+
+  /* Who owes you: what is owed by days late, one track, then the people. */
+  .age { padding: 4px 20px 12px; }
+  .age-track { display: flex; gap: 3px; height: 10px; border-radius: 999px; overflow: hidden; background: var(--panel-2); }
+  .age-track i { display: block; min-width: 6px; }
+  .age-key { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 8px 0 0; font-size: 13px; color: var(--ink-3); }
+  .age-key span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .age-key i { width: 9px; height: 9px; border-radius: 3px; }
+  .age-key b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* Profit: this month in and out, then six months side by side, with what was left on top. */
+  .months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end; height: 150px; padding: 8px 20px 6px; }
+  .months > div { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; min-width: 0; text-align: center; font-size: 12.5px; color: var(--ink-3); }
+  .months b { font-size: 12.5px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .months .pair { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 3px; margin: 3px 0 5px; min-height: 0; }
+  .months .pair i { display: block; width: min(40%, 22px); min-height: 2px; border-radius: 4px 4px 0 0; }
+  .pin, .k-pin { background: var(--accent); } .pout, .k-pout { background: var(--out); }
+  .week-key.light { padding: 0 20px 6px; margin: 0; color: var(--ink-3); }
+  .subcap { margin: 10px 20px 6px; font-size: 13px; font-weight: 700; color: var(--ink-3); }
+  .hbar { display: block; height: 10px; border-radius: 999px; background: var(--panel-2); overflow: hidden; min-width: 40px; }
+  .hbar i { display: block; height: 100%; border-radius: 999px; background: var(--out); }
+  /* The next 90 days: the hero's one object, on the band itself (no panel). This week first, then twelve weeks. */
+  .ahead { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .ah-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .ahead h2 { margin: 0; display: flex; align-items: center; gap: 9px; font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: -.01em; color: #fff; }
+  .ahead h2 .icon { width: 19px; height: 19px; color: var(--mint); }
+  .ah-when { font-size: 13.5px; font-weight: 600; color: var(--band-ink-2); white-space: nowrap; }
+  .ahead p { margin: 6px 0 0; font-size: 15px; color: var(--band-ink-2); }
+  .ahead p b { color: var(--band-ink); }
+  .weeks { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; margin: 14px 0 2px; }
+  .wk { display: grid; grid-template-rows: 74px 1px 54px 18px; justify-items: center; min-width: 0; border-radius: 8px; }
+  .wk.now { background: rgba(241, 245, 242, .08); }
+  .wk .up, .wk .down { display: flex; flex-direction: column; align-items: center; width: 100%; }
+  .wk .up { justify-content: flex-end; padding-bottom: 2px; } .wk .down { justify-content: flex-start; padding-top: 2px; }
+  .wk .base { width: 100%; height: 1px; background: rgba(241, 245, 242, .3); }
+  .wk small { font-size: 12px; line-height: 18px; color: var(--band-ink-2); white-space: nowrap; }
+  .wk.now small { color: var(--mint); font-weight: 700; }
+
+  /* Tax set-aside: one number, its due date, and the rate the owner chose. */
+  .taxrow { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .taxline { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; align-items: center; padding: 2px 20px 6px; }
+  .taxline b { font-family: var(--serif); font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: lining-nums; }
+  .taxline span { min-width: 0; font-size: 14.5px; color: var(--ink-2); }
+  .taxline span em { display: block; font-style: normal; font-size: 13.5px; color: var(--ink-3); }
+  .inform { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 20px 14px; }
+  .inform label { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .inform .field { width: 110px; min-height: 40px; padding: 6px 10px; text-align: right; font-variant-numeric: tabular-nums; }
+  .inform select.field { width: auto; text-align: left; }
+  .fine.pad { padding: 0 20px 14px; font-size: 13px; }
+
+  /* Budgets: each kind of cost, what went out this month against its limit. */
+  .bud .line { padding-bottom: 4px; }
+  .bud .hbar { margin: 0 20px 12px; }
+  .bud .hbar i { background: var(--accent); }
+  .bud.near .hbar i { background: var(--warn); } .bud.over .hbar i { background: var(--bad); }
+  .bud .left { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .bud.near .left { color: var(--warn); } .bud.over .left { color: var(--bad); }
+  .bud form.inform { padding-top: 10px; }
+  .addbud { flex: none; border-top: 1px solid var(--line); padding-top: 12px; }
+  .budfoot { padding: 4px 12px 8px; }
+  .part { margin: 14px 20px 2px; font-size: 13px; font-weight: 700; color: var(--ink-3); }
+  /* Costs that come back: a price rise says so, with the old amount. */
+  .tag.up { background: var(--bad-tint); color: var(--bad); }
+  .seen { list-style: none; margin: 0; padding: 0; }
+  .seen li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+  .seen li:last-child { border-bottom: 0; }
+  /* The year for the accountant: a sheet that prints as it looks. */
+  .yr-nums { display: flex; flex-wrap: wrap; gap: 28px; padding: 16px 0; }
+  .yr-nums span { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
+  .yr-nums b { font-family: var(--serif); font-size: 26px; font-weight: 600; font-variant-numeric: lining-nums; }
+  .sheet-inv h4 { margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-3); }
+  #year .panel { width: min(700px, 100%); }
+  @container (max-width: 420px) { .months b { font-size: 10.5px; } .months { gap: 4px; } }
+
+  /* Filters over a list: pills, and for invoices a client. */
+  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 20px 10px; }
+  .pills button { min-height: 36px; border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 13px; background: var(--page); color: var(--ink-2); font-weight: 600; font-size: 14px; }
+  .pills button[aria-pressed="true"] { background: var(--band-top); border-color: var(--band-top); color: #fff; }
+  .ledger-pages { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; padding:10px 16px; border-top:1px solid var(--line); }
+  .ledger-pages span { margin-inline-end:auto; font-size:14px; color:var(--ink-3); }
+  .ledger-pages button:disabled { opacity:.5; }
+  .pills .sel { width: auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; min-height: 36px; margin-inline-start: auto; padding: 4px 34px 4px 13px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--ink-2); appearance: none; background: var(--page) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235b665e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center; }
+  .found { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 20px 8px; font-size: 14px; color: var(--ink-2); }
+  .found .btn { min-height: 32px; padding: 2px 10px; font-size: 13.5px; }
+  .sumline { margin: 0; padding: 0 20px 10px; font-size: 14px; color: var(--ink-2); }
+  .sumline b { font-family: var(--serif); font-size: 19px; color: var(--ink); }
+  .cat { font-weight: 600; color: var(--accent-ink); }
+
+  /* A nudge at the foot of a box: only where there is a real action. */
+  .nudge { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--page); border-radius: 0 0 var(--radius) var(--radius); }
+  .nudge > .icon { color: var(--accent); }
+  @container (max-width: 460px) { .nudge { grid-template-columns: auto minmax(0, 1fr); } .nudge > .btn { grid-column: 2; justify-self: start; } }
+
+  /* ── The pages ────────────────────────────────────────────────────────── */
+  #page { display: flex; flex-direction: column; gap: 16px; }
+  #page h1.sr { margin: 0; }
+  /* Bills and spending: Bills to pay and Receipts on the left, Monthly costs beside them, at the top. */
+  .spend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "bills costs" "rec costs"; gap: 16px; align-items: start; }
+  #box-bills { grid-area: bills; } #box-receipts { grid-area: rec; } #box-costs { grid-area: costs; }
+  /* Invoice a job: the form on its sheet, and the invoice itself on the desk beside it, as it prints. */
+  .jobwrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+  .jobform { display: flex; flex-direction: column; gap: 8px; padding: 2px 20px 14px; }
+  .jline { display: grid; grid-template-columns: minmax(0, 1fr) 110px 44px; gap: 8px; align-items: center; }
+  .jline .amt-in { text-align: right; font-variant-numeric: tabular-nums; }
+  .jline .x { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 11px; background: transparent; color: var(--ink-3); padding: 0; }
+  .jline button.x:hover { background: var(--panel); }
+  .jobform .acts { justify-content: flex-end; }
+  .paper { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .paper-empty { display: grid; place-items: center; min-height: 260px; padding: 24px; border-radius: 14px; border: 2px dashed var(--line-2); color: var(--ink-3); text-align: center; }
+  .paper-empty p { margin: 0; max-width: 34ch; }
+
+  /* ── Editing the layout ───────────────────────────────────────────────── */
+  .editbar { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 5px 5px 16px; border-radius: 999px; background: #edf0ea; border: 1px solid #d6dccf; box-shadow: var(--shadow-2); }
+  .editbar .hint { flex: 1 1 auto; margin: 0 8px 0 0; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .editbar .btn { min-height: 36px; padding: 6px 14px; font-size: 13.5px; gap: 6px; box-shadow: none; }
+  .grid.editing .box > :not(.box-resize) { pointer-events: none; }
+
+  /* ── Footer ───────────────────────────────────────────────────────────── */
+  .cab-sign { display: inline-flex; align-items: center; gap: 6px; color: var(--cab); white-space: nowrap; }
+
+  /* ── Side panels: Ideas, one invoice and its reminder, a sent invoice, a bill or a receipt ── */
+  .drawer { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: flex-end; background: rgba(16, 20, 17, .38); }
+  .panel { width: min(540px, 100%); height: 100%; display: flex; flex-direction: column; background: var(--page); box-shadow: -24px 0 60px -24px rgba(16, 20, 17, .4); outline: none; animation: in .22s cubic-bezier(.23, 1, .32, 1); }
+  #ideas .panel { width: min(460px, 100%); }
+  #bill .panel { width: min(760px, 100%); }
+  .what { margin: 0; font-size: 15.5px; font-weight: 600; }
+  .said.src { display: flex; flex-direction: column; gap: 4px; }
+  .said.src small { color: var(--ink-3); font-size: 13px; }
+  .said.src q { font-size: 16px; color: var(--ink); }
+  .said.src .fine { font-size: 12.5px; overflow-wrap: anywhere; }
+  .pills.cats { padding: 0; }
+  @keyframes in { from { transform: translateX(24px); opacity: 0; } }
+  .panel-head h3 { margin: 0; font-family: var(--serif); font-size: 23px; font-weight: 600; letter-spacing: -.01em; }
+  .panel-head .x { margin-inline-start: auto; width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--ink-2); }
+  .panel-head .x:hover { background: var(--panel); }
+  .idea { display: flex; flex-direction: column; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .idea:last-child { border-bottom: 0; }
+  .idea h4 { margin: 0; font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; line-height: 1.3; }
+  .idea .today { padding: 6px 10px; border-radius: 10px; background: var(--accent-tint); font-size: 14px; font-weight: 600; color: var(--ink); }
+  .said { background: var(--panel); border-radius: 12px; padding: 10px 14px; font-size: 15px; }
+  .said q { font-style: italic; } .said q::before { content: "\201C"; } .said q::after { content: "\201D"; }
+  .mail { display: flex; flex-direction: column; gap: 8px; }
+  .mail .to { font-size: 13.5px; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .mail .to b { color: var(--ink); }
+  .field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 106, 90, .14); }
+  .mail textarea { min-height: 200px; resize: none; overflow: hidden; line-height: 1.5; }
+  .send { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .send .small { flex: 1; min-width: 180px; font-size: 13.5px; color: var(--ink-3); }
+  .dacts { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .dateform { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel); border-radius: 12px; padding: 10px 12px; }
+  .dateform label { font-size: 14px; font-weight: 600; }
+  .dateform input { width: auto; }
+  .why { margin: 0; background: var(--warn-tint); color: #5c3c04; border-radius: 12px; padding: 12px 14px; }
+  .why.ok { background: var(--ok-tint); color: #1d4a2e; }
+
+  /* The invoice: a clean sheet that prints as it looks. */
+  .sheet-inv { padding: 28px 30px 26px; border-radius: 14px; background: #fff; box-shadow: var(--shadow-1); color: var(--ink); font-size: 14.5px; }
+  .drawer .sheet-inv { box-shadow: inset 0 0 0 1px var(--line); }
+  .box .sheet-inv { box-shadow: none; border-radius: 0; padding: 8px 20px 18px; }
+  .box .inv-acts { padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+  .inv-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 18px; border-bottom: 2px solid var(--ink); }
+  .inv-top .biz { display: block; font-family: var(--serif); font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+  .inv-top span { display: block; color: var(--ink-3); }
+  .inv-no { text-align: end; }
+  .inv-no .inv-word { display: block; margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+  .inv-no b { font-variant-numeric: tabular-nums; }
+  .inv-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; padding: 18px 0; }
+  .inv-meta small { display: block; color: var(--ink-3); font-size: 12.5px; font-weight: 700; }
+  .inv-meta b, .inv-meta span { display: block; }
+  .inv-meta .dates { display: grid; grid-template-columns: auto auto; gap: 2px 18px; text-align: end; }
+  table.inv-lines { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.inv-lines th { padding: 8px 6px; border-bottom: 1px solid var(--line-2); color: var(--ink-3); font-size: 12.5px; font-weight: 700; text-align: right; }
+  table.inv-lines td { padding: 9px 6px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+  table.inv-lines th:first-child, table.inv-lines td:first-child { text-align: left; }
+  table.inv-lines tfoot td { border-bottom: 0; padding-top: 14px; font-weight: 700; font-size: 16px; }
+  table.inv-lines tfoot .tot { font-family: var(--serif); font-size: 24px; font-weight: 600; }
+  .inv-pay { margin: 16px 0 0; color: var(--ink-2); font-size: 14px; }
+  .inv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #invoice-email-form { flex: 1 0 100%; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 8px; }
+  #invoice-email-form label { grid-column: 1 / -1; font-weight: 600; }
+  #invoice-email-form input { min-width: 0; }
+  .inv-acts .small { flex: 1 1 100%; font-size: 13.5px; color: var(--ink-3); margin: 0; }
+  /* Saving the PDF: the page shows only the invoice while its picture is taken. */
+  #print { display: none; }
+  html.printing, html.printing body { background: #fff; }
+  html.printing .wrap, html.printing .drawer, html.printing .toast { display: none !important; }
+  html.printing #print { display: block; box-sizing: border-box; width: 794px; padding: 58px 56px; background: #fff; }
+  html.printing #print .sheet-inv { padding: 0; box-shadow: none; border-radius: 0; font-size: 16px; overflow-wrap: anywhere; }
+  #print .inv-top { padding-bottom: 24px; border-color: var(--accent-ink); }
+  #print .inv-top .biz { font-size: 26px; }
+  #print .inv-word { font-size: 34px; color: var(--ink); }
+  #print .inv-meta { grid-template-columns: minmax(0, 1fr) auto; margin: 0; padding: 26px 0; }
+  #print .inv-meta .dates { gap: 4px 22px; text-align: end; }
+  #print .inv-lines th { background: var(--accent-tint); color: var(--accent-ink); }
+  #print .inv-lines th, #print .inv-lines td { padding: 12px 10px; }
+  #print .inv-lines td:last-child { white-space: nowrap; }
+  #print .inv-lines tfoot .tot { font-size: 28px; }
+
+  @media (prefers-reduced-motion: no-preference) { #page.enter > * { animation: rise .24s cubic-bezier(.23, 1, .32, 1); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* ── On a phone: one column ───────────────────────────────────────────── */
+  @media (max-width: 860px) { .hl-main { grid-template-columns: minmax(0, 1fr); } .jobwrap { grid-template-columns: minmax(0, 1fr); } .spend { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bills" "costs" "rec"; } }
+  @media (max-width: 720px) {
+    .gbar { flex-wrap: wrap; gap: 10px 12px; } .gsearch { flex-basis: 100%; max-width: none; height: 50px; margin: 0; } .gsearch .go { min-height: 44px; } .gbar-app { font-size: 18px; }
+    .example { flex-wrap: wrap; } .ex-own, .ex-chip { min-height: 44px; }
+    .wrap { padding: 12px 16px 32px; } .main { gap: 18px; }
+    .pages { gap: 2px; } .pages button, .ideas-action .btn { min-height: 44px; } .pages button { padding-inline: 11px; }
+    .foot-link { display: none; }
+    .hero { padding: 18px 18px 46px; background-position: right 18px bottom 6px, 0 0, 0 0; }
+    .hero .btn, .found .btn { min-height: 44px; }
+    .hero .lead { font-size: 16px; }
+    .from { margin-inline-start: 20px; }
+    .line, button.row-main.line { padding-inline: 16px; } .age, .months, .pills, .found, .sumline, .jobform, .taxline, .inform, .fine.pad { padding-inline: 16px; } .bud .hbar { margin-inline: 16px; } .inform .field { min-height: 44px; }
+    .jline { grid-template-columns: minmax(0, 1fr) 96px 44px; }
+    .pills button, .pills .sel { min-height: 44px; } .pills .sel { margin-inline-start: 0; }
+    .btn.small, .editbar .btn { min-height: 44px; }
+    .field { font-size: 16px; }
+    .foot { flex-wrap: wrap; } .cab-sign { margin-inline-start: 30px; }
+    .weeks { gap: 2px; } .wk { grid-template-rows: 56px 1px 40px 18px; } .wk small { font-size: 11px; }
+    .box .sheet-inv, .box .inv-acts { padding-inline: 16px; } .part { margin-inline: 16px; }
+    .panel-body { padding-bottom: 96px; }
+    .sheet-inv { padding: 18px 14px; font-size: 13.5px; } .inv-meta { grid-template-columns: minmax(0, 1fr); } .inv-meta .dates { text-align: start; }
+  }
+  #rem-panel fieldset.panel-body { min-inline-size: 0; margin: 0; border: 0; }
+  #rem-panel fieldset:disabled button { opacity: .6; }
+</style>
+<link rel="stylesheet" href="family-b.css" />
+<style>
+  #gbar { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 14px; }
+  #gbar .header-actions { display: contents; }
+  #gbar .gsearch { width: 100%; justify-self: end; }
+  #gbar .pages { flex-wrap: nowrap; margin: 0; gap: 14px; }
+  #gbar .runbox { justify-self: end; }
+  #gbar .go .icon { display: none; }
+  @container money-drawer (max-width: 1060px) {
+    #gbar .when { display: none; }
+    #gbar .gsearch > .icon, #gbar .go span { display: none; }
+    #gbar .go .icon { display: block; width: 18px; height: 18px; }
+    #gbar .gsearch { gap: 0; }
+    #gbar .gsearch .go { display: grid; place-items: center; padding-inline: 8px; }
+  }
+  @container money-drawer (max-width: 800px) {
+    #gbar { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 10px; }
+    #gbar .pages { grid-column: 1 / -1; grid-row: 2; }
+  }
+  @container money-drawer (max-width: 540px) {
+    #gbar { grid-template-columns: minmax(0, 1fr) auto; }
+    #gbar .runbox { grid-area: 1 / 2; }
+    #gbar .gsearch { grid-area: 2 / 1; max-width: none; }
+    #gbar .ideas-action { grid-area: 2 / 2; justify-self: end; }
+    #gbar .pages { grid-row: 3; }
+    #gbar .ideas-action .btn { min-height: 44px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 8a7 7 0 0 1 12-2l2 4M4 14l2 4a7 7 0 0 0 12-2"/></symbol>
+  <symbol id="i-cab" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M5 9h14M5 15h14M10.5 6h3M10.5 12h3M10.5 18h3" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z" /></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3L10.5 13.5" /><path d="M21 3l-6.5 18-4-7.5L3 9.5z" /></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2.5l3 3-3 3" /><path d="M4 11V9.5a4 4 0 0 1 4-4h12" /><path d="M7 21.5l-3-3 3-3" /><path d="M20 13v1.5a4 4 0 0 1-4 4H4" /></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></symbol>
+  <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" /></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2" /><path d="M16 2.5v4M8 2.5v4M3 10h18" /></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2" /><path d="M22 7l-10 6L2 7" /></symbol>
+  <symbol id="i-bill" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 2.5v19l2.5-1.5L10 21.5l2-1.5 2 1.5 2.5-1.5 2.5 1.5v-19L16.5 4 14 2.5 12 4 10 2.5 7.5 4z" /><path d="M9 8.5h6M9 12h6M9 15.5h3.5" /></symbol>
+  <symbol id="i-tax" viewBox="0 0 24 24"><path d="M19 5L5 19" /><circle cx="7" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5" /></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5M12 15V3" /></symbol>
+</svg>
+
+<div class="wrap">
+  <main class="main">
+    <header class="gbar" id="gbar">
+      <span class="gbar-brand"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg><span class="gbar-app">Money Drawer</span></span>
+
+      <nav class="pages" id="pages" aria-label="Money Drawer pages"></nav>
+      <div class="header-actions">
+        <form class="gsearch" id="findform" role="search" autocomplete="off">
+          <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+          <label for="q" class="sr">Search clients, invoices, bills</label>
+          <input id="q" type="search" maxlength="120" placeholder="Search" />
+          <button type="submit" class="go" aria-label="Search records"><span>Search</span><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg></button>
+        </form>
+        <div class="runbox" id="runbox" data-cabinet-pdf="skip"></div>
+        <span class="ideas-action" id="ideas-action"></span>
+      </div>
+    </header>
+    <div class="strip" id="strip" hidden data-cabinet-pdf="skip">
+      <div class="st-main" id="st-main"></div>
+    </div>
+    <p class="runline" id="runline" role="status" aria-live="polite" hidden></p>
+    <div class="runline bad" id="ledger-error" role="alert" hidden><span id="ledger-error-words"></span><button type="button" class="btn" data-act="retry-ledger">Try again</button></div>
+    <section class="reading" id="reading" aria-live="polite" hidden></section>
+    <section class="hero" id="hero" aria-label="Money Drawer today"></section>
+    <div class="editbar" id="editbar" role="region" aria-label="Editing your layout" hidden>
+      <p class="hint">Drag a box to move it. Pull its corner to change its size.</p>
+      <button type="button" class="btn" data-act="undo" id="undo-btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo" /></svg>Undo</button>
+      <button type="button" class="btn quiet" data-act="reset-layout">Reset to default</button>
+      <button type="button" class="btn dark" data-act="edit-done"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>Done</button>
+    </div>
+    <section class="grid" id="grid" aria-label="Who owes you, and profit and tax"></section>
+    <div id="page" hidden></div>
+    <footer class="foot">
+      <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+      <p>Nothing is sent and nothing is paid without your OK.</p>
+      <button type="button" class="foot-link" id="edit-start" data-act="edit-start">Edit layout</button>
+      <span class="cab-sign"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg>made in your <span class="cab-word">cabinet</span></span>
+    </footer>
+  </main>
+</div>
+
+<div class="drawer" id="ideas" data-act="ideas-close" hidden>
+  <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="ideas-title" tabindex="-1">
+    <div class="panel-head">
+      <div><h3 id="ideas-title">Ideas</h3><p id="ideas-sub"></p></div>
+      <button type="button" class="x" data-act="ideas-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>
+    </div>
+    <div class="panel-body" id="ideas-body"></div>
+  </aside>
+</div>
+<div class="drawer" id="rem" data-act="close" hidden>
+  <aside class="panel" id="rem-panel" role="dialog" aria-modal="true" aria-labelledby="d-name" tabindex="-1"></aside>
+</div>
+<div class="drawer" id="bill" data-act="inv-close" hidden>
+  <aside class="panel" id="bill-panel" role="dialog" aria-modal="true" aria-labelledby="inv-title" tabindex="-1"></aside>
+</div>
+<div class="drawer" id="item" data-act="item-close" hidden>
+  <aside class="panel" id="item-panel" role="dialog" aria-modal="true" aria-labelledby="item-title" tabindex="-1"></aside>
+</div>
+<div class="drawer" id="year" data-act="year-close" hidden>
+  <aside class="panel" id="year-panel" role="dialog" aria-modal="true" aria-labelledby="year-title" tabindex="-1"></aside>
+</div>
+<div id="print" aria-hidden="true"></div>
+<div class="toast" id="say" role="status" aria-live="polite"></div>
+
+<script src="family-b.js"></script>
+<script src="family.js"></script>
+<script src="owned-ledger.js"></script>
+<script>
+(function () {
+  "use strict";
+  cab = window.cabinet && window.cabinet.connectors ? window.cabinet : null;
+  var APP = "billing", BA = "billing-assistant", BK = "bookkeeper", HERE = null, ROLE = "owner";
+  // S.d is the money list (data/latest.json) as the helper wrote it: invoices, drafts, bills, receipts, and the numbers
+  // worked out from them (totals, stats, profit, cash, billsSum). The page never adds those up itself.
+  // Where the person is: page, where they came from, and the invoice, draft, bill or receipt open. Kept in the address.
+  var S = { d: null, sample: false, ready: false, page: "home", from: "", open: null, inv: null, item: null, draft: null, show: "all", client: "", rcat: "", offsets: {},
+    form: null, taxEdit: false, bud: null, budAdd: false, year: null, busy: false, refreshed: false, q: "", pop: false, layout: null, editing: false, undo: [], ideas: false, need: {}, px: {}, job: { client: "", lines: [{ description: "", amount: "" }] } };
+  var TONE = { "heads-up": "Heads-up", nudge: "Friendly nudge", firm: "Firm reminder", final: "Final notice" };
+  var CATS = ["materials", "fuel", "software", "rent", "utilities", "travel", "other"];
+  var CAT = { materials: "Materials", fuel: "Fuel", software: "Software", rent: "Rent", utilities: "Utilities", travel: "Travel", other: "Other" };
+
+  function pad(n) { return ("0" + n).slice(-2); }
+  function localToday() { var n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()); }
+  function utc(s) { return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); }
+  function plus(day, n) { return new Date(utc(day) + n * 864e5).toISOString().slice(0, 10); }
+  function fmt(day, o) { return new Date(utc(day)).toLocaleDateString(undefined, Object.assign({ timeZone: "UTC" }, o)); }
+  function short(day) { return day ? fmt(day, { month: "short", day: "numeric" }) : ""; }
+  function dayName(day, len) { return fmt(day, { weekday: len || "long" }); }
+  function monthName(ym, len) { return fmt(ym + "-01", { month: len || "long" }); }
+  // Names on disk keep their [DEMO] mark; on screen the Example chip says it instead.
+  function plain(v) { return String(v == null ? "" : v).replace(/^\[DEMO\]\s*/, ""); }
+  function nm(v) { return esc(plain(v)); }
+  // Cents only when there are any.
+  function money(n, cur) {
+    cur = cur || mainCur(); var w = Math.round(n) === n;
+    try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, minimumFractionDigits: w ? 0 : 2, maximumFractionDigits: w ? 0 : 2 }).format(n); } catch (e) { return n.toFixed(2) + " " + cur; }
+  }
+  function compact(n, cur) { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, notation: "compact", maximumFractionDigits: 1 }).format(n); } catch (e) { return money(n, cur); } }
+  // Whole currency units, rounded: for the big numbers in the hero and Profit.
+  function round(n, cur) { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur || mainCur(), maximumFractionDigits: 0 }).format(n); } catch (e) { return money(n, cur); } }
+
+  /* ── Where each invoice stands. The same words the helper uses. ───────── */
+  // The sample is frozen on its own day; your own list counts from today.
+  function ref() { return S.sample && S.d && S.d.asOf ? S.d.asOf : localToday(); }
+  function late(x) { return Math.max(0, Math.round((utc(ref()) - utc(x.due)) / 864e5)); }
+  function state(x) {
+    if (x.paid) return "paid"; if (x.dispute) return "disputed"; if (x.noChase) return "quiet";
+    if (x.promised && x.promised.date >= ref()) return "promised";
+    return late(x) > 0 ? "overdue" : "notdue";
+  }
+  function invs() { return (S.d && S.d.invoices) || []; }
+  function drafts() { return (S.d && S.d.drafts) || []; }
+  function inv(id) { return invs().filter(function (x) { return x.id === id; })[0] || null; }
+  function draftOf(id) { return drafts().filter(function (x) { return x.id === id; })[0] || null; }
+  function days(n) { return n === 1 ? "1 day" : n + " days"; }
+  // The same order the helper writes: most overdue first, then waiting, then not due, then paid.
+  var RANK = { overdue: 0, promised: 1, disputed: 2, quiet: 3, notdue: 4, paid: 5 };
+  function sorted() {
+    return invs().slice().sort(function (a, b) {
+      var sa = state(a), sb = state(b);
+      return (RANK[sa] - RANK[sb]) || (sa === "paid" ? (b.paid.on || "").localeCompare(a.paid.on || "") : sa === "notdue" ? a.due.localeCompare(b.due) : late(b) - late(a)) || a.id.localeCompare(b.id);
+    });
+  }
+  // Sums in cents, per currency, from the invoices themselves.
+  function totals() {
+    var by = {}, out = [];
+    invs().forEach(function (x) {
+      if (state(x) === "paid") return;
+      var t = by[x.currency]; if (!t) { t = by[x.currency] = { currency: x.currency, owed: 0, overdue: 0, age: [0, 0, 0, 0, 0] }; out.push(t); }
+      var c = Math.round(x.amount * 100), n = late(x), st = state(x);
+      t.owed += c;
+      // Disputed and don't chase: still owed, never called overdue. Its own part of the bar.
+      if (st === "disputed" || st === "quiet") { t.age[4] += c; return; }
+      if (n > 0) t.overdue += c; t.age[n <= 0 ? 0 : n <= 30 ? 1 : n <= 60 ? 2 : 3] += c;
+    });
+    return out.sort(function (a, b) { return b.owed - a.owed; });
+  }
+  function mainCur() { var T = S.d ? totals() : []; return T[0] ? T[0].currency : (S.d && S.d.stats && S.d.stats.currency) || (S.d && S.d.business && S.d.business.currency) || (invs()[0] || {}).currency || "USD"; }
+  function nextUp() { return sorted().filter(function (x) { return state(x) === "overdue" && x.reminder && !x.asked; })[0] || null; }
+  function paidHow(x) { if (!x.paid.on) return ""; var n = Math.round((utc(x.paid.on) - utc(x.due)) / 864e5); return n > 0 ? ", " + days(n) + " late" : ", on time"; }
+  // A promise whose day has passed: said in full, with the weekday worked out from the date.
+  function broken(x) {
+    if (!x.promised || x.promised.date >= ref() || x.paid) return "";
+    var near = (utc(x.promised.date) - utc(x.promised.on)) / 864e5 <= 7;
+    return "Said " + short(x.promised.on) + " they would pay " + (near ? dayName(x.promised.date) : "by " + short(x.promised.date)) + ". Not paid.";
+  }
+  var WAIT = "Waiting for your OK in the chat";
+  function bills() { return (S.d && S.d.bills) || []; }
+  function receipts() { return (S.d && S.d.receipts) || []; }
+  function billOf(id) { return bills().filter(function (x) { return x.id === id; })[0] || null; }
+  function receiptOf(id) { return receipts().filter(function (x) { return x.id === id; })[0] || null; }
+
+  /* ── Talking to the page's server and to the agents ───────────────────── */
+  function writable() { return !S.sample && !!cab && ROLE !== "viewer"; }
+  function whyNot() { return S.sample ? "This is the sample. Open this in Cabinet and press Update now to start your own." : !cab ? "Open this in Cabinet to change anything here." : "Only the cabinet's owner and editors can change Money Drawer."; }
+  function canWrite() { if (writable()) return true; say(whyNot()); return false; }
+  function noAsk() { return S.sample ? "These work once Money Drawer has your own invoices, bills and receipts." : !cab ? "Open this in Cabinet to ask." : ROLE === "viewer" ? "Only the cabinet's owner and editors can ask." : ""; }
+  /* The page's own server (billing/server/main.mjs) writes what the person does by hand, through the same helper the agents use. */
+  function serverUrl(route) { var p = ((HERE && HERE.cabinetPath) || "") + "/" + APP; return "/api/app-server/run/" + p.split("/").map(encodeURIComponent).join("/") + "/~/" + route; }
+  function post(route, body, quiet) {
+    return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j || {} }; }, function () { return { ok: false, j: {} }; }); })
+      .then(function (x) {
+        if (x.ok && x.j.latest) { S.d = x.j.latest; S.sample = false; S.exampleOnly = !!billingOwnedLedger(S.d); return x.j; }
+        if (x.j.code === "app-not-allowed" && window.parent !== window) window.parent.postMessage({ cabinet: "app-not-allowed" }, location.origin);
+        if (!quiet) say(x.j.code === "app-not-allowed" ? "Reopen Money Drawer and approve its app code in the Cabinet toolbar, then try again." : x.j.error || "That did not save. Try again.");
+        return null;
+      }, function () { if (!quiet) say("That did not save. Try again."); return null; });
+  }
+  function ask(text, ok, agent, opts) {
+    if (!cab) { say("Open this in Cabinet to ask."); return Promise.resolve(false); }
+    return cab.ask(text, Object.assign({ agent: agent || BA }, opts)).then(function (r) {
+      if (r && r.conversationId) { say(ok || "Asked. The answer comes in the chat."); return true; }
+      say("It is in the chat box. Press Send there."); return false;
+    }, function (e) { say(e && e.message ? e.message : "The chat did not open. Try again."); return false; });
+  }
+
+  /* ── The top: the Example chip and the pages ──────────────────────────── */
+  function anything() { return !!invs().length || !!drafts().length || !!bills().length || !!receipts().length; }
+  function bizName() { return (S.d && S.d.business && S.d.business.name) || ""; }
+  function isDemo() { return !S.sample && S.exampleOnly; }
+  var PAGES = [["home", "Home"], ["invoices", "Invoices"], ["bills", "Bills and spending"]];
+  var updateState = {};
+  var B = FamilyB({
+    S: updateState, cab: function () { return HERE ? cab : null; }, app: function () { return APP; }, role: function () { return ROLE; },
+    tabs: PAGES, page: function () { return S.page; },
+    ownKey: "billing-own@1", job: "morning-check", ownAfterAnyRun: true, say: say,
+    connect: [
+      { key: "gmail", ids: ["gmail"] },
+      { key: "google-drive", ids: ["google-drive"] }
+    ],
+    exampleName: function () { return plain(bizName()) || "Example"; }, exampleWords: "a made-up business.",
+    askForm: "findform", askInput: "q", askPlaceholders: ["Search", "Search"],
+    load: load, render: function () { render(); },
+    reading: { title: "Checking invoices and bills", fine: "Nothing is sent." }
+  });
+  function syncLayout() {
+    updateState.sample = S.sample;
+    updateState.exampleData = !!(isDemo());
+    if (S.mixed) updateState.exampleData = false;
+    if (updateState.ownView && (updateState.sample || updateState.exampleData)) {
+      S.d = { invoices: [], drafts: [], bills: [], receipts: [], business: {} };
+      S.sample = updateState.sample = updateState.exampleData = false;
+    }
+    updateState.updated = S.d && S.d.generatedAt || null;
+    if (!updateState.sample && !updateState.exampleData && updateState.updated) B.goOwn();
+  }
+  function paintIdeasAction() {
+    $("ideas-action").innerHTML = pageIdeas().length && anything() ? '<button type="button" class="btn" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button>" : "";
+  }
+
+  /* ── Home's hero: the profit so far this month, what needs you, and the next 90 days ── */
+  function hello() {
+    var now = new Date(), h = now.getHours(), first = plain(S.d && S.d.business && S.d.business.from).split(" ")[0];
+    return '<p class="hello"><b>Good ' + (h < 12 ? "morning" : h < 18 ? "afternoon" : "evening") + (first ? ", " + esc(first) : "") + ".</b> " + now.toLocaleDateString("en-US", { weekday: "long" }) + ", " + now.getDate() + " " + now.toLocaleDateString("en-US", { month: "long" }) + ".</p>";
+  }
+  // Profit, the helper's, as the headline. It says profit, so it is never read as money in the bank.
+  function titleHtml() {
+    var p = S.d.profit, m = p && p.thisMonth;
+    if (!m || !(m.in || m.out)) return "Nothing in or out this month yet";
+    var mon = monthName(m.month);
+    return m.left >= 0 ? "<em>" + round(m.left, p.currency) + "</em> profit so far in " + esc(mon) : "<em>" + round(-m.left, p.currency) + "</em> loss so far in " + esc(mon);
+  }
+  // What needs the owner, in counts only: the amounts are in the boxes below.
+  function leadHtml() {
+    var b = S.d.billsSum, n = invs().filter(function (x) { return state(x) === "overdue"; }).length, rest = [];
+    rest.push(n ? "<em>" + n + "</em> " + (n === 1 ? "invoice is" : "invoices are") + " late." : "No invoice is late.");
+    if (b && b.week) rest.push("<em>" + b.week + "</em> " + (b.week === 1 ? "bill" : "bills") + " due this week.");
+    else if (b && b.open) rest.push("No bills due this week.");
+    return rest.join(" ");
+  }
+  function paintHero() {
+    if (!anything()) {
+      $("hero").innerHTML = '<div class="hl-main"><div class="hl-left">' + hello() + "<h1>Nothing here yet</h1>" +
+        '<p class="lead" id="lead">Connect Gmail, or drop invoices, bills and receipts into the incoming folder.</p>' +
+        '<div class="hl-extra" data-viewer-off><button type="button" class="btn primary" data-act="find">Find my invoices, bills and receipts</button></div></div></div>';
+      return;
+    }
+    // The one solid button: chase the oldest late invoice. Its reminder is written and waits for the owner.
+    var nx = nextUp();
+    $("hero").innerHTML = undemo('<div class="hl-main"><div class="hl-left">' + hello() + '<h1 id="headline">' + titleHtml() + "</h1>" + '<p class="lead" id="lead">' + leadHtml() + "</p>" +
+      (nx ? '<div class="hl-extra" data-viewer-off><button type="button" class="btn primary" data-act="next">' + icon("i-send") + 'Open the next reminder</button><span class="hl-next">' + nm(nx.client) + ", " + days(late(nx)) + " late</span></div>" : "") +
+      "</div>" + aheadHtml() + "</div>");
+  }
+
+  /*
+   * The next 90 days, from the helper's `expected` days: this week (the helper's `cash` days from today, which are the
+   * same days), then the helper's twelve `forecast` weeks after it, so every day from today to the 90th shows once.
+   *   expected in   an invoice due or promised then                       above the line
+   *   due out       a bill due, or a cost that comes back, that week     below the line
+   * Late invoices and late bills are not on it: they are in Who owes you and Bills to pay. New jobs are not in it.
+   */
+  function aheadHtml() {
+    var f = S.d.forecast; if (!f) return "";
+    var top = 1, cur = f.currency, said = [], month = "", now = ref(), c = S.d.cash;
+    var first = { start: now, in: 0, out: 0, now: true };
+    ((c && c.days) || []).forEach(function (d) { if (d.day >= now) { first.in += d.expIn; first.out += d.expOut; } });
+    var weeks = [first].concat(f.weeks);
+    weeks.forEach(function (w) { top = Math.max(top, w.in, w.out); });
+    var cols = weeks.map(function (w) {
+      var bar = function (k, cls, max) { return w[k] ? '<i class="mk ' + cls + '" data-part="' + k + '" style="height:' + Math.max(4, Math.round(max * Math.sqrt(w[k] / top))) + 'px"></i>' : ""; };
+      if (w.in || w.out) said.push((w.now ? "This week" : "Week of " + short(w.start)) + ": " + (w.in ? money(w.in, cur) + " expected in" : "") + (w.in && w.out ? ", " : "") + (w.out ? money(w.out, cur) + " due out" : ""));
+      var m = w.start.slice(0, 7), lab = w.now ? "Now" : m !== month ? monthName(m, "short") : ""; month = m;
+      return '<div class="wk' + (w.now ? " now" : "") + '" data-week="' + w.start + '"><span class="up">' + bar("in", "exp", 70) + '</span><span class="base"></span><span class="down">' + bar("out", "due", 50) + "</span><small>" + esc(lab) + "</small></div>";
+    }).join("");
+    var key = '<p class="week-key" aria-hidden="true"><span><i class="k-exp"></i>expected in</span><span><i class="k-due"></i>due out</span></p>';
+    return '<section class="ahead" id="ahead" aria-labelledby="ahead-title"><div class="ah-top"><h2 id="ahead-title">' + icon("i-cal") + 'Next 90 days</h2><span class="ah-when">to ' + esc(short(f.to)) + "</span></div>" +
+      '<p id="ahead-sum"><b>' + round(f.out, cur) + "</b> going out. New jobs are not in it.</p>" +
+      '<div class="weeks" id="weeks" role="img" aria-label="' + esc("This week and the twelve after it, to " + short(f.to) + ". " + (said.length ? said.join(". ") : "Nothing expected in or out")) + '">' + cols + "</div>" + key + "</section>";
+  }
+
+  /* ── Pieces the boxes and pages share ─────────────────────────────────── */
+  function headHtml(id, title, ic, count, hot, end) {
+    return '<div class="lane-head"><span class="lane-icon" aria-hidden="true">' + icon(ic) + '</span><h2 id="h-' + id + '">' + esc(title) + "</h2>" +
+      (count == null ? "" : '<span class="count' + (hot && count ? " hot" : "") + '">' + count + "</span>") + (end || "") + "</div>";
+  }
+  function foundHtml(n, what) { return S.q.trim() ? '<p class="found">' + plural(n, what || "match", (what || "match") + (what ? "s" : "es")) + " for “" + esc(S.q.trim()) + '” <button type="button" class="btn quiet" data-act="clear">Clear</button></p>' : ""; }
+  function source() { return S.sample ? "From the sample business" : "From your sent invoices, replies and exports"; }
+  function rowHtml(x, o) {
+    var st = state(x), n = late(x), sub, chase = st === "overdue" || st === "notdue";
+    if (st === "paid") sub = (x.paid.on ? "Paid " + short(x.paid.on) : "Paid") + (o && o.how ? paidHow(x) : "");
+    else if (st === "promised") sub = "Promised for " + short(x.promised.date);
+    else if (st === "disputed") sub = '<span class="tag warn">Disputed</span>' + (x.dispute.why ? " " + esc(x.dispute.why) : "");
+    else if (st === "quiet") sub = "Not chasing";
+    else if (st === "notdue") sub = "Due " + short(x.due);
+    else sub = '<span class="late' + (n > 30 ? " old" : "") + '">' + days(n) + " late</span>";
+    if (chase && x.asked) sub += ' <span class="tag ok">' + WAIT + "</span>";
+    else if (broken(x)) sub += " " + broken(x);
+    else if (x.said && st !== "paid" && st !== "disputed") sub += " <q>" + esc(x.said.text) + "</q> " + short(x.said.on);
+    return '<li class="pick' + (st === "paid" ? " done" : "") + (o && o.on ? " on" : "") + '"><button type="button" class="row-main line" data-id="' + esc(x.id) + '"><span class="t"><b>' + nm(x.client) + (o && o.num ? '<span class="num">' + esc(x.number) + "</span>" : "") + "</b><span>" + sub + '</span></span><span class="amt">' + money(x.amount, x.currency) + "</span></button></li>";
+  }
+
+  /* ── Home's boxes: Who owes you, and Profit ───────────────────────────── */
+  // Who owes you: the main tool and the one place to chase. Most overdue first, then what waits, then what is not due yet.
+  // Opening one goes to Invoices. Check for payments sits in its header.
+  var AGE = [["Not due", "--a0"], ["1 to 30 days", "--a1"], ["31 to 60", "--a2"], ["Over 60", "--a3"]];
+  // Once Gmail connects: what the Billing Assistant found, from the invoices themselves. Null until it has read.
+  function drawOwed() {
+    var owing = sorted().filter(function (x) { return state(x) !== "paid"; }), t = totals()[0];
+    var chk = S.sample ? "" : '<button type="button" class="btn quiet small" data-act="check" data-viewer-off>' + icon("i-mail") + "Check for payments</button>";
+    var h = headHtml("owed", "Who owes you", "i-cash", owing.length, true, chk) + fromHtml(source()) + (B.stoppedLine("gmail"));
+    if (!owing.length) return h + '<div class="box-body"><p class="lane-empty">Everyone has paid.</p></div>';
+    var held = owing.some(function (x) { return state(x) === "quiet"; }) ? "Not chased" : "Disputed", keys = AGE.concat([[held, "--a4"]]);
+    var age = '<div class="age" id="age"><div class="age-track" role="img" aria-label="' + esc(keys.map(function (k, i) { return t.age[i] ? k[0] + " " + money(t.age[i] / 100, t.currency) : ""; }).filter(Boolean).join(", ")) + '">' +
+      t.age.map(function (c, i) { return c ? '<i style="flex:' + c + ";background:var(" + keys[i][1] + ')"></i>' : ""; }).join("") + '</div><p class="age-key" aria-hidden="true">' +
+      t.age.map(function (c, i) { return c ? '<span><i style="background:var(' + keys[i][1] + ')"></i>' + keys[i][0] + " <b>" + money(c / 100, t.currency) + "</b></span>" : ""; }).join("") + "</p></div>";
+    var preview = owing.slice(0, 20);
+    var part = function (title, sts) { var g = preview.filter(function (x) { return sts.indexOf(state(x)) >= 0; }); return g.length ? (title ? '<li class="subhead">' + title + "</li>" : "") + g.map(function (x) { return rowHtml(x); }).join("") : ""; };
+    return h + '<div class="box-body">' + age + '<ul class="rows" id="owedlist">' + part("", ["overdue"]) + part("Not chased", ["disputed", "quiet", "promised"]) + part("Not due yet", ["notdue"]) + "</ul></div>" +
+      '<button type="button" class="box-more" data-act="owed-all" data-total="' + owing.length + '" hidden></button>';
+  }
+  // Profit and tax: six months in and out with the profit on top (this month's is the headline), then the tax set-aside.
+  // The one door for the accountant, the year-end summary with its PDF and CSVs, is in the header.
+  function drawProfit() {
+    var p = S.d && S.d.profit, y = years()[0];
+    var door = y ? '<button type="button" class="btn quiet small" data-act="year">' + icon("i-doc") + "For your accountant</button>" : "";
+    var h = headHtml("profit", "Profit and tax", "i-chart", null, false, door) + fromHtml(S.sample ? "From the sample's paid invoices, bills and receipts" : "From your paid invoices, bills and receipts") + (B.stoppedLine("google-drive")) + '<div class="box-body">';
+    if (!p) return h + '<p class="lane-empty">No money in or out yet.</p></div>';
+    var cur = p.currency, top = 1;
+    p.months.forEach(function (x) { top = Math.max(top, x.in, x.out); });
+    h += '<div class="months" id="months" role="img" aria-label="' + esc(p.months.map(function (x) { return monthName(x.month) + ": " + money(x.in, cur) + " in, " + money(x.out, cur) + " out, " + money(x.left, cur) + " profit"; }).join(". ")) + '">' +
+      p.months.map(function (x) {
+        return '<div data-month="' + x.month + '"><b>' + compact(x.left, cur) + '</b><span class="pair"><i class="pin" style="height:' + Math.round(x.in / top * 100) + '%"></i><i class="pout" style="height:' + Math.round(x.out / top * 100) + '%"></i></span>' + esc(monthName(x.month, "short")) + "</div>";
+      }).join("") + '</div><p class="week-key light" aria-hidden="true"><span><i class="k-pin"></i>came in</span><span><i class="k-pout"></i>went out</span><span>the number on top is the profit</span></p>';
+    return h + taxHtml() + "</div>";
+  }
+  // The tax set-aside row: the owner's share of each payment in, for the next US estimated-tax date. The helper's numbers.
+  // An estimate, not tax advice; Money Drawer never pays it.
+  function taxHtml() {
+    var t = S.d && S.d.taxSum, h = '<div class="taxrow" id="tax">';
+    if (!t) return h + '<p class="fine pad">Tax set-aside: nothing paid to you yet.</p></div>';
+    var form = '<form class="inform" id="taxform" data-viewer-off><label for="taxrate">Set aside</label><input class="field" id="taxrate" data-pf="tax" inputmode="decimal" maxlength="5" value="' + (t.rate == null ? "" : t.rate) + '" placeholder="25" /><span aria-hidden="true">% of each payment</span><button type="submit" class="btn small dark">Save</button>' +
+      (t.rate != null ? '<button type="button" class="btn quiet small" data-act="tax-cancel">Cancel</button>' : "") + "</form>";
+    if (t.rate == null) return h + '<p class="fine pad">Keep a share of each payment for the next estimated-tax date, ' + esc(fmt(t.due, { month: "short", day: "numeric" })) + ".</p>" + form + "</div>";
+    var b = '<div class="taxline" id="taxline"><b>' + round(t.setAside, t.currency) + "</b><span>tax to set aside by " + esc(fmt(t.due, { month: "short", day: "numeric" })) + (t.remind ? ' <span class="tag warn" id="taxdue">Due in ' + days(t.days) + "</span>" : "") + "<em>" + t.rate + "% of " + round(t.in, t.currency) + " paid to you since " + esc(short(t.from)) + "</em></span></div>";
+    return h + b + (S.taxEdit ? form : "") + '<p class="fine pad">An estimate, not tax advice. Money Drawer never pays it.' + (S.taxEdit ? "" : ' <button type="button" class="btn quiet small" data-act="tax-edit" data-viewer-off>Change ' + t.rate + "%</button>") + "</p></div>";
+  }
+  function years() { return (S.d && S.d.years) || []; }
+
+  /* ── Invoices: invoice a job, then every invoice in one list ──────────── */
+  function clientNames() { var seen = {}, out = []; invs().concat(drafts()).forEach(function (x) { var k = plain(x.client); if (!seen[k]) { seen[k] = 1; out.push(k); } }); return out.sort(); }
+  function shownDraft() { return draftOf(S.draft) || drafts()[0] || null; }
+  function pageOf(key, listId, records, size) {
+    var start = Math.min(S.offsets[key] || 0, Math.floor(Math.max(0, records.length - 1) / size) * size);
+    var end = Math.min(start + size, records.length);
+    var button = function (direction, target, disabled) {
+      return '<button type="button" class="btn small" data-list="' + key + '" aria-controls="' + listId + '" data-offset="' + target + '"' + (disabled ? " disabled" : "") + '>' + direction + '</button>';
+    };
+    return {
+      rows: records.slice(start, end),
+      controls: records.length <= size ? "" : '<nav class="ledger-pages" aria-label="' + key + ' pages"><span aria-live="polite">' + (start + 1) + "–" + end + " of " + records.length + "</span>" +
+        button("Previous", start - size, !start) + button("Next", end, end >= records.length) + "</nav>"
+    };
+  }
+  function jobHtml() {
+    var ds = drafts(), j = S.job, d = shownDraft(), page = pageOf("Drafts", "draftlist", ds, 5);
+    var h = '<div class="jobwrap" id="job"><section class="box" id="box-job" aria-labelledby="h-job">' + headHtml("job", "Invoice a job", "i-receipt") +
+      fromHtml(S.sample ? "The sample's drafts. Type a job to see how it works" : "Type a job you finished. Dates and terms come from the client") + '<div class="box-body">';
+    h += '<form class="jobform" id="jobform" autocomplete="off" data-viewer-off><label class="sr" for="jc">Client</label><input class="field" id="jc" data-jf="client" list="clientlist" maxlength="80" placeholder="Client" value="' + esc(j.client) + '" />' +
+      '<datalist id="clientlist">' + clientNames().map(function (c) { return '<option value="' + esc(c) + '"></option>'; }).join("") + "</datalist>" +
+      j.lines.map(function (l, i) {
+        return '<div class="jline"><label class="sr" for="jd' + i + '">What was done, line ' + (i + 1) + '</label><input class="field" id="jd' + i + '" data-jf="d' + i + '" maxlength="110" placeholder="' + (i ? "Another part of the job" : "What was done") + '" value="' + esc(l.description) + '" />' +
+          '<label class="sr" for="ja' + i + '">Price, line ' + (i + 1) + '</label><input class="field amt-in" id="ja' + i + '" data-jf="a' + i + '" inputmode="decimal" placeholder="Price" value="' + esc(l.amount) + '" />' +
+          (i ? '<button type="button" class="x" data-act="job-drop" data-line="' + i + '" aria-label="Remove line ' + (i + 1) + '">' + icon("i-x") + "</button>" : '<span class="x"></span>') + "</div>";
+      }).join("") +
+      '<div class="acts">' + (j.lines.length < 12 ? '<button type="button" class="btn quiet small" data-act="job-line">Add a line</button>' : "") + '<button type="submit" class="btn dark small" id="job-go">Draft the invoice</button></div></form>';
+    h += '<ul class="rows" id="draftlist">' + (ds.length ? '<li class="subhead">Drafts</li>' : "") + page.rows.map(function (x) {
+      return '<li class="pick' + (d && d.id === x.id ? " on" : "") + '"><button type="button" class="row-main line" data-inv="' + esc(x.id) + '"' + (d && d.id === x.id ? ' aria-current="true"' : "") + '><span class="t"><b>' + nm(x.client) + '<span class="num">' + esc(x.number) + "</span></b><span>" +
+        (x.asked ? '<span class="tag ok">' + WAIT + "</span>" : "Draft, " + esc(x.lines[0].description) + (x.lines.length > 1 ? " and " + plural(x.lines.length - 1, "more line", "more lines") : "")) + '</span></span><span class="amt">' + money(x.amount, x.currency) + "</span></button></li>";
+    }).join("") + "</ul></div>" + page.controls + "</section>";
+    // The draft itself, in its own box beside the form, as it prints. Its actions are the box's foot.
+    h += d ? '<section class="box" id="paper" aria-labelledby="h-draft">' + headHtml("draft", "Draft " + d.number, "i-doc") + fromHtml(S.sample ? "From the sample business" : "From the job you typed and the client's terms") + sheetHtml(d) + draftActs(d) + "</section>"
+      : '<div class="paper" id="paper"><div class="paper-empty"><p>Type a job and press Draft the invoice. It shows here, ready to save as a PDF or send for your OK.</p></div></div>';
+    h += "</div>";
+    return h;
+  }
+  // Invoices: all of them in one list. All, unpaid, late or paid; one client; and the search pill at the top.
+  var SHOWS = [["all", "All"], ["unpaid", "Unpaid"], ["late", "Late"], ["paid", "Paid"]];
+  var INV_ROWS = 20;
+  function isIn(x, show) { var s = state(x); return show === "all" || (show === "unpaid" && s !== "paid") || (show === "late" && s === "overdue") || (show === "paid" && s === "paid"); }
+  function matches() { var q = S.q.trim().toLowerCase(); return sorted().filter(function (x) { return !q || (plain(x.client) + " " + x.number).toLowerCase().indexOf(q) >= 0; }); }
+  function listed() { return matches().filter(function (x) { return isIn(x, S.show) && (!S.client || x.client === S.client); }); }
+  function clientsHtml() {
+    var cs = ((S.d && S.d.stats) || {}).clients || [];
+    return '<label class="sr" for="client">Client</label><select class="field sel" id="client" data-f="client"><option value="">All clients</option>' + cs.map(function (c) { return '<option value="' + esc(c.client) + '"' + (S.client === c.client ? " selected" : "") + ">" + nm(c.client) + "</option>"; }).join("") + "</select>";
+  }
+  // Picked a client: what they owe now and how late they usually pay. The helper's numbers.
+  function clientLine() {
+    var c = (((S.d && S.d.stats) || {}).clients || []).filter(function (x) { return x.client === S.client; })[0]; if (!c) return "";
+    var u = c.usualDaysLate, pays = u == null ? "no payments yet" : u > 0 ? "usually pays " + days(u) + " late" : "usually pays on time";
+    return '<p class="sumline" id="clientline">' + (c.open ? "<b>" + money(c.open, c.currency) + "</b> owed now, " : "Owes nothing now, ") + pays + ", " + plural(c.invoices, "invoice", "invoices") + " in all.</p>";
+  }
+  function invoiceListHtml() {
+    var hit = listed(), page = pageOf("Invoices", "invlist", hit, INV_ROWS);
+    return '<section class="box" id="box-invoices" aria-labelledby="h-invoices">' + headHtml("invoices", "All invoices", "i-doc", hit.length, false) + fromHtml(S.sample ? "From the sample business" : "Every invoice Money Drawer has found or sent") +
+      '<div class="pills" id="pills" role="group" aria-label="Show">' + SHOWS.map(function (s) { return '<button type="button" data-show="' + s[0] + '" aria-pressed="' + (S.show === s[0]) + '">' + s[1] + "</button>"; }).join("") + clientsHtml() + "</div>" +
+      (S.client ? clientLine() : "") + foundHtml(hit.length) +
+      '<div class="box-body"><ul class="rows" id="invlist">' + page.rows.map(function (x) { return rowHtml(x, { num: true, how: true, on: x.id === S.open }); }).join("") + "</ul>" + (hit.length ? "" : '<p class="lane-empty">Nothing matches.</p>') + "</div>" +
+      page.controls + "</section>";
+  }
+  function invoicesPage() { return '<h1 class="sr" tabindex="-1">Invoices</h1>' + jobHtml() + invoiceListHtml(); }
+
+  /* ── Bills and spending: what to pay, what was paid, and the monthly costs ── */
+  function billWords(b) {
+    var st = b.state;
+    if (st === "paid") return "Paid " + short(b.paid.on);
+    if (st === "notbill") return "Not a bill";
+    if (st === "snoozed") return "Snoozed until " + short(b.snoozed.until);
+    if (st === "late") return '<span class="late' + (b.daysLate > 14 ? " old" : "") + '">' + days(b.daysLate) + " late</span>";
+    return "Due " + (b.due === ref() ? "today" : short(b.due));
+  }
+  function billMatch(b) { var q = S.q.trim().toLowerCase(); return !q || (plain(b.vendor) + " " + (b.what || "")).toLowerCase().indexOf(q) >= 0; }
+  // Bills to pay: found in email. Money Drawer never pays them (the footer says so); Mark paid records that you did.
+  function billsHtml() {
+    var all = bills().filter(billMatch), s = (S.d && S.d.billsSum) || {}, cur = s.currency || mainCur(), from = plus(ref(), -30);
+    var searching = !!S.q.trim();
+    all = all.filter(function (b) { return b.state !== "paid" || searching || b.paid.on >= from; });
+    var page = pageOf("Bills", "billlist", all, 12);
+    var part = function (title, sts) { var g = page.rows.filter(function (b) { return sts.indexOf(b.state) >= 0; }); return g.length ? (title ? '<li class="subhead">' + title + "</li>" : "") + g.map(function (b) {
+      var done = b.state === "paid" || b.state === "notbill", on = S.item && S.item.kind === "bill" && S.item.id === b.id;
+      return '<li class="pick' + (done ? " done" : "") + (on ? " on" : "") + '"><button type="button" class="row-main line" data-bill="' + esc(b.id) + '"><span class="t"><b>' + nm(b.vendor) + "</b><span>" + billWords(b) + ", " + esc(b.what || CAT[b.category]) + '</span></span><span class="amt">' + money(b.amount, b.currency) + "</span></button></li>"; }).join("") : ""; };
+    var list = part("", ["late", "due"]) + part("Snoozed", ["snoozed"]) + part(searching ? "Paid" : "Paid lately", ["paid"]) + part("Not a bill", ["notbill"]);
+    return '<section class="box" id="box-bills" aria-labelledby="h-bills">' + headHtml("bills", "Bills to pay", "i-bill", s.open || 0, true) + fromHtml(S.sample ? "From the sample's email" : "From your email and dropped files") + foundHtml(all.length, "bill") +
+      '<div class="box-body">' + (s.open && !S.q.trim() ? '<p class="sumline" id="billsum"><b>' + money(s.openAmount, cur) + "</b> to pay, " + money(s.weekAmount, cur) + " of it this week" + (s.late ? ", " + plural(s.late, "bill", "bills") + " late" : "") + "</p>" : "") +
+      '<ul class="rows" id="billlist">' + list + "</ul>" + (list ? "" : '<p class="lane-empty">' + (S.q.trim() ? "No bill matches." : "No bills to pay.") + "</p>") + "</div>" + page.controls + "</section>";
+  }
+  // Receipts: what was already paid, each with the line it came from. A kind of cost narrows the list.
+  var REC_ROWS = 12;
+  function recMatch(r) { var q = S.q.trim().toLowerCase(); return !q || (plain(r.vendor) + " " + (r.what || "") + " " + CAT[r.category]).toLowerCase().indexOf(q) >= 0; }
+  function receiptsHtml() {
+    var found = receipts().filter(recMatch), all = found.filter(function (r) { return !S.rcat || (S.rcat === "personal" ? r.personal : !r.personal && r.category === S.rcat); });
+    var page = pageOf("Receipts", "reclist", all, REC_ROWS);
+    return '<section class="box" id="box-receipts" aria-labelledby="h-receipts">' + headHtml("receipts", "Receipts", "i-receipt", receipts().length, false) + fromHtml(S.sample ? "From the sample's email and dropped files" : "From your email and the files you drop in incoming") +
+      (receipts().length ? '<div class="pills" id="rkinds" role="group" aria-label="Kind of cost"><button type="button" data-rcat="" aria-pressed="' + !S.rcat + '">All</button>' + CATS.map(function (c) { return '<button type="button" data-rcat="' + c + '" aria-pressed="' + (S.rcat === c) + '">' + CAT[c] + "</button>"; }).join("") + "</div>" : "") +
+      foundHtml(all.length, "receipt") +
+      '<div class="box-body"><ul class="rows" id="reclist">' + page.rows.map(function (r) {
+        var on = S.item && S.item.kind === "receipt" && S.item.id === r.id;
+        return '<li class="pick' + (r.personal ? " done" : "") + (on ? " on" : "") + '"><button type="button" class="row-main line" data-rec="' + esc(r.id) + '"><span class="t"><b>' + nm(r.vendor) + "</b><span>" + short(r.date) + ", " + (r.personal ? "not a business cost" : '<span class="cat">' + CAT[r.category] + "</span>") + (r.what ? ", " + esc(r.what) : "") + '</span></span><span class="amt">' + money(r.amount, r.currency) + "</span></button></li>";
+      }).join("") + "</ul>" + (all.length ? "" : '<p class="lane-empty">' + (S.q.trim() || S.rcat ? "No receipt matches." : "No receipts yet.") + "</p>") + "</div>" +
+      page.controls + "</section>";
+  }
+  // Monthly costs: budgets on top (a monthly limit for a kind of cost, and what went out against it this month, the
+  // helper's `budget`), then the costs that come back (the same payee every month or year, the helper's `recurring`).
+  function every(r) { return r.every === "year" ? "a year" : "a month"; }
+  function costsHtml() {
+    var b = S.d && S.d.budget, cur = (b && b.currency) || mainCur(), all = (S.d && S.d.recurring) || [], on = all.filter(function (r) { return !r.not; }), off = all.filter(function (r) { return r.not; });
+    var h = '<section class="box" id="box-costs" aria-labelledby="h-costs">' + headHtml("costs", "Monthly costs", "i-gauge") + fromHtml(S.sample ? "From the sample's bills and receipts" : "From your bills and receipts") + '<div class="box-body">';
+    // Budgets
+    h += '<h3 class="part">Budgets' + (b && b.rows.length ? ", " + esc(monthName(b.month)) + '<span id="budsum">, ' + days(b.daysLeft) + " left</span>" : "") + "</h3>";
+    if (!b) h += '<p class="lane-empty">No costs yet.</p>';
+    else {
+      if (!b.rows.length && !S.budAdd) h += '<p class="fine pad">Set a monthly limit for a kind of cost, and see what went out against it.</p>';
+      h += '<ul class="rows" id="budlist">' + b.rows.map(function (r) {
+        var label = CAT[r.category], left = r.state === "over" ? round(-r.left, cur) + " over" : round(r.left, cur) + " left";
+        if (S.bud === r.category) return '<li class="bud" data-budrow="' + r.category + '"><form class="inform" data-budform="' + r.category + '" data-viewer-off><label for="bud-' + r.category + '">' + label + ", a month</label>" +
+          '<input class="field" id="bud-' + r.category + '" data-pf="bud" inputmode="decimal" maxlength="12" value="' + r.limit + '" /><button type="submit" class="btn small dark">Save</button><button type="button" class="btn small" data-act="bud-remove" data-cat2="' + r.category + '">Remove</button><button type="button" class="btn quiet small" data-act="bud-cancel">Cancel</button></form></li>';
+        return '<li class="bud pick ' + r.state + '" data-budrow="' + r.category + '"><button type="button" class="row-main line" data-bud="' + r.category + '" aria-label="' + esc(label + ": " + money(r.spent, cur) + " of " + money(r.limit, cur) + ", " + left + ". Change the budget") + '"><span class="t"><b>' + label + "</b><span>" + money(r.spent, cur) + " of " + money(r.limit, cur) + (r.state === "near" ? ", near the limit" : r.state === "over" ? ", over the limit" : "") + '</span></span><span class="left">' + left + '</span></button><span class="hbar" aria-hidden="true"><i style="width:' + Math.max(2, Math.min(100, r.pct)) + '%"></i></span></li>';
+      }).join("") + "</ul>";
+      // Add a budget: one link that opens an empty row.
+      if (b.free.length) h += S.budAdd ? '<form class="inform addbud" id="budadd" data-viewer-off><label class="sr" for="budcat">Kind of cost</label><select class="field" id="budcat" data-pf="bud">' + b.free.map(function (f) { return '<option value="' + f.category + '">' + CAT[f.category] + "</option>"; }).join("") + "</select>" +
+        '<label class="sr" for="budamt">Monthly limit</label><input class="field" id="budamt" data-pf="bud" inputmode="decimal" maxlength="12" placeholder="A month" /><button type="submit" class="btn small dark">Save</button><button type="button" class="btn quiet small" data-act="bud-add-cancel">Cancel</button></form>'
+        : '<div class="budfoot" data-viewer-off><button type="button" class="btn quiet small" data-act="bud-add">Add a budget</button></div>';
+    }
+    // Costs that come back
+    var row = function (r) {
+      var open = S.item && S.item.kind === "cost" && S.item.id === r.key;
+      return '<li class="pick' + (r.not ? " done" : "") + (open ? " on" : "") + '"><button type="button" class="row-main line" data-cost="' + esc(r.key) + '"><span class="t"><b>' + nm(r.vendor) + (r.was != null && !r.not ? ' <span class="tag up">Price up</span>' : "") + "</b><span>" +
+        (r.not ? "You said this is not a regular cost" : (r.was != null ? money(r.was, cur) + " to " + money(r.amount, cur) + " since " + short(r.since) + ". " : "") + "Next " + short(r.next)) + '</span></span><span class="amt">' + money(r.amount, cur) + " <small class=\"fine\">" + every(r) + "</small></span></button></li>";
+    };
+    var yearly = (S.d && S.d.recurringSum) || null, page = pageOf("Recurring costs", "costlist", on.concat(off), 8);
+    var active = page.rows.filter(function (r) { return !r.not; }), dismissed = page.rows.filter(function (r) { return r.not; });
+    h += '<h3 class="part">Costs that come back</h3>' + (yearly && on.length ? '<p class="sumline" id="recsum"><b>' + round(yearly.yearly, cur) + "</b> a year in costs that come back." + (yearly.rises ? " " + plural(yearly.rises, "price rise", "price rises") + "." : "") + "</p>" : "") +
+      '<ul class="rows" id="costlist">' + active.map(row).join("") + (dismissed.length ? '<li class="subhead">Not recurring</li>' + dismissed.map(row).join("") : "") + "</ul>" + page.controls +
+      (all.length ? "" : '<p class="lane-empty">None found yet. A payee shows here once it comes back three months in a row, or two years.</p>');
+    return h + "</div></section>";
+  }
+  function costOf(key) { return ((S.d && S.d.recurring) || []).filter(function (r) { return r.key === key; })[0] || null; }
+  function billsPage() { return '<h1 class="sr" tabindex="-1">Bills and spending</h1><div class="spend" id="spend">' + billsHtml() + costsHtml() + receiptsHtml() + "</div>"; }
+
+  /* ── Home's layout: a 12 column grid, kept per person in cabinet.mine ─── */
+  var COLS = 12, ROW = 64, GAP = 16, PHONE_ROWS = 3, KEY = "billing-layout@1", OLD_KEY = "get-paid-layout@1";
+  // The main tool first and biggest; o is the order on a phone.
+  var DEFAULT_LAYOUT = [{ id: "owed", x: 0, y: 0, w: 7, h: 10, o: 0 }, { id: "profit", x: 7, y: 0, w: 5, h: 8, o: 1 }];
+  var BOXES = { owed: { title: "Who owes you", draw: drawOwed }, profit: { title: "Profit and tax", draw: drawProfit } };
+  /** A saved layout keeps only boxes Home has, on the grid; a box missing from it goes back where it starts.
+      Layouts saved before the pages (with Invoice a job, Bills, Paid and the rest as boxes), and before Profit and the
+      tax set-aside were one box, load this way too. */
+  function cleanLayout(v) {
+    if (!Array.isArray(v)) return null;
+    var seen = {}, out = v.filter(function (b) { var ok = b && BOXES[b.id] && !seen[b.id] && whole(b.x) && whole(b.y) && whole(b.w) && whole(b.h) && b.w >= 1 && b.h >= 1 && b.x + b.w <= COLS && b.h <= 40; if (ok) seen[b.id] = 1; return ok; }).map(copyEntry);
+    DEFAULT_LAYOUT.forEach(function (b) { if (!seen[b.id]) out.push(copyEntry(b)); });
+    return out;
+  }
+
+  familyGrid({ S: S, BOXES: BOXES, DEFAULT_LAYOUT: DEFAULT_LAYOUT, COLS: COLS, ROW: ROW, GAP: GAP, KEY: KEY, paintGrid: paintGrid, paintEditbar: paintEditbar, fitBox: fitBox });
+  var drawn = {};
+  function placeBoxes() {
+    var grid = $("grid"), stack = phone(), spots = stack ? phoneOrder(placed()) : placed(), pack = !stack && !S.editing;
+    var rows = {}; if (pack) packed(spots).forEach(function (p) { rows[p.id] = p.top + 1 + " / span " + p.h; });
+    grid.classList.toggle("stack", stack); grid.classList.toggle("editing", S.editing); grid.classList.toggle("packed", pack);
+    spots.forEach(function (s, i) {
+      var el = boxEl(s.id);
+      if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null);
+      el.style.gridColumn = stack ? "" : s.x + 1 + " / span " + s.w;
+      el.style.gridRow = stack ? "" : pack ? rows[s.id] : s.y + 1 + " / span " + s.h;
+      // While editing, a box is one stop for the keyboard: arrows move it, Shift and arrows resize it.
+      if (S.editing) { el.tabIndex = 0; el.removeAttribute("aria-labelledby"); el.setAttribute("aria-label", BOXES[s.id].title + ". Arrow keys move it. Shift and arrow keys change its size."); }
+      else { el.removeAttribute("tabindex"); el.removeAttribute("aria-label"); el.setAttribute("aria-labelledby", "h-" + s.id); }
+    });
+    return spots;
+  }
+  function paintGrid() { placeBoxes().forEach(function (s) { drawBox(boxEl(s.id)); }); }
+  var FOCUS_ATTRS = ["data-act", "data-id", "data-page", "data-show", "data-inv", "data-bill", "data-rec", "data-cost", "data-bud", "data-year", "data-rcat", "data-jf", "data-line", "data-f"];
+  function focusKey(a) { return FOCUS_ATTRS.map(function (k) { return a.getAttribute(k) != null ? "[" + k + '="' + a.getAttribute(k).replace(/"/g, '\\"') + '"]' : ""; }).join("") || (a.id ? "#" + a.id : null); }
+  /** Draws one box, only when its content changed. Where the focus was survives a redraw. */
+  function drawBox(el) {
+    var id = el.getAttribute("data-box"), html = undemo(BOXES[id].draw());
+    if (S.editing) html += '<span class="box-resize" title="Drag to resize" aria-hidden="true"></span>';
+    if (drawn[id] === html) { fitBox(el); return; }
+    var active = document.activeElement, key = active && el.contains(active) ? focusKey(active) : null;
+    el.innerHTML = html; drawn[id] = html;
+    if (key) { var b = el.querySelector(key); if (b) b.focus(); }
+    fitBox(el);
+  }
+  /**
+   * A list shows the rows that fit its box, with a link to the full paginated invoice list.
+   * A box never cuts what it must show: it takes the rows it needs.
+   */
+  function fitBox(el) {
+    var id = el.getAttribute("data-box"), body = el.querySelector(".box-body"), more = el.querySelector(".box-more"), stack = phone();
+    if (!body || !el.offsetWidth) return;
+    var rows = [].slice.call(body.querySelectorAll(".rows > li")), list = rows.filter(function (r) { return !r.classList.contains("subhead"); }), cut = 0;
+    rows.forEach(function (r) { r.hidden = false; });
+    // Measured against the size the box was given, not the size its content made it, so it can shrink back.
+    var e = spotIn(layout(), id), room = e.h * (ROW + GAP) - GAP;
+    var others = function () { var n = 0; [].forEach.call(el.children, function (c) { if (c === body || c.hidden || c.matches(".box-resize")) return; var cs = getComputedStyle(c); n += c.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0); }); return n; };
+    if (more) {
+      if (stack) list.forEach(function (r, i) { if (i >= PHONE_ROWS) { r.hidden = true; cut++; } });
+      else { more.hidden = false; for (var i = list.length - 1; i > 0 && others() + rowsHeight(body) > room; i--) { list[i].hidden = true; cut++; bare(rows); } }
+      bare(rows);
+      var total = Number(more.dataset.total);
+      more.hidden = !cut && total <= list.length; more.textContent = "View all " + total + " unpaid invoices";
+    }
+    if (stack) return;
+    var px = Math.ceil(others() + rowsHeight(body) + 2), need = Math.ceil((px + GAP) / (ROW + GAP));
+    if ((S.need[id] || 0) !== need || S.px[id] !== px) { S.need[id] = need; S.px[id] = px; if (!drag) placeBoxes(); }
+  }
+  // A heading with nothing under it goes too.
+  function bare(rows) { rows.forEach(function (r, i) { if (r.classList.contains("subhead")) { var next = rows.slice(i + 1).filter(function (x) { return !x.hidden; })[0]; if (!next || next.classList.contains("subhead")) r.hidden = true; } }); }
+
+  function startEdit() { if (S.page !== "home") return; S.editing = true; S.undo = []; render(); $("editbar").scrollIntoView({ block: "nearest" }); document.querySelector('[data-act="edit-done"]').focus(); }
+  function doneEdit() { S.editing = false; S.undo = []; render(); var b = $("edit-start"); if (b && !b.hidden) b.focus(); }
+  function paintEditbar() { $("editbar").hidden = !S.editing || S.page !== "home"; $("undo-btn").disabled = !S.undo.length; }
+
+  /* ── Keeping your place: the page and what is open, in the address and for this tab ── */
+  var RKEY = "billing.place";
+  function routeStr() {
+    var q = [], e = encodeURIComponent;
+    if (S.from) q.push("from=" + S.from);
+    if (S.page === "invoices") { if (S.open) q.push("inv=" + e(S.open)); if (S.draft && draftOf(S.draft)) q.push("draft=" + e(S.draft)); if (S.show !== "all") q.push("show=" + S.show); if (S.client) q.push("client=" + e(S.client)); }
+    if (S.page === "bills" && S.item) q.push(S.item.kind + "=" + e(S.item.id));
+    if (S.page === "home") return S.year ? "home?year=" + e(S.year) : "";
+    return S.page + (q.length ? "?" + q.join("&") : "");
+  }
+  function route() { var r = routeStr(); try { history.replaceState(null, "", location.pathname + location.search + (r ? "#" + r : "")); } catch (e) { } try { sessionStorage.setItem(RKEY, r); } catch (e) { } }
+  function fromRoute(r) {
+    var i = r.indexOf("?"), page = i < 0 ? r : r.slice(0, i), q = {};
+    (i < 0 ? "" : r.slice(i + 1)).split("&").forEach(function (kv) { var j = kv.indexOf("="); if (j > 0) try { q[kv.slice(0, j)] = decodeURIComponent(kv.slice(j + 1)); } catch (e) { } });
+    S.page = PAGES.some(function (p) { return p[0] === page; }) ? page : "home";
+    S.from = q.from === "home" && S.page !== "home" ? "home" : "";
+    S.open = S.page === "invoices" && q.inv || null; S.draft = S.page === "invoices" && q.draft || null;
+    S.show = SHOWS.some(function (s) { return s[0] === q.show; }) ? q.show : "all"; S.client = S.page === "invoices" && q.client || "";
+    S.item = S.page === "bills" && (q.bill || q.receipt || q.cost) ? { kind: q.bill ? "bill" : q.cost ? "cost" : "receipt", id: q.bill || q.cost || q.receipt } : null;
+    S.year = S.page === "home" && /^\d{4}$/.test(q.year || "") ? q.year : null;
+  }
+  function savedPlace() { var h = (location.hash || "").replace(/^#/, ""); if (h) return h; try { return sessionStorage.getItem(RKEY) || ""; } catch (e) { return ""; } }
+  // What the address names must still be there; what is gone is dropped.
+  function checkPlace() {
+    var was = routeStr();
+    if (S.open && !inv(S.open)) S.open = null;
+    if (S.draft && !draftOf(S.draft)) S.draft = null;
+    if (S.client && !(((S.d && S.d.stats) || {}).clients || []).some(function (c) { return c.client === S.client; })) S.client = "";
+    if (S.item && !(S.item.kind === "bill" ? billOf(S.item.id) : S.item.kind === "cost" ? costOf(S.item.id) : receiptOf(S.item.id))) S.item = null;
+    if (S.year && !yearOf(S.year)) S.year = null;
+    if (routeStr() !== was) route();
+  }
+  /** Goes to a page. o.from is where the person came from (a way back), o.open an invoice to open there. */
+  function visit(page, o) {
+    o = o || {};
+    if (S.editing) { S.editing = false; S.undo = []; }
+    S.page = page; S.from = o.from || ""; S.open = o.open || null; S.item = o.item || null; S.inv = null; S.form = null; S.pop = false; S.year = null; S.bud = null; S.budAdd = false; S.taxEdit = false;
+    if (o.show) { S.show = o.show; S.client = ""; S.offsets.Invoices = 0; }
+    if (S.open && listed().map(function (x) { return x.id; }).indexOf(S.open) < 0) { S.show = "all"; S.client = ""; S.q = ""; $("q").value = ""; }
+    if (S.open) S.offsets.Invoices = Math.max(0, Math.floor(listed().findIndex(function (x) { return x.id === S.open; }) / INV_ROWS) * INV_ROWS);
+    route(); render(); scrollTo(0, 0);
+    $("page").classList.add("enter"); clearTimeout(visit.t); visit.t = setTimeout(function () { $("page").classList.remove("enter"); }, 320);
+    if (S.open) { reveal("#invlist [data-id=\"" + S.open + "\"]"); openFrom = null; $("rem-panel").focus(); }
+    else if (page !== "home") { var h = $("page").querySelector("h1"); if (h) h.focus({ preventScroll: true }); }
+  }
+  function reveal(sel) { var el = document.querySelector(sel); if (el) el.scrollIntoView({ block: "center" }); }
+
+  /* ── One invoice and its reminder, beside the page ────────────────────── */
+  function renderDrawer() {
+    var x = S.page === "invoices" && S.open && inv(S.open), D = $("rem-panel");
+    $("rem").hidden = !x;
+    if (!x) return;
+    // What is typed in the reminder survives a redraw only when it is this invoice's own box (keyed by its id).
+    var w = $("words"), kept = w && document.activeElement === w && w.getAttribute("data-id") === x.id && !x.asked ? { v: w.value, f: document.activeElement === w, s: w.selectionStart } : null;
+    var st = state(x), n = late(x), r = x.reminder, chase = st === "overdue" || st === "notdue";
+    var facts = [esc(x.number), money(x.amount, x.currency), st === "paid" ? (x.paid.on ? "paid " + short(x.paid.on) : "paid") : "due " + short(x.due)];
+    if (st !== "paid" && n > 0) facts.push(days(n) + " late");
+    var h = '<div class="panel-head"><div><h3 id="d-name">' + nm(x.client) + "</h3><p>" + facts.join(", ") + '</p></div><button type="button" class="x" data-act="close" aria-label="' + (S.from === "home" ? "Back to Home" : "Close") + '">' + icon("i-x") + "</button></div><fieldset class=\"panel-body\"" + (S.busy ? " disabled" : "") + ">";
+    if (x.lines) h += '<div><button type="button" class="btn quiet small" data-act="see-invoice">' + icon("i-receipt") + "See the invoice</button></div>";
+    if ((x.reminders || []).length && st !== "paid") h += '<p class="fine">Reminded ' + x.reminders.map(function (m) { return short(m.on); }).join(", ") + "</p>";
+    if (x.said && st !== "paid") h += '<div class="said"><q>' + esc(x.said.text) + '</q> <span class="fine">' + short(x.said.on) + "</span>" + (broken(x) ? "<div><b>" + broken(x) + "</b></div>" : "") + "</div>";
+    else if (broken(x)) h += '<div class="said"><b>' + broken(x) + "</b></div>";
+    if (chase && r) {
+      h += '<div class="mail"><div class="to"><span class="tag tone">' + TONE[r.tone] + "</span>" + (x.email ? "<span>To <b>" + esc(x.email) + "</b></span>" : "<span>No email address yet</span>") + "</div>" +
+        '<textarea class="field" id="words" data-id="' + esc(x.id) + '" aria-label="The reminder" spellcheck="true"' + (x.asked ? " readonly" : "") + ">" + esc(r.text) + "</textarea></div>" +
+        (x.asked
+          ? '<div class="send"><span class="tag ok">' + WAIT + '</span><span class="small">Since ' + short(x.asked.on) + '. Approve it there, or take it back to change it.</span></div><div><button type="button" class="btn small" data-act="unask">Take it back</button></div>'
+          : !x.email ? '<p class="fine">Tell the Billing Assistant the client’s email address to send this reminder for approval.</p>'
+          : '<div class="send"><button type="button" class="btn primary" data-act="send">' + icon("i-send") + 'Send for approval</button><span class="small">Opens the chat. You approve it there.</span></div>');
+      if (x.draft && x.draft.by === "hand" && !x.asked) h += '<div><button type="button" class="btn quiet small" data-act="reset">Use the standard words</button></div>';
+    } else if (chase) {
+      h += '<p class="why">The reminder is not written yet. Press Check for payments on Home.</p>';
+    } else {
+      var why = st === "paid" ? (x.paid.on ? "Paid on " + short(x.paid.on) + "." : "Paid.") : st === "promised" ? "They promised to pay by " + short(x.promised.date) + ". No reminder until then." : st === "disputed" ? "They dispute this invoice" + (x.dispute.why ? ": " + esc(x.dispute.why).replace(/[.\s]+$/, "") : "") + ". Settle it with them before any reminder." : "You said not to chase this one." + (x.noChase.why ? " " + esc(x.noChase.why) : "");
+      h += '<p class="why' + (st === "paid" ? " ok" : "") + '">' + why + '</p><div><button type="button" class="btn" data-act="back">' + (st === "paid" ? "Put back as unpaid" : "Chase it again") + "</button></div>";
+    }
+    if (st !== "paid") {
+      if (S.form === "paid") h += '<form class="dateform" data-form="paid"><label for="f-date">Paid on</label><input class="field" id="f-date" type="date" required max="' + ref() + '" value="' + ref() + '" /><button class="btn small" type="submit">Save</button><button class="btn quiet small" type="button" data-act="cancel">Cancel</button></form>';
+      else if (S.form === "promised") h += '<form class="dateform" data-form="promised"><label for="f-date">They will pay by</label><input class="field" id="f-date" type="date" required min="' + ref() + '" value="' + plus(ref(), 7) + '" /><button class="btn small" type="submit">Save</button><button class="btn quiet small" type="button" data-act="cancel">Cancel</button></form>';
+      else h += '<div class="dacts"><button type="button" class="btn small" data-act="f-paid">They paid</button>' + (chase ? '<button type="button" class="btn small" data-act="f-promised">They promised a date</button><button type="button" class="btn small" data-act="nochase">Don\'t chase</button>' : "") + "</div>";
+    }
+    D.innerHTML = undemo(h + "</fieldset>");
+    if (kept) { w = $("words"); if (w) { w.value = kept.v; if (kept.f) { w.focus(); try { w.setSelectionRange(kept.s, kept.s); } catch (e) { } } } }
+    fit();
+  }
+  // The box is as tall as the words, so the whole reminder is read without scrolling inside it.
+  function fit() { var el = $("words"); if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; } }
+  var openFrom = null;
+  // From Home, an invoice opens in Invoices; anywhere else it opens where you are.
+  function open(id) {
+    if (S.page !== "invoices") { visit("invoices", { from: "home", open: id }); return; }
+    openFrom = document.activeElement; S.inv = null; S.open = id; S.form = null; route(); renderInvoice(); renderDrawer(); paintPage(); $("rem-panel").focus();
+  }
+  // Closing goes back where the person came from: Home, to the same row, or the row in the list.
+  function close() {
+    var id = S.open;
+    if (S.from === "home") { visit("home"); var r = document.querySelector('#box-owed [data-id="' + id + '"]'); if (r) { r.scrollIntoView({ block: "center" }); r.focus(); } else { var o = $("box-owed"); if (o) o.scrollIntoView({ block: "start" }); } return; }
+    S.open = null; S.form = null; route(); renderDrawer(); paintPage();
+    var row = document.querySelector('#invlist [data-id="' + id + '"]');
+    if (row) row.focus(); else if (openFrom && document.contains(openFrom)) openFrom.focus();
+  }
+  function reminderBusy(on) {
+    S.busy = on;
+    var fields = $("rem-panel").querySelector("fieldset");
+    if (fields) fields.disabled = on;
+  }
+  function change(route_, body, done) {
+    if (!canWrite() || S.busy) return;
+    reminderBusy(true);
+    post(route_, body).then(function (ok) { reminderBusy(false); if (ok) { S.form = null; if (done) done(); } render(); });
+  }
+  // The words on screen are saved first when they were changed, so the agent sends exactly what was read.
+  function saveWords(x) {
+    var el = $("words"); if (!el || !x.reminder || el.getAttribute("data-id") !== x.id) return Promise.resolve(true);
+    var now = el.value.replace(/\r\n/g, "\n").trim();
+    if (now === x.reminder.text) return Promise.resolve(true);
+    if (!now) { say("The reminder is empty."); return Promise.resolve(false); }
+    return post("draft", { id: x.id, text: now });
+  }
+  function send(x) {
+    if (!canWrite() || S.busy) return;
+    reminderBusy(true);
+    saveWords(x).then(function (ok) {
+      if (!ok) { reminderBusy(false); return; }
+      return ask("Send the reminder for invoice " + x.number + " to " + plain(x.client) + " (" + x.id + " in Money Drawer) as an email for me to approve. Use the words saved there exactly.", "In the chat. Nothing goes out until you approve it there.")
+        .then(function (sent) { return sent ? post("asked", { id: x.id }) : false; })
+        .then(function () { reminderBusy(false); render(); });
+    });
+  }
+
+  /* ── The invoice itself: a draft beside the form, or a sent one in a side panel ── */
+  function sheetHtml(d) {
+    var b = (S.d && S.d.business) || {}, cur = d.currency;
+    var lines = d.lines.map(function (l) { return "<tr><td>" + esc(l.description) + "</td><td>" + money(l.amount, cur) + "</td></tr>"; }).join("");
+    var long = function (day) { return fmt(day, { month: "long", day: "numeric", year: "numeric" }); };
+    return '<div class="sheet-inv" id="inv-sheet"><div class="inv-top"><div><b class="biz">' + nm(b.name || "") + "</b>" + (b.from && plain(b.from).trim() !== plain(b.name).trim() ? "<span>" + nm(b.from) + "</span>" : "") + '</div><div class="inv-no"><span class="inv-word">Invoice</span><b id="inv-number">' + esc(d.number) + "</b></div></div>" +
+      '<div class="inv-meta"><div><small>Bill to</small><b>' + nm(d.client) + "</b>" + (d.contact && plain(d.contact) !== plain(d.client) ? "<span>" + esc(d.contact) + "</span>" : "") + (d.email ? "<span>" + esc(d.email) + "</span>" : "") + '</div><div class="dates"><small>Invoice date</small><small>Due</small><b id="inv-issued">' + esc(long(d.issued)) + '</b><b id="inv-due">' + esc(long(d.due)) + "</b>" + (d.terms != null ? '<span></span><span class="fine">' + d.terms + " days</span>" : "") + "</div></div>" +
+      '<table class="inv-lines" id="inv-lines"><thead><tr><th>Work</th><th>Amount</th></tr></thead><tbody>' + lines + '</tbody><tfoot><tr><td>Total</td><td class="tot" id="inv-total">' + money(d.amount, cur) + "</td></tr></tfoot></table>" +
+      (b.pay ? '<p class="inv-pay">How to pay: ' + esc(b.pay) + "</p>" : "") + "</div>";
+  }
+  function draftActs(d) {
+    // Send for approval is the solid button; Save as PDF and Discard draft are quiet.
+    var h = '<div class="inv-acts" id="draft-acts" data-id="' + esc(d.id) + '">', pdf = '<button type="button" class="btn quiet" data-act="pdf">' + icon("i-download") + "Save as PDF</button>";
+    if (d.asked) h += '<span class="tag ok">' + WAIT + '</span><button type="button" class="btn small" data-act="inv-unask" data-viewer-off>Take it back</button>' + pdf + '<p class="small">Since ' + short(d.asked.on) + ". Once it is sent, it joins Who owes you.</p>";
+    else {
+      if (!d.email) h += '<form id="invoice-email-form" data-viewer-off><label for="invoice-email">Email address for ' + nm(d.client) + '</label><input class="field" id="invoice-email" type="email" required maxlength="120" autocomplete="off"><button class="btn" type="submit">Save email</button></form>';
+      else h += '<button type="button" class="btn primary" data-act="inv-send" data-viewer-off>' + icon("i-send") + 'Review email in chat</button>';
+      h += pdf + '<button type="button" class="btn quiet" data-act="inv-discard" data-viewer-off>Discard draft</button><p class="small">' + (d.email ? "Review the recipient and message with your Billing Assistant. Approve the email there to send it." : "Add the client’s email to review the message before sending.") + '</p>';
+    }
+    return h + "</div>";
+  }
+  function sentOf(id) { var x = inv(id); return x && x.lines ? x : null; }
+  function renderInvoice() {
+    var d = S.inv && sentOf(S.inv), P = $("bill-panel");
+    $("bill").hidden = !d;
+    if (!d) return;
+    P.innerHTML = undemo('<div class="panel-head"><div><h3 id="inv-title">Invoice ' + esc(d.number) + "</h3><p>" + nm(d.client) + ", " + money(d.amount, d.currency) + '</p></div><button type="button" class="x" data-act="inv-close" aria-label="Close">' + icon("i-x") + '</button></div><div class="panel-body">' +
+      sheetHtml(d) + '<div class="inv-acts"><button type="button" class="btn" data-act="pdf">' + icon("i-download") + 'Save as PDF</button><p class="small">Sent ' + short(d.issued) + ".</p></div></div>");
+  }
+  var invFrom = null;
+  function openInvoice(id) { invFrom = document.activeElement; S.inv = id; renderInvoice(); $("bill-panel").focus(); }
+  function closeInvoice() { S.inv = null; renderInvoice(); if (invFrom && document.contains(invFrom)) invFrom.focus(); }
+  function pickDraft(id) { S.draft = id; route(); paintPage(); var b = document.querySelector('#draftlist [data-inv="' + id + '"]'); if (b) b.focus(); }
+  // The job form's words, read from the boxes as typed.
+  function readJob() {
+    var c = $("jc"); if (!c) return;
+    S.job.client = c.value;
+    S.job.lines.forEach(function (l, i) { var d = $("jd" + i), a = $("ja" + i); if (d) l.description = d.value; if (a) l.amount = a.value; });
+  }
+  function draftJob() {
+    readJob();
+    if (!canWrite() || S.busy) return;
+    var lines = S.job.lines.filter(function (l) { return l.description.trim() || String(l.amount).trim(); }).map(function (l) { return { description: l.description.trim(), amount: String(l.amount).trim() }; });
+    if (!S.job.client.trim()) { say("Who is the invoice for? Type the client's name."); $("jc").focus(); return; }
+    if (!lines.length) { say("Say what was done and its price."); $("jd0").focus(); return; }
+    S.busy = true;
+    post("draft-invoice", { client: S.job.client.trim(), lines: lines }).then(function (j) {
+      S.busy = false;
+      if (j) { S.job = { client: "", lines: [{ description: "", amount: "" }] }; if (j.draft) S.draft = j.draft; route(); }
+      render();
+      if (j && j.draft) { var a = $("draft-acts"); if (a) { a.scrollIntoView({ block: "nearest" }); var s = a.querySelector('[data-act="inv-send"]'); if (s) s.focus(); } say("Invoice drafted. Review it before sending."); }
+    });
+  }
+  function sendInvoice(d) {
+    if (!canWrite() || S.busy) return;
+    if (!d.email) { var field = $("invoice-email"); if (field) field.focus(); return; }
+    S.busy = true;
+    ask("Prepare invoice " + d.number + " for " + plain(d.client) + " at " + d.email + " (" + d.id + " in Money Drawer). Show me the Gmail approval card. Use the recipient and words from the invoice helper exactly.", "In the chat. Nothing goes out until you approve it there.")
+      .then(function (sent) { return sent ? post("invoice-asked", { id: d.id }) : null; })
+      .then(function () { S.busy = false; render(); });
+  }
+  // The PDF is a picture of the page while it shows only the invoice; Cabinet saves it from its own window.
+  function savePdf(d) { printPdf(sheetHtml(d), "Invoice " + d.number + " " + plain(d.client)); }
+
+  /* ── The year for the accountant: Profit and tax's one door. A sheet as it prints, a PDF of it, and a CSV in Exports/ ── */
+  function yearOf(y) { return years().filter(function (x) { return x.year === y; })[0] || null; }
+  function yearSheet(y) {
+    var b = (S.d && S.d.business) || {}, cur = y.currency, long = function (day) { return fmt(day, { month: "long", day: "numeric", year: "numeric" }); };
+    var ms = y.months.filter(function (m) { return m.in || m.out; });
+    return '<div class="sheet-inv" id="year-sheet"><div class="inv-top"><div><b class="biz">' + nm(b.name || "") + "</b>" + (b.from && plain(b.from).trim() !== plain(b.name).trim() ? "<span>" + nm(b.from) + "</span>" : "") + '</div><div class="inv-no"><span class="inv-word" id="year-name">' + esc(y.year) + (y.soFar ? " so far" : "") + "</span><span>Through " + esc(long(y.through)) + "</span></div></div>" +
+      '<div class="yr-nums" id="year-nums"><div><span>Came in</span><b>' + money(y.in, cur) + "</b></div><div><span>Went out</span><b>" + money(y.out, cur) + "</b></div><div><span>Profit</span><b>" + money(y.left, cur) + "</b></div></div>" +
+      '<h4>Costs by kind</h4><table class="inv-lines" id="year-cats"><thead><tr><th>Kind of cost</th><th>Amount</th></tr></thead><tbody>' + y.categories.map(function (c) { return "<tr><td>" + CAT[c.category] + "</td><td>" + money(c.amount, cur) + "</td></tr>"; }).join("") + '</tbody><tfoot><tr><td>All costs</td><td class="tot">' + money(y.out, cur) + "</td></tr></tfoot></table>" +
+      '<h4>By month</h4><table class="inv-lines" id="year-months"><thead><tr><th>Month</th><th>Came in</th><th>Went out</th><th>Left</th></tr></thead><tbody>' + ms.map(function (m) { return '<tr data-month="' + m.month + '"><td>' + esc(monthName(m.month)) + "</td><td>" + money(m.in, cur) + "</td><td>" + money(m.out, cur) + "</td><td>" + money(m.left, cur) + "</td></tr>"; }).join("") + "</tbody></table>" +
+      '<p class="inv-pay">Paid invoices by the day they were paid; costs by the receipt date or the day a bill was paid. Personal costs are left out.</p></div>';
+  }
+  function renderYear() {
+    var y = S.page === "home" && S.year && yearOf(S.year), P = $("year-panel");
+    $("year").hidden = !y;
+    if (!y) return;
+    var ys = years();
+    P.innerHTML = undemo('<div class="panel-head"><div><h3 id="year-title">For your accountant</h3><p>The year-end summary: income, costs by kind and profit.</p></div><button type="button" class="x" data-act="year-close" aria-label="Close">' + icon("i-x") + '</button></div><div class="panel-body">' +
+      (ys.length > 1 ? '<div class="pills cats" role="group" aria-label="Year">' + ys.map(function (x) { return '<button type="button" data-year="' + x.year + '" aria-pressed="' + (x.year === y.year) + '">' + x.year + "</button>"; }).join("") + "</div>" : "") +
+      yearSheet(y) + '<div class="inv-acts"><button type="button" class="btn" data-act="year-pdf">' + icon("i-download") + 'Save as PDF</button><button type="button" class="btn" data-act="year-csv" data-viewer-off>' + icon("i-download") + "Save the CSV</button>" +
+      '<button type="button" class="btn" data-act="export" data-viewer-off>' + icon("i-download") + "Save every cost as a CSV</button>" +
+      '<p class="small">Both CSVs go to Exports in your files: the summary, one row per month, and every cost of the year with the line it came from.</p></div></div>');
+  }
+  var yearFrom = null;
+  function openYear(y) { yearFrom = document.activeElement; S.year = y; route(); renderYear(); $("year-panel").focus(); }
+  function closeYear() { S.year = null; route(); renderYear(); var b = document.querySelector('#box-profit [data-act="year"]'); if (b) b.focus(); else if (yearFrom && document.contains(yearFrom)) yearFrom.focus(); }
+  // The PDF is a picture of the page while it shows only the sheet, as for an invoice.
+  function printPdf(html, name) {
+    if (!cab || !cab.page || typeof cab.page.pdf !== "function") { say("Open this in Cabinet to save a PDF."); return; }
+    var root = document.documentElement, y = scrollY; $("print").innerHTML = undemo(html).replace(/ id="(inv|year)-sheet"/, ""); root.classList.add("printing"); $("print").setAttribute("data-cabinet-pdf", "sheet"); scrollTo(0, 0);
+    var done = function () { root.classList.remove("printing"); $("print").removeAttribute("data-cabinet-pdf"); $("print").innerHTML = ""; scrollTo(0, y); };
+    cab.page.pdf({ name: name }).then(function () { done(); say("Saved the PDF."); }, function (er) { done(); say(er && er.message ? er.message : "The PDF was not saved. Try again."); });
+  }
+
+  /* ── One bill or one receipt, beside the page: where it came from, and what you can do ── */
+  function catPills(x) {
+    return '<div class="pills cats" role="radiogroup" aria-label="Kind of cost">' + CATS.map(function (c) { return '<button type="button" role="radio" data-cat="' + c + '" aria-checked="' + (x.category === c) + '" aria-pressed="' + (x.category === c) + '">' + CAT[c] + "</button>"; }).join("") + "</div>";
+  }
+  function sourceHtml(x) {
+    return '<div class="said src"><small>' + (x.source === "file" ? "From a file you dropped" : "From " + esc(plain(x.from || "an email").replace(/\s*<[^>]*>/, ""))) + (x.subject ? ", " + esc(plain(x.subject)) : "") + '</small><q id="quote">' + esc(x.quote) + '</q><span class="fine">' + esc(plain(x.path)) + "</span></div>";
+  }
+  function renderItem() {
+    var it = S.page === "bills" && S.item, x = it && (it.kind === "bill" ? billOf(it.id) : it.kind === "cost" ? costOf(it.id) : receiptOf(it.id)), P = $("item-panel");
+    $("item").hidden = !x;
+    if (!x) return;
+    var h, facts;
+    if (it.kind === "bill") {
+      var st = x.state;
+      facts = [money(x.amount, x.currency), "due " + short(x.due)]; if (st === "late") facts.push(days(x.daysLate) + " late");
+      h = '<div class="panel-head"><div><h3 id="item-title">' + nm(x.vendor) + "</h3><p>" + facts.join(", ") + '</p></div><button type="button" class="x" data-act="item-close" aria-label="Close">' + icon("i-x") + '</button></div><div class="panel-body">' +
+        (x.what ? '<p class="what">' + esc(x.what) + "</p>" : "") + sourceHtml(x) + catPills(x);
+      if (st === "paid" || st === "notbill" || st === "snoozed") {
+        h += '<p class="why' + (st === "paid" ? " ok" : "") + '">' + (st === "paid" ? "You paid it on " + short(x.paid.on) + "." : st === "notbill" ? "You said this is not a bill. It counts nowhere." : "Snoozed until " + short(x.snoozed.until) + ".") + '</p><div><button type="button" class="btn" data-act="bill-back">' + (st === "paid" ? "Put back as unpaid" : "Put back to pay") + "</button></div>";
+      }
+      if (st !== "paid" && st !== "notbill") {
+        if (S.form === "bill-paid") h += '<form class="dateform" data-form="bill-paid"><label for="f-date">You paid it on</label><input class="field" id="f-date" type="date" required max="' + ref() + '" value="' + ref() + '" /><button class="btn small" type="submit">Save</button><button class="btn quiet small" type="button" data-act="cancel">Cancel</button></form>';
+        else if (S.form === "bill-snooze") h += '<form class="dateform" data-form="bill-snooze"><label for="f-date">Remind me on</label><input class="field" id="f-date" type="date" required min="' + plus(ref(), 1) + '" max="' + plus(ref(), 90) + '" value="' + plus(ref(), 7) + '" /><button class="btn small" type="submit">Save</button><button class="btn quiet small" type="button" data-act="cancel">Cancel</button></form>';
+        else h += '<div class="dacts" data-viewer-off><button type="button" class="btn small dark" data-act="f-bill-paid">Mark paid</button>' + (st !== "snoozed" ? '<button type="button" class="btn small" data-act="f-bill-snooze">Snooze</button>' : "") + '<button type="button" class="btn small" data-act="bill-not">Not a bill</button></div><p class="fine">Money Drawer never pays a bill. Mark paid records that you paid it.</p>';
+      }
+    } else if (it.kind === "cost") {
+      var cur = mainCur();
+      h = '<div class="panel-head"><div><h3 id="item-title">' + nm(x.vendor) + "</h3><p>" + money(x.amount, cur) + " " + every(x) + (x.not ? "" : ", next " + short(x.next)) + '</p></div><button type="button" class="x" data-act="item-close" aria-label="Close">' + icon("i-x") + '</button></div><div class="panel-body">';
+      if (x.was != null && !x.not) h += '<p class="why" id="rise">Price up: ' + money(x.was, cur) + " to " + money(x.amount, cur) + " " + every(x) + " since " + short(x.since) + ".</p>";
+      h += '<p class="what">' + money(x.yearly, cur) + " over a year, " + CAT[x.category].toLowerCase() + ".</p>" +
+        '<p class="fine">Found ' + plural(x.count, "time", "times") + " in your bills and receipts, " + (x.every === "year" ? "once a year" : "about a month apart") + ".</p>" +
+        '<ul class="seen" id="seen">' + x.seen.slice().reverse().map(function (o) { return "<li><span>" + esc(short(o.day)) + (o.day.slice(0, 4) !== ref().slice(0, 4) ? " " + o.day.slice(0, 4) : "") + ", " + (o.kind === "bill" ? "bill" : "receipt") + "</span><b>" + money(o.amount, cur) + "</b></li>"; }).join("") + "</ul>";
+      h += x.not ? '<p class="why">You said this is not a regular cost. It is not in the next 90 days.</p><div data-viewer-off><button type="button" class="btn" data-act="cost-back">It is a regular cost</button></div>'
+        : '<div class="dacts" data-viewer-off><button type="button" class="btn small" data-act="cost-not">Not recurring</button></div><p class="fine">Money Drawer never pays it. It counts it in the next 90 days.</p>';
+    } else {
+      h = '<div class="panel-head"><div><h3 id="item-title">' + nm(x.vendor) + "</h3><p>" + money(x.amount, x.currency) + ", " + short(x.date) + '</p></div><button type="button" class="x" data-act="item-close" aria-label="Close">' + icon("i-x") + '</button></div><div class="panel-body">' +
+        (x.what ? '<p class="what">' + esc(x.what) + "</p>" : "") + sourceHtml(x) + (x.personal ? '<p class="why">You said this is not a business cost. It is not in Profit or the CSV.</p><div><button type="button" class="btn" data-act="rec-business">Count it as a business cost</button></div>' : catPills(x) + '<div class="dacts" data-viewer-off><button type="button" class="btn small" data-act="rec-personal">Not a business cost</button></div>');
+    }
+    P.innerHTML = undemo(h + "</div>");
+  }
+  var itemFrom = null;
+  function openItem(kind, id) { itemFrom = document.activeElement; S.item = { kind: kind, id: id }; S.form = null; route(); renderItem(); paintPage(); $("item-panel").focus(); }
+  function closeItem() {
+    var it = S.item; S.item = null; S.form = null; route(); renderItem(); paintPage();
+    var row = it && document.querySelector('[data-' + (it.kind === "bill" ? "bill" : it.kind === "cost" ? "cost" : "rec") + '="' + it.id + '"]');
+    if (row) row.focus(); else if (itemFrom && document.contains(itemFrom)) itemFrom.focus();
+  }
+
+  /* ── Rendering ────────────────────────────────────────────────────────── */
+  function paintPage() {
+    if (S.page === "home") return;
+    var a = document.activeElement, key = a && $("page").contains(a) ? focusKey(a) : null, sel = null;
+    if (a && a.dataset && a.dataset.jf) { readJob(); try { sel = a.selectionStart; } catch (e) { } }
+    $("page").innerHTML = undemo(S.page === "invoices" ? invoicesPage() : billsPage());
+    if (key) { var b = $("page").querySelector(key); if (b) { b.focus({ preventScroll: true }); if (sel != null) try { b.setSelectionRange(sel, sel); } catch (e) { } } }
+  }
+  function render() {
+    if (S.d) syncLayout();
+    if (!S.d || !S.ready) return;
+    var a = document.activeElement, keepQ = { v: $("q").value, f: a && a.id === "q" };
+    document.documentElement.setAttribute("data-role", ROLE === "viewer" ? "viewer" : "editor");
+    if (S.mixed) {
+      B.paint(); $("edit-start").hidden = $("grid").hidden = $("page").hidden = $("findform").hidden = true;
+      $("ideas-action").innerHTML = ""; $("hero").hidden = false;
+      const groups = [["invoices", "invoice"], ["drafts", "draft"], ["bills", "bill"], ["receipts", "receipt"]];
+      const counts = groups.filter(([key]) => S.d[key].length).map(([key, name]) => plural(S.d[key].length, name, name + "s")).join(", ");
+      const names = groups.flatMap(([key]) => S.d[key].map(row => row.client || row.vendor)).filter(Boolean);
+      $("hero").innerHTML = '<div class="hl-main"><div class="hl-left"><h1>Your records are here</h1><p class="lead">' + esc(counts) + '. ' + esc([...new Set(names)].slice(0, 3).join(", ")) + '.</p><p class="lead">Update now to calculate your totals without the old example records.</p></div></div>';
+      return;
+    }
+    var home = S.page === "home";
+    B.paint(); $("findform").hidden = !anything(); paintIdeasAction();
+    $("hero").hidden = !home; $("grid").hidden = !home || !anything(); $("page").hidden = home;
+    $("edit-start").hidden = !home || !anything();
+    if (home) { paintHero(); if (anything()) paintGrid(); } else paintPage();
+    paintEditbar(); renderDrawer(); renderInvoice(); renderItem(); renderYear();
+    if (S.ideas) paintIdeas();
+    $("q").value = keepQ.v; if (keepQ.f) $("q").focus();
+  }
+
+  /* Ideas: a few real asks, one tap each, on the page they act on. The answer comes in the chat; the page claims nothing. */
+  var IDEAS = [
+    { id: "profit", page: "home", icon: "i-chart", who: BK, title: "Why did profit move this month?", text: "This month so far against last month: what came in, and each kind of cost.",
+      ask: function () { return "Using node billing/money.mjs profit, compare this month's profit so far with last month's: what came in, and each kind of cost. Name the biggest change. Keep it short, in the chat. Change nothing."; } },
+    { id: "ninety", page: "home", icon: "i-cal", who: BA, title: "Plan the next 90 days", text: "What goes out, what is due in, and the unpaid invoice to chase first to cover it.",
+      ask: function () { return "Using node billing/money.mjs plan and node billing/money.mjs show, tell me what goes out in the next 90 days, what is due in, and which unpaid invoice to chase first to cover it. Show it in the chat. Change nothing and send nothing."; } },
+    { id: "missing", page: "invoices", icon: "i-mail", who: BA, title: "Find invoices that are not on the list", text: "Looks through your sent mail and the incoming folder for invoices Money Drawer has not counted yet.",
+      ask: function () { return "Look in my sent mail and the incoming folder for invoices that are not in Money Drawer yet. List each one in the chat with the client, amount and due date. Add nothing and send nothing until I say so."; } },
+    { id: "slow", page: "invoices", icon: "i-repeat", who: BA, title: "See who pays late every time", text: "The clients who are late again and again, and one change to your terms for each.",
+      ask: function () { return "Using node billing/money.mjs show, tell me which clients pay late most often and by how many days, and suggest one change to my payment terms for each. Show it in the chat. Change nothing and send nothing."; } },
+    { id: "receipts", page: "bills", icon: "i-search", who: BK, title: "Find receipts I missed", text: "Receipts and bills in your email from the last 30 days that are not in Money Drawer yet.",
+      ask: function () { return "Look through my email from the last 30 days for receipts and bills that are not in Money Drawer yet. List each one in the chat with who, the date and the amount. Add nothing until I say so."; } },
+    { id: "costs", page: "bills", icon: "i-chart", who: BK, title: "Where did the money go?", text: "This month's costs against last month's, and one you could cut.",
+      ask: function () { return "Using node billing/money.mjs profit and the receipts and bills in Money Drawer, compare this month's costs with last month's by kind of cost, and name one I could cut. Keep it short, in the chat. Change nothing."; } },
+    { id: "budgets", page: "bills", icon: "i-gauge", who: BK, title: "Suggest a budget for each kind of cost", text: "A monthly limit for each, from what you spent in the last six months.",
+      ask: function () { return "Using node billing/money.mjs profit and node billing/money.mjs plan, suggest a monthly budget for each kind of cost from what I spent in the last six months, rounded to a plain number. Show it in the chat. Set nothing: I set budgets myself on the page."; } }
+  ];
+  function pageIdeas() { return IDEAS.filter(function (i) { return i.page === S.page; }); }
+  function paintIdeas() {
+    var why = noAsk(), st = (S.d && S.d.stats) || {}, p = S.d && S.d.profit, list = pageIdeas();
+    var slow = (st.clients || []).filter(function (c) { return c.usualDaysLate > 0; }).sort(function (a, b) { return b.usualDaysLate - a.usualDaysLate; })[0];
+    $("ideas-sub").textContent = "One tap asks your " + (S.page === "bills" ? "Bookkeeper" : S.page === "home" ? "Bookkeeper or Billing Assistant" : "Billing Assistant") + ". The answer comes in the chat.";
+    $("ideas-body").innerHTML = undemo((why ? '<p class="fine">' + esc(why) + "</p>" : "") + list.map(function (idea) {
+      var lastM = p && p.months.length > 1 ? p.months[p.months.length - 2] : null;
+      var now = idea.id === "profit" && lastM ? monthName(lastM.month) + ": " + round(lastM.left, p.currency) + (lastM.left >= 0 ? " profit." : " loss.") : idea.id === "slow" && slow ? plain(slow.client) + " usually pays " + days(slow.usualDaysLate) + " late." : idea.id === "costs" && p && p.categories.length ? "Biggest cost in six months: " + CAT[p.categories[0].category].toLowerCase() + "." : idea.id === "budgets" && S.d.budget && S.d.budget.free.length ? plural(S.d.budget.free.length, "kind of cost has", "kinds of cost have") + " no budget yet." : "";
+      return '<article class="idea"><span class="ic" aria-hidden="true">' + icon(idea.icon) + "</span><h4>" + esc(idea.title) + "</h4><p>" + esc(idea.text) + "</p>" + (now ? '<p class="today">' + esc(now) + "</p>" : "") +
+        '<button type="button" class="btn dark small" data-act="idea" data-idea="' + idea.id + '"' + (why ? " disabled" : "") + ">" + icon("i-send") + (idea.who === BK ? "Ask the Bookkeeper" : "Ask the Billing Assistant") + "</button></article>";
+    }).join(""));
+  }
+  var ideasFrom = null;
+  function openIdeas() { ideasFrom = document.activeElement; S.ideas = true; paintIdeas(); $("ideas").hidden = false; $("ideas").querySelector(".panel").focus(); }
+  function closeIdeas() { if (!S.ideas) return; S.ideas = false; $("ideas").hidden = true; if (ideasFrom && document.contains(ideasFrom)) ideasFrom.focus(); }
+
+  // The search pill: on Invoices and on Bills and spending it narrows the lists as you type; pressing Search goes to the matches.
+  function search(q) { S.offsets.Invoices = S.offsets.Bills = S.offsets.Receipts = 0; S.q = q; paintPage(); }
+  function findPage() { return matches().length ? "invoices" : bills().filter(billMatch).length || receipts().filter(recMatch).length ? "bills" : S.page === "home" ? "invoices" : S.page; }
+
+  /* ── Presses ──────────────────────────────────────────────────────────── */
+  function itemChange(route_, body, done) {
+    if (!canWrite() || S.busy) return;
+    S.busy = true;
+    post(route_, body).then(function (ok) { S.busy = false; if (ok) { S.form = null; if (done) done(); } render(); });
+  }
+  // Budgets and the tax rate: the helper checks them (no negative budget, no rate over 100%) and says why when it refuses.
+  function planChange(route_, body, done) {
+    if (!canWrite() || S.busy) return;
+    S.busy = true;
+    post(route_, body).then(function (ok) { S.busy = false; if (ok && done) done(); render(); });
+  }
+  document.addEventListener("submit", function (e) {
+    if (e.target.id === "findform") { e.preventDefault(); S.q = $("q").value; var pg = findPage(); if (pg !== S.page) visit(pg); else paintPage(); return; }
+    if (e.target.id === "invoice-email-form") {
+      e.preventDefault();
+      if (!canWrite() || S.busy) return;
+      var id = e.target.closest("[data-id]").dataset.id;
+      S.busy = true;
+      post("invoice-email", { id: id, email: $("invoice-email").value.trim() }).then(function (saved) {
+        S.busy = false;
+        if (!saved) return;
+        render();
+        var review = document.querySelector('[data-act="inv-send"]');
+        if (review) review.focus();
+      });
+      return;
+    }
+    if (e.target.id === "jobform") { e.preventDefault(); draftJob(); return; }
+    if (e.target.id === "taxform") { e.preventDefault(); var rate = $("taxrate").value.trim(); if (!rate) { say("Type a percent, like 25."); return; } planChange("tax-rate", { rate: rate }, function () { S.taxEdit = false; say("Setting aside " + rate.replace(/%/g, "") + "% of each payment."); }); return; }
+    if (e.target.id === "budadd") { e.preventDefault(); var bc = $("budcat").value, ba = $("budamt").value.trim(); if (!ba) { say("Type the most to spend a month, like 600."); $("budamt").focus(); return; } planChange("budget", { category: bc, limit: ba }, function () { S.budAdd = false; say("A budget for " + CAT[bc].toLowerCase() + " is set."); }); return; }
+    if (e.target.dataset && e.target.dataset.budform) { e.preventDefault(); var cat = e.target.dataset.budform, v2 = $("bud-" + cat).value.trim(); planChange("budget", { category: cat, limit: v2 }, function () { S.bud = null; say("The budget for " + CAT[cat].toLowerCase() + " is changed."); }); return; }
+    var f = e.target.closest("[data-form]"); if (!f) return; e.preventDefault();
+    var v = $("f-date").value; if (!v) return;
+    var kind = f.dataset.form;
+    if (kind === "bill-paid" || kind === "bill-snooze") {
+      var b = S.item && billOf(S.item.id); if (!b) return;
+      if (kind === "bill-paid") itemChange("bill-paid", { id: b.id, on: v }, function () { say(plain(b.vendor) + " is marked paid on " + short(v) + "."); });
+      else itemChange("bill-snooze", { id: b.id, until: v }, function () { say("Snoozed until " + short(v) + "."); });
+      return;
+    }
+    var x = S.open && inv(S.open); if (!x) return;
+    if (kind === "paid") change("paid", { id: x.id, on: v }, function () { say(plain(x.client) + " paid " + money(x.amount, x.currency) + ". It is off the list."); if (S.from === "home") close(); });
+    else change("promised", { id: x.id, date: v }, function () { say("No chasing until " + short(v) + "."); });
+  });
+  document.addEventListener("input", function (e) {
+    if (e.target.id === "q") search(e.target.value);
+    if (e.target.id === "words") fit();
+    if (e.target.dataset && e.target.dataset.jf) readJob();
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target.id === "client") { S.client = e.target.value; S.offsets.Invoices = 0; route(); paintPage(); }
+  });
+  document.addEventListener("focusout", function (e) {
+    // Words changed by hand are saved when the person leaves the box, for the invoice that box belongs to.
+    if (e.target.id !== "words" || !writable()) return;
+    var x = inv(e.target.getAttribute("data-id")); if (!x || S.busy || x.asked) return;
+    var now = e.target.value.replace(/\r\n/g, "\n").trim();
+    if (!now || !x.reminder || now === x.reminder.text) return;
+    post("draft", { id: x.id, text: now }).then(function (ok) { if (ok) { say("Your words are saved."); if (!document.activeElement || document.activeElement.id !== "words") render(); } });
+  });
+  document.addEventListener("keydown", function (e) {
+    // An open panel keeps Tab inside it and closes on Escape.
+    var openP = S.inv ? $("bill") : !$("item").hidden ? $("item") : !$("rem").hidden ? $("rem") : !$("year").hidden ? $("year") : S.ideas ? $("ideas") : null;
+    if (openP) {
+      if (e.key === "Escape") { if (S.inv) closeInvoice(); else if (!$("item").hidden) closeItem(); else if (!$("rem").hidden) close(); else if (!$("year").hidden) closeYear(); else closeIdeas(); return; }
+      if (e.key !== "Tab") return;
+      trapTab(e, openP, [].slice.call(openP.querySelectorAll("button:not([disabled]), a[href], input, textarea")));
+      return;
+    }
+    var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (S.editing && !drag && ARROWS[e.key] && document.activeElement && document.activeElement.matches("#grid > .box")) { e.preventDefault(); keyMove(document.activeElement, ARROWS[e.key], e.shiftKey); }
+  });
+  document.addEventListener("click", function (e) {
+    if (S.editing && e.target.closest("#grid")) return;
+    var step = e.target.closest("button[data-list]");
+    if (step) {
+      var key = step.dataset.list;
+      S.offsets[key] = Number(step.dataset.offset);
+      paintPage();
+      var first = $(step.getAttribute("aria-controls")).querySelector("button");
+      if (first) { first.focus({preventScroll:true}); first.scrollIntoView({block:"nearest"}); }
+      return;
+    }
+    var sh = e.target.closest("[data-show]"); if (sh) { S.show = sh.getAttribute("data-show"); S.offsets.Invoices = 0; route(); paintPage(); return; }
+    var rc = e.target.closest("[data-rcat]"); if (rc) { S.rcat = rc.getAttribute("data-rcat"); S.offsets.Receipts = 0; paintPage(); return; }
+    var ct = e.target.closest("[data-cat]");
+    if (ct && S.item) { var cid = S.item.id, cat = ct.getAttribute("data-cat"); itemChange("category", { id: cid, category: cat }, function () { say("Filed under " + CAT[cat].toLowerCase() + "."); }); return; }
+    var di = e.target.closest("button.row-main[data-inv]"); if (di) { pickDraft(di.getAttribute("data-inv")); return; }
+    var bi = e.target.closest("button.row-main[data-bill]"); if (bi) { openItem("bill", bi.getAttribute("data-bill")); return; }
+    var ri = e.target.closest("button.row-main[data-rec]"); if (ri) { openItem("receipt", ri.getAttribute("data-rec")); return; }
+    var co = e.target.closest("button.row-main[data-cost]"); if (co) { openItem("cost", co.getAttribute("data-cost")); return; }
+    var bu = e.target.closest("button.row-main[data-bud]"); if (bu) { if (!canWrite()) return; S.bud = bu.getAttribute("data-bud"); S.budAdd = false; paintPage(); var f = $("bud-" + S.bud); if (f) { f.focus(); f.select(); } return; }
+    var yp = e.target.closest("[data-year]"); if (yp) { S.year = yp.getAttribute("data-year"); route(); renderYear(); var yb = document.querySelector('#year [data-year="' + S.year + '"]'); if (yb) yb.focus(); return; }
+    var rw = e.target.closest("button.row-main[data-id]"); if (rw) { open(rw.getAttribute("data-id")); return; }
+    var t = e.target.closest("[data-act]"); if (!t) return;
+    var act = t.getAttribute("data-act"), x = S.open && inv(S.open), it = S.item;
+    var d = S.inv ? sentOf(S.inv) : t.closest("#paper") ? shownDraft() : null;
+    if (act === "retry-ledger") { load(); return; }
+    if (act === "ideas-close") { if (e.target === t || t.tagName === "BUTTON") closeIdeas(); return; }
+    if (act === "close") { if (e.target === t || t.tagName === "BUTTON") close(); return; }
+    if (act === "inv-close") { if (e.target === t || t.tagName === "BUTTON") closeInvoice(); return; }
+    if (act === "year-close") { if (e.target === t || t.tagName === "BUTTON") closeYear(); return; }
+    if (act === "item-close") { if (e.target === t || t.tagName === "BUTTON") closeItem(); return; }
+    if (act === "go") { visit(t.getAttribute("data-page")); return; }
+    if (act === "owed-all") { S.q = ""; $("q").value = ""; visit("invoices", {show: "unpaid"}); var heading = $("h-invoices"); heading.tabIndex = -1; heading.focus(); return; }
+    if (act === "own") {
+      if (!cab) { say("Open this in Cabinet to use your own."); return; }
+      if (ROLE === "viewer") { say("Only the cabinet's owner and editors can start Money Drawer."); return; }
+      post("start", {}).then(function (j) { if (j) { S.pop = false; load(); } });
+      return;
+    }
+    if (act === "clear") { S.q = ""; $("q").value = ""; search(""); return; }
+    if (act === "next") { var nx = nextUp(); if (nx) open(nx.id); return; }
+    if (act === "check") { if (noAsk()) { say(noAsk()); return; } ask("Check for payments and replies now, then tell me who still owes me.", "Your Billing Assistant is checking. The answer is in the chat."); return; }
+    if (act === "find") { ask("Find my invoices, bills and receipts. Look in my email and in the incoming folder. Then tell me who owes me and what I have to pay.", "Your Billing Assistant is looking. The answer is in the chat."); return; }
+    if (act === "f-paid" || act === "f-promised") { if (!canWrite()) return; S.form = act.slice(2); renderDrawer(); $("f-date").focus(); return; }
+    if (act === "f-bill-paid" || act === "f-bill-snooze") { if (!canWrite()) return; S.form = act.slice(2); renderItem(); $("f-date").focus(); return; }
+    if (act === "cancel") { S.form = null; renderDrawer(); renderItem(); return; }
+    if (act === "nochase" && x) { change("no-chase", { id: x.id }, function () { say("Not chasing " + x.number + ". Open it to chase again."); }); return; }
+    if (act === "back" && x) { change("back", { id: x.id }, function () { say(x.number + " is back on the list."); }); return; }
+    if (act === "reset" && x) { change("draft", { id: x.id, text: "" }, function () { say("Back to the standard words."); }); return; }
+    if (act === "send" && x) { send(x); return; }
+    if (act === "unask" && x) { change("asked", { id: x.id, cancel: true }, function () { say("Taken back. Close the card in the chat too."); }); return; }
+    if (act === "see-invoice" && x) { openInvoice(x.id); return; }
+    if (act === "job-line") { readJob(); S.job.lines.push({ description: "", amount: "" }); paintPage(); var n = $("jd" + (S.job.lines.length - 1)); if (n) n.focus(); return; }
+    if (act === "job-drop") { readJob(); S.job.lines.splice(+t.getAttribute("data-line"), 1); paintPage(); return; }
+    if (act === "pdf" && d) { savePdf(d); return; }
+    if (act === "inv-send" && d) { sendInvoice(d); return; }
+    if (act === "inv-unask" && d) { change("invoice-asked", { id: d.id, cancel: true }, function () { say("Taken back. Close the card in the chat too."); }); return; }
+    if (act === "inv-discard" && d) { change("discard-invoice", { id: d.id }, function () { S.draft = null; route(); say(d.number + " is discarded."); }); return; }
+    if (act === "bill-not" && it) { var nb = billOf(it.id); itemChange("bill-not", { id: it.id }, function () { say(plain(nb.vendor) + " is set aside. It is under Not a bill."); }); return; }
+    if (act === "bill-back" && it) { itemChange("bill-back", { id: it.id }, function () { say("Back on the list to pay."); }); return; }
+    if (act === "rec-personal" && it) { itemChange("personal", { id: it.id, personal: true }, function () { say("Not counted as a business cost."); }); return; }
+    if (act === "rec-business" && it) { itemChange("personal", { id: it.id, personal: false }, function () { say("Counted as a business cost again."); }); return; }
+    if (act === "export") { if (!canWrite() || S.busy) return; S.busy = true; post("export", { year: S.year || ref().slice(0, 4) }).then(function (j) { S.busy = false; if (j) say("Saved in your files: " + j.export.file + ", " + plural(j.export.rows, "cost", "costs") + "."); render(); }); return; }
+    if (act === "ideas") { openIdeas(); return; }
+    if (act === "year") { var y0 = years()[0]; if (y0) openYear(y0.year); return; }
+    if (act === "year-pdf") { var yy = yearOf(S.year); if (yy) printPdf(yearSheet(yy), "Year-end summary " + yy.year + " " + plain(bizName())); return; }
+    if (act === "year-csv") { if (!canWrite() || S.busy) return; S.busy = true; post("year-end", { year: S.year }).then(function (j) { S.busy = false; if (j) say("Saved in your files: " + j.export.file + "."); render(); }); return; }
+    if (act === "tax-edit") { if (!canWrite()) return; S.taxEdit = true; paintGrid(); var tr = $("taxrate"); if (tr) { tr.focus(); tr.select(); } return; }
+    if (act === "tax-cancel") { S.taxEdit = false; paintGrid(); var te = document.querySelector('[data-act="tax-edit"]'); if (te) te.focus(); return; }
+    if (act === "bud-add") { if (!canWrite()) return; S.budAdd = true; S.bud = null; paintPage(); var bcat = $("budcat"); if (bcat) bcat.focus(); return; }
+    if (act === "bud-add-cancel") { S.budAdd = false; paintPage(); var ba0 = document.querySelector('[data-act="bud-add"]'); if (ba0) ba0.focus(); return; }
+    if (act === "bud-cancel") { var bc0 = S.bud; S.bud = null; paintPage(); var br = document.querySelector('[data-bud="' + bc0 + '"]'); if (br) br.focus(); return; }
+    if (act === "bud-remove") { var rc0 = t.getAttribute("data-cat2"); planChange("budget", { category: rc0, limit: null }, function () { S.bud = null; say("No budget for " + CAT[rc0].toLowerCase() + " now."); }); return; }
+    if (act === "cost-not" && it) { var cn = costOf(it.id); itemChange("not-recurring", { key: it.id, not: true }, function () { say(plain(cn.vendor) + " is marked not recurring. It is out of the next 90 days."); }); return; }
+    if (act === "cost-back" && it) { itemChange("not-recurring", { key: it.id, not: false }, function () { say("Back on the costs that come back."); }); return; }
+    if (act === "idea") { var idea = IDEAS.filter(function (i) { return i.id === t.getAttribute("data-idea"); })[0]; if (idea) { closeIdeas(); ask(idea.ask(), "Asked. The answer comes in the chat.", idea.who); } return; }
+    if (act === "edit-start") { startEdit(); return; }
+    if (act === "edit-done") { doneEdit(); return; }
+    if (act === "undo") { if (S.undo.length) { S.layout = S.undo.pop(); saveLayout(); paintGrid(); paintEditbar(); } return; }
+    if (act === "reset-layout") { changeLayout(copyLayout(DEFAULT_LAYOUT)); say("Back to the first layout. Undo brings yours back."); return; }
+  });
+  // A wider or narrower window: the boxes stack on a phone and stand on the grid again on a wide screen.
+  (PHONE.addEventListener ? PHONE.addEventListener.bind(PHONE, "change") : PHONE.addListener.bind(PHONE))(function () { if (phone() && S.editing) S.editing = false; drawn = {}; render(); });
+  window.addEventListener("hashchange", function () { var h = (location.hash || "").replace(/^#/, ""); if (h === routeStr()) return; fromRoute(h); checkPlace(); S.form = null; render(); });
+
+  /* ── Start ────────────────────────────────────────────────────────────── */
+  async function jsonResponse(response) {
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      const error = new Error(detail.error || "The saved ledger could not be read.");
+      error.code = detail.code || (response.status === 404 ? "not-found" : "unavailable");
+      throw error;
+    }
+    return response.json();
+  }
+  async function read(path) {
+    if (cab) {
+      let text;
+      try { text = await cab.files.read(path); } catch (error) {
+        if (error.code === "too-big" && path === APP + "/data/latest.json") {
+          return jsonResponse(await fetch("data/latest.json", { credentials: "same-origin", cache: "no-store" }));
+        }
+        throw error;
+      }
+      return typeof text === "string" ? JSON.parse(text) : text;
+    }
+    const url = path.indexOf(APP + "/") === 0 ? path.slice(APP.length + 1) : "../" + path;
+    return jsonResponse(await fetch(url, {cache: "no-store"}));
+  }
+  function validLedger(value) {
+    if (!Array.isArray(value?.invoices) || ["drafts", "bills", "receipts"].some(key => value[key] != null && !Array.isArray(value[key]))) throw Error("Invalid ledger");
+    return value;
+  }
+  let ledgerRead = 0, hadActiveLedger = false;
+  async function load() {
+    const readNumber = ++ledgerRead;
+    if (cab && cab.mine && cab.mine.get && cab.mine.get("billing-own@1") === true) updateState.ownView = true;
+    let previous;
+    try {
+      let ledger, sample = false, active = true;
+      try { ledger = validLedger(await read(APP + "/data/latest.json")); } catch (error) {
+        if (hadActiveLedger || (error.code !== "no-file" && error.code !== "not-found")) throw error;
+        active = false;
+        if (updateState.ownView) ledger = { invoices: [], drafts: [], bills: [], receipts: [], business: {} };
+        else { ledger = validLedger(await read(APP + "/data/EXAMPLE-latest.json")); sample = true; }
+      }
+      let clean = null;
+      if (active) {
+        const example = ledger.example === true ? validLedger(await read(APP + "/data/EXAMPLE-latest.json")) : null;
+        clean = billingOwnedLedger(ledger, example);
+      }
+      if (readNumber !== ledgerRead) return;
+      previous = {d: S.d, sample: S.sample, mixed: S.mixed, exampleOnly: S.exampleOnly, ready: S.ready};
+      S.mixed = !!(clean && [clean.invoices, clean.drafts, clean.bills, clean.receipts].some(rows => rows.length));
+      S.d = S.mixed ? clean : ledger;
+      S.sample = !S.mixed && (sample || ledger.example === true);
+      S.exampleOnly = !!clean && !S.mixed;
+      S.ready = true;
+      checkPlace(); render();
+      hadActiveLedger = active;
+      $("ledger-error").hidden = true;
+      if (!previous.ready && S.open) reveal('#invlist [data-id="' + S.open + '"]');
+      if (cab && !S.sample && !S.mixed && !S.refreshed && ROLE !== "viewer" && anything() && S.d.asOf !== localToday()) {
+        S.refreshed = true; post("refresh", {}, true).then(function (j) { if (j) render(); });
+      }
+    } catch (error) {
+      if (readNumber !== ledgerRead) return;
+      if (previous) { Object.assign(S, previous); if (S.ready) render(); }
+      if (!S.ready) {
+        for (const id of ["hero", "grid", "page", "edit-start", "findform", "strip"]) $(id).hidden = true;
+      }
+      $("ledger-error-words").textContent = error.code === "app-not-allowed"
+        ? "Approve Money Drawer’s app code above to open this large ledger."
+        : "Money Drawer couldn’t read the saved ledger." + (S.ready ? " Showing the last view that loaded." : "");
+      $("ledger-error").hidden = false;
+    }
+  }
+  // The agents write through the helper; the page follows the file, unless the person is in the middle of something.
+  function quiet() { var a = document.activeElement; return !S.busy && !S.editing && !drag && !S.form && !S.bud && !S.budAdd && !S.taxEdit && !(a && (a.id === "words" || a.id === "client" || (a.dataset && (a.dataset.jf || a.dataset.pf)))); }
+  function refresh() { if (quiet()) load(); }
+  fromRoute(savedPlace());
+  if (!cab) { load(); return; }
+  (cab.ready || Promise.resolve()).then(function () {
+    // This person's own layout, if they changed it (Get Paid's, if they had one there); the default otherwise.
+    if (cab.mine && typeof cab.mine.get === "function") { try { S.layout = cleanLayout(cab.mine.get(KEY)) || cleanLayout(cab.mine.get(OLD_KEY)); } catch (e) { S.layout = null; } }
+    // A change made just before a reload may not have reached Cabinet: it is used, and sent again.
+    var copied = cleanLayout(savedCopy()); if (copied) { S.layout = copied; toSave = { layout: copied }; flushLayout(); } else keepCopy(undefined);
+    return cab.here().then(function (h) { HERE = h || {}; ROLE = HERE.role || "owner"; if (HERE.appPath) APP = HERE.appPath; }, function () { }).then(load).then(function () {
+      B.observe(cab);
+      cab.files.onChange(APP + "/data", refresh);
+    });
+  });
+})();
+</script>
+
+</body>
+</html>

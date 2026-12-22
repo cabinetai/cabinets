@@ -38,6 +38,7 @@ Each top-level directory in this repo is a complete cabinet template you can ins
 | [agency](./agency) | Professional Services | 2 | 2 | 2 | Digital agency managing multiple client engagements with shared processes and templates |
 | [ai-hero](./ai-hero) | Education | 2 | 2 | 0 | Self-paced AI course — 20 hours of math, intuition, theory, and hands-on LLM construction |
 | [audits](./audits) | Operations | 1 | 2 | 0 | Walk a product, file every friction as a markdown issue, ship fixes with a Senior Product Lead bar — then hand a stakeholder an interacti… |
+| [billing](./billing) | Finance | 2 | 2 | 0 | Invoice each job, chase who owes you, keep your bills and receipts, and see what is left each month |
 | [biology-experiments](./biology-experiments) | Education | 1 | 1 | 0 | Five interactive simulations of landmark biology experiments — Griffith's transformation, Hershey-Chase, Mendel's peas, Meselson-Stahl, a… |
 | [book-factory](./book-factory) | Media | 1 | 2 | 0 | A complete book-writing OS in a directory |
 | [career-ops](./career-ops) | Operations | 2 | 5 | 0 | AI-powered job search command center |
