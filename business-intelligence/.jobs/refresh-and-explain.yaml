@@ -1,0 +1,26 @@
+id: refresh-and-explain
+name: Refresh and explain
+enabled: true
+schedule: 0 7 * * 1-5
+adapterConfig:
+  effort: medium
+ownerAgent: numbers-analyst
+agentSlug: numbers-analyst
+timeout: 1200
+prompt: |-
+  Bring in yesterday's numbers and explain what moved. Your persona holds the rules: read only, rows that exist, no amounts in your words, the owner's changes stay theirs, nothing is sent.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node numbers/numbers.mjs show. In that same call, run node numbers/progress.mjs start, so the page can show what you find as you go.
+  2. If show says "example": true, the numbers are the made-up example. Run node numbers/numbers.mjs own "<the business name from notes.md>" first: it drops every example item and stops reading the example's files. From then on use only what came from a connected service or the person's own files. Skip any file or item tagged [DEMO]. Leave a number empty when nothing makes it.
+  3. If notes.md is missing, bring in nothing: ask your three questions in one message, run node numbers/progress.mjs done, and stop.
+  If show has no company, run node numbers/numbers.mjs own "<the business name from notes.md>" as well: it only records the name.
+  4. Bring in fresh exports on every run. The files already in exports/ cannot tell you whether something new came in.
+     - Google Ads, when it is connected and notes.md names it: export the last 16 weeks as a CSV file in exports/connected/, replacing last run's file. Only what came through the connection goes there. The books come as an accounting export file the owner drops into exports/ or keeps in Drive.
+     - The Google Drive folder notes.md names, when Drive is connected: list it now, and make exports/drive/ hold exactly its CSV and Excel files (copy each under its own name, replace a copy whose original changed, delete a copy whose original is gone). Change nothing in Drive.
+     - A service that is not connected and has no file: bring in nothing for it, and say so in a progress line.
+     Then run node numbers/numbers.mjs build. Never edit or convert an export; if build lists a problem, keep its words for the end.
+  5. Run show again. For the number that moved most this week, and any other that moved a lot, find the rows with why and write one note each with save @notes.json. If it refuses, fix what it names and run it again.
+  After each export and each read, in the same call, push one plain line for what it found with node numbers/progress.mjs push 'line' (single quotes), even when it found nothing. The first line goes out within seconds.
+  6. Last, after the numbers are saved, run node numbers/progress.mjs done.
+  Finish in one or two sentences: what moved most, and whether the books agree with the payments export. Then one more sentence for each problem build listed and each service you could not read. Attach no file.
+createdAt: '2026-11-26T00:00:00.000Z'
+updatedAt: '2026-11-26T00:00:00.000Z'

@@ -40,6 +40,7 @@ Each top-level directory in this repo is a complete cabinet template you can ins
 | [audits](./audits) | Operations | 1 | 2 | 0 | Walk a product, file every friction as a markdown issue, ship fixes with a Senior Product Lead bar — then hand a stakeholder an interacti… |
 | [biology-experiments](./biology-experiments) | Education | 1 | 1 | 0 | Five interactive simulations of landmark biology experiments — Griffith's transformation, Hershey-Chase, Mendel's peas, Meselson-Stahl, a… |
 | [book-factory](./book-factory) | Media | 1 | 2 | 0 | A complete book-writing OS in a directory |
+| [business-intelligence](./business-intelligence) | Operations | 1 | 2 | 0 | Your key numbers each morning, why they moved with the exact rows behind it, goals, and a weekly digest. |
 | [career-ops](./career-ops) | Operations | 2 | 5 | 0 | AI-powered job search command center |
 | [competitive-intelligence](./competitive-intelligence) | Operations | 3 | 4 | 0 | Cross-company competitive intelligence command center |
 | [competitor-watch](./competitor-watch) | Product | 1 | 1 | 0 | Daily competitor watch for your product |
