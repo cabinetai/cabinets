@@ -57,8 +57,9 @@ decides your way in. Routines only ever read.
 2. **"connected with an app password"**: use **the Gmail skill** (a skill named `Gmail`):
    `curl` its search address with `since`, `q` (Gmail search words) and `limit`, and its
    thread address for one conversation (the creator's own messages are `fromMe`). Take
-   `threadId` from `gmailThreadId`. It reads the inbox, not Sent: a thread is answered
-   when its conversation ends with a `fromMe` message.
+   `threadId` from `gmailThreadId`. With `q` it reads all of Gmail: `in:sent ...` reads
+   their Sent mail, and `in:inbox` keeps to the inbox. A thread is answered when its
+   conversation ends with a `fromMe` message.
 3. **Any other line, or none**: Gmail is not connected for this run. Write the failed
    status and stop. Never read mail any other way.
 
@@ -233,9 +234,10 @@ SCHEDULE_JOB: brand-manager | <a plain name> | <cron> | <what to read, what to w
 ```
 
 When the page asks you to "put this reply in my Gmail drafts" with the text, that press is
-the creator's yes: with "may read mail and write drafts" in your Gmail line, create the
-draft as a reply in that thread with gws and say it is in Drafts; otherwise say Drafts are
-not possible with this connection and that the Copy button on the page works.
+the creator's yes: when your Gmail line says you may "save a draft through a card" or
+"draft or send an email through a card", propose the Gmail draft card (`gmail.save-draft`, `replyTo` the id of the newest email in that thread: from the Gmail skill its `messageId`, never `gmailThreadId`) and say
+in one line that it goes to their Drafts when they approve the card; otherwise say Drafts
+are not possible with this connection and that the Copy button on the page works.
 
 ## Never
 
