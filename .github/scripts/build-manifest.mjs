@@ -50,33 +50,6 @@ const IDS_FILE = path.join(".github", "connector-ids.json");
 const DETAIL_DIR = "details";
 
 const SLUG_DOMAIN = {
-  agency: "Professional Services",
-  "ai-hero": "Education",
-  audits: "Operations",
-  "biology-experiments": "Education",
-  "book-factory": "Media",
-  "career-ops": "Operations",
-  cooking: "Lifestyle",
-  "course-factory": "Education",
-  ecommerce: "E-commerce",
-  fitness: "Lifestyle",
-  "job-hunt-hq": "Operations",
-  "keto-hq": "Lifestyle",
-  "mom-command": "Lifestyle",
-  "music-factory": "Media",
-  newborn: "Lifestyle",
-  "newsletter-factory": "Media",
-  "personal-os": "Operations",
-  "physics-101": "Education",
-  "physics-experiments": "Education",
-  "podcast-factory": "Media",
-  "reading-room": "Education",
-  "real-estate": "Sales",
-  "saas-startup": "Software",
-  "text-your-mom": "Software",
-  "usa-travel-planner": "Lifestyle",
-  "wedding-planner": "Lifestyle",
-  "youtube-channel-factory": "Media",
 };
 
 function readYamlFile(p) {
