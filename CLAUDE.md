@@ -50,7 +50,7 @@ Child cabinets add `parent.shared_context` and `access.mode` fields.
 
 Optional top-level fields read by the manifest builder:
 
-- `domain` — broad category surfaced as a coloured pill in clients (e.g. `Software`, `Education`, `Lifestyle`, `Operations`, `Sales`, `Media`, `E-commerce`, `Professional Services`, `Other`). If omitted, the manifest builder falls back to the `SLUG_DOMAIN` map in `scripts/build-manifest.mjs` — add new cabinets there.
+- `domain` — broad category surfaced as a coloured pill in clients (e.g. `Software`, `Education`, `Lifestyle`, `Operations`, `Sales`, `Media`, `E-commerce`, `Finance`, `Professional Services`, `Other`). If omitted, the manifest builder falls back to the `SLUG_DOMAIN` map in `scripts/build-manifest.mjs` — add new cabinets there.
 - `connectors`: the services the cabinet reads or writes, so the app can offer the connection before the first run instead of a job failing at 07:00. Root `.cabinet` only.
 - `prompts`: things to try in the cabinet, shown by the app. Root `.cabinet` only.
 
