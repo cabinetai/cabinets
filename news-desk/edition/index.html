@@ -79,6 +79,21 @@
     font-family: var(--cabinet-font-heading); font-size: 20px; letter-spacing: -0.01em;
     margin: 0 0 8px; line-height: 1.25;
   }
+  /* A story opens and shuts on its headline. */
+  .story-toggle {
+    display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 14px;
+    margin: 0; padding: 0; border: 0; background: none; cursor: pointer;
+    font: inherit; letter-spacing: inherit; color: inherit; text-align: left;
+  }
+  .story-toggle:focus-visible { outline: none; box-shadow: var(--cabinet-focus-ring); border-radius: 4px; }
+  .chev {
+    flex: none; width: 9px; height: 9px; margin: 0 4px 4px 0;
+    border-right: 2px solid var(--cabinet-ink-muted); border-bottom: 2px solid var(--cabinet-ink-muted);
+    transform: rotate(45deg); transition: transform .15s ease;
+  }
+  .story.is-shut .chev { transform: rotate(-45deg); margin-bottom: 0; }
+  .story.is-shut .story-head { margin-bottom: 0; }
+  .story.is-shut .story-body { display: none; }
   .facts { margin: 0; padding-left: 18px; }
   .facts li { margin-top: 6px; }
   .facts li:first-child { margin-top: 0; }
@@ -96,6 +111,13 @@
   .checked-list { margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--cabinet-ink-muted); }
   .checked-list li { display: inline-block; margin-right: 14px; }
   .checked-list .off { color: var(--cabinet-warning); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner steps aside. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg); --cabinet-film-text: var(--cabinet-ink);
+    --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border); --cabinet-film-accent: var(--cabinet-wood);
+    --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding: 28px 24px; }
 </style>
 </head>
 <body>
@@ -127,6 +149,21 @@
   var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   var MONTHS = ['January','February','March','April','May','June','July','August',
                 'September','October','November','December'];
+
+  /* Open or shut one story card. Only the page changes; nothing is kept. */
+  function setStory(card, open) {
+    card.className = 'card story' + (open ? '' : ' is-shut');
+    var btn = card.querySelector('.story-toggle');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  root.addEventListener('click', function (e) {
+    var el = e.target;
+    while (el && el !== root && !(el.className === 'story-toggle')) el = el.parentNode;
+    if (!el || el === root) return;
+    var card = el.parentNode.parentNode;
+    setStory(card, /\bis-shut\b/.test(card.className));
+  });
 
   function render(data, name, files) {
     var meta = data.meta, html = picker(name, files);
@@ -160,7 +197,7 @@
     var rawHeads = {};
     (data.rawHeadings || []).forEach(function (h) { rawHeads[h.toLowerCase()] = h; });
 
-    var any = false;
+    var any = false, count = 0;
     Object.keys(data.sections).forEach(function (key) {
       if (key === 'sources') return;
       var bullets = data.sections[key];
@@ -174,7 +211,13 @@
         else if (/^https?:\/\/\S+$/.test(t)) url = t;
         else facts.push(t);
       });
-      html += '<div class="card"><h2 class="story-head">' + esc(title) + '</h2>';
+      /* A real edition shows every story whole. The made-up one leaves the later ones for a press. */
+      var shut = count > 0 && /^EXAMPLE/i.test(name);
+      count++;
+      html += '<div class="card story' + (shut ? ' is-shut' : '') + '"><h2 class="story-head">' +
+              '<button type="button" class="story-toggle" aria-expanded="' + (shut ? 'false' : 'true') + '">' +
+              '<span>' + esc(title) + '</span><span class="chev" aria-hidden="true"></span></button></h2>' +
+              '<div class="story-body">';
       if (facts.length) {
         html += '<ul class="facts">' +
                 facts.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>';
@@ -186,7 +229,7 @@
         html += '<div class="readmore"><a href="' + esc(url) +
                 '" target="_blank" rel="noopener noreferrer">Read the original &rarr;</a></div>';
       }
-      html += '</div>';
+      html += '</div></div>';
     });
 
     if (!any) {
@@ -205,6 +248,62 @@
 
     root.innerHTML = html;
     bind(files);
+    paintFilm(files);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     Cabinet plays the made-up edition (docs/apps/EXAMPLE_FILM.md in Cabinet) while it is
+     the only edition in the folder. Its end press runs the routine for the first real one. */
+  var FILM_JOB = 'morning-edition';
+  var filmRun = false;
+  var FILM = {
+    frame: '.wrap',
+    /* The cursor reads on: it opens the second story, then the third. */
+    shots: [
+      { rest: 500, find: function () { return storyHead(1); } },
+      { rest: 900, find: function () { return storyHead(2); } }
+    ],
+    onReplay: function () {
+      var cards = root.querySelectorAll('.story');
+      for (var i = 0; i < cards.length; i++) setStory(cards[i], i === 0);
+    },
+    words: {
+      title: 'This is how your morning news looks in Cabinet',
+      made: 'Made-up stories',
+      endTitle: 'Now, your own edition',
+      line: 'Press and Cabinet reads the news sites in your setup and writes your first edition now.',
+      button: 'Make my first edition',
+      connecting: 'Starting...'
+    }
+  };
+
+  /* The headline button of the nth story, only while that story is still shut. */
+  function storyHead(n) {
+    var card = root.querySelectorAll('.story')[n];
+    return card && /\bis-shut\b/.test(card.className) ? card.querySelector('.story-toggle') : null;
+  }
+
+  function paintFilm(files) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    if (!files.every(function (f) { return /^EXAMPLE/i.test(f); })) { film.stop(); return; }
+    FILM.press = cab.jobs && !filmRun ? firstRun : undefined;
+    film.play(FILM);
+  }
+
+  /* Starts the routine. When it is done the page opens again, on the new edition. */
+  function firstRun() {
+    var cab = window.cabinet;
+    return cab.jobs.run(FILM_JOB).then(function () {
+      filmRun = true;
+      FILM.press = undefined;
+      FILM.words.line = 'Your first edition is being written. It shows here when it is ready.';
+      cab.film.play(FILM);
+      var off = cab.jobs.onChange(function (list) {
+        var mine = (list || []).filter(function (j) { return j.id === FILM_JOB; })[0];
+        if (mine && !mine.running) { if (typeof off === 'function') off(); location.reload(); }
+      });
+    });
   }
 
   /* ================= shared Cabinet Kit plumbing (digest apps) =================

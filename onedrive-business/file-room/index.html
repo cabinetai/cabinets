@@ -151,6 +151,11 @@
   .btn[disabled] { cursor: default; opacity: .6; transform: none; }
   .btn.primary { background: var(--sage); border-color: var(--sage); color: #fff; box-shadow: none; }
   .btn.primary:hover { background: var(--sage-deep); border-color: var(--sage-deep); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own say nothing. */
+  :root { --cabinet-film-bg: var(--canvas); --cabinet-film-window: var(--page); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--ink-3);
+    --cabinet-film-line: var(--line-2); --cabinet-film-accent: var(--sage); --cabinet-film-font: var(--font); }
+  html.cabinet-film-on #ribbon, html.cabinet-film-on #hero { display: none !important; }
   .btn.dark { color: #fff; background: var(--sage); border-color: var(--sage); }
   .btn.dark:hover { background: var(--sage-deep); border-color: var(--sage-deep); }
   .btn.big { min-height: 52px; padding: 13px 26px; font-size: 17px; }
@@ -1265,11 +1270,11 @@
   }
 
   function connect() {
-    if (!V2 || state.connecting) return;
+    if (!V2 || state.connecting) return Promise.resolve();
     state.connecting = true;
     state.connectNote = "";
     paint();
-    cab.connectors.connect(CONNECTOR).then(function (result) {
+    return cab.connectors.connect(CONNECTOR).then(function (result) {
       state.connecting = false;
       return cab.connectors.list().then(function (items) {
         state.drive = pickDrive(items) || state.drive;
@@ -1732,6 +1737,41 @@
     paintGrid();
     if (state.drawerOpen) paintDrawer();
     if (state.loaded && state.data) state.animate = false;
+    paintFilm();
+  }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up business before OneDrive is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): two comments that wait on the owner open, then the press to connect OneDrive.
+
+  function commentRows() { return document.querySelectorAll('#grid [data-box="comments"] [data-act="toggle"]'); }
+  var FILM = {
+    frame: ".wrap",
+    connector: CONNECTOR,
+    press: function () { return connect(); },
+    shots: [
+      { rest: 900, find: function () { return commentRows()[0]; } },
+      { rest: 1500, find: function () { return commentRows()[1]; } }
+    ],
+    onReplay: function () { state.open = {}; paintGrid(); },
+    words: {
+      title: "This is how your file room looks in Cabinet",
+      made: "A made-up business",
+      endTitle: "Now, your own file room",
+      line: "Connect OneDrive and your file room reads it every morning: comments that ask you something, files clients sent, and the dates in your contracts. It only reads, and never changes a file.",
+      button: "Connect OneDrive",
+      connected: "OneDrive is connected. Your first read starts now.",
+      askOwner: "Ask the person who owns this cabinet to connect OneDrive."
+    }
+  };
+
+  /** The example plays while it is the page and OneDrive is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var on = state.loaded && state.example && !!state.data && V2 && driveState() !== "connected" && !state.running && !revealing();
+    if (on) film.play(FILM);
+    else film.stop();
   }
 
   /**

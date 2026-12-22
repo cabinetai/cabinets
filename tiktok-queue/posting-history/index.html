@@ -89,7 +89,23 @@
   /* "Only me" is a fact about the post, not decoration — it is the answer to the only
      question anyone has about a routine that posts for them. */
   .privacy { font-weight: 600; color: var(--live); }
+  /* A post opens to show what TikTok sent back for it: the ids and the upload's status. */
+  .post--more { cursor: pointer; }
+  .chev { flex: none; align-self: center; width: 6px; height: 6px; margin-right: -2px;
+    border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim);
+    transform: rotate(-45deg); transition: transform .15s; }
+  .post.open .chev { transform: rotate(45deg); }
+  .more { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+    font-size: 13px; color: var(--dim); cursor: auto; }
+  .post.open .more { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; }
+  .more b { font-weight: 600; }
+  .more span { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
   @media (max-width: 560px) { .pill { margin-left: 0; } }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. */
+  :root { --cabinet-film-bg: color-mix(in srgb, var(--line) 45%, var(--bg)); --cabinet-film-window: var(--bg);
+    --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--dim); --cabinet-film-line: var(--line);
+    --cabinet-film-accent: var(--brand); --cabinet-film-font: Geist, "Geist Fallback", system-ui, sans-serif; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
 </style>
 </head>
 <body>
@@ -195,9 +211,12 @@
   function card(name, data) {
     var meta = data.meta;
     var failed = String(meta.state || '').toLowerCase() === 'failed';
-    var h = '<div class="card post' + (failed ? ' is-failed' : '') + '">';
+    var more = moreHtml(meta);
+    var h = '<div class="card post' + (failed ? ' is-failed' : '') + (more ? ' post--more' : '') + '"' +
+            (more ? ' role="button" tabindex="0" aria-expanded="false"' : '') + '>';
 
-    h += '<div class="head"><span class="file">' +
+    h += '<div class="head">' + (more ? '<span class="chev" aria-hidden="true"></span>' : '') +
+         '<span class="file">' +
          esc(meta.video || name.replace(/\.md$/, '')) + '</span>' +
          '<span class="pill ' + stateClass(meta.state) + '">' +
          esc(stateLabel(meta.state)) + '</span></div>';
@@ -223,11 +242,55 @@
                 'Open on TikTok</a>');
     }
     h += '<div class="meta">' + bits.join('') + '</div>';
+    if (more) h += '<div class="more">' + more + '</div>';
 
     return h + '</div>';
   }
 
-  function render(entries) {
+  /* ---- posts that open ----------------------------------------------------------------
+     The rest of a post's own record: when it went up, TikTok's ids for it, and what the
+     upload reported. These are the lines to quote when a post needs looking into. */
+  var MORE = [['posted', 'Posted'], ['postId', 'Post ID'], ['publishId', 'Publish ID'],
+              ['status', 'Upload status']];
+  function moreHtml(meta) {
+    var h = '';
+    MORE.forEach(function (f) {
+      if (meta[f[0]]) h += '<b>' + f[1] + '</b><span>' + esc(meta[f[0]]) + '</span>';
+    });
+    return h;
+  }
+
+  function morePosts() { return root.querySelectorAll('.post--more'); }
+
+  function setOpen(post, open) {
+    if (open) post.classList.add('open'); else post.classList.remove('open');
+    post.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function closePosts() {
+    Array.prototype.forEach.call(morePosts(), function (post) { setOpen(post, false); });
+  }
+
+  /* A press on a link, or inside the open record (to select an id), is not a press on the post. */
+  function postOf(e) {
+    var t = e.target;
+    if (!t || !t.closest || t.closest('a') || t.closest('.more')) return null;
+    return t.closest('.post--more');
+  }
+
+  root.addEventListener('click', function (e) {
+    var post = postOf(e);
+    if (post) setOpen(post, !post.classList.contains('open'));
+  });
+  root.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var post = postOf(e);
+    if (!post || e.target !== post) return;
+    e.preventDefault();
+    setOpen(post, !post.classList.contains('open'));
+  });
+
+  function render(entries, names) {
     var html = '';
     var next = nextRunText();
     if (next) html += '<span class="next">' + esc(next) + '</span>';
@@ -245,6 +308,35 @@
 
     entries.forEach(function (e) { html += card(e.name, e.data); });
     root.innerHTML = html;
+    paintFilm(names);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up post is the only one, Cabinet plays it as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet), and its end offers Cabinet's own TikTok
+     connect flow. The first real post stops it. */
+  /* `names` are the logs listed, read or not: an unreadable real one still stops it. */
+  function paintFilm(names) {
+    var film = window.cabinet && window.cabinet.film;
+    if (!film) return;
+    var onlyExample = names.length > 0 && names.every(function (name) { return name.indexOf('EXAMPLE-') === 0; });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      connector: 'tiktok',
+      shots: [
+        { rest: 400, find: function () { return morePosts()[0]; } },
+        { rest: 900, find: function () { return morePosts()[0]; } }
+      ],
+      onReplay: closePosts,
+      words: {
+        title: 'This is how your posting history looks in Cabinet',
+        made: 'A made-up post',
+        endTitle: 'Now, your own posts',
+        line: 'Connect TikTok. Each evening your finished videos go up as private posts that only you can see.',
+        button: 'Connect TikTok'
+      }
+    });
   }
 
   /* ---- when the routine next runs ---------------------------------------------------
@@ -364,7 +456,7 @@
             DIR + '/</code>. Reload in a moment.</div>';
           return;
         }
-        render(entries);
+        render(entries, files);
       });
     })
     .catch(function (err) {

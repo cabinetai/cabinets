@@ -750,6 +750,11 @@
   :focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; border-radius: 4px; }
   .btn { border-radius: 6px; font-weight: 600; }
   .btn.primary { box-shadow: none; }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own say nothing. */
+  :root { --cabinet-film-bg: var(--page); --cabinet-film-window: var(--canvas); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--ink-3);
+    --cabinet-film-line: var(--line-2); --cabinet-film-accent: var(--sage); --cabinet-film-font: var(--font); }
+  html.cabinet-film-on #ribbon, html.cabinet-film-on #hero { display: none !important; }
   .btn.dark { background: #242424; border-color: #242424; }
   .btn.small { border-radius: 6px; }
   .q { border-radius: 6px; }
@@ -1240,12 +1245,12 @@
   }
 
   function connect(id) {
-    if (!V2 || state.connecting) return;
+    if (!V2 || state.connecting) return Promise.resolve();
     id = id || "outlook";
     state.connecting = true;
     state.connectNote = "";
     paint();
-    cab.connectors.connect(id).then(function (result) {
+    return cab.connectors.connect(id).then(function (result) {
       state.connecting = false;
       return cab.connectors.list().then(function (items) {
         setConnectors(items);
@@ -1682,6 +1687,42 @@
     paintGrid();
     if (state.drawerOpen) paintDrawer();
     if (state.loaded && state.data) state.animate = false;
+    paintFilm();
+  }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up day before Outlook is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): two emails waiting on an answer open, then the press to connect Outlook.
+
+  function waitingRows() { return document.querySelectorAll('#grid [data-act="toggle"]'); }
+  var FILM = {
+    frame: ".wrap",
+    connector: "outlook",
+    press: function () { return connect("outlook"); },
+    shots: [
+      { rest: 900, find: function () { return waitingRows()[0]; } },
+      { rest: 1500, find: function () { return waitingRows()[1]; } }
+    ],
+    onReplay: function () { state.open = {}; paintGrid(); },
+    words: {
+      title: "This is how your day looks in Cabinet",
+      made: "A made-up parent",
+      endTitle: "Now, your own day",
+      line: "Connect Outlook and your Home Keeper sorts your day every morning. It only reads, and never sends or pays on its own.",
+      button: "Connect Outlook",
+      connected: "Outlook is connected. Your first sort starts now.",
+      askOwner: "Ask the person who owns this cabinet to connect Outlook."
+    }
+  };
+
+  /** The example plays while it is the page and Outlook is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var s = outlookState();
+    var on = state.loaded && state.example && !!state.data && V2 && !!s && s !== "connected" && !firstRead();
+    if (on) film.play(FILM);
+    else film.stop();
   }
 
   /**

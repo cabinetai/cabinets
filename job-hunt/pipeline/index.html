@@ -36,6 +36,13 @@
     --cabinet-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
     --cabinet-focus-ring: 0 0 0 3px rgba(92,38,3,.35);
   }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner says nothing. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg);
+    --cabinet-film-text: var(--cabinet-ink); --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border);
+    --cabinet-film-accent: var(--cabinet-wood); --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 32px 20px; background: var(--cabinet-bg); color: var(--cabinet-ink);
@@ -101,6 +108,19 @@
   .quiet--stale { color: var(--cabinet-warning); }
   .next { margin-top: 3px; font-size: 13.5px; color: var(--cabinet-ink-muted); }
   .next b { color: var(--cabinet-ink); font-weight: 600; }
+  /* A row with notes in its file opens to show them. */
+  .app-row--more { cursor: pointer; }
+  .chev {
+    flex: none; align-self: center; width: 6px; height: 6px; margin-right: 2px;
+    border-right: 1.5px solid var(--cabinet-ink-muted); border-bottom: 1.5px solid var(--cabinet-ink-muted);
+    transform: rotate(-45deg); transition: transform .15s;
+  }
+  .app-row.open .chev { transform: rotate(45deg); }
+  .more { display: none; margin-top: 8px; font-size: 13.5px; color: var(--cabinet-ink-muted); cursor: auto; }
+  .app-row.open .more { display: block; }
+  .more p { margin: 0 0 6px; }
+  .more p:last-child { margin-bottom: 0; }
+  .more .more-head { font-weight: 600; color: var(--cabinet-ink); margin-top: 10px; }
   .foot { margin-top: 18px; font-size: 13px; color: var(--cabinet-ink-muted); }
   /* Rejected files quietly at the bottom, present but not loud. */
   .state--rejected .state-head { color: var(--cabinet-ink-muted); }
@@ -161,9 +181,42 @@
     return Math.floor(monday.getTime() / 604800000);
   }
 
-  function render(items, failed) {
+  function render(items, failed, names) {
     setupReady.then(function (setupText) {
       draw(items, failed, weeklyGoal(setupText));
+      /* Nothing could be read: the page says so, and no film plays over that. */
+      paintFilm(items.length ? names : []);
+    });
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up Riverline application is the only one, Cabinet plays it as its
+     example film (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real one stops it.
+     The routine only walks applications the person already has, so the end's press
+     puts a starting line in the clerk's chat box (never sent) instead of running it. */
+  /* `names` are the files listed, read or not: an unreadable real one still stops it. */
+  function paintFilm(names) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    var onlyExample = names.length > 0 && names.every(function (name) { return /^EXAMPLE/i.test(name); });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      shots: [
+        { rest: 400, find: function () { return moreRows()[0]; } },
+        { rest: 900, find: function () { return moreRows()[0]; } }
+      ],
+      onReplay: closeRows,
+      press: typeof cab.ask === 'function'
+        ? function () { return cab.ask('I applied for a job. The company, the role and the date: ', { send: false }); }
+        : undefined,
+      words: {
+        title: 'This is how your job hunt looks in Cabinet',
+        made: 'A made-up application',
+        endTitle: 'Now, your own job hunt',
+        line: 'Tell the clerk about a job you applied for. It shows up here, and the clerk reminds you to follow up.',
+        button: 'Tell the clerk'
+      }
     });
   }
 
@@ -276,15 +329,71 @@
                   (stale ? 'quiet for ' + days + ' days' : days + 'd ago') + '</span>';
         }
       }
-      h += '<div class="app-row"><div class="app-top">' +
+      var more = bodyHtml(it.body);
+      h += (more ? '<div class="app-row app-row--more" role="button" tabindex="0" aria-expanded="false">'
+                 : '<div class="app-row">') +
+           '<div class="app-top">' + (more ? '<span class="chev" aria-hidden="true"></span>' : '') +
            '<span class="co">' + co + '</span>' +
            (m.role ? '<span class="role">' + esc(m.role) + '</span>' : '') +
            quiet + '</div>' +
            (m.next ? '<div class="next"><b>Next:</b> ' + esc(m.next) + '</div>' : '') +
+           (more ? '<div class="more">' + more + '</div>' : '') +
            '</div>';
     });
     return h + '</div></div>';
   }
+
+  /* ---- rows that open ------------------------------------------------------------------
+     The notes and the log under a file's frontmatter, as plain paragraphs. The file's
+     own title line is left out: the row already says it. */
+  function bodyHtml(body) {
+    var out = [], buf = [];
+    function flush() {
+      if (buf.length) { out.push('<p>' + esc(buf.join(' ')) + '</p>'); buf = []; }
+    }
+    String(body || '').split(/\r?\n/).forEach(function (line) {
+      var L = line.trim(), h = L.match(/^(#+)\s+(.*)$/), li = L.match(/^[-*]\s+(.*)$/);
+      if (!L) flush();
+      else if (h) {
+        flush();
+        if (h[1].length > 1) out.push('<p class="more-head">' + esc(h[2]) + '</p>');
+      }
+      else if (li) { flush(); buf.push('\u2022 ' + li[1]); }
+      else buf.push(L);
+    });
+    flush();
+    return out.join('');
+  }
+
+  function moreRows() { return root.querySelectorAll('.app-row--more'); }
+
+  function setOpen(row, open) {
+    if (open) row.classList.add('open'); else row.classList.remove('open');
+    row.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function closeRows() {
+    Array.prototype.forEach.call(moreRows(), function (row) { setOpen(row, false); });
+  }
+
+  /* A press on a link, or inside the open notes (to select a line), is not a press on the row. */
+  function rowOf(e) {
+    var t = e.target;
+    if (!t || !t.closest || t.closest('a') || t.closest('.more')) return null;
+    return t.closest('.app-row--more');
+  }
+
+  root.addEventListener('click', function (e) {
+    var row = rowOf(e);
+    if (row) setOpen(row, !row.classList.contains('open'));
+  });
+  root.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var row = rowOf(e);
+    if (!row || e.target !== row) return;
+    e.preventDefault();
+    setOpen(row, !row.classList.contains('open'));
+  });
 
   function foot() {
     var next = nextRunText();
@@ -460,7 +569,7 @@
           .catch(function () { failed++; return null; });
       }))
         .then(function (items) {
-          render(items.filter(Boolean), failed);
+          render(items.filter(Boolean), failed, wanted.map(function (w) { return w.name; }));
         });
     })
     .catch(function (err) {

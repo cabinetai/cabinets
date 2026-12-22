@@ -35,6 +35,13 @@
     --cabinet-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
     --cabinet-focus-ring: 0 0 0 3px rgba(92,38,3,.35);
   }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner says nothing. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg);
+    --cabinet-film-text: var(--cabinet-ink); --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border);
+    --cabinet-film-accent: var(--cabinet-wood); --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 32px 20px; background: var(--cabinet-bg); color: var(--cabinet-ink);
@@ -84,6 +91,19 @@
   .amt { margin-left: auto; font-family: var(--cabinet-font-mono); font-size: 13.5px; white-space: nowrap; }
   .when { margin-top: 3px; font-size: 13px; color: var(--cabinet-ink-muted); }
   .when--late { color: var(--cabinet-danger); font-weight: 600; }
+  /* A row with notes in its file opens to show them. */
+  .row--more { cursor: pointer; }
+  .chev {
+    flex: none; align-self: center; width: 6px; height: 6px; margin-right: 2px;
+    border-right: 1.5px solid var(--cabinet-ink-muted); border-bottom: 1.5px solid var(--cabinet-ink-muted);
+    transform: rotate(-45deg); transition: transform .15s;
+  }
+  .row.open .chev { transform: rotate(45deg); }
+  .more { display: none; margin-top: 8px; font-size: 13.5px; color: var(--cabinet-ink-muted); cursor: auto; }
+  .row.open .more { display: block; }
+  .more p { margin: 0 0 6px; }
+  .more p:last-child { margin-bottom: 0; }
+  .more .more-head { font-weight: 600; color: var(--cabinet-ink); margin-top: 10px; }
   .foot { margin-top: 18px; font-size: 13px; color: var(--cabinet-ink-muted); }
   /* Settled things stay on the page but stop asking for attention. */
   .state--settled .who, .state--settled .what, .state--settled .amt { color: var(--cabinet-ink-muted); font-weight: 400; }
@@ -185,6 +205,40 @@
     if (settled.length) html += section('Settled', settled, '', 'state--settled');
 
     root.innerHTML = html + foot();
+    paintFilm(items);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up invoice and proposal are the only ones, Cabinet plays them as its
+     example film (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real one stops it.
+     The routine only walks what the person already filed, so the end's press puts a
+     starting line in the clerk's chat box (never sent) instead of running it. */
+  /* True once the folders list a file that is not an example, read or not. */
+  var listedReal = false;
+  function paintFilm(items) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    var onlyExample = items.length > 0 && items.every(function (it) { return /^EXAMPLE/i.test(it.name); });
+    /* A real file that is listed but could not be read is still a real one. */
+    if (!onlyExample || listedReal) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      shots: [
+        { rest: 400, find: function () { return moreRows()[0]; } },
+        { rest: 900, find: function () { return moreRows()[1]; } }
+      ],
+      onReplay: closeRows,
+      press: typeof cab.ask === 'function'
+        ? function () { return cab.ask('I sent an invoice. The client, the amount and the due date: ', { send: false }); }
+        : undefined,
+      words: {
+        title: 'This is how your desk looks in Cabinet',
+        made: 'A made-up client',
+        endTitle: 'Now, your own desk',
+        line: 'Tell the clerk about an invoice or a proposal. It shows up here, and the clerk tells you when to chase it.',
+        button: 'Tell the clerk'
+      }
+    });
   }
 
   function section(title, group, headCls, cardCls) {
@@ -199,15 +253,69 @@
             ' <span class="state-count">' + group.length + '</span></h2>' +
             '<div class="card state-card">';
     group.forEach(function (it) {
-      var m = it.meta;
-      h += '<div class="row"><div class="row-top">' +
+      var m = it.meta, more = bodyHtml(it.body);
+      h += (more ? '<div class="row row--more" role="button" tabindex="0" aria-expanded="false">'
+                 : '<div class="row">') +
+           '<div class="row-top">' + (more ? '<span class="chev" aria-hidden="true"></span>' : '') +
            '<span class="who">' + esc(m.client || it.name.replace(/\.md$/i, '')) + '</span>' +
            (m.for ? '<span class="what">' + esc(m.for) + '</span>' : '') +
            (m.amount ? '<span class="amt">' + esc(m.amount) + '</span>' : '') +
-           '</div>' + whenLine(it) + '</div>';
+           '</div>' + whenLine(it) + (more ? '<div class="more">' + more + '</div>' : '') + '</div>';
     });
     return h + '</div></div>';
   }
+
+  /* ---- rows that open ------------------------------------------------------------------
+     The notes and the log under a file's frontmatter, as plain paragraphs. The file's
+     own title line is left out: the row already says it. */
+  function bodyHtml(body) {
+    var out = [], buf = [];
+    function flush() {
+      if (buf.length) { out.push('<p>' + esc(buf.join(' ')) + '</p>'); buf = []; }
+    }
+    String(body || '').split(/\r?\n/).forEach(function (line) {
+      var L = line.trim(), h = L.match(/^(#+)\s+(.*)$/), li = L.match(/^[-*]\s+(.*)$/);
+      if (!L) flush();
+      else if (h) {
+        flush();
+        if (h[1].length > 1) out.push('<p class="more-head">' + esc(h[2]) + '</p>');
+      }
+      else if (li) { flush(); buf.push('\u2022 ' + li[1]); }
+      else buf.push(L);
+    });
+    flush();
+    return out.join('');
+  }
+
+  function moreRows() { return root.querySelectorAll('.row--more'); }
+
+  function setOpen(row, open) {
+    if (open) row.classList.add('open'); else row.classList.remove('open');
+    row.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function closeRows() {
+    Array.prototype.forEach.call(moreRows(), function (row) { setOpen(row, false); });
+  }
+
+  /* A press on a link, or inside the open notes (to select a line), is not a press on the row. */
+  function rowOf(e) {
+    var t = e.target;
+    if (!t || !t.closest || t.closest('a') || t.closest('.more')) return null;
+    return t.closest('.row--more');
+  }
+
+  root.addEventListener('click', function (e) {
+    var row = rowOf(e);
+    if (row) setOpen(row, !row.classList.contains('open'));
+  });
+  root.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var row = rowOf(e);
+    if (!row || e.target !== row) return;
+    e.preventDefault();
+    setOpen(row, !row.classList.contains('open'));
+  });
 
   function whenLine(it) {
     var m = it.meta, bits = [];
@@ -393,6 +501,7 @@
 
       /* Fetch every item; one unreadable file dims to a count, it never blanks the page. */
       var failed = 0;
+      listedReal = wanted.some(function (w) { return !/^EXAMPLE/i.test(w.name); });
       Promise.all(wanted.map(function (w) {
         return fetch('../' + w.dir + '/' + encodeURIComponent(w.name), { cache: 'no-store' })
           .then(function (r) {
