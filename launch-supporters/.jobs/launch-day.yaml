@@ -1,0 +1,34 @@
+id: launch-day
+name: Launch day messages
+enabled: false
+schedule: 0 7 * * *
+provider: claude-code
+adapterType: claude_local
+adapterConfig:
+  model: sonnet
+ownerAgent: launch-desk
+agentSlug: launch-desk
+timeout: 1800
+prompt: |-
+  Make every launch message ready to send today. The person turns this routine on for
+  launch day only.
+
+  Your working directory is the cabinet root. Your persona holds the rules.
+
+  1. Read `setup.md`. If **Launch link** or **Launch date** is still a hint in brackets,
+     stop and say so in one line.
+  2. Run `node scripts/x-pull.mjs` and `node scripts/ingest.mjs`, as in the daily pull, so
+     late supporters are in.
+  3. For every page whose stage is Identified or Outreach Drafted (not Contacted, Confirmed
+     Supporter or Not a fit):
+     - If `## Launch DM` has no draft, write one following your persona.
+     - Replace `{{LAUNCH_LINK}}` with the launch link, and `{{LAUNCH_DATE}}` with the date
+       in words ("today" when it is today).
+     - Change `Status: draft` to `Status: ready`.
+     - Keep each message under 450 characters after the swap.
+  4. Write `daily/<today>-launch.md`: one line per person, superfans first, then highest
+     influence: name, profile link, and the message, ready to copy.
+  5. Run `node scripts/ingest.mjs`. Never send anything: the person sends each message
+     by hand, then says "mark them contacted".
+
+  Finish in one sentence: how many messages are ready, and where the list is.

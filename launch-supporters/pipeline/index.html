@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch supporters</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* One screen: header with filters and search, a board of stage columns, a detail drawer on the right. */
+:root{
+  --bg:#f7f3ee; --surface:#fffdfa; --ink:#2f2520; --soft:#6b5b4f; --line:#e6dccf; --chip:#efe6da;
+  --walnut:#8b5e3c; --identified:#6b7a8f; --drafted:#9a6a12; --contacted:#2c5c8a; --confirmed:#2f7a48; --nofit:#9b4a3f;
+  --display:"Fraunces",Georgia,serif; --sans:"Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#1a1613; --surface:#241e1a; --ink:#efe7de; --soft:#b3a294; --line:#3a312a; --chip:#2f2823;
+  --walnut:#d29a6a; --identified:#a3b1c4; --drafted:#e6b462; --contacted:#8fb5e8; --confirmed:#7fcf98; --nofit:#ee9a8e; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:14px max(16px,env(safe-area-inset-left,0px)) 10px;border-bottom:1px solid var(--line)}
+h1{font:600 22px/1.1 var(--display);margin:0}
+.updated{color:var(--soft);font-size:12px}
+.grow{flex:1}
+input[type=search]{font:inherit;padding:7px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);min-width:200px}
+input[type=search]:focus-visible,button:focus-visible{outline:2px solid var(--walnut);outline-offset:1px}
+.board{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:12px;padding:14px max(16px,env(safe-area-inset-left,0px));overflow-x:auto;align-items:start}
+.col{background:color-mix(in srgb,var(--surface) 60%,transparent);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;align-content:start;max-height:100%;overflow-y:auto}
+.col h2{font:600 13px/1 var(--sans);margin:2px 2px 4px;display:flex;align-items:center;gap:8px}
+.col h2 .n{margin-left:auto;color:var(--soft);font-weight:500;font-variant-numeric:tabular-nums}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.card{all:unset;display:grid;gap:4px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--c);border-radius:9px;padding:9px 10px;cursor:pointer}
+.card:hover{border-color:var(--c)}
+.card:focus-visible{outline:2px solid var(--walnut)}
+.card .who{font-weight:600;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.card .co{color:var(--soft);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.card .quote{font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .meta{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11.5px;color:var(--soft)}
+.badge{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:var(--chip);color:var(--soft)}
+.filters{display:flex;gap:4px;flex-wrap:wrap}
+.filters button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--surface);color:var(--soft);border-radius:99px;padding:5px 11px;cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.more{font-size:12px;color:var(--soft);padding:4px 2px}
+.empty{color:var(--soft);font-size:12.5px;padding:6px 2px}
+aside{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:-12px 0 30px rgb(0 0 0/.12);padding:18px max(18px,env(safe-area-inset-right,0px)) 24px 18px;overflow-y:auto;z-index:5}
+aside h3{font:600 20px/1.2 var(--display);margin:0 0 4px}
+aside .x{float:right;font:inherit;border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer}
+aside dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:12px 0}
+aside dt{color:var(--soft)}aside dd{margin:0;min-width:0;overflow-wrap:anywhere}
+aside ul{padding-left:18px;margin:6px 0}
+aside li{margin:6px 0}
+aside blockquote{margin:4px 0 0;padding:6px 10px;background:var(--chip);border-radius:8px;font-size:13px}
+aside a{color:var(--walnut)}
+aside .hint{color:var(--soft);font-size:12.5px}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:3px 8px;border-radius:99px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);margin-right:6px}
+.example{margin:10px max(16px,env(safe-area-inset-left,0px)) 0;padding:9px 12px;border:1px dashed var(--walnut);border-radius:10px;color:var(--soft);font-size:12.5px}
+.tool{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:5px 11px;cursor:pointer}
+.err{margin:24px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);max-width:60ch}
+@media (max-width:700px){.board{grid-auto-flow:row;grid-auto-columns:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Launch supporters</h1>
+  <span class="updated" id="updated">Loading</span>
+  <span class="grow"></span>
+  <div class="filters" role="group" aria-label="Tier" id="tiers"></div>
+  <div class="filters" role="group" aria-label="Sort" id="sorts"></div>
+  <label for="q" style="position:absolute;left:-9999px">Search people</label>
+  <input id="q" type="search" placeholder="Search name, handle, bio, words">
+  <button class="tool" type="button" id="csv">Download CSV</button>
+</header>
+<p class="example" id="example" hidden>This is a made-up example. Your own supporters show here after the first pull.</p>
+<main class="board" id="board"></main>
+<aside id="detail" hidden></aside>
+<script>
+const STAGES=[["identified","Identified","--identified"],["outreach_drafted","Outreach drafted","--drafted"],["contacted","Contacted","--contacted"],["confirmed_supporter","Confirmed supporter","--confirmed"],["not_a_fit","Not a fit","--nofit"]];
+const TIERS=[["all","All tiers"],["superfan","Superfans"],["industry_peer","Industry peers"],["prospective_user","Prospective users"],["other","Other"]];
+const SORTS=[["influence","Most influence"],["followers","Most followers"],["engaged","Most engaged"]];
+const TIER_NAME={superfan:"Superfan",industry_peer:"Industry peer",prospective_user:"Prospective user",other:"Other"};
+const VERB={like:"liked",reaction:"reacted to",reply:"replied to",comment:"commented on",repost:"reposted",quote:"quoted",mention:"mentioned you in"};
+const ago=(day)=>{if(!day)return"";const d=Math.round((Date.now()-new Date(day+"T12:00:00Z"))/864e5);return d<=0?"today":d===1?"1 day ago":d+" days ago";};
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+const link=(href,text)=>{const a=el("a",null,text);if(/^https:\/\//.test(href||"")){a.href=href;a.target="_blank";a.rel="noopener";}return a;};
+let people=[],q="",tier="all",sort="influence";const CAP=60;
+function filters(id,list,get,set){
+  const box=document.getElementById(id);
+  list.forEach(([k,label])=>{const b=el("button",null,label);b.type="button";b.setAttribute("aria-pressed",String(k===get()));
+    b.onclick=()=>{set(k);box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));draw();};box.append(b);});
+}
+function show(p){
+  const a=document.getElementById("detail");a.hidden=false;a.innerHTML="";
+  const st=STAGES.find(s=>s[0]===p.stage)||STAGES[0];
+  const x=el("button","x","Close");x.onclick=()=>{a.hidden=true;};a.append(x);
+  a.append(el("h3",null,p.name||p.handle||p.key));
+  const s=el("span","pill",st[1]);s.style.setProperty("--c",`var(${st[2]})`);a.append(s);
+  const t=el("span","pill",TIER_NAME[p.tier]||p.tier);t.style.setProperty("--c","var(--walnut)");a.append(t);
+  const dl=el("dl");
+  const add=(k,v)=>{if(v==null||v==="")return;const dd=el("dd");if(v instanceof Node)dd.append(v);else dd.textContent=v;dl.append(el("dt",null,k),dd);};
+  add("Profile",p.profileUrl?link(p.profileUrl,p.handle?"@"+p.handle:p.profileUrl):p.handle);
+  add("Bio",p.headline);
+  add("Followers",Number.isFinite(p.followers)?p.followers.toLocaleString("en-US"):"");
+  add("Influence",p.influence+" / 100");
+  add("First seen",p.firstSeen);add("Last engaged",p.lastEngaged);
+  add("Launch DM",p.dm==="drafted"?"Drafted on their page":"Not drafted yet");
+  add("Owner",p.owner);add("Next step",p.nextStep);add("Page",p.page);
+  a.append(dl);
+  a.append(el("h4",null,"What they did"));
+  a.append(el("p","hint","Their own words, as they wrote them."));
+  const ul=el("ul");
+  [...(p.engagements||[])].sort((x,y)=>String(y.at).localeCompare(String(x.at))).forEach(e=>{
+    const li=el("li");li.append(`${String(e.at||"").slice(0,10)}: ${VERB[e.type]||e.type} `);
+    li.append(link(e.url||e.postUrl,e.postText?`"${e.postText.slice(0,70)}"`:"a post"));
+    if(e.text)li.append(el("blockquote",null,e.text));ul.append(li);});
+  a.append(ul);
+  a.append(el("p","hint","To change the stage, set stage_override on their page (contacted, confirmed_supporter, not_a_fit), or ask the Launch Desk."));
+}
+const engaged=p=>(p.engagements||[]).length;
+const order=(a,b)=>sort==="followers"?(b.followers||0)-(a.followers||0):sort==="engaged"?engaged(b)-engaged(a)||b.influence-a.influence:b.influence-a.influence;
+function csv(){
+  const cell=v=>{const t=String(v??"");return /[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+  const head=["name","handle","profile","bio","followers","influence","tier","stage","times engaged","last engaged","their last words","page"];
+  const rows=[...people].sort(order).map(p=>[p.name,p.handle?"@"+p.handle:"",p.profileUrl,p.headline,p.followers,p.influence,TIER_NAME[p.tier]||p.tier,(STAGES.find(s=>s[0]===p.stage)||[])[1],engaged(p),p.lastEngaged,p.lastQuote,p.page]);
+  const blob=new Blob([[head,...rows].map(r=>r.map(cell).join(",")).join("\n")+"\n"],{type:"text/csv"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`launch-supporters-by-${sort}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function draw(){
+  const b=document.getElementById("board");b.innerHTML="";
+  const f=p=>(tier==="all"||p.tier===tier)&&
+    (!q||[p.name,p.handle,p.headline,p.lastQuote,...(p.engagements||[]).map(e=>e.text)].join(" ").toLowerCase().includes(q));
+  STAGES.forEach(([id,label,c])=>{
+    const items=people.filter(p=>p.stage===id&&f(p)).sort(order);
+    if(items.length===0&&id==="not_a_fit"&&!people.some(p=>p.stage===id))return;
+    const col=el("section","col");col.style.setProperty("--c",`var(${c})`);
+    const h=el("h2");h.append(el("span","dot"),label,el("span","n",String(items.length)));col.append(h);
+    items.slice(0,CAP).forEach(p=>{const card=el("button","card");card.type="button";
+      const who=el("span","who");who.append(p.name||p.handle||p.key);
+      if(p.handle)who.append(el("span","badge","@"+p.handle));card.append(who);
+      if(p.headline)card.append(el("span","co",p.headline));
+      if(p.lastQuote)card.append(el("span","quote",`"${p.lastQuote}"`));
+      const m=el("span","meta");
+      m.append(el("span",null,TIER_NAME[p.tier]||p.tier),el("span",null,sort==="followers"&&Number.isFinite(p.followers)?p.followers.toLocaleString()+" followers":sort==="engaged"?engaged(p)+(engaged(p)===1?" time":" times"):"Influence "+p.influence),el("span",null,(VERB[p.lastType]||"")+" "+ago(p.lastEngaged)));
+      card.append(m);card.onclick=()=>show(p);col.append(card);});
+    if(items.length>CAP)col.append(el("div","more",`and ${items.length-CAP} more. Search to find someone.`));
+    if(!items.length)col.append(el("div","empty",q?"No match":"Nobody here yet"));
+    b.append(col);});
+}
+filters("tiers",TIERS,()=>tier,v=>{tier=v;});
+filters("sorts",SORTS,()=>sort,v=>{sort=v;});
+document.getElementById("csv").addEventListener("click",csv);
+document.getElementById("q").addEventListener("input",e=>{q=e.target.value.trim().toLowerCase();draw();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")document.getElementById("detail").hidden=true;});
+const load=(file)=>fetch(file,{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();});
+const shown=(d,example)=>{
+  people=d.supporters||[];
+  document.getElementById("example").hidden=!example;
+  const when=d.updated?new Intl.DateTimeFormat(undefined,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(d.updated)):"";
+  document.getElementById("updated").textContent=example?"Example":`${people.length} people, updated ${when}`;draw();
+};
+load("supporters.json").then(d=>shown(d,false)).catch(()=>load("EXAMPLE-supporters.json").then(d=>shown(d,true))).catch(()=>{
+  document.getElementById("updated").textContent="";
+  document.getElementById("board").append(el("div","err","Nobody yet. Run the Daily supporters pull once, or ask the Launch Desk to read your X now."));
+});
+</script>
+</body>
+</html>
