@@ -1,0 +1,23 @@
+id: find-jobs
+name: Find jobs
+enabled: true
+schedule: 30 7 * * 1-5
+adapterConfig:
+  effort: medium
+ownerAgent: job-coach
+agentSlug: job-coach
+timeout: 1800
+prompt: |-
+  Find new openings that fit what they asked for. Your persona holds the rules: you find and list, they pick. You never save a job, apply, fill a form or message anyone in this run.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node hunt/hunt.mjs show and node hunt/hunt.mjs sources. In that same call, run node hunt/progress.mjs start.
+  2. If show's search.prefs is null, push 'They have not said what jobs to look for yet, so nothing was searched.', run node hunt/progress.mjs done, and stop. If search.room is 0, push that this week's number of matches is reached, run done, and stop.
+  3. Search the open web yourself for posts open now that fit search.prefs: the roles, the places (or remote when remote is true), the level, and the salary when the post names one. Company career pages and public job boards. Leave out the companies in skip.
+  4. If Cabinet's browser is open and signed in to LinkedIn, search LinkedIn Jobs there the same way. Only read: never press Apply or Easy Apply, never fill a form, never message or follow anyone. Prefer the company's own post link when the LinkedIn post names one.
+  5. If Gmail or Outlook is connected, read the job alert emails of the last seven days (LinkedIn, Indeed, Glassdoor and the like) and take the openings in them.
+  6. Leave out every link in search.known. Open each post you keep and read what it asks for. Keep at most search.room, the ones whose asks their CV shows best.
+  7. Write them in hunt/data/.work/matches.json as { "matches": [{ "id": "m-<company>-<word>", "company", "title", "city", "link", "source": "web" | "linkedin" | "alert", "lines": [the CV line ids that show what the post asks for], "gaps": how many of its asks no line shows, "why": one plain sentence in the post's words about what it asks for that their CV shows, with no line ids }] }. Keep "city" to the place in a few words and run node hunt/hunt.mjs matches @hunt/data/.work/matches.json. If it refuses, fix what it names and run it again.
+  After each search, in the same call, push one plain line for what it found with node hunt/progress.mjs push 'line' (single quotes), even when it found nothing.
+  8. Last, run node hunt/progress.mjs done.
+  Finish in one or two sentences: how many openings you added and where from, and any search you could not do (LinkedIn not signed in, mail not connected).
+createdAt: '2026-12-03T00:00:00.000Z'
+updatedAt: '2026-12-03T00:00:00.000Z'
