@@ -7,11 +7,11 @@
 //   GET  /ping
 //   GET  /ledger                      data/sales.json as it is, for a file past Cabinet's 2 MiB small-file reader
 //   routes/pipeline.mjs  /own /example /leave-example /stage /next /check /sell-next /targets /import /deal
-//   routes/replies.mjs   /draft /asked /note /snooze /not-lead /answered (a WhatsApp reply the person copied and sent)
-//   routes/quotes.mjs    /quote /quote-edit /quote-status /quote-remove /price /price-remove /billing /quote-billed
+//   routes/replies.mjs   /draft /asked /unask /note /call /handled /snooze /not-lead /answered (a WhatsApp reply the person copied and sent)
+//   routes/quotes.mjs    /quote /quote-edit /quote-extend /quote-status /quote-remove /price /price-remove /billing /quote-billed
 //   routes/playbook.mjs  /play
 //   routes/desk.mjs      /forecast /deal-edit /person /contact /followup /update /recap /brief /enroll /sequence
-// Agent commands live in the same files: waiting, quiet (Replies); prices, price, quote, quote-sent, quote-accepted,
+// Agent commands live in the same files: prepare, waiting, quiet (Replies); prices, price, quote, quote-sent, quote-accepted,
 // bill <quote-id> (Quotes); play, play used <list> <id> (Playbook). `node desk/desk.mjs help` lists them all.
 // A route gets { b, person, now, at, cur } and returns { next, message, extra } to save, or { error, code } to refuse.
 import http from "node:http";

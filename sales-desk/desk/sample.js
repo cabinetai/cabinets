@@ -82,7 +82,7 @@ window.SALES_SAMPLE = {
           "amount": 61200
         }
       ],
-      "next": "Their Worthington branch lease renews in spring. Ask Ana about phone booths for it."
+      "next": "Their Worthington branch lease renews next year. Ask Ana about phone booths for it."
     },
     {
       "id": "brightwater-dental-group",
@@ -1392,8 +1392,9 @@ window.SALES_SAMPLE = {
         }
       ],
       "draft": {
-        "body": "Hi Ana,\n\nYes. The benching ships 6 weeks from order, so an order by December 12 puts it on your floor by January 23, with install the week of January 26. That leaves two weeks before your February 9 move.\n\nI'll send the install plan with the quote today.\n\nBest,\nDana",
-        "subject": "Re: Dublin layout"
+        "body": "Hi Ana,\n\nYes. The benching ships six weeks from order, and we install within five working days of delivery. If the order goes in within the next two weeks, everything is in place before you move.\n\nI'll send the install plan with the quote today.\n\nBest,\nDana",
+        "subject": "Re: Dublin layout",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1411,6 +1412,10 @@ window.SALES_SAMPLE = {
         "by": "them",
         "via": "whatsapp",
         "quote": "Hi, we're opening a third office in Westerville."
+      },
+      "draft": {
+        "body": "Hi Kevin, thanks for writing, and congratulations on the third office. I can come and measure the reception this week. Which day suits you, and is there a floor plan or a lease drawing I can see first?",
+        "at": "2026-11-25T09:44:00+02:00"
       }
     },
     {
@@ -1453,7 +1458,18 @@ window.SALES_SAMPLE = {
           "text": "Partners meeting decides",
           "done": false
         }
-      ]
+      ],
+      "prep": {
+        "why": "No answer since the quote went out. The partners decide together.",
+        "talk": [
+          "Ask when the partners meet and whether they have the quote in front of them.",
+          "Robert Hale wants leather chairs. They are in the quote, 12 at $1,150.",
+          "Removal of the old furniture is included, 36 pieces.",
+          "Offer to walk the partners through it for 15 minutes."
+        ],
+        "next": "Call Claire after the partners meet",
+        "at": "2026-11-25T07:31:00+02:00"
+      }
     },
     {
       "id": "northgate-training-room",
@@ -1479,6 +1495,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-17T23:39:00+02:00",
         "replied": "2026-11-18T01:09:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Hector,\n\nGlad the flip-top tables worked for your team. I'm checking what we can do on school pricing and will come back to you with one number for the whole room.\n\nOur training tables are $720 each and the stacking chairs $165 each, before any discount. Is 60 chairs still the right count?\n\nBest,\nDana",
+        "subject": "Re: Training room",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1504,6 +1525,10 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-11T23:39:00+02:00",
         "replied": "2026-11-12T00:27:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Mia, great news about the budget. I'm confirming the booth delivery date with the maker today and will tell you here whether three weeks works. If it doesn't, we can put lounge chairs in first so your team has a quiet corner.",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1518,6 +1543,16 @@ window.SALES_SAMPLE = {
       "next": {
         "step": "First call with Paul",
         "on": "2026-11-26"
+      },
+      "prep": {
+        "talk": [
+          "Ask how many people sit at the nurse station on each shift.",
+          "Ask what they complain about in the chairs they have now.",
+          "Ask who signs off on the budget, and when they meet.",
+          "Offer a showroom visit: every chair there can be tried."
+        ],
+        "next": "Send Paul two chair options",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1543,6 +1578,16 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-09T23:39:00+02:00",
         "replied": "2026-11-10T03:39:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Rita,\n\nHere is the revised layout. The dispatch desks now face the dock window, and the files stay on the back wall so the windows are free.\n\nIs there anything you'd move before I price it?\n\nBest,\nDana",
+        "subject": "Re: Office refresh",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "prep": {
+        "why": "Rita has the first layout. The new one turns the dispatch desks to the dock window.",
+        "next": "Call Rita about the layout",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1568,6 +1613,16 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-04T23:39:00+02:00",
         "replied": "2026-11-05T01:39:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Greg,\n\nYou mentioned you'd decide by the end of the week. Is there a question about the table or the chairs I can answer before you do?\n\nI'm still holding the install slot.\n\nBest,\nDana",
+        "subject": "Re: Quote: conference room",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "prep": {
+        "why": "Greg said he would decide by the end of last week.",
+        "next": "Call Greg about the quote",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1589,6 +1644,16 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-31T23:39:00+02:00",
         "replied": "2026-11-01T05:39:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Nora,\n\nIs there any news on the lease for the second floor? I can price the 36 height-adjustable desks with chairs now, so the numbers are ready the day you sign.\n\nBest,\nDana",
+        "subject": "Re: Second floor",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "prep": {
+        "why": "Nora is waiting on the lease for the second floor.",
+        "next": "Ask Nora about the lease",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1720,6 +1785,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-17T23:39:00+02:00",
         "replied": "2026-11-18T05:39:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Ana,\n\nThe quote covers the whole job, with delivery and installation. When is your budget meeting? I can walk you through the numbers before it.\n\nBest,\nJamal",
+        "subject": "Re: Open plan workstations, two floors",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1745,6 +1815,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-13T23:39:00+02:00",
         "replied": "2026-11-14T07:15:00+02:00"
+      },
+      "prep": {
+        "why": "They wanted to see finishes in the showroom first.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Kevin,\n\nOur showroom on West Fifth Avenue is open weekdays 8 to 5. Which day would suit you and your team to come and see the finishes?\n\nBest,\nJamal",
+        "subject": "Re: Open plan workstations",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1766,6 +1845,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-02T23:39:00+02:00",
         "replied": "2026-11-03T06:33:00+02:00"
+      },
+      "prep": {
+        "why": "No answer to our last message.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Claire,\n\nIs there anything about the height-adjustable desks I can answer before you decide?\n\nBest,\nJamal",
+        "subject": "Re: Height-adjustable desks",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1792,6 +1880,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-13T23:39:00+02:00",
         "replied": "2026-11-14T03:57:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Mia,\n\nInstallation is its own line, $175 per workstation, so you can see exactly what it costs. It covers delivery, setting everything up and taking the packaging away.\n\nBest,\nJamal",
+        "subject": "Re: Phone booths and lounge",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1817,6 +1910,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-16T00:39:00+02:00",
         "replied": "2026-10-16T05:51:00+02:00"
+      },
+      "prep": {
+        "why": "They wanted to see finishes in the showroom first.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Rita,\n\nOur showroom on West Fifth Avenue is open weekdays 8 to 5. Which day would suit you and your team to come and see the finishes?\n\nBest,\nJamal",
+        "subject": "Re: Private offices",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1843,6 +1945,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-29T23:39:00+02:00",
         "replied": "2026-10-30T03:21:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Greg,\n\nYes. We remove and recycle old furniture for $65 per piece. How many pieces are there? I will add it to your quote.\n\nBest,\nJamal",
+        "subject": "Re: Open plan workstations",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1955,6 +2062,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-01T23:39:00+02:00",
         "replied": "2026-11-02T05:15:00+02:00"
+      },
+      "prep": {
+        "why": "They wanted to see finishes in the showroom first.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Brian,\n\nOur showroom on West Fifth Avenue is open weekdays 8 to 5. Which day would suit you and your team to come and see the finishes?\n\nBest,\nPriya",
+        "subject": "Re: Private offices",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -1981,6 +2097,10 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-20T23:39:00+02:00",
         "replied": "2026-11-21T01:27:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Marcus, the quickest way to choose is to see them: our showroom on West Fifth Avenue is open weekdays 8 to 5. I am checking which finishes are in stock and will send you the list.",
+        "at": "2026-11-25T11:44:00+02:00"
       }
     },
     {
@@ -2007,6 +2127,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-18T23:39:00+02:00",
         "replied": "2026-11-19T04:33:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Owen,\n\nThe quote covers the whole job, with delivery and installation. When is your budget meeting? I can walk you through the numbers before it.\n\nBest,\nPriya",
+        "subject": "Re: Height-adjustable desks",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2032,6 +2157,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-25T00:39:00+02:00",
         "replied": "2026-10-25T02:51:00+02:00"
+      },
+      "prep": {
+        "why": "No answer since the quote went out.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Renee,\n\nI have reworked the layout. Would you like to go through it together on a short call, or shall I send it over first?\n\nBest,\nPriya",
+        "subject": "Re: Height-adjustable desks",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2058,6 +2192,10 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-30T23:39:00+02:00",
         "replied": "2026-10-31T08:39:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Victor, yes. To price it properly I need the number of seats and a floor plan or lease drawing. When is your budget meeting?",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2083,6 +2221,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-08T23:39:00+02:00",
         "replied": "2026-11-09T00:45:00+02:00"
+      },
+      "prep": {
+        "why": "No answer since the quote went out.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Hannah,\n\nI have the finish samples ready to send. Which address should they go to, and who should I put on the box?\n\nBest,\nPriya",
+        "subject": "Re: Private offices",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2109,6 +2256,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-31T23:39:00+02:00",
         "replied": "2026-11-01T05:45:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Carlos,\n\nYes. To price it properly I need the number of seats and a floor plan or lease drawing. When is your budget meeting?\n\nBest,\nPriya",
+        "subject": "Re: Reception area",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2135,6 +2287,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-20T00:39:00+02:00",
         "replied": "2026-10-20T09:33:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Frank,\n\nThanks for telling me early. Most desks and chairs ship within two weeks, and I am checking your items against the new date. If anything is late, we can lend you a set until it arrives.\n\nBest,\nPriya",
+        "subject": "Re: Height-adjustable desks",
+        "at": "2026-11-25T08:44:00+02:00"
       }
     },
     {
@@ -2248,6 +2405,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-28T23:39:00+02:00",
         "replied": "2026-10-29T01:57:00+02:00"
+      },
+      "prep": {
+        "why": "They wanted to see finishes in the showroom first.",
+        "talk": [
+          "Ask what they need to see before they decide.",
+          "Ask who signs off on the budget, and when they meet.",
+          "Offer a showroom visit: everything there can be tried."
+        ],
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2274,6 +2440,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-14T00:39:00+02:00",
         "replied": "2026-10-14T06:27:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Gavin,\n\nInstallation is its own line, $175 per workstation, so you can see exactly what it costs. It covers delivery, setting everything up and taking the packaging away.\n\nBest,\nTom",
+        "subject": "Re: Reception area",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2299,6 +2470,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-15T00:39:00+02:00",
         "replied": "2026-10-15T04:15:00+02:00"
+      },
+      "prep": {
+        "why": "No answer since the quote went out.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Lena,\n\nOur showroom on West Fifth Avenue is open weekdays 8 to 5. Which day would suit you and your team to come and see the finishes?\n\nBest,\nTom",
+        "subject": "Re: Open plan workstations",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2324,6 +2504,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-07T23:39:00+02:00",
         "replied": "2026-11-08T00:09:00+02:00"
+      },
+      "prep": {
+        "why": "The decision sits with the CFO, and there is no answer yet.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Amy,\n\nI have the finish samples ready to send. Which address should they go to, and who should I put on the box?\n\nBest,\nTom",
+        "subject": "Re: Height-adjustable desks",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2345,6 +2534,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-28T23:39:00+02:00",
         "replied": "2026-10-29T01:21:00+02:00"
+      },
+      "prep": {
+        "why": "No answer since the quote went out.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Sofia,\n\nIs there anything in the quote for the conference rooms you would like changed? I can walk you through it whenever it suits.\n\nBest,\nTom",
+        "subject": "Re: Conference rooms",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2370,6 +2568,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-10T23:39:00+02:00",
         "replied": "2026-11-11T06:39:00+02:00"
+      },
+      "prep": {
+        "why": "They wanted to see finishes in the showroom first.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Ana,\n\nOur showroom on West Fifth Avenue is open weekdays 8 to 5. Which day would suit you and your team to come and see the finishes?\n\nBest,\nTom",
+        "subject": "Re: Open plan workstations",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2396,6 +2603,10 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-28T23:39:00+02:00",
         "replied": "2026-10-29T02:21:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Kevin, yes, I can come next week. Which day suits you? A floor plan before the visit helps, if you have one.",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2510,6 +2721,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-26T23:39:00+02:00",
         "replied": "2026-10-27T08:57:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Greg,\n\nThe quickest way to choose is to see them: our showroom on West Fifth Avenue is open weekdays 8 to 5. I am checking which finishes are in stock and will send you the list.\n\nBest,\nRachel",
+        "subject": "Re: Phone booths and lounge",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2535,6 +2751,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-11T23:39:00+02:00",
         "replied": "2026-11-12T05:33:00+02:00"
+      },
+      "prep": {
+        "why": "No answer since the quote went out.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Nora,\n\nOur showroom on West Fifth Avenue is open weekdays 8 to 5. Which day would suit you and your team to come and see the finishes?\n\nBest,\nRachel",
+        "subject": "Re: Private offices",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2561,6 +2786,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-18T00:39:00+02:00",
         "replied": "2026-10-18T09:03:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Lauren,\n\nOf course. Our showroom on West Fifth Avenue is open weekdays 8 to 5, and every chair there can be tried. Which day suits you?\n\nBest,\nRachel",
+        "subject": "Re: Workstations for the operations team",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2586,6 +2816,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-04T23:39:00+02:00",
         "replied": "2026-11-05T02:51:00+02:00"
+      },
+      "prep": {
+        "why": "No answer to our last message.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Tasha,\n\nHow many people will sit in the space on day one, and how many in two years? With both numbers I can finish the plan.\n\nBest,\nRachel",
+        "subject": "Re: Workstations for the operations team",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2611,6 +2850,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-12T23:39:00+02:00",
         "replied": "2026-11-13T01:21:00+02:00"
+      },
+      "prep": {
+        "why": "No answer to our last message.",
+        "talk": [
+          "Ask what they need to see before they decide.",
+          "Ask who signs off on the budget, and when they meet.",
+          "Offer a showroom visit: everything there can be tried."
+        ],
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2636,6 +2884,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-19T23:39:00+02:00",
         "replied": "2026-11-20T07:03:00+02:00"
+      },
+      "prep": {
+        "why": "They wanted to see finishes in the showroom first.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Marcus,\n\nOur showroom on West Fifth Avenue is open weekdays 8 to 5. Which day would suit you and your team to come and see the finishes?\n\nBest,\nRachel",
+        "subject": "Re: Training room",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2657,6 +2914,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-07T23:39:00+02:00",
         "replied": "2026-11-08T01:03:00+02:00"
+      },
+      "prep": {
+        "why": "No answer since the quote went out.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Owen,\n\nIs there anything in the quote for the open plan workstations you would like changed? I can walk you through it whenever it suits.\n\nBest,\nRachel",
+        "subject": "Re: Open plan workstations",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2770,6 +3036,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-12T23:39:00+02:00",
         "replied": "2026-11-13T07:09:00+02:00"
+      },
+      "prep": {
+        "why": "No answer to our last message.",
+        "talk": [
+          "Ask what they need to see before they decide.",
+          "Ask who signs off on the budget, and when they meet.",
+          "Offer a showroom visit: everything there can be tried."
+        ],
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2786,7 +3061,7 @@ window.SALES_SAMPLE = {
         "on": "2026-11-24T15:39:00+02:00",
         "by": "them",
         "via": "gmail",
-        "quote": "We need this before the end of the year.",
+        "quote": "We need this within the next month.",
         "subject": "Re: Phone booths and lounge"
       },
       "first": {
@@ -2813,6 +3088,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-10T23:39:00+02:00",
         "replied": "2026-11-11T08:21:00+02:00"
+      },
+      "prep": {
+        "why": "No answer to our last message.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Raj,\n\nIs there anything about the open plan workstations I can answer before you decide?\n\nBest,\nLuis",
+        "subject": "Re: Open plan workstations",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2835,6 +3119,11 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-28T23:39:00+02:00",
         "replied": "2026-10-29T08:33:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Andre,\n\nThanks for telling me early. Most desks and chairs ship within two weeks, and I am checking your items against the new date. If anything is late, we can lend you a set until it arrives.\n\nBest,\nLuis",
+        "subject": "Re: Workstations for the operations team",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2860,6 +3149,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-10-15T00:39:00+02:00",
         "replied": "2026-10-15T06:21:00+02:00"
+      },
+      "prep": {
+        "why": "No answer to our last message.",
+        "at": "2026-11-25T07:31:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Colin,\n\nHow did the budget meeting go? If a number needs to move, tell me which one and I will look at the options.\n\nBest,\nLuis",
+        "subject": "Re: Open plan workstations",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2885,6 +3183,15 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-16T23:39:00+02:00",
         "replied": "2026-11-17T01:03:00+02:00"
+      },
+      "prep": {
+        "why": "No answer to our last message.",
+        "talk": [
+          "Ask what they need to see before they decide.",
+          "Ask who signs off on the budget, and when they meet.",
+          "Offer a showroom visit: everything there can be tried."
+        ],
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -2911,6 +3218,10 @@ window.SALES_SAMPLE = {
       "first": {
         "on": "2026-11-14T23:39:00+02:00",
         "replied": "2026-11-15T08:15:00+02:00"
+      },
+      "draft": {
+        "body": "Hi Lena, of course. Our showroom on West Fifth Avenue is open weekdays 8 to 5, and every chair there can be tried. Which day suits you?",
+        "at": "2026-11-25T07:31:00+02:00"
       }
     },
     {
@@ -3301,7 +3612,7 @@ window.SALES_SAMPLE = {
       "by": "them",
       "who": "Nora Fitzgerald",
       "subject": "Second floor",
-      "text": "We're opening our second floor in January. Hot desks for about 50 members."
+      "text": "We're opening our second floor soon. Hot desks for about 50 members."
     },
     {
       "id": "hawthorne-middle-school-office-63",
@@ -3603,7 +3914,7 @@ window.SALES_SAMPLE = {
       "by": "them",
       "who": "Ana Reyes",
       "subject": "New Dublin office",
-      "text": "We're moving 40 people to our new Dublin office in February and want to talk about workstations."
+      "text": "We're moving 40 people to our new Dublin office this winter and want to talk about workstations."
     },
     {
       "id": "linden-physical-therapy-office-77",
@@ -4237,7 +4548,7 @@ window.SALES_SAMPLE = {
       "by": "them",
       "who": "Greg Lawson",
       "subject": "Re: Quote: conference room",
-      "text": "Thanks. We'll decide by Friday."
+      "text": "Thanks. We'll decide by the end of the week."
     },
     {
       "id": "prairie-wind-energy-desk-69",
@@ -4672,7 +4983,7 @@ window.SALES_SAMPLE = {
       "by": "them",
       "who": "Ana Reyes",
       "subject": "Re: Dublin layout",
-      "text": "Can you confirm lead times for 40 benching seats? We need everything installed before our February 9 move."
+      "text": "Can you confirm lead times for 40 benching seats? We need everything installed before we move in ten weeks."
     },
     {
       "id": "harlan-engineering-bench-36",
@@ -4702,7 +5013,7 @@ window.SALES_SAMPLE = {
       "by": "them",
       "who": "Wendy Reed",
       "subject": "Re: Phone booths and lounge",
-      "text": "We need this before the end of the year. Is that possible?"
+      "text": "We need this within the next month. Is that possible?"
     },
     {
       "id": "northgate-training-room-12",
@@ -4712,7 +5023,7 @@ window.SALES_SAMPLE = {
       "by": "them",
       "who": "Hector Alvarez",
       "subject": "Re: Training room",
-      "text": "We liked the flip-top tables. Is there a school discount if we order before winter break?"
+      "text": "We liked the flip-top tables. Is there a school discount if we order this month?"
     },
     {
       "id": "kinsley-home-health-lounge-128",
@@ -4761,7 +5072,7 @@ window.SALES_SAMPLE = {
       "via": "whatsapp",
       "by": "them",
       "who": "Mia Chen",
-      "text": "The board approved the budget. Can we get delivery before December 18?"
+      "text": "The board approved the budget. Can we get delivery within three weeks?"
     },
     {
       "id": "clearwater-staffing-desk-85",
@@ -4789,7 +5100,7 @@ window.SALES_SAMPLE = {
       "via": "call",
       "by": "you",
       "who": "Dana Whitfield",
-      "text": "Walked the old library with Hector. Room fits 10 flip-top tables and 60 chairs. They want it ready for the January in-service day. Asked about a school discount.",
+      "text": "Walked the old library with Hector. Room fits 10 flip-top tables and 60 chairs. They want it ready for the next teacher training day. Asked about a school discount.",
       "meeting": "mtg-northgate-walk"
     },
     {
@@ -5076,7 +5387,7 @@ window.SALES_SAMPLE = {
       "id": "q-1004",
       "number": "Q-1004",
       "deal": "ohio-valley-conference",
-      "on": "2026-11-19",
+      "on": "2026-11-11",
       "status": "sent",
       "lines": [
         {
@@ -5102,7 +5413,7 @@ window.SALES_SAMPLE = {
         }
       ],
       "total": 11395,
-      "sent": "2026-11-19",
+      "sent": "2026-11-11",
       "text": "Hi Greg,\n\nHere is quote Q-1004 for Ohio Valley Title:\n\n- Conference table, 10 ft: 1 x $3,900 each = $3,900\n- Conference chair: 12 x $610 each = $7,320\n- Delivery and installation: 1 x $175 per workstation = $175\n\nTotal: $11,395\n\nLarkfield Office Interiors"
     },
     {
@@ -6568,7 +6879,7 @@ window.SALES_SAMPLE = {
             "role": "Will use the space"
           }
         ],
-        "notes": "Move date February 9 is fixed. Monitor arms on every seat."
+        "notes": "The move date is fixed, ten weeks out. Monitor arms on every seat."
       },
       "meridian-floor-4": {
         "forecast": "best",
@@ -6608,9 +6919,9 @@ window.SALES_SAMPLE = {
     },
     "meetings": {
       "mtg-northgate-walk": {
-        "notes": "The room is 28 x 34. 15 flip-top tables fit. The hall needs 80 chairs, not 60. The board meets on December 3 and wants to decide then. Lisa Tran, the principal, signs off.",
+        "notes": "The room is 28 x 34. 15 flip-top tables fit. The hall needs 80 chairs, not 60. The board meets next week and wants to decide then. Lisa Tran, the principal, signs off.",
         "recap": {
-          "summary": "Hector walked the training room and the hall. The room takes 15 flip-top tables. The hall needs 80 chairs, 20 more than first asked. The board decides on December 3, and the principal, Lisa Tran, signs off.",
+          "summary": "Hector walked the training room and the hall. The room takes 15 flip-top tables. The hall needs 80 chairs, 20 more than first asked. The board decides next week, and the principal, Lisa Tran, signs off.",
           "actions": [
             {
               "text": "Send the quote with school pricing",
@@ -6627,7 +6938,7 @@ window.SALES_SAMPLE = {
       },
       "mtg-lakeshore-plan": {
         "questions": [
-          "Is the February 9 move date fixed?",
+          "Is the move date still ten weeks out?",
           "Does Doug need anything beyond the quote to sign?",
           "Footrests are not in the price list: does Ana still want them?"
         ],
@@ -6676,7 +6987,7 @@ window.SALES_SAMPLE = {
         "deal": "northgate-training-room",
         "field": "close",
         "to": "2026-12-03",
-        "why": "\"The board meets on December 3 and wants to decide then.\"",
+        "why": "\"The board meets next week and wants to decide then.\"",
         "src": "Notes from the site walk",
         "meeting": "mtg-northgate-walk"
       },

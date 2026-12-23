@@ -96,6 +96,7 @@ export const commands = {
       if (kept.length) print("Kept what a person changed by hand:\n  - " + kept.join("\n  - "));
       const need = C.waiting(d, { now }).filter((w) => !w.deal.draft).map((w) => w.deal.id);
       if (need.length) print("Still need a drafted reply: " + need.join(", "));
+      const more = C.toPrepare(d, { now }).length; if (more) print(`${more} deals on Today still have something to prepare: run node desk/desk.mjs prepare`);
     },
   },
   import: { help: "import <csv>   add the rows of a CSV in this cabinet as leads", run: (a, { now, save }) => save(importFile(a.join(" "), now)) },

@@ -14,10 +14,12 @@ const SHAPES = `What Sales holds (desk/data/sales.json; never edit it directly):
   deals:     [{ id, customer, contact, title, value, stage: "new|talking|quoted|won|lost", owner: "<team id>", created, close: "expected close day",
                next: { step, on }, last: { on: "<ISO time>", by: "them|you", via: "gmail|whatsapp|call|meeting", quote: "their key sentence, 30 words at most", subject, file },
                first: { on, replied }, lost: { reason: "price|competitor|no-decision|timing|other", note }, closed, checklist: [{ id, text, done }], draft: { subject, body },
-               set by the page, keep as they are: snoozed: "YYYY-MM-DD" (off Replies until then), answered: { at, via: "whatsapp" } (copied and sent by the person) }]
+               prep: { why: "one line: why it does not move", talk: ["up to 5 points for a call, 160 letters each"], next: "a next step to suggest" },
+               set by the page, keep as they are: snoozed: "YYYY-MM-DD" (off Replies until then), answered: { at, via: "whatsapp" } (copied and sent by the person),
+               handled: { at } (the person answered another way) }]
   timeline:  [{ id, deal, on: "<ISO time>", via, by: "them|you", who, subject, text, meeting, file }]
   meetings:  [{ id, deal, rep, on, end, title, with, where, file }]   (from the calendar)
-  via is the channel (gmail = an email). file: the name of the file in incoming/ a record was read from; leave it out
+  via is the channel (gmail = an email). app: "outlook", on a last or a timeline entry, for an email read through Outlook. file: the name of the file in incoming/ a record was read from; leave it out
   only for what you read through a connection. The page says "From a file you added, <file>" or names the service.
   more:      what the page added in 0.3.1 (forecast, proposed updates, meeting recaps, sequences): only through its
              commands (propose, forecast, recap, meeting-brief, sequence, enroll, sequence-step, person, deal-edit, followup).

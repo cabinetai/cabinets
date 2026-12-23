@@ -6,7 +6,10 @@
 //   POST /not-lead  { deal }                       not a lead: the deal closes as Lost, reason "other", note "Not a lead"
 //   POST /answered  { deal, body }                 the person copied the reply and sent it on WhatsApp themselves
 //                                                  (Cabinet cannot send to WhatsApp): a timeline entry, and "answered on WhatsApp"
-import { C, setDraft, addNote, setStage, answerWhatsApp, dayOf } from "../lib.mjs";
+//   POST /call      { deal, text, answered?, step, on }   a call: what was said and the next step (answered false: no answer)
+//   POST /handled   { deal }                       answered another way: nobody waits until the customer writes again
+//   POST /unask     { deal }                       take back a reply that waits in the chat; it is a draft again
+import { C, setDraft, addNote, setStage, answerWhatsApp, logCall, setHandled, unask, dayOf } from "../lib.mjs";
 
 const SNOOZE_DAYS = 60;
 const who = (cur, x) => C.plain(x.contact || (C.customer(cur, x.customer) || {}).company || x.id);
@@ -26,6 +29,9 @@ export const routes = {
   "/draft": ({ b, cur, at }) => setDraft(cur, b.deal, b.body, at, false),
   "/asked": ({ b, cur, at }) => setDraft(cur, b.deal, b.body, at, true),
   "/note": ({ b, cur, at, person }) => addNote(cur, b.deal, b.text, at, b.meeting || null, person.name),
+  "/call": ({ b, cur, at, person }) => logCall(cur, b.deal, b, at, person.name),
+  "/handled": ({ b, cur, at }) => setHandled(cur, b.deal, at),
+  "/unask": ({ b, cur }) => unask(cur, b.deal),
   "/answered": ({ b, cur, at, person }) => answerWhatsApp(cur, b.deal, b.body, at, person.name),
   "/snooze": ({ b, cur, now }) => snooze(cur, b.deal, b.until, dayOf(now.getTime())),
   "/not-lead": ({ b, cur, at }) => {
@@ -38,6 +44,14 @@ export const routes = {
 };
 
 export const commands = {
+  prepare: {
+    help: "prepare [rep-id]   what Today shows that still has nothing prepared: deal | customer | the job | what to save for it",
+    run: (a, { cur, now, fail, print }) => {
+      if (!cur) fail("Sales is empty");
+      const list = C.toPrepare(cur, { now, rep: a[0] || null });
+      print(list.length ? list.map((p) => `${p.deal.id} | ${C.plain((C.customer(cur, p.deal.customer) || {}).company)} | ${p.job} | NEEDS ${p.need.join(" and ")}`).join("\n") : "Everything on Today is prepared.");
+    },
+  },
   waiting: {
     help: "waiting [rep-id]   who waits for a reply, longest first, and whether their reply is drafted",
     run: (a, { cur, now, fail, print }) => {

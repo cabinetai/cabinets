@@ -2,6 +2,7 @@
 //   POST /quote         { deal, lines: [{ item, qty }] }   a draft quote from the price list; the helper adds it up
 //   POST /quote-edit    { id, lines: [{ item, qty }] }     new lines for a draft that has not gone to the chat
 //   POST /quote-status  { id, status: asked|draft|sent|accepted, on? }   asked: it went to the chat for approval
+//   POST /quote-extend  { id, until }                    a sent quote is good until a later day
 //   POST /quote-remove  { id }                           delete a draft
 //   POST /price         { item, price, unit?, sku? }     add a price to the list, or change it
 //   POST /price-remove  { item }
@@ -9,7 +10,7 @@
 //   POST /quote-billed  { id }                           an accepted quote went to the Sales Assistant to bill in Money Drawer
 import fs from "node:fs";
 import path from "node:path";
-import { C, root, dataDir, addQuote, setQuote, removeQuote, setPrice, removePrice } from "../lib.mjs";
+import { C, root, dataDir, addQuote, setQuote, extendQuote, removeQuote, setPrice, removePrice } from "../lib.mjs";
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const find = (cur, id) => ((cur && cur.quotes) || []).find((q) => q.id === id);
@@ -64,6 +65,7 @@ export const routes = {
   "/quote": ({ b, cur, at }) => addQuote(cur, b.deal, Array.isArray(b.lines) ? b.lines : [], at),
   "/quote-edit": ({ b, cur, at }) => (cur ? editQuote(cur, b.id, Array.isArray(b.lines) ? b.lines : [], at) : { error: "There is nothing in Sales yet.", code: 409 }),
   "/quote-status": ({ b, cur, at }) => setQuote(cur, b.id, b.status, b.on, at),
+  "/quote-extend": ({ b, cur, at }) => extendQuote(cur, b.id, b.until, at),
   "/quote-remove": ({ b, cur }) => removeQuote(cur, b.id),
   "/price": ({ b, cur }) => (cur ? setPrice(cur, b.item, b.price, b.unit, b.sku) : { error: "There is nothing in Sales yet.", code: 409 }),
   "/price-remove": ({ b, cur }) => removePrice(cur, b.item),

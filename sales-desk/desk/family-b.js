@@ -30,6 +30,10 @@
     var DATA = t.dataFile || "data/latest.json", READING = t.readingFile || "data/reading.json", LAST_TRY = t.lastTryFile || "data/last-try.json";
     var CONNECT = t.connect || [], NEEDS = t.needs || [], NAMES = t.names || {}, TABS = t.tabs || [];
     var ASK_FORM = t.askForm || "tell", ASK_INPUT = t.askInput || "tellText";
+    // ownOnlyWithData(l): true when the saved data holds a record of the person's own. A template that passes it keeps
+    // the example after a run (or a connection) until its data holds such a record, says when the last run found
+    // nothing, and offers its own page by hand. Without it, a template switches as it always has.
+    var KEEP = typeof t.ownOnlyWithData === "function";
     var defaults = { sample: true, exampleData: false, ownView: false, updated: null, lastTry: null, loaded: false, conns: null, jobs: [],
       running: false, runErr: "", sawRun: false, runFrom: 0, readFloor: 0, reading: null, readShown: 0, readStartedAt: null, sawReading: false };
     Object.keys(defaults).forEach(function (k) { if (!(k in S)) S[k] = defaults[k]; });
@@ -66,16 +70,17 @@
     function toConnect() { return S.conns ? CONNECT.filter(function (g) { return !!chip(g); }) : []; }
     function canConnect() { return role() !== "viewer" && (S.conns || []).some(function (c) { return c && c.canConnect; }); }
     /** Cabinet reports connections often; keep the list and redraw only when a declared one really changed. */
-    function connKey(l) { return JSON.stringify((l || []).filter(function (c) { return c && CONNECT.some(function (g) { return g.ids.indexOf(c.id) >= 0; }); })
+    function connKey(l) { return JSON.stringify((l || []).filter(function (c) { return c && t.add || c && CONNECT.some(function (g) { return g.ids.indexOf(c.id) >= 0; }); })
       .map(function (c) { return [c.id, c.state, !!c.canConnect, c.name || "", c.logo || "", !!c.problem]; })); }
     function setConns(l) {
       if (!Array.isArray(l)) return false;
       var changed = !S.conns || connKey(l) !== connKey(S.conns);
       S.conns = l;
-      if (!S.ownView && CONNECT.length && CONNECT.every(groupOn)) {
+      if (!KEEP && !S.ownView && CONNECT.length && CONNECT.every(groupOn)) {
         goOwn();
         reload();
       } else if (changed) render();
+      if (changed && t.add) t.add().paint();
       return changed;
     }
     /** A box's empty line: what fills it, or, while its entry is not connected, that it needs connecting. */
@@ -196,18 +201,24 @@
     function paintStrip() {
       var ex = example() ? (t.exampleName ? t.exampleName() : "") : "", left = "";
       if (ex) left += '<p class="st-ex"><span class="tag-example">Example</span><span><b>' + esc(ex) + "</b>, " + esc(t.exampleWords || "a made-up business.") + "</span></p>";
-      var todo = toConnect();
+      if (ex && KEEP && cab()) { var none = foundNothing();
+        left += '<p class="st-owner">' + (none ? esc(none) + " " : "") + '<button type="button" class="cchip" data-act="own-view">' + esc(t.ownWords || "Show my own page") + "</button></p>"; }
+      // t.add (opt-in, family-add.js): "Add a connection" after the Connect chips, or alone beside the Example label.
+      // t.noChips: the template offers its own entries elsewhere.
+      var todo = t.noChips ? [] : toConnect(), add = t.add ? t.add().button() : "";
       if (todo.length && canConnect()) left += '<div class="st-chips">' + todo.map(function (g) { var c = chip(g), img = logoImg(conn(c.id)), label = c.words;
         // On a phone a chip with a logo shows the logo only; its name stays in the label and the tooltip.
-        return '<button type="button" class="cchip' + (img ? " has-logo" : "") + (c.broken ? " broken" : "") + '" data-act="connect" data-id="' + esc(c.id) + '"' + (img ? ' aria-label="' + esc(label) + '" title="' + esc(label) + '"' : "") + ">" + img + '<span class="cl">' + esc(label) + "</span></button>"; }).join("") + "</div>";
+        return '<button type="button" class="cchip' + (img ? " has-logo" : "") + (c.broken ? " broken" : "") + '" data-act="connect" data-id="' + esc(c.id) + '"' + (img ? ' aria-label="' + esc(label) + '" title="' + esc(label) + '"' : "") + ">" + img + '<span class="cl">' + (t.add && !c.broken ? '<span class="cw">Connect </span>' + esc(name(c.id)) : esc(label)) + "</span></button>"; }).join("") + add + "</div>";
+      else if (add && (ex || add.indexOf("broken") > 0)) left += '<div class="st-chips">' + add + "</div>";
       else if (todo.length) left += '<p class="st-owner">Ask the owner to connect what this uses.</p>';
       // Written only when it changes, so a redraw never swaps a button under a press.
       // A broken connection is a problem, not a hint: it shows even after the person hid the bar.
       var broken = todo.some(function (g) { var c = chip(g); return c && c.broken; });
       if (left) left += '<button type="button" class="st-x" data-act="strip-hide" aria-label="Hide this bar" title="Hide this bar"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>';
       if (left !== paintStrip.last) { $("st-main").innerHTML = left; paintStrip.last = left; }
+      var off = !left || (S.stripHidden && !broken); paintStrip.off = off;
       paintRun();
-      $("strip").hidden = !left || (S.stripHidden && !broken);
+      $("strip").hidden = off;
     }
 
     /* ── Update now: runs the main routine in the background, as Gmail for Business does. It never opens a chat. ── */
@@ -215,8 +226,9 @@
     function mainJob() { return (S.jobs || []).filter(function (j) { return j && j.id === t.job; })[0] || null; }
     function paintRun() {
       var upd = !example() && S.updated && !S.running ? when(S.updated) : "";
-      var html = canRun() ? (upd ? '<span class="when">Updated <span class="nw">' + esc(upd) + "</span></span>" : "") +
-        (S.running ? '<button type="button" class="upd" data-act="run" disabled>' + icon("i-refresh", "spinning") + "Updating…</button>" : '<button type="button" class="upd" data-act="run">Update now</button>') : "";
+      // With no strip to hold it, "Add a connection" is a small button beside Update now.
+      var html = (t.add && paintStrip.off ? t.add().button("mini") : "") + (canRun() ? (upd ? '<span class="when">Updated <span class="nw">' + esc(upd) + "</span></span>" : "") +
+        (S.running ? '<button type="button" class="upd" data-act="run" disabled>' + icon("i-refresh", "spinning") + "Updating…</button>" : '<button type="button" class="upd" data-act="run">Update now</button>') : "");
       if (html !== paintRun.last) { $("runbox").innerHTML = html; paintRun.last = html; }
       var line = $("runline"), fail = failure(), last = S.running && !example() ? stillReading() : "";
       if (last) { line.className = "runline"; line.innerHTML = '<i class="pulse-dot" aria-hidden="true"></i><span>Still reading: ' + lineHtml(last) + "</span>"; line.hidden = false; }
@@ -225,6 +237,13 @@
       else if (S.runErr) { line.className = "runline bad"; line.innerHTML = esc(S.runErr) + (canRun() ? ' <button type="button" class="btn" data-act="run">Try again</button>' : ""); line.hidden = false; }
       else if (fail && !example()) { line.className = "runline bad"; line.innerHTML = "<b>" + esc(fail.head) + "</b> " + esc(fail.why) + " " + failButtons(false); line.hidden = false; }
       else { line.hidden = true; line.innerHTML = ""; }
+    }
+    /** While the example shows: the line for a main run that finished and brought nothing of the person's own, or "". */
+    function foundNothing() {
+      var job = mainJob(), r = job && job.lastRun;
+      if (S.running || !r || r.ok === false || !r.at) return "";
+      var w = when(r.at);
+      return (w ? "The update " + (/^\d/.test(w) ? "at " : "") + w : "The last update") + " found nothing of yours yet, so this still shows the example.";
     }
     /** A run that did not work, newer than the data on screen: { head, why }, or null. */
     function failure() {
@@ -283,7 +302,8 @@
         S.running = false; S.sawRun = false;
         // An update that ran with something connected brings the person's own page, even if it found nothing yet.
         // ownAfterAnyRun: any run that did not fail does (a template whose main source needs no connection).
-        if (t.ownAfterAnyRun ? !(job.lastRun && job.lastRun.ok === false) : S.conns && anyOn()) goOwn();
+        // With ownOnlyWithData, only data of the person's own does (load()); a run that found nothing keeps the example.
+        if (!KEEP && (t.ownAfterAnyRun ? !(job.lastRun && job.lastRun.ok === false) : S.conns && anyOn())) goOwn();
         reload();
       }
       render();
@@ -355,9 +375,14 @@
         else if (!has) { if (S.ownView) { S.sample = false; S.exampleData = false; S.updated = null; t.show(null); } else { S.sample = true; t.sample(); } }
         else {
           // Example data is the template's own test (a [DEMO] tag, a flag). Data without it is the person's own, and so is the page from then on.
-          S.sample = false; S.exampleData = !!t.isExample(l); if (!S.exampleData) goOwn();
-          S.updated = S.exampleData ? null : (t.updatedOf ? t.updatedOf(l) : l.updated || l.generatedAt) || null;
-          t.show(S.ownView && S.exampleData ? null : l);
+          S.sample = false; S.exampleData = !!t.isExample(l);
+          // With ownOnlyWithData, a file with nothing of the person's own in it keeps the example until they open their page.
+          if (KEEP && !S.exampleData && !S.ownView && !t.ownOnlyWithData(l)) { S.sample = true; S.updated = null; t.sample(); }
+          else {
+            if (!S.exampleData) goOwn();
+            S.updated = S.exampleData ? null : (t.updatedOf ? t.updatedOf(l) : l.updated || l.generatedAt) || null;
+            t.show(S.ownView && S.exampleData ? null : l);
+          }
         }
         S.loaded = true; if (t.loaded) t.loaded(); else render();
       });
@@ -403,6 +428,8 @@
       if (act === "run") runNow(); else if (act === "connect") connect(b.getAttribute("data-id"));
       // The family's own Try again under the strip (a template's own "reread" button elsewhere is the template's).
       else if (act === "reread" && b.closest("#runline")) reload();
+      // ownOnlyWithData: the person's own page, by hand, from the strip.
+      else if (act === "own-view") { goOwn(); reload(); }
       else if (act === "strip-hide") {
         S.stripHidden = true;
         var c = cab(); try { if (c && c.mine && typeof c.mine.set === "function") c.mine.set(t.ownKey + ":strip", true).catch(function () { }); } catch (err) { }

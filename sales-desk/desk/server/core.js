@@ -27,6 +27,9 @@
   var DAY = /^\d{4}-\d\d-\d\d$/;
   var HOLD_HOURS = 18; // a reply sent to the chat for approval keeps the lead off "waiting" this long
   var QUIET_DAYS = 7;  // no answer this many days after our last message: a quiet deal
+  var STUCK_DAYS = 14; // this many days in one stage: a deal that does not move
+  var QUOTE_DAYS = 14; // a quote is good this many days, unless a person extends it
+  var CALL = /\b(call|phone|ring)\b/i; // a next step that is a phone call
 
   function pad(n) { return String(n).padStart(2, "0"); }
   /** The day of a time, in this reader's time zone. A plain day is returned as it is. */
@@ -93,6 +96,7 @@
     return inView(d, o).filter(function (x) {
       if (!isOpen(x) || !x.last || x.last.by !== "them") return false;
       if (x.snoozed && x.snoozed > dayOf(now)) return false; // snoozed in Replies until that day
+      if (x.handled && Date.parse(x.handled.at) >= when(x.last.on)) return false; // the person answered another way
       if (x.asked && now - Date.parse(x.asked.at) < HOLD_HOURS * 3600000 && Date.parse(x.asked.at) >= when(x.last.on)) return false;
       return when(x.last.on) <= now;
     }).map(function (x) { return { deal: x, since: x.last.on, hours: Math.max(0, (now - when(x.last.on)) / 3600000) }; })
@@ -133,6 +137,30 @@
       .map(function (x) { return { deal: x, days: daysBetween(dayOf(x.last.on), today) }; })
       .sort(function (a, b) { return b.days - a.days; });
   }
+
+  /** What the page's Today shows for each open deal, one job per deal, and what is still missing for it: "draft" (a reply,
+      a nudge or a quote chase), "prep.talk" (points for a call) or "prep.why" (why a deal does not move). */
+  function toPrepare(d, o) {
+    var now = nowOf(o).getTime(), today = dayOf(now), tomorrow = addDays(today, 1), owes = {}, out = [];
+    waiting(d, o).forEach(function (w) { owes[w.deal.id] = true; });
+    inView(d, o).forEach(function (x) {
+      if (!isOpen(x) || x.asked || (x.snoozed && x.snoozed > today)) return;
+      var talk = x.prep && x.prep.talk && x.prep.talk.length, why = x.prep && x.prep.why, need = [], job = "";
+      var since = (x.hand && x.hand.stage) || (((d.more || {}).deals || {})[x.id] || {}).stageAt || x.created;
+      var still = (x.last && x.last.by === "you" && daysBetween(dayOf(x.last.on), today) >= QUIET_DAYS) || (x.stage !== "new" && since && daysBetween(dayOf(since), today) >= STUCK_DAYS);
+      // moving again: a next step is planned and we wrote, or the person set it, in the last three days
+      var moved = x.next && ((x.last && x.last.by === "you" && daysBetween(dayOf(x.last.on), today) <= 3) || (x.hand && x.hand.next && daysBetween(dayOf(x.hand.next), today) <= 3));
+      var q = quotesOf(d, x.id).filter(function (v) { return v.status === "sent"; })[0], ends = q && quoteEnds(q);
+      if (owes[x.id]) { job = "reply"; if (!x.draft) need.push("draft"); }
+      else if (x.next && x.next.on <= tomorrow) { if (CALL.test(x.next.step)) { job = "call: " + x.next.step; if (!talk) need.push("prep.talk"); } else { job = "next step: " + x.next.step; if (!x.draft) need.push("draft, when the step is something to write"); } }
+      else if (!x.next || (still && !moved)) { job = x.next ? "nudge, the deal has not moved" : "nudge, no next step"; if (!why) need.push("prep.why"); if (!x.draft) need.push("draft"); }
+      else if (ends && daysBetween(today, ends) <= 3) { job = "chase quote " + q.number + ", good until " + ends; if (!x.draft) need.push("draft"); }
+      if (need.length) out.push({ deal: x, job: job, need: need });
+    });
+    return out;
+  }
+  /** The last day a sent quote is good: the day a person extended it to, or two weeks after it went out. */
+  function quoteEnds(q) { return q.until || (q.sent ? addDays(q.sent, QUOTE_DAYS) : null); }
 
   /* ── Numbers ────────────────────────────────────────────────────────── */
   function target(d, month, r) {
@@ -189,12 +217,13 @@
       if (x.next && x.next.on) x.next.on = moveT(x.next.on);
       if (x.last && x.last.on) x.last.on = moveT(x.last.on);
       if (x.first) { x.first.on = moveT(x.first.on); if (x.first.replied) x.first.replied = moveT(x.first.replied); }
-      if (x.asked) x.asked.at = moveT(x.asked.at);
+      ["asked", "draft", "prep", "handled"].forEach(function (k) { if (x[k] && x[k].at) x[k].at = moveT(x[k].at); });
+      if (x.snoozed) x.snoozed = moveT(x.snoozed);
     });
     (c.customers || []).forEach(function (k) { (k.bought || []).forEach(function (b) { b.on = moveT(b.on); }); });
     (c.timeline || []).forEach(function (e) { e.on = moveT(e.on); });
     (c.meetings || []).forEach(function (m) { m.on = moveT(m.on); if (m.end) m.end = moveT(m.end); });
-    (c.quotes || []).forEach(function (q) { ["on", "sent", "accepted"].forEach(function (k) { if (q[k]) q[k] = moveT(q[k]); }); });
+    (c.quotes || []).forEach(function (q) { ["on", "sent", "accepted", "until"].forEach(function (k) { if (q[k]) q[k] = moveT(q[k]); }); });
     if (c.targets) { var t = {}; Object.keys(c.targets).forEach(function (m) { t[monthOf(addDays(m + "-15", days))] = c.targets[m]; }); c.targets = t; }
     if (c.more) {
       Object.keys(c.more.deals || {}).forEach(function (k) { var v = c.more.deals[k]; if (v.stageAt) v.stageAt = moveT(v.stageAt); });
@@ -218,7 +247,7 @@
     dayOf: dayOf, addDays: addDays, daysBetween: daysBetween, weekday: weekday, monday: monday, monthOf: monthOf, monthEnd: monthEnd, when: when, isoAt: isoAt,
     money: money, sum: sum, round2: round2, median: median, plain: plain, first: first,
     rep: rep, managers: managers, meOf: meOf, customer: customer, deal: deal, dealsOf: dealsOf, timelineOf: timelineOf, quotesOf: quotesOf, contactOf: contactOf, isOpen: isOpen, inView: inView,
-    waiting: waiting, followups: followups, closing: closing, meetingsToday: meetingsToday, noNext: noNext, quiet: quiet,
+    waiting: waiting, followups: followups, closing: closing, meetingsToday: meetingsToday, noNext: noNext, quiet: quiet, toPrepare: toPrepare, quoteEnds: quoteEnds, CALL: CALL, QUOTE_DAYS: QUOTE_DAYS,
     target: target, numbers: numbers, board: board, nextStage: nextStage, shift: shift
   };
 });

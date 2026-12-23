@@ -4,7 +4,7 @@
 //   POST /deal-edit  { deal, title?, value?, close?, owner?, competitors?, notes? }   ("" clears value, close, owner)
 //   POST /person     { deal, name, role?, dealRole? }       a person at the deal's customer, with their part in the deal
 //   POST /contact    { name, company, role?, email?, phone? }   a person at a customer (the customer is made if new)
-//   POST /followup   { deal, op: done|tomorrow }            done: a note on the timeline and the next step cleared
+//   POST /followup   { deal, op: done|tomorrow, step?, on? } done: a note on the timeline, and the step after it when given
 //   POST /update     { id, ok: true|false }                 accept or reject one proposed update; accept changes the deal
 //   POST /recap      { meeting, notes, summary, actions: [{ text, who, on? }], updates?: [{ field, to, why }], draft? }
 //   POST /brief      { customer }                           the research brief was asked for
@@ -67,14 +67,15 @@ export function addContact(cur, b) {
   const r = addPersonTo(cur, c, b); if (r.error) return r;
   return { next: cur, message: `${r.p.name} added at ${company}`, extra: { customer: cid } };
 }
-export function followUp(cur, id, op, at, by) {
+export function followUp(cur, id, op, at, by, then) {
   if (!cur) return EMPTY; const x = deal(cur, id); if (!x) return GONE;
   if (!x.next) return { error: "That deal has no next step.", code: 409 };
   if (op === "tomorrow") return setNext(cur, id, x.next.step, addDays(dayOf(Date.parse(at)), 1), at);
   if (op !== "done") return { error: "Use done or tomorrow.", code: 400 };
   const step = x.next.step, n = addNote(cur, id, `Done: ${step}`, at, null, by); if (n.error) return n;
   const e = n.next.timeline[n.next.timeline.length - 1]; e.via = "note";
-  delete x.next; x.hand = { ...(x.hand || {}), next: at };
+  delete x.next; delete x.prep; x.hand = { ...(x.hand || {}), next: at };
+  if (then && then.step) { const s = setNext(cur, id, then.step, then.on, at); if (s.error) return s; }
   return { next: cur, message: `Follow-up done on ${who(cur, x)}` };
 }
 /** Adds one proposed update. An open proposal for the same deal and field is replaced, so only the newest waits. */
@@ -120,7 +121,7 @@ export function saveRecap(cur, b, at, by) {
   let made = 0;
   for (const u of Array.isArray(b.updates) ? b.updates.slice(0, 8) : []) { const r = propose(cur, { deal: x.id, field: u.field, to: u.to, why: u.why, src: `Notes from ${C.plain(mt.title)}`, meeting: mt.id }); if (!r.error) made++; }
   const draft = String(b.draft || "").trim();
-  if (draft && C.isOpen(x) && !(x.hand && x.hand.draft)) { x.draft = { subject: `After our meeting: ${x.title}`, body: draft.slice(0, 4000) }; delete x.asked; }
+  if (draft && C.isOpen(x) && !(x.hand && x.hand.draft)) { x.draft = { subject: `After our meeting: ${x.title}`, body: draft.slice(0, 4000), at }; delete x.asked; }
   return { next: cur, message: `Recap written for ${C.plain(mt.title)}`, extra: { updates: made } };
 }
 export function askBrief(cur, id) {
@@ -162,7 +163,7 @@ export const routes = {
   "/deal-edit": ({ b, cur, at }) => editDeal(cur, b, at),
   "/person": ({ b, cur }) => addPerson(cur, b),
   "/contact": ({ b, cur }) => addContact(cur, b),
-  "/followup": ({ b, cur, at, person }) => followUp(cur, b.deal, b.op, at, person.name),
+  "/followup": ({ b, cur, at, person }) => followUp(cur, b.deal, b.op, at, person.name, b),
   "/update": ({ b, cur, at }) => decide(cur, b.id, b.ok, at),
   "/recap": ({ b, cur, at, person }) => saveRecap(cur, b, at, person.name),
   "/brief": ({ b, cur }) => askBrief(cur, b.customer),

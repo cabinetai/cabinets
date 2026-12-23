@@ -188,6 +188,7 @@ export function build(given, now = new Date()) {
       const quote = one(x.last.quote, 400);
       if (words(quote) > 30) problems.push(`${at}: the quote has ${words(quote)} words; keep their one key sentence, 30 words at most`);
       o.last = { on: String(x.last.on), by: x.last.by, via: VIA.includes(x.last.via) ? x.last.via : "gmail" };
+      if (x.last.app === "outlook" && o.last.via === "gmail") o.last.app = "outlook"; // an email read through Outlook, not Gmail
       if (quote) o.last.quote = quote;
       if (one(x.last.subject, 160)) o.last.subject = one(x.last.subject, 160);
       if (one(x.last.file, 200)) o.last.file = one(x.last.file, 200); // read from a file dropped into Incoming, not a connection
@@ -212,7 +213,17 @@ export function build(given, now = new Date()) {
     if (x.draft && String(x.draft.body || "").trim()) {
       o.draft = { body: text(x.draft.body, 4000) };
       if (one(x.draft.subject, 160)) o.draft.subject = one(x.draft.subject, 160);
+      if (isTime(x.draft.at)) o.draft.at = x.draft.at; // when it was written, so the page can tell a draft older than their newest message
     }
+    // What the assistant prepared besides a draft: why the deal does not move, what to say on a call, a next step to suggest.
+    if (x.prep && typeof x.prep === "object") {
+      const p = {}, talk = (Array.isArray(x.prep.talk) ? x.prep.talk : []).map((t) => text(t, 160)).filter(Boolean).slice(0, 5);
+      if (text(x.prep.why, 200)) p.why = text(x.prep.why, 200);
+      if (talk.length) p.talk = talk;
+      if (text(x.prep.next, 140)) p.next = text(x.prep.next, 140);
+      if (Object.keys(p).length) { if (isTime(x.prep.at)) p.at = x.prep.at; o.prep = p; }
+    }
+    if (x.handled && isTime(x.handled.at)) o.handled = { at: x.handled.at }; // the person answered another way: nobody waits until they write again
     if (x.asked && isTime(x.asked.at)) o.asked = { at: x.asked.at };
     if (DAY.test(String(x.snoozed || ""))) o.snoozed = x.snoozed; // Replies: off the queue until this day
     if (x.answered && isTime(x.answered.at) && x.answered.via === "whatsapp") o.answered = { at: x.answered.at, via: "whatsapp" }; // Replies: copied and answered by hand on WhatsApp
@@ -232,6 +243,7 @@ export function build(given, now = new Date()) {
     if (C.when(e.on) > later) { problems.push(`${at}: on is in the future`); continue; }
     o.on = String(e.on);
     o.via = VIA.includes(e.via) ? e.via : null; if (!o.via) problems.push(`${at}: via must be one of ${VIA.join(", ")}`);
+    if (e.app === "outlook" && o.via === "gmail") o.app = "outlook";
     o.by = e.by === "them" ? "them" : "you";
     if (one(e.who, 80)) o.who = one(e.who, 80);
     if (one(e.subject, 160)) o.subject = one(e.subject, 160);
@@ -293,6 +305,7 @@ export function build(given, now = new Date()) {
     if (o.status !== "draft" && !o.sent) o.sent = o.on;
     if (o.status === "accepted" && !o.accepted) o.accepted = o.sent;
     if (o.sent && o.on > o.sent) o.on = o.sent; // a quote is never dated after the day it went out
+    if (o.status === "sent" && DAY.test(String(q.until || "")) && q.until > o.sent) o.until = q.until; // extended by the person
     if (q.asked && isTime(q.asked.at) && o.status === "draft") o.asked = { at: q.asked.at };
     if (q.billed && isTime(q.billed.at) && o.status === "accepted") o.billed = { at: q.billed.at }; // Quotes: billing asked in Money Drawer
     d.quotes.push(o);
@@ -329,6 +342,14 @@ export function commit(d, now = new Date()) {
   return d;
 }
 
+/** Notes when a draft or a preparation was written. The same words saved again keep their time. */
+function stampMade(m, old, now) {
+  for (const k of ["draft", "prep"]) {
+    if (!m[k] || typeof m[k] !== "object") continue;
+    const was = old && old[k], bare = (v) => { const { at, ...rest } = v || {}; return JSON.stringify(rest); };
+    m[k] = { ...m[k], at: was && was.at && bare(was) === bare(m[k]) ? was.at : now.toISOString() };
+  }
+}
 // An agent's findings laid over Sales. What it does not mention stays as it is. Lists are matched by id.
 // What a person changed by hand stays until the agent brings newer mail than the change.
 export function merge(cur, patch, now = new Date()) {
@@ -340,7 +361,7 @@ export function merge(cur, patch, now = new Date()) {
       if (!raw || typeof raw !== "object") continue;
       const id = slug(raw.id || raw.company || raw.name);
       const i = list.findIndex((v) => v.id === id);
-      if (i < 0) { const fresh = { ...raw, id }; delete fresh.hand; list.push(fresh); continue; }
+      if (i < 0) { const fresh = { ...raw, id }; delete fresh.hand; stampMade(fresh, null, now); list.push(fresh); continue; }
       list[i] = fn ? fn(list[i], raw) : { ...list[i], ...raw, id };
     }
   };
@@ -374,10 +395,15 @@ export function merge(cur, patch, now = new Date()) {
     hold("draft", "draft", "the reply stays as the person wrote it");
     // A draft answers one message: when they have written again and the agent brings no new draft, the old one goes.
     if (!hand.draft && !raw.draft && mail != null && raw.last.by === "them" && old.last && mail > C.when(old.last.on)) delete m.draft;
+    if (!raw.prep && mail != null && raw.last.by === "them" && old.last && mail > C.when(old.last.on)) delete m.prep;
+    stampMade(m, old, now);
+    m.handled = old.handled; if (!m.handled) delete m.handled;
+    if (old.snoozed) m.snoozed = old.snoozed; else delete m.snoozed;
+    if (m.snoozed && mail != null && raw.last.by === "them" && old.last && mail > C.when(old.last.on)) delete m.snoozed; // they wrote again: back on Today
     // Answered by hand on WhatsApp: an agent that read older messages does not put the lead back as waiting.
     if (old.answered && old.last && mail != null && mail < Date.parse(old.answered.at)) m.last = old.last;
     m.asked = old.asked;
-    if (old.asked && mail != null && mail >= Date.parse(old.asked.at) - 60000) delete m.asked; // a reply went out, or they wrote again
+    if (old.asked && mail != null && mail >= Date.parse(old.asked.at) - 60000) { delete m.asked; if (raw.last.by === "you" && !raw.draft) delete m.draft; } // it went out (the draft is used), or they wrote again
     if (Object.keys(hand).length) m.hand = hand; else delete m.hand;
     return m;
   });
@@ -499,7 +525,7 @@ export function setDraft(cur, id, body, at, asked) {
   const t = typeof body === "string" ? text(body, 5000) : "";
   if (!t) return { error: "The reply is empty.", code: 400 };
   if (t.length > 4000) return { error: "The reply is too long.", code: 400 };
-  if (!x.draft || x.draft.body !== t) { x.draft = { ...(x.draft || {}), body: t }; x.hand = { ...(x.hand || {}), draft: at }; }
+  if (!x.draft || x.draft.body !== t) { x.draft = { ...(x.draft || {}), body: t, at }; x.hand = { ...(x.hand || {}), draft: at }; }
   if (asked) x.asked = { at };
   return { next: cur, message: asked ? `Reply to ${who(cur, x)} sent to the chat for approval` : `Reply to ${who(cur, x)} edited` };
 }
@@ -531,6 +557,41 @@ export function addNote(cur, id, body, at, meeting, by) {
   return { next: cur, message: `Call notes added to ${who(cur, x)}`, extra: { note: nid } };
 }
 
+/** The person called: what was said goes on the timeline and the next step replaces the call. No answer is a call too. */
+export function logCall(cur, id, b, at, by) {
+  const said = text(b.text, 4000), miss = b.answered === false;
+  if (!said && !miss) return { error: "Write what they said, or press No answer.", code: 400 };
+  if (!text(b.step, 400)) return { error: "Add the next step too, so the deal does not go quiet.", code: 400 };
+  const r = setNext(cur, id, b.step, b.on, at); if (r.error) return r;
+  const n = addNote(cur, id, said || "Called, no answer.", at, null, by); if (n.error) return n;
+  const x = findDeal(cur, id); if (!miss) delete x.prep; // the points were for this call
+  return { next: cur, message: `Call logged on ${who(cur, x)}` };
+}
+/** Answered another way (by phone, from their own mail): nobody waits on this deal until the customer writes again. */
+export function setHandled(cur, id, at) {
+  const n = need(cur); if (n) return n;
+  const x = findDeal(cur, id); if (!x) return { error: "That deal is not in Sales any more. Reload and try again.", code: 404 };
+  x.handled = { at }; delete x.asked; delete x.snoozed; delete x.draft;
+  if (x.hand) { delete x.hand.draft; if (!Object.keys(x.hand).length) delete x.hand; }
+  return { next: cur, message: `${who(cur, x)} marked as answered` };
+}
+/** The person takes back a reply that waits in the chat: the page offers Send again. */
+export function unask(cur, id) {
+  const n = need(cur); if (n) return n;
+  const x = findDeal(cur, id); if (!x || !x.asked) return { error: "Nothing waits in the chat for that deal.", code: 409 };
+  delete x.asked;
+  return { next: cur, message: `The reply to ${who(cur, x)} is a draft again` };
+}
+export function extendQuote(cur, id, until, at) {
+  const n = need(cur); if (n) return n;
+  const q = (cur.quotes || []).find((v) => v.id === id); if (!q) return { error: "That quote is not in Sales any more.", code: 404 };
+  const today = dayOf(Date.parse(at));
+  if (q.status !== "sent") return { error: "Only a quote that went out can be extended.", code: 409 };
+  if (!DAY.test(String(until || "")) || isNaN(Date.parse(until + "T12:00:00")) || until <= today || until > addDays(today, 180)) return { error: "Pick a day after today, up to six months ahead.", code: 400 };
+  q.until = until;
+  return { next: cur, message: `Quote ${q.number} is good until ${until}` };
+}
+
 // Quotes: built only from the price list; the helper adds them up.
 export function addQuote(cur, dealId, lines, at) {
   const n = need(cur); if (n) return n;
@@ -557,7 +618,7 @@ export function setQuote(cur, id, status, day, at) {
   const d = day || dayOf(Date.parse(at)); if (!DAY.test(d)) return { error: "The day must be YYYY-MM-DD.", code: 400 };
   if (d > dayOf(Date.parse(at))) return { error: "That day has not come yet.", code: 400 };
   q.status = status; delete q.asked;
-  if (status === "sent") { q.sent = d; delete q.accepted; }
+  if (status === "sent") { q.sent = d; delete q.accepted; delete q.until; }
   if (status === "accepted") { q.sent = q.sent || d; q.accepted = d; }
   if (status === "draft") { delete q.sent; delete q.accepted; }
   return { next: cur, message: `Quote ${q.number} marked ${status}` };
