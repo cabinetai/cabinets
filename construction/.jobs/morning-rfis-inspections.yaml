@@ -1,0 +1,28 @@
+id: morning-rfis-inspections
+name: "Morning: overdue RFIs and today's inspections"
+enabled: true
+schedule: 0 7 * * 1-5
+adapterConfig:
+  effort: medium
+ownerAgent: project-coordinator
+agentSlug: project-coordinator
+timeout: 900
+prompt: |-
+  Get the sites ready for today. Your persona holds the rules: quotes word for word, nothing sent without a yes, no judging of workers.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md if it is there, and run node site/site.mjs show. In that same call, run node site/progress.mjs start, so the page can show what you find as you go.
+  2. If show says "example": true, the board is the made-up example. Run node site/site.mjs own "<the business name, if notes.md or the files give it>" first: it drops every example item. From then on write only what came from a connected service, the person's own files or your own web search. Skip any file or item tagged [DEMO]. Leave a list empty when you found nothing for it.
+  3. On every run, read each source again; what an earlier run found cannot tell you what changed. Within the scope notes.md gives, if it gives one:
+     - the plan drive: the connected Google Drive, Dropbox or SharePoint folder notes.md names, else plans/;
+     - the mail: search Gmail or Outlook when connected, for the architect's answers, the RFIs the person sent and the inspectors' confirmations;
+     - incoming/: mail and files the person saved there, connected or not;
+     - the calendar when connected, the next 14 days;
+     - crew/ and the plan drive for the safety certificate list.
+     - other apps: read site/.data/shared.json if it exists, key addedApps: the ids of other apps the owner added on the page. Read each one that is connected, read only, within the same scope, for the same things: questions, answers, inspections, drawings and safety certificates. Read no other extra app, and name the app as the source of what you take from it; never save an item as coming from a service it did not come through. When the helper has no place for something that matters, say it in your last words instead of saving it. If an added app does not answer, say so and go on.
+     If a source is not connected or does not answer, say so in its progress line and in your last words; never write "nothing new" for a source you did not read.
+  4. Save what you found through the helper, as your persona says: sites (each with its address looked up on the map), sheets and revisions, the person's own RFI log with rfi log, the architect's answers with rfi answered, the inspections, the cards. Match what show already has (the same site, sheet, RFI number, inspection or card is never saved twice, and a forward or a copy is one record). Each record's from names its true source (a connection only when it came through it, else the file). When nothing changed, change nothing; a record whose from is not its true source is a change, and show lists them under fix.
+  After each source, in the same call, push one plain line for what it found with node site/progress.mjs push 'line' (single quotes), even when it found nothing. The first line goes out within seconds.
+  5. Last, after the board is saved, run node site/progress.mjs done.
+  Send nothing and propose nothing to send in this run. Keep the site's own files (site/data, site/data/.work, reading.json) out of your reply's attachments.
+  Finish in two sentences: the questions waiting more than a week (number, sheet, days), today's inspections, and any safety certificate that expires within 7 days. Name any record you skipped and why.
+createdAt: '2026-11-25T00:00:00.000Z'
+updatedAt: '2026-12-23T00:00:00.000Z'
