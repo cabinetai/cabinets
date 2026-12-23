@@ -920,6 +920,11 @@
   ::selection { background: color-mix(in srgb, var(--acc) 24%, transparent); }
   .btn.primary { background: var(--acc-strong); border-color: var(--acc-strong); color: #fff; box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--acc-strong) 80%, transparent); }
   .btn.primary:hover { background: var(--acc-deep); border-color: var(--acc-deep); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own say nothing. */
+  :root { --cabinet-film-bg: var(--page); --cabinet-film-window: var(--canvas); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--ink-3);
+    --cabinet-film-line: var(--line-2); --cabinet-film-accent: var(--acc-strong); --cabinet-film-font: var(--gfont); }
+  html.cabinet-film-on #ribbon, html.cabinet-film-on #hero, html.cabinet-film-on #layer .madeup, html.cabinet-film-on #layer [data-act="connect"] { display: none !important; }
   .btn.dark { background: var(--acc-strong); border-color: var(--acc-strong); color: #fff; }
   .btn.dark:hover { background: var(--acc-deep); border-color: var(--acc-deep); }
   .seg button[aria-pressed="true"], .send-len button[aria-pressed="true"] { background: var(--acc-ink); border-color: var(--acc-ink); color: #fff; }
@@ -1123,6 +1128,8 @@
       <span class="cab-sign"><svg class="icon" aria-hidden="true"><use href="#i-cab" /></svg>made in your <span class="cab-word">cabinet</span></span>
     </footer>
   </main>
+  <!-- An opened event or person sits inside the page, so Cabinet's example film shows it too. -->
+  <div id="layer"></div>
 </div>
 
 <div class="drawer" id="drawer" hidden>
@@ -1140,7 +1147,6 @@
   </aside>
 </div>
 
-<div id="layer"></div>
 <div class="menu" id="layout-menu" role="menu" aria-label="Change your page" hidden>
   <button type="button" role="menuitem" data-act="layout-edit"><svg class="icon" aria-hidden="true"><use href="#i-layout" /></svg><b>Add or remove boxes</b><span>Arrange the page yourself.</span></button>
   <button type="button" role="menuitem" data-act="layout-ask"><svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg><b>Ask the agent</b><span>Say what you need. It suggests the boxes, you say OK.</span></button>
@@ -1629,11 +1635,11 @@
   }
 
   function connect() {
-    if (!V2 || state.connecting) return;
+    if (!V2 || state.connecting) return Promise.resolve();
     state.connecting = true;
     state.runNote = null;
     paint();
-    cab.connectors.connect(CONNECTOR).then(function (how) {
+    return cab.connectors.connect(CONNECTOR).then(function (how) {
       state.connecting = false;
       return cab.connectors.list().then(setConnectors, function () {}).then(function () {
         // Connected from here, and nothing of theirs yet: read it now, so it shows up.
@@ -2210,6 +2216,54 @@
     if (state.drawerOpen) paintDrawer();
     if (state.sheet) paintSheet();
     if (state.loaded && state.data) state.animate = false;
+    paintFilm();
+  }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up week before Google Calendar is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): two events open, then the press to connect Google Calendar.
+
+  /** The events in the first view, one press each, in the order they show. */
+  function filmEvents() {
+    var seen = {}, out = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#grid [data-act="event"]'), function (el) {
+      var id = el.getAttribute("data-id"), r = el.getBoundingClientRect();
+      if (!seen[id] && r.width && r.top > 0 && r.bottom < window.innerHeight - 40) { seen[id] = true; out.push(el); }
+    });
+    return out;
+  }
+  var FILM = {
+    frame: ".wrap",
+    connector: CONNECTOR,
+    press: function () { return connect(); },
+    shots: [
+      { rest: 900, find: function () { return filmEvents()[0]; } },
+      { rest: 2400, find: "#layer .sheet .close" },
+      { rest: 600, find: function () { return filmEvents()[1]; } }
+    ],
+    onReplay: function () { closeSheet(); },
+    words: {
+      title: "This is how your week looks in Cabinet",
+      made: "A made-up family",
+      endTitle: "Now, your own week",
+      line: "Connect Google Calendar and this page shows your own week, all day. It only reads, and never changes your calendar on its own.",
+      button: "Connect Google Calendar",
+      connected: "Google Calendar is connected. Your week shows up in a minute.",
+      askOwner: "Ask the person who owns this cabinet to connect Google Calendar."
+    }
+  };
+
+  /** The example plays while it is the page and Google Calendar is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var m = mode();
+    var on = state.loaded && state.example && !!state.data && V2 && m !== "connected" && m !== "unknown" && !state.running && !revealing();
+    if (on) film.play(FILM);
+    else {
+      if (film.state().showing) closeSheet();
+      film.stop();
+    }
   }
 
   /**

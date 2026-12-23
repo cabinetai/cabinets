@@ -736,6 +736,11 @@
     --terra-line: #f1c4c4;
   }
   .btn.primary { background: #d93025; border-color: #d93025; box-shadow: 0 8px 18px -10px rgba(179, 20, 18, .6); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own say nothing. */
+  :root { --cabinet-film-bg: var(--canvas); --cabinet-film-window: var(--page); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--ink-3);
+    --cabinet-film-line: var(--line-2); --cabinet-film-accent: #d93025; --cabinet-film-font: var(--gfont); }
+  html.cabinet-film-on #ribbon, html.cabinet-film-on #hero { display: none !important; }
   .btn.primary:hover { background: #c5221f; border-color: #c5221f; }
   .ask .btn.primary { background: #fff; border-color: #fff; color: #b31412; }
   .ask .btn.primary:hover { background: #fce8e6; border-color: #fce8e6; }
@@ -1261,11 +1266,11 @@
   }
 
   function connect() {
-    if (!V2 || state.connecting) return;
+    if (!V2 || state.connecting) return Promise.resolve();
     state.connecting = true;
     state.connectNote = "";
     paint();
-    cab.connectors.connect("gmail").then(function (result) {
+    return cab.connectors.connect("gmail").then(function (result) {
       state.connecting = false;
       return cab.connectors.list().then(function (items) {
         state.gmail = pickGmail(items) || state.gmail;
@@ -1675,6 +1680,42 @@
     paintGrid();
     if (state.drawerOpen) paintDrawer();
     if (state.loaded && state.data) state.animate = false;
+    paintFilm();
+  }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up business before Gmail is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): two waiting customers open, then the press to connect Gmail.
+
+  function waitingRows() { return document.querySelectorAll('#grid [data-act="toggle"]'); }
+  var FILM = {
+    frame: ".wrap",
+    connector: "gmail",
+    press: function () { return connect(); },
+    shots: [
+      { rest: 900, find: function () { return waitingRows()[0]; } },
+      { rest: 1500, find: function () { return waitingRows()[1]; } }
+    ],
+    onReplay: function () { state.open = {}; paintGrid(); },
+    words: {
+      title: "This is how your inbox looks in Cabinet",
+      made: "A made-up business",
+      endTitle: "Now, your own inbox",
+      line: "Connect Gmail and your front desk sorts it every morning. It only reads, and never sends on its own.",
+      button: "Connect Gmail",
+      connected: "Gmail is connected. Your first sort starts now.",
+      askOwner: "Ask the person who owns this cabinet to connect Gmail."
+    }
+  };
+
+  /** The example plays while it is the page and Gmail is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var s = gmailState();
+    var on = state.loaded && state.example && !!state.data && V2 && s !== "connected" && !state.running && !revealing();
+    if (on) film.play(FILM);
+    else film.stop();
   }
 
   /**

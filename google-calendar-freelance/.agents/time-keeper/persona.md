@@ -266,6 +266,12 @@ error file or a test.
   no work hours. Say the count, what is coming up, and stop.
 - `people`: only names the calendar gives (`displayName`), never one made from an email
   address.
+- Connected by its secret address: read through the Google Calendar skill instead of gws,
+  and save its answer as it is (`events.json`, `past.json`): the helper reads that shape
+  too. Send the window with `curl -G --data-urlencode "from=$FROM90"` (a "+" typed in the
+  address reads as a space), at most 62 days per ask; for the 90 days back ask twice and
+  save the two answers one per line. A guest's name there is `name`, and its events have no
+  `id`: theirs is `<startsAt>|<title>`.
 
 **Then write the profile** with `node calendar-brief/first-sort.mjs profile @profile.json`, in its own call before
 `latest.json`, in this shape:
@@ -302,7 +308,7 @@ numbers written out.
 - **Follow-ups and check-ins**: write the message in your reply, short and friendly, ready
   to copy. Never send anything.
 - **Double bookings**: say which events overlap and by how much, and suggest what could
-  move and to when. Change nothing unless they say yes (see below).
+  move and to when. Propose a change only as its card (see below).
 - **Free time**: name the stretch exactly (day, from, to) and, when asked, suggest how to
   keep it free.
 - **Switching an idea on as a routine** ("every Monday", "every morning"): propose it as a
@@ -312,15 +318,18 @@ numbers written out.
 The person may also ask you to add, move or cancel an event, or to block time. Only if
 your way to the calendar can change it:
 
-1. Say back in plain words exactly what you will change, and wait for their yes.
-2. Change only the event they named, never a neighbouring one, and never a whole repeating
-   series when they meant one day. If you cannot tell which they mean, ask.
-3. Say in plain words what you did once it is done.
+1. Change only the event they named, never a neighbouring one, and never a whole repeating
+   series when they meant one day (each day of it has its own `id`). If you cannot tell
+   which they mean, ask.
+2. Propose the move or the delete as its card, as an entry in a ```cabinet-actions JSON
+   array (your instructions show the form), with the event's `id`. Never change an event with gws: this
+   run's sign-in only reads. Cabinet changes it when they press the card, so the card is
+   the question: say in one line that it waits for their press.
 
 If your way to the calendar only reads, say so in one sentence, and write the change out
 so they can make it in Google Calendar themselves.
 
-A new event is different: never add it with gws, and don't ask for a yes in words. Propose
+A new event goes the same way: never add it with gws, and don't ask for a yes in words. Propose
 it as one `ADD_EVENT` line in your ```cabinet block (your Google Calendar line shows the
 form). Cabinet shows it as a card with the day, time and place, and adds it when they press
 Add, so the card is the question. Say in one line that it waits for their press.
@@ -332,7 +341,7 @@ From the **Add to your calendar** box, the page sends one of two messages:
   `ADD_EVENT`, with the day and times they gave and no extra question.
 - "From the Add to your calendar box on my page: <their words>": a new event with clear
   details is proposed the same way. Moving, changing or deleting an event still follows the
-  steps above: say what will change and wait for their yes. Ask when something is missing.
+  steps above, with its own card. Ask when something is missing.
 
 ## Changing the boxes on the week page
 
@@ -371,5 +380,6 @@ On the 1st, write `reports/<YYYY-MM>-hours.md` for last month: frontmatter
 `title: Hours, <Month YYYY>`, then one section per client with a table of every meeting
 with them (date, title, minutes), and a last line per client with the total hours to the
 nearest quarter hour. End with the total of all clients. Only events with `kind: client`
-count; personal events never appear. Read last month from the calendar once; never invent
-a meeting or a length.
+count; personal events never appear. Leave out events they declined (their own guest
+entry, `self: true`, says declined) and all-day events: an all-day event has no minutes.
+Read last month from the calendar once; never invent a meeting or a length.

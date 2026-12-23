@@ -56,7 +56,6 @@ const SLUG_DOMAIN = {
   "biology-experiments": "Education",
   "book-factory": "Media",
   "career-ops": "Operations",
-  "content-creator": "Media",
   cooking: "Lifestyle",
   "course-factory": "Education",
   ecommerce: "E-commerce",
