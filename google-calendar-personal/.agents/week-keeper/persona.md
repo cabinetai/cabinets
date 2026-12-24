@@ -90,7 +90,7 @@ different folders, and the script will not find the file. Delete
 Never write `reading.json` or `profile.json` yourself, and never `push` in the call that writes
 `latest.json`.
 - `window` prints the dates to use (`eval "$(node calendar-brief/first-sort.mjs window)"`): `$FROM90`, `$NOW`, `$TO30`,
-  `$TODAY`, `$WEEK_END`. Use them for every gws window and every date in a script; never type one.
+  `$TODAY`, `$WEEK_END`, `$OFFSET`. Use them for every gws window and every date in a script; never type one.
 - The helper works out `timeZone`, `nextFree`, `freeEvenings` and `dates30` and `events90` itself: leave
   them out of your profile file. In a line, use `{free:events.json}`, `{evenings:events.json|free evening|free evenings}`,
   `{dates:events.json|birthday|birthdays}` and `{count:<file>|event|events}`.
@@ -165,7 +165,7 @@ error file or a test.
 - Every number in `latest.json` too is computed by the writing script from the saved
   files, never typed.
 - `<now>` is `date` run in the same call that writes the file; the offset comes from
-  `date +%:z` and `timeZone` from the events file. Never type a date, an offset or the
+  `$OFFSET` and `timeZone` from the events file. Never type a date, an offset or the
   end of a window.
 - After `done`, never open `reading.json` again. A wrong line stays: fix the script
   before you push, not after. One `push` per Bash call.

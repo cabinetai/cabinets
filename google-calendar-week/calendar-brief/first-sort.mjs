@@ -234,6 +234,13 @@ function weekCount(name) {
   const s = dayStart(0).getTime(), e = dayStart(7).getTime();
   return eventsOf(name).filter((x) => !allDay(x) && (() => { const t = new Date(x.start.dateTime).getTime(); return t >= s && t < e; })()).length;
 }
+/** What the page's seven days show: every event that touches them. A birthday has its own list,
+ *  and a working place is not an event. */
+function weekEvents(name) {
+  const s = dayStart(0), e = dayStart(7);
+  const time = (t) => (t.dateTime ? new Date(t.dateTime) : localDay(t.date));
+  return eventsOf(name).filter((x) => x.start && x.eventType !== "birthday" && x.eventType !== "workingLocation" && time(x.start) < e && time(x.end || x.start) > s);
+}
 /** Birthdays and anniversaries in the next 30 days. */
 function datesCount(name) {
   const end = dayStart(30).getTime();
@@ -425,7 +432,7 @@ if (cmd === "window") {
   console.log([
     `NOW='${iso(n)}'`, `FROM0='${iso(dayStart(0))}'`, `TODAY='${ymd(dayStart(0))}'`, `YESTERDAY='${ymd(dayStart(-1))}'`, `WEEK_END='${ymd(dayStart(6))}'`,
     `END7='${iso(dayStart(7))}'`, `FROM90='${iso(dayStart(-90))}'`, `TO30='${iso(dayStart(30))}'`, `OFFSET='${offsetOf(n)}'`, `TZ_NAME='${tz}'`,
-  ].join("\n"));
+  ].map((line) => `export ${line}`).join("\n"));
 } else if (cmd === "start") {
   // Answers left from an earlier run are not this run's; ones saved in the last 15 minutes are.
   if (fs.existsSync(workDir)) for (const f of fs.readdirSync(workDir)) {
@@ -537,6 +544,13 @@ if (cmd === "window") {
         }
         return out;
       });
+    }
+    // A week that leaves events out reads as a free one.
+    if (hasEvents) {
+      const listed = new Set((Array.isArray(l.events) ? l.events : []).map((ev) => ev && ev.id));
+      const week = weekEvents("events.json");
+      const left = week.filter((e) => !listed.has(e.id)).map((e) => e.id);
+      if (left.length && listed.size < 80) fail(`refused, events leaves out ${left.length} of the ${week.length} events of the next 7 days (id ${left.slice(0, 5).join(", ")}): put every one in from events.json, work and all-day ones too, with its id and kind`);
     }
     // The headline and the note say only what was counted.
     for (const key of ["headline", "note"]) if (typeof l[key] === "string") l[key] = fill(l[key], key);
