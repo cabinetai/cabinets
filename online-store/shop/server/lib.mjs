@@ -214,14 +214,21 @@ export function current() {
 function handOf(cur) {
   const h = cur.hand || {};
   return { shipped: h.shipped || {}, packed: h.packed || {}, shipDays: h.shipDays || null, reorderAt: h.reorderAt || {}, reorder: h.reorder || {}, tracking: h.tracking || {}, draft: h.draft || {}, done: h.done || {}, asked: h.asked || {}, promos: h.promos || [],
-    cost: h.cost || {}, fees: h.fees || {}, suppliers: h.suppliers || [], received: h.received || {}, returns: h.returns || [] };
+    cost: h.cost || {}, fees: h.fees || {}, suppliers: h.suppliers || [], received: { ...h.received }, returns: h.returns || [] };
 }
 
+// True when this copy of an order is from before the one already read. A file's date is when it was copied here, so an
+// old export can come last: an order that shipped, was cancelled, refunded or paid never goes back.
+function older(o, was) {
+  const step = { "to-ship": 0, shipped: 1, cancelled: 2 }, at = step[o.exportSays] - step[was.exportSays], sent = (x) => x.items.filter((i) => i.out === "sent").length;
+  return at < 0 || (o.refunded || 0) < (was.refunded || 0) || (at === 0 && (sent(o) < sent(was) || (!!o.unpaid && !was.unpaid)));
+}
 // What the exports say now, joined with the agent's emails and the person's hand changes. Writes nothing.
 export function build(cur = current(), now = new Date()) {
   const files = [], skipped = [], orders = new Map(), stock = new Map(), fees = {};
   const list = fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir).filter((f) => /\.csv$/i.test(f) && !f.startsWith(".")).sort() : [];
   // Oldest file first, so a newer export of the same order or item wins.
+  const keep = (o) => { const k = o.channel + " " + o.id, was = orders.get(k); if (!was || !older(o, was)) orders.set(k, o); };
   const stats = list.map((f) => ({ f, abs: path.join(exportsDir, f), st: fs.statSync(path.join(exportsDir, f)) })).filter((x) => x.st.isFile()).sort((a, b) => a.st.mtimeMs - b.st.mtimeMs);
   for (const { abs, st } of stats) {
     const r = rel(abs);
@@ -229,8 +236,8 @@ export function build(cur = current(), now = new Date()) {
     const { head, rows } = csv(fs.readFileSync(abs, "utf8")), kind = kindOf(head);
     if (!kind) { skipped.push({ path: r, why: "not a Shopify or Etsy export this page reads" }); continue; }
     files.push({ path: r, kind, what: KIND_WORDS[kind], rows: rows.length, on: today(st.mtime) });
-    if (kind === "shopify-orders") for (const o of shopifyOrders(rows, r)) orders.set("Shopify " + o.id, o);
-    if (kind === "etsy-orders") for (const o of etsyOrders(rows, r)) orders.set("Etsy " + o.id, o);
+    if (kind === "shopify-orders") shopifyOrders(rows, r).forEach(keep);
+    if (kind === "etsy-orders") etsyOrders(rows, r).forEach(keep);
     if (kind === "shopify-inventory") for (const s of shopifyStock(head, rows)) stock.set(s.key, { ...s, from: r });
     if (kind === "etsy-listings") for (const s of etsyStock(rows)) stock.set(s.key, { ...s, from: r });
     if (kind === "shopify-payouts") Object.assign(fees, shopifyPayouts(rows));
@@ -276,8 +283,9 @@ function stockNow(l, items, day) {
   return items.map((s) => {
     const k = s.key, so = sold[k] || { s28: 0, last: null }, at = l.hand.reorderAt[k] != null ? l.hand.reorderAt[k] : REORDER_AT;
     // Stock the person marked received is added to the export's number until an export shows more than there was
-    // when it came in: then the store has counted it, and the export wins.
-    let added = 0; for (const r of l.hand.received[k] || []) if (s.count <= r.base) added += r.qty;
+    // when it came in: then the store has counted it. The note goes for good, or it would count again at the next low.
+    const waiting = (l.hand.received[k] || []).filter((r) => s.count <= r.base), added = waiting.reduce((n, r) => n + r.qty, 0);
+    if (waiting.length) l.hand.received[k] = waiting; else delete l.hand.received[k];
     const onHand = Math.max(0, s.count + (s.net ? own[s.net + "|" + k] || 0 : 0) - (gone[k] || 0) + added), promised = waits[k] || 0, free = onHand - promised, h = l.hand.reorder[k];
     const ro = h ? { ...h, supplierName: (l.hand.suppliers.find((x) => x.id === h.supplier) || {}).name || null, late: !!h.sent && !!h.arrives && h.arrives < day } : null;
     return { key: k, sku: s.sku, name: s.name, onHand, promised, free, exported: s.count, net: s.net, received: added || undefined, from: s.from, sold28: so.s28, lastSold: so.last,

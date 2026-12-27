@@ -43,7 +43,6 @@
   function emails() { return (S.d && S.d.emails) || []; }
   // Already logged as a return. The customer still waits for a reply, so the email stays until it is answered.
   function returnedEmail(e) { return returns().some(function (r) { return r.email === e.id; }); }
-  // Once Gmail connects: what Shop Assistant found, from the shop's own data. Null until it has read.
   function openEmails() { return emails().filter(function (e) { return !e.done; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; }); }
   function orderOf(id) { return orders().filter(function (o) { return o.id === id; })[0] || null; }
   function itemOf(key) { return stock().filter(function (s) { return s.key === key; })[0] || null; }
@@ -123,7 +122,7 @@
   }
   function ask(text, then) {
     var why = noAsk(); if (why) { say(why); return false; }
-    cab.ask(text, { agent: AGENT }).then(function () { say(then); }, function (e) { say(e && e.message ? e.message : "The chat did not open. Try again."); });
+    cab.ask(text, { agent: AGENT }).then(function () { tell(then); }, function (e) { say(e && e.message ? e.message : "The chat did not open. Try again."); });
     return true;
   }
 
@@ -201,7 +200,7 @@
   var LOGO = { Shopify: "i-shopify", Etsy: "i-etsy", UPS: "i-ups", USPS: "i-usps", FedEx: "i-fedex" };
   var mk = function (ch) { return '<span class="mk ' + esc(String(ch).toLowerCase()) + '" title="' + esc(ch) + '">' + (LOGO[ch] ? '<svg aria-hidden="true"><use href="#' + LOGO[ch] + '"/></svg>' : '<span aria-hidden="true">' + esc(String(ch)[0]) + "</span>") + '<span class="sr">' + esc(ch) + "</span></span>"; };
   var tag = function (words, kind) { return '<span class="tag ' + (kind || "") + '">' + words + "</span>"; };
-  var btn = function (act, words, o) { o = o || {}; return '<button type="button" class="btn ' + (o.c || "") + '" data-act="' + act + '"' + (o.id != null ? ' data-id="' + esc(o.id) + '"' : "") + (o.view ? "" : " data-viewer-off") + (o.off ? " disabled" : "") + ">" + (o.i ? icon("i-" + o.i) : "") + esc(words) + "</button>"; };
+  var btn = function (act, words, o) { o = o || {}; return '<button type="button" class="btn ' + (o.c || "") + '" data-act="' + act + '"' + (o.id != null ? ' data-id="' + esc(o.id) + '"' : "") + (o.view ? "" : " data-viewer-off") + (o.off ? " disabled" : "") + ">" + (o.i ? icon("i-" + o.i) : "") + esc(words) + (o.of ? '<span class="sr"> ' + esc(nm(o.of)) + "</span>" : "") + "</button>"; };
   var go = function (page, words) { return '<button type="button" class="lnk" data-act="go" data-page="' + page + '">' + esc(words) + icon("i-right") + "</button>"; };
   var NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
   var numWord = function (n) { return NUM[n] || String(n); };
@@ -226,9 +225,10 @@
   function chart(rows, fmt, label) {
     var top = Math.max.apply(null, [1].concat(rows.map(function (r) { return r.v; }))), p = Math.pow(10, Math.floor(Math.log10(top))), max = [1, 2, 2.5, 3, 4, 5, 6, 8, 10].map(function (n) { return n * p; }).filter(function (n) { return n >= top; })[0];
     if (fmt === String) { max = Math.ceil(max); if (max % 2) max++; }
-    return '<div class="ch"><div class="y num" aria-hidden="true"><span>' + fmt(max) + "</span><span>" + fmt(max / 2) + "</span><span>" + fmt(0) + '</span></div><div class="plot" role="img" aria-label="' + esc(label) + '">' +
+    return '<div class="ch"><div class="y num" aria-hidden="true"><span>' + fmt(max) + "</span><span>" + fmt(max / 2) + "</span><span>" + fmt(0) + '</span></div><div class="plot" role="img" tabindex="0" aria-label="' + esc(label) + '">' +
       rows.map(function (r, i) { return '<span class="' + (i >= rows.length - 7 ? "now" : "") + '" data-v="' + esc(day(r.day) + ", " + r.words) + '"><i style="height:' + (r.v / max * 100).toFixed(1) + '%"></i></span>'; }).join("") +
-      '</div><div class="xl" aria-hidden="true"><span>' + esc(rows.length ? day(rows[0].day) : "") + "</span><span>" + esc(rows.length ? day(rows[Math.floor(rows.length / 2)].day) : "") + "</span><span>Today</span></div></div>";
+      '</div><div class="xl" aria-hidden="true"><span>' + esc(rows.length ? day(rows[0].day) : "") + "</span><span>" + esc(rows.length ? day(rows[Math.floor(rows.length / 2)].day) : "") + "</span><span>Today</span></div>" +
+      '<table class="sr"><caption>A day at a time</caption><tbody>' + rows.map(function (r) { return '<tr><th scope="row">' + esc(day(r.day)) + "</th><td>" + esc(r.words) + "</td></tr>"; }).join("") + "</tbody></table></div>";
   }
   function salesChart() { var t = trend(); return chart(t.days.map(function (d) { return { day: d.day, v: d.sales, words: money(d.sales, t.currency) + ", " + plural(d.orders, "order", "orders") }; }), function (n) { return esc(money(n, t.currency)); }, "Sales a day for four weeks. The last 7 days came to " + money(t.last7, t.currency) + ", the 7 before to " + money(t.before, t.currency) + "."); }
   function change() { var t = trend(); if (!t.before || !t.last7) return ""; var c = Math.round((t.last7 / t.before - 1) * 100); return c === 0 ? "Same as last week" : (c > 0 ? "Up " : "Down ") + Math.abs(c) + "% on last week"; }
@@ -310,8 +310,8 @@
   function bare(o) { return !o.tracking && o.shippedOn && o.shippedOn >= addDays(todayStr(), -13); }
   function shipRow(o) {
     var t = o.tracking, l = trackLink(t);
-    var end = t ? (carrierOf(t) ? mk(carrierOf(t)) : "") + '<span class="trk num">' + esc(t) + '</span><button type="button" class="ib sm" data-act="copy" data-id="' + esc(t) + '" aria-label="Copy the tracking number" title="Copy">' + icon("i-copy") + "</button>" + (l ? '<a class="lnk" href="' + esc(l[1]) + '" target="_blank" rel="noopener noreferrer">' + l[0] + icon("i-out") + "</a>" : "")
-      : bare(o) ? btn("add-tracking", "Add tracking", { id: o.id, c: "q sm", i: "plus" }) : "";
+    var end = t ? (carrierOf(t) ? mk(carrierOf(t)) : "") + '<span class="trk num">' + esc(t) + '</span><button type="button" class="ib sm" data-act="copy" data-id="' + esc(t) + '" aria-label="' + esc("Copy the tracking number of " + o.id) + '" title="Copy">' + icon("i-copy") + "</button>" + (l ? '<a class="lnk" href="' + esc(l[1]) + '" target="_blank" rel="noopener noreferrer">' + l[0] + icon("i-out") + "</a>" : "")
+      : bare(o) ? btn("add-tracking", "Add tracking", { of: "to " + o.id, id: o.id, c: "q sm", i: "plus" }) : "";
     return '<div class="shp"><button type="button" class="li" data-act="order" data-id="' + esc(o.id) + '">' + mk(o.channel) + '<span class="tx"><b>' + esc(nm(o.customer) || o.id) + '</b><span class="s">' + esc((o.city ? "To " + o.city + ", " : "") + o.id) + '</span></span><span class="tx it2"><span>' + esc(o.items.map(qtyName).join(" + ")) + '</span></span><span class="s x">' + esc(gap(o) > shipDays() ? gapWords(o) : "") + '</span></button><div class="end">' + end + "</div></div>";
   }
   function sentView() {
@@ -343,10 +343,10 @@
       var a = Math.min(s.onHand, s.promised), max = Math.max(top, s.onHand), ro = s.reorder;
       return '<div class="st"><button type="button" class="li" data-act="item" data-id="' + esc(s.key) + '"><span class="big' + (s.onHand > 999 ? " many" : "") + '">' + s.onHand + '</span><span class="tx"><b>' + esc(s.name) + '</b>' + (s.free <= 0 || s.low || s.reorder ? stockLine(s) : "") + "</span>" +
         '<span class="lv" role="img" aria-label="' + esc(s.onHand + " on the shelf, " + s.promised + " for orders") + '"><i class="p" style="width:' + a / max * 100 + '%"></i><i class="f" style="width:' + (s.onHand - a) / max * 100 + '%"></i></span><span>' + (s.free <= 0 ? tag("Sold out", "bad") : stockTag(s)) + "</span></button>" +
-        '<div class="end">' + (ro && ro.late ? btn("ask-late", "Ask", { id: s.key, c: "q sm" }) : !ro && s.low ? btn("item", "Reorder", { id: s.key, c: "q sm" }) : "") + "</div></div>"; }).join("");
+        '<div class="end">' + (ro && ro.late ? btn("ask-late", "Ask", { of: "about " + s.name, id: s.key, c: "q sm" }) : !ro && s.low ? btn("item", "Reorder", { of: s.name, id: s.key, c: "q sm" }) : "") + "</div></div>"; }).join("");
     var picked = slow.filter(function (s) { return S.promo[s.key]; }), p = promos()[0];
     return '<div class="hi"><div><h1>' + esc(out.length && few.length ? numWord(out.length) + " sold out, " + numWord(few.length).toLowerCase() + " running low" : out.length ? numWord(out.length) + (out.length === 1 ? " item is sold out" : " items are sold out") : few.length ? numWord(few.length) + (few.length === 1 ? " item is running low" : " items are running low") : "Nothing is running low") + '</h1></div>' + btn("suppliers", "Suppliers", { c: "q", view: 1 }) + "</div>" + (vs.length > 1 ? filters(vs, v.id, "stock-view") : "") + '<section class="glass list"><p class="key s x" aria-hidden="true"><span>On the shelf</span><span><i class="p"></i>For orders</span><span><i class="f"></i>Free</span></p>' + (rows || '<p class="none">Nothing here.</p>') + more(v.list, S.shown) + "</section>" +
-      (slow.length ? '<section class="glass" style="margin-top:14px"><div class="row sp wrapx"><h2>Not selling</h2><div class="promo" data-viewer-off><label class="s" for="off">Discount %</label><input class="field n" type="number" min="5" max="70" step="5" inputmode="numeric" id="off" placeholder="None" value="' + esc(S.off || "") + '" />' + btn("promo", "Draft a promotion", { i: "send", off: !picked.length }) + '</div></div><div style="margin-top:12px">' +
+      (slow.length ? '<section class="glass" style="margin-top:14px"><div class="row sp wrapx"><h2>Not selling</h2><div class="promo" data-viewer-off><label class="s" for="off">Discount %</label><input class="field n" type="number" min="5" max="70" step="5" inputmode="numeric" id="off" placeholder="None" value="' + esc(S.off || "") + '" />' + btn("promo", "Draft a promotion", { i: "send" }) + '</div></div><div style="margin-top:12px">' +
         slow.map(function (s) { return '<button type="button" class="it" data-act="promo-pick" data-id="' + esc(s.key) + '" aria-pressed="' + !!S.promo[s.key] + '"><span class="big">' + s.onHand + '</span><span class="tx"><b>' + esc(s.name) + '</b><span class="s">' + esc(s.lastSold ? "Last sold " + day(s.lastSold) : "No sale in your exports") + '</span></span><span class="box">' + icon("i-check") + "</span></button>"; }).join("") + "</div>" +
         (p ? '<p class="fine" style="margin-top:8px">' + esc("Last promotion asked " + sinceWords(p.on) + ": " + (p.off ? p.off + "% off " : "") + p.keys.map(function (k) { var s = itemOf(k); return s ? s.name : k; }).join(", ") + ".") + "</p>" : "") + "</section>" : "");
   }
@@ -375,19 +375,19 @@
     var es = openEmails(), rs = returns(), top = (S.d.returnsNow || {}).top;
     var cards = es.map(function (e) {
       var o = e.order ? orderOf(e.order) : null, k = KIND[e.kind] || "";
-      return '<section class="glass g" style="gap:16px" data-email="' + esc(e.id) + '"><div class="row sp" style="align-items:start"><h2>' + esc(nm(e.name)) + '</h2><span class="s x" style="padding-top:6px;white-space:nowrap">' + esc(cap((k ? k + ", " : "") + sinceWords(e.on))) + '</span></div><p class="quote">\u201c' + esc(e.quote) + '\u201d</p>' + orderCard(e, o) +
-        '<label class="fld"><span class="sr">Your reply</span><textarea class="field" id="draft-' + esc(e.id) + '" data-draft="' + esc(e.id) + '" placeholder="No reply drafted yet. Write one, or ask Shop Assistant.">' + esc(nm(e.draft || "")) + '</textarea></label><div class="row wrapx" data-viewer-off>' +
+      return '<section class="glass g" style="gap:16px" data-email="' + esc(e.id) + '"><div class="row sp wrapx" style="align-items:start"><h2>' + esc(nm(e.name)) + '</h2><span class="s x" style="padding-top:6px;white-space:nowrap">' + esc(cap((k ? k + ", " : "") + sinceWords(e.on))) + '</span></div><p class="quote">\u201c' + esc(e.quote) + '\u201d</p>' + orderCard(e, o) +
+        '<label class="fld"><span class="sr">' + esc("Your reply to " + nm(e.name)) + '</span><textarea class="field" id="draft-' + esc(e.id) + '" data-draft="' + esc(e.id) + '" placeholder="No reply drafted yet. Write one, or ask Shop Assistant.">' + esc(nm(e.draft || "")) + '</textarea></label><div class="row wrapx" data-viewer-off>' +
         (e.asked ? tag("Waiting for your OK in the chat", "warn") + btn("unask", "Not waiting", { id: e.id, c: "q sm" }) : btn("reply", "Send for my OK", { id: e.id, i: "send" })) + btn("answered", "Answered", { id: e.id, c: "q", i: "check" }) + (o && (e.kind === "return" || e.kind === "complaint") && !returnedEmail(e) ? btn("return-from-email", "Add a return", { id: e.id, c: "q", i: "return" }) : "") + "</div></section>"; }).join("");
     var rets = rs.map(function (r) {
-      return '<li><div class="tx" style="flex:1"><b>' + esc(nm(r.customer) || r.order) + ", " + esc(r.name) + '</b><span class="s" style="white-space:normal">' + esc((r.quote ? "\u201c" + r.reason + "\u201d" : r.reason + ".") + " " + day(r.on)) + '</span><div class="row wrapx" style="padding-top:8px" role="group" aria-label="Reason and outcome"><label class="sr" for="why-' + esc(r.id) + '">Kind of reason</label><select class="pick" id="why-' + esc(r.id) + '" data-why="' + esc(r.id) + '">' + whyOptions(r.why) + "</select>" +
-        Object.keys(OUTCOME).map(function (k) { return '<button type="button" class="btn sm ' + (r.outcome === k ? "" : "q") + '" data-act="outcome" data-id="' + esc(r.id) + '" data-outcome="' + (r.outcome === k ? "" : k) + '" aria-pressed="' + (r.outcome === k) + '">' + esc(OUTCOME[k]) + "</button>"; }).join("") + '<button type="button" class="lnk x" data-act="return-remove" data-id="' + esc(r.id) + '" data-viewer-off>Remove</button></div></div>' + (r.outcome ? "" : tag("Decide", "warn")) + "</li>"; }).join("");
+      return '<li><div class="tx" style="flex:1"><b>' + esc(nm(r.customer) || r.order) + ", " + esc(r.name) + '</b><span class="s" style="white-space:normal">' + esc((r.quote ? "\u201c" + r.reason + "\u201d" : r.reason + ".") + " " + day(r.on)) + '</span><div class="row wrapx" style="padding-top:8px" role="group" aria-label="' + esc("Reason and outcome, " + (nm(r.customer) || r.order) + ", " + r.name) + '"><label class="sr" for="why-' + esc(r.id) + '">Kind of reason</label><select class="pick" id="why-' + esc(r.id) + '" data-why="' + esc(r.id) + '">' + whyOptions(r.why) + "</select>" +
+        Object.keys(OUTCOME).map(function (k) { return '<button type="button" class="btn sm ' + (r.outcome === k ? "" : "q") + '" data-act="outcome" data-id="' + esc(r.id) + '" data-outcome="' + (r.outcome === k ? "" : k) + '" aria-pressed="' + (r.outcome === k) + '">' + esc(OUTCOME[k]) + "</button>"; }).join("") + '<button type="button" class="lnk x" data-act="return-remove" data-id="' + esc(r.id) + '" data-viewer-off>Remove<span class="sr">' + esc(" the return of " + r.name) + '</span></button></div></div>' + (r.outcome ? "" : tag("Decide", "warn")) + "</li>"; }).join("");
     return '<div class="hi"><div><h1>' + esc(es.length ? numWord(es.length) + (es.length === 1 ? " customer is waiting" : " customers are waiting") : "Nobody is waiting for a reply") + '</h1></div>' + btn("check-mail", "Check my mail", { c: "q", i: "mail" }) + "</div>" + B.stoppedLine("gmail") +
       '<div class="c2">' + cards + '<section class="glass" style="grid-column:1/-1"><div class="row sp wrapx"><h2>Returns</h2>' + btn("return-add", "Add a return", { c: "q", i: "plus" }) + "</div>" + reasonCounts(top) + (rs.length ? '<ul class="rows" style="margin-top:10px">' + rets + "</ul>" : '<p class="none">Nothing has come back.</p>') + "</section></div>";
   }
 
   function whyOptions(on) { return '<option value="">' + (on ? "No reason picked" : "Pick a reason") + "</option>" + Object.keys(REASONS).map(function (k) { return '<option value="' + k + '"' + (k === on ? " selected" : "") + ">" + REASONS[k] + "</option>"; }).join(""); }
   // Returns in 30 days by reason, so an item with a fault stands out.
-  function reasonCounts(top) { var l = (S.d.returnsNow || {}).reasons || []; return l.length ? '<div class="row wrapx" style="margin-top:14px" aria-label="Returns by reason in 30 days">' + l.map(function (x) { return tag('<b class="num">' + x.qty + "</b> " + esc(x.name), x.why === "damaged" || x.why === "wrong" ? "bad" : ""); }).join("") + (top ? tag("Most returned: " + esc(top.name)) : "") + "</div>" : ""; }
+  function reasonCounts(top) { var l = (S.d.returnsNow || {}).reasons || []; return l.length ? '<div class="row wrapx" style="margin-top:14px" role="group" aria-label="Returns by reason in 30 days">' + l.map(function (x) { return tag('<b class="num">' + x.qty + "</b> " + esc(x.name), x.why === "damaged" || x.why === "wrong" ? "bad" : ""); }).join("") + (top ? tag("Most returned: " + esc(top.name)) : "") + "</div>" : ""; }
 
   /* ── Money ────────────────────────────────────────────────────────────── */
   function moneyView() {
@@ -415,18 +415,22 @@
     var a = document.activeElement, v = $("view"), inside = a && v.contains(a), html = (previewingSample && S.sample ? '<div class="row" style="padding-top:8px">' + btn("own", "Back to my shop", { c: "q sm", view: 1 }) + "</div>" : "") + undemo(hasAny() ? VIEWS[S.page]() : emptyView());
     // Words being typed are never drawn over.
     if (html !== drawn && (force || !(inside && a.matches("textarea, input")))) {
-      var act = inside && a.getAttribute("data-act"), id = inside && a.getAttribute("data-id");
+      var act = inside && a.getAttribute("data-act"), id = inside && a.getAttribute("data-id"), own = inside && a.id;
       v.innerHTML = html; drawn = html;
       if (act) { var back = v.querySelector('[data-act="' + act + '"]' + (id ? '[data-id="' + cssq(id) + '"]' : "")); if (back) back.focus({ preventScroll: true }); }
+      else if (own && $(own)) $(own).focus({ preventScroll: true });
     }
     if (S.sheet && S.sheet !== "return") paintSheet();
     if ($("q").value) paintSugg();
   }
   function show(page) {
     if (!VIEWS[page]) page = "today";
-    if (S.page !== page) { S.shown = 20; S.page = page; }
+    var moved = S.page !== page, from = document.activeElement, bar = from && $("pages").contains(from);
+    if (moved) { S.shown = 20; S.page = page; }
     if (location.hash !== "#sample") try { history.replaceState(null, "", "#" + page); } catch (e) { }
     render(true); window.scrollTo(0, 0);
+    // The button that was pressed went with its page, so reading goes on from the new page's heading.
+    var h = $("view").querySelector("h1"); if (moved && !bar && h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }
 
   /* ── Panels: an order, an item, the pick list ─────────────────────────── */
@@ -477,9 +481,9 @@
     var s = itemOf(S.item), ro = s.reorder, sup = suppliers(), who = toShip().filter(function (o) { return boxOf(o).some(function (i) { return keyOf(i) === s.key; }); });
     var out = pieces(s) + '<div class="nums"><div><span class="big">' + s.onHand + '</span><span class="s x">on the shelf</span></div><div><span class="big">' + s.promised + '</span><span class="s x">for orders</span></div><div><span class="big">' + s.sold28 + '</span><span class="s x">sold in 4 weeks</span></div></div>';
     if (ro) out += '<div class="note' + (ro.late ? " bad" : "") + '"><p><b>' + esc(ro.qty + " on order") + "</b>" + esc(" from " + (nm(ro.supplierName) || "your supplier") + (ro.late ? ", " + plural(Math.max(1, daysOld(ro.arrives)), "day", "days") + " late." : ro.sent ? ", due " + day(ro.arrives) + "." : ", due " + day(ro.arrives) + ". The email waits for your OK in the chat.")) + '</p><div class="row wrapx" data-viewer-off>' + (ro.late ? btn("ask-late", "Ask the supplier", { id: s.key, c: "sm", i: "mail" }) : !ro.sent ? btn("ro-sent", "I sent it", { id: s.key, c: "sm", i: "check" }) : "") + btn("ro-clear", "Not coming", { id: s.key, c: "q sm" }) + '</div></div><div class="form" data-viewer-off><label class="fld" for="ro-got">How many came in<input class="field n" type="number" min="1" id="ro-got" value="' + ro.qty + '" inputmode="numeric" /></label>' + btn("ro-got", "Add to the shelf", { id: s.key, i: "box", c: ro.late || ro.sent ? "" : "q" }) + "</div>";
-    else out += '<div class="form" data-viewer-off><h4>Reorder</h4>' + (sup.length ? '<div class="two"><label class="fld" for="ro-qty">How many<input class="field" type="number" min="1" id="ro-qty" inputmode="numeric" value="' + Math.max(6, Math.ceil((s.sold28 * 2 - s.free) / 6) * 6) + '" /></label><label class="fld" for="ro-day">Needed by<input class="field" type="date" id="ro-day" min="' + todayStr() + '" value="' + addDays(todayStr(), 21) + '" /></label></div><label class="fld" for="ro-sup">Supplier<select class="field" id="ro-sup">' + sup.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(nm(x.name)) + "</option>"; }).join("") + "</select></label>" + btn("reorder", "Draft the email", { id: s.key, i: "mail" }) + '<p class="fine">Enough for about 8 weeks at this pace.</p>' : '<p class="s">Add the supplier you buy this from first.</p>' + btn("suppliers", "Add a supplier", { c: "q" })) + "</div>";
+    else out += '<div class="form" data-viewer-off><h3>Reorder</h3>' + (sup.length ? '<div class="two"><label class="fld" for="ro-qty">How many<input class="field" type="number" min="1" id="ro-qty" inputmode="numeric" value="' + Math.max(6, Math.ceil((s.sold28 * 2 - s.free) / 6) * 6) + '" /></label><label class="fld" for="ro-day">Needed by<input class="field" type="date" id="ro-day" min="' + todayStr() + '" value="' + addDays(todayStr(), 21) + '" /></label></div><label class="fld" for="ro-sup">Supplier<select class="field" id="ro-sup">' + sup.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(nm(x.name)) + "</option>"; }).join("") + "</select></label>" + btn("reorder", "Draft the email", { id: s.key, i: "mail" }) + '<p class="fine">Enough for about 8 weeks at this pace.</p>' : '<p class="s">Add the supplier you buy this from first.</p>' + btn("suppliers", "Add a supplier", { c: "q" })) + "</div>";
     out += '<label class="fld" for="ro-at" data-viewer-off>Counts as low when this many are free<input class="field n" type="number" min="0" id="ro-at" data-at="' + esc(s.key) + '" inputmode="numeric" value="' + s.reorderAt + '" /></label>';
-    if (who.length) out += "<div><h4>Orders waiting for it</h4>" + who.slice(0, 8).map(orderRow).join("") + "</div>";
+    if (who.length) out += "<div><h3>Orders waiting for it</h3>" + who.slice(0, 8).map(orderRow).join("") + "</div>";
     return out;
   }
   // Each piece to fetch, and who it is for. The oldest orders get theirs first.
@@ -523,16 +527,16 @@
         '<label class="fld" for="fee-fixed-' + sh + '">Plus per order $</label><input class="field n" type="number" min="0" max="10" step="0.01" inputmode="decimal" id="fee-fixed-' + sh + '" data-fee="' + sh + '" value="' + f.fixed + '" />' +
         (f.estimate ? "" : '<button type="button" class="btn sm q" data-act="fee-reset" data-id="' + sh + '">Use the estimate</button>') + "</div></li>";
     }).join("");
-    return "<h4>What each item costs you</h4>" + '<ul class="rows">' + items + "</ul>" +
-      '<h4>What each shop takes</h4><p class="fine">A Shopify payouts export brings the real fees. Shipping the buyer paid counts as spent on the label.</p><ul class="rows">' + shops + "</ul>";
+    return "<h3>What each item costs you</h3>" + '<ul class="rows">' + items + "</ul>" +
+      '<h3>What each shop takes</h3><p class="fine">A Shopify payouts export brings the real fees. Shipping the buyer paid counts as spent on the label.</p><ul class="rows">' + shops + "</ul>";
   }
   function sheetSuppliers() {
     var list = suppliers().map(function (x) {
       return '<li data-sup="' + esc(x.id) + '"><span class="tx"><b>' + esc(nm(x.name)) + "</b><span class=\"s\">" + esc(x.email || "No email") + "</span></span>" +
-        '<button type="button" class="btn sm q" data-act="supplier-remove" data-id="' + esc(x.id) + '">Remove</button></li>';
+        '<button type="button" class="btn sm q" data-act="supplier-remove" data-id="' + esc(x.id) + '">Remove<span class="sr">' + esc(" " + nm(x.name)) + '</span></button></li>';
     }).join("");
     return (list ? '<ul class="rows">' + list + "</ul>" : '<p class="fine">No suppliers yet. Add the ones you reorder from.</p>') +
-      '<h4>Add a supplier</h4><div class="form"><label class="fld" for="sup-name">Name<input class="field" id="sup-name" maxlength="80" autocomplete="off" /></label>' +
+      '<h3>Add a supplier</h3><div class="form"><label class="fld" for="sup-name">Name<input class="field" id="sup-name" maxlength="80" autocomplete="off" /></label>' +
       '<label class="fld" for="sup-email">Email<input class="field" type="email" id="sup-email" maxlength="120" autocomplete="off" /></label>' +
       '<button type="button" class="btn" data-act="supplier-add">Add supplier</button></div>';
   }
@@ -588,17 +592,24 @@
     else if (mode !== S.sheet) S.sheetBack = o.back ? { sheet: S.sheet, item: S.item, order: S.order } : null;
     S.retFrom = o.email || null; S.retOrder = o.returnOrder || null; S.trk = null;
     if (o.order) S.order = o.order; if (o.item) S.item = o.item;
-    S.sheet = mode; $("sheet").hidden = false; paintSheet(); $("sheet").querySelector(".panel").scrollTop = 0; $("sheet").querySelector(".panel").focus();
+    S.sheet = mode; $("sheet").hidden = false; $("page").inert = true; paintSheet(); $("sheet").querySelector(".panel").scrollTop = 0; $("sheet").querySelector(".panel").focus();
   }
-  function closeSheet() { if (!S.sheet) return; S.sheet = S.sheetBack = null; S.retFrom = null; S.trk = null; $("sheet").hidden = true; var back = sheetFrom && document.contains(sheetFrom) ? sheetFrom : sheetKey && $("view").querySelector(sheetKey); if (back) back.focus({ preventScroll: true }); }
+  function closeSheet() { if (!S.sheet) return; S.sheet = S.sheetBack = null; S.retFrom = null; S.trk = null; $("sheet").hidden = true; $("page").inert = false; var back = sheetFrom && document.contains(sheetFrom) ? sheetFrom : sheetKey && $("view").querySelector(sheetKey); if (back) back.focus({ preventScroll: true }); }
   function openOrder(id, focus) { if (!orderOf(id)) return; openSheet("order", { order: id }); if (focus && $("trk-in")) $("trk-in").focus(); }
 
   var tellTimer;
-  function tell(text, undo) {
-    var el = $("say"); el.innerHTML = "<span>" + esc(nm(text)) + "</span>" + (undo ? '<button type="button" data-act="unship" data-id="' + esc(undo) + '">' + icon("i-undo") + "Undo</button>" : "");
-    el.classList.add("show"); clearTimeout(tellTimer); tellTimer = setTimeout(function () { el.classList.remove("show"); }, undo ? 9000 : 6000);
+  // One with Undo, or that says something went wrong, stays until it is closed or the next one comes.
+  function tell(text, undo, stay) {
+    var el = $("say"); el.innerHTML = "<span>" + esc(nm(text)) + "</span>" + (undo ? '<button type="button" data-act="unship" data-id="' + esc(undo) + '">' + icon("i-undo") + "Undo</button>" : "") + (undo || stay ? '<button type="button" data-act="hush" aria-label="Close this message">' + icon("i-x") + "</button>" : "");
+    el.classList.add("show"); clearTimeout(tellTimer); if (!undo && !stay) tellTimer = setTimeout(hush, 6000);
   }
-  function say(text) { tell(text); }
+  function hush() {
+    var el = $("say"), had = el.contains(document.activeElement); clearTimeout(tellTimer); el.classList.remove("show");
+    tellTimer = setTimeout(function () { el.innerHTML = ""; }, 200); if (had) (S.sheet ? $("sheet").querySelector(".panel") : $("view")).focus({ preventScroll: true });
+  }
+  function say(text) { tell(text, null, true); }
+  // A field with something wrong in it: marked, in focus, and the message says what to change.
+  function wrong(id, text) { var f = $(id); if (f) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "say"); f.focus(); } tell(text, null, true); }
 
   /* ── Search: an order, a customer email or an item, by any word in it ── */
   function paintSugg() {
@@ -630,16 +641,19 @@
   $("findform").addEventListener("submit", function (e) { e.preventDefault(); if (S.hits[S.hit]) openHit(S.hits[S.hit]); });
   $("sugg").addEventListener("mousedown", function (e) { e.preventDefault(); });
   $("sugg").addEventListener("click", function (e) { var li = e.target.closest("li[data-hit]"); if (li) openHit(S.hits[+li.getAttribute("data-hit")]); });
+  document.addEventListener("focusout", function (e) { var on = e.target.classList && e.target.classList.contains("plot") && e.target.querySelector(".on"); if (on) on.classList.remove("on"); });
   $("q").addEventListener("blur", function () { $("sugg").hidden = true; $("q").setAttribute("aria-expanded", "false"); });
   $("q").addEventListener("focus", function () { if ($("q").value) paintSugg(); });
   document.addEventListener("keydown", function (e) {
     // The panel keeps Tab inside it and closes on Escape; Enter in the tracking box does what the button under it does.
+    var plot = e.target.classList && e.target.classList.contains("plot") && e.target;
+    if (plot && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { var on = plot.querySelector(".on"), to = on ? on[e.key === "ArrowLeft" ? "previousElementSibling" : "nextElementSibling"] : plot.lastElementChild; if (to) { if (on) on.classList.remove("on"); to.classList.add("on"); } return e.preventDefault(); }
     if (!S.sheet) return;
     if (e.key === "Escape") return closeSheet();
     if (e.key === "Enter" && e.target.id === "trk-in") { var b = $("sheet-body").querySelector('[data-act="ship"], [data-act="save-tracking"]'); if (b) b.click(); return; }
     if (e.key === "Tab") trapTab(e, $("sheet"), [].slice.call($("sheet").querySelectorAll("button:not([disabled]), a[href], input, select, textarea")).filter(function (x) { return x.offsetParent; }));
   });
-  document.addEventListener("input", function (e) { if (e.target.id === "trk-in") S.trk = e.target.value; if (e.target.id === "off") S.off = e.target.value; });
+  document.addEventListener("input", function (e) { if (e.target.getAttribute("aria-invalid")) { e.target.removeAttribute("aria-invalid"); e.target.removeAttribute("aria-describedby"); hush(); } if (e.target.id === "trk-in") S.trk = e.target.value; if (e.target.id === "off") S.off = e.target.value; });
   document.addEventListener("change", function (e) {
     var t = e.target;
     if (t.matches("[data-at]")) {
@@ -687,6 +701,7 @@
   function chatLine() { return "Shop Assistant is drafting in the chat. Nothing is sent until you approve it."; }
 
   var ACTS = {
+    skip: function (id, t, e) { e.preventDefault(); $("view").focus(); }, hush: hush,
     "retry-read": function () { load(); },
     go: function (id, t) { closeSheet(); show(t.getAttribute("data-page")); },
     "sheet-close": function (id, t, e) { if (e.target === t || t.tagName === "BUTTON") closeSheet(); },
@@ -737,8 +752,8 @@
     sync: function () { post("sync", {}).then(function (ok) { if (ok) { var n = (S.d.files || []).length; tell(n ? "Read " + plural(n, "export", "exports") + ". " + plural(toShip().length, "order", "orders") + " to pack." : "No exports found. Drop a CSV file in the exports folder."); } }); },
     reorder: function (id) {
       var s = itemOf(id), n = Number($("ro-qty").value), when = $("ro-day").value, sp = supplierOf($("ro-sup").value);
-      if (!(n >= 1 && n === Math.floor(n))) return tell("Say how many to reorder, a whole number like 12.");
-      if (!when || when < todayStr()) return tell("Pick a day from today on.");
+      if (!(n >= 1 && n === Math.floor(n))) return wrong("ro-qty", "Say how many to reorder, a whole number like 12.");
+      if (!when || when < todayStr()) return wrong("ro-day", "Pick a day from today on.");
       if (ask("Draft a short email to " + nm(sp.name) + (sp.email ? " <" + sp.email + ">" : "") + " to reorder " + n + " " + s.name + (s.sku ? " (SKU " + s.sku + ")" : "") + ", needed by " + when + ". Show me the draft for approval. Send nothing.", "Shop Assistant is drafting in the chat. Press I sent it here once it has gone.")) post("reorder", { item: id, qty: n, supplier: sp.id, arrives: when }, true);
     },
     "ro-sent": function (id) { post("reorder-sent", { item: id }).then(function (ok) { if (ok) tell("Marked sent."); }); },
@@ -746,7 +761,7 @@
     "ro-clear": function (id) { post("reorder-clear", { item: id }).then(function (ok) { if (ok) tell("Taken off order."); }); },
     "fee-reset": function (id) { post("fees", { shop: id, pct: "", fixed: "" }).then(function (ok) { if (ok) tell(id + " is back on the estimate."); }); },
     "supplier-add": function () {
-      var sn = $("sup-name").value.trim(), se = $("sup-email").value.trim(); if (!sn) { tell("Give the supplier's name."); $("sup-name").focus(); return; }
+      var sn = $("sup-name").value.trim(), se = $("sup-email").value.trim(); if (!sn) return wrong("sup-name", "Give the supplier's name.");
       post("supplier", { name: sn, email: se }).then(function (ok) { if (ok) { tell(sn + " is on your list."); if ($("sup-name")) { $("sup-name").value = ""; $("sup-email").value = ""; $("sup-name").focus(); } } });
     },
     "supplier-remove": function (id) { var sp = supplierOf(id); post("supplier-remove", { supplier: id }).then(function (ok) { if (ok) tell(nm(sp.name) + " is off your list."); }); },
@@ -755,14 +770,15 @@
     "return-from-email": function (id) { openSheet("return", { email: id }); },
     "return-save": function () {
       var e = S.retFrom ? emailOf(S.retFrom) : null, why = $("ret-why").value.trim();
-      if (!e && !why) { tell("Say why it came back, in a few words."); $("ret-why").focus(); return; }
+      if (!e && !why) return wrong("ret-why", "Say why it came back, in a few words.");
       var r = { order: $("ret-order").value, item: $("ret-item").value, qty: Number($("ret-qty").value), outcome: $("ret-out").value, why: $("ret-kind").value, on: $("ret-on").value }; if (e) r.email = e.id; else r.reason = why;
       post("return", r).then(function (ok) { if (ok) { closeSheet(); show("customers"); tell("Return saved."); } });
     },
     "promo-pick": function (id) { S.promo[id] = !S.promo[id]; render(true); },
     promo: function () {
       var keys = stock().filter(function (x) { return x.slow && S.promo[x.key]; }).map(function (x) { return x.key; }), off = S.off === "" || S.off == null ? null : Number(S.off);
-      if (off != null && !(off >= 5 && off <= 70 && off === Math.floor(off))) return tell("The discount is a whole percent from 5 to 70, or leave it empty for none.");
+      if (!keys.length) return tell("Pick at least one item below first.");
+      if (off != null && !(off >= 5 && off <= 70 && off === Math.floor(off))) return wrong("off", "The discount is a whole percent from 5 to 70, or leave it empty for none.");
       if (ask("Draft a promotion for " + keys.map(function (k) { return itemOf(k).name; }).join(", ") + (off ? ", at " + off + "% off" : ", with no discount") + ": a short social post and a short email to past customers. These items have stock and have not sold in 4 weeks. Show me both drafts for approval. Publish and send nothing.", chatLine()))
         post("promo", { items: keys, off: off == null ? "" : off }, true).then(function (ok) { if (ok) { S.promo = {}; S.off = ""; render(true); } });
     },
