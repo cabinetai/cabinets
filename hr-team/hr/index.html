@@ -5,8 +5,9 @@
 
   Where the data comes from: hr/data/latest.json, written by the HR Partner through node hr/hr.mjs and by the team
   through hr/server/main.mjs. The page never sends anything: a reply goes out from the chat, after an OK there.
-  hr.js draws the pages, hr.css is their look, sample.js is the made-up example.
-  family-b.css, family-b.js: the strip, example or own, Update now. Other templates carry the same files.
+  Everything is in this one file: on Cabinet Cloud the page of anyone but the owner cannot load files beside it.
+  In order: the look of the strip and Update now, the look of the pages, the strip and Update now, the made-up example,
+  and the pages. The strip and Update now are the same in other templates.
 -->
 <html lang="en">
 <head>
@@ -15,8 +16,258 @@
 <title>HR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Lora:wght@400..700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="family-b.css" />
-<link rel="stylesheet" href="hr.css" />
+<style>
+/* The same file is in other templates. Each template installs alone, so each has its own copy. */
+/* family-b v4 */
+/* Layout B, shared by every template: the top row, the strip, the quiet run line and the first-update reading view.
+   Load it before the template's own <style>, which keeps its tokens (--ink, --ink-2, --ink-3, --page, --panel,
+   --accent, --accent-ink, --accent-tint, --ok, --bad, --bad-tint, --serif, --shadow-1) and may override anything here.
+   The sand strip can be retinted with --strip and --strip-line. Markup: FAMILY-B-API.md. */
+
+/* ── Top row, one typeface: the Cabinet mark and the name, the page tabs, the ask pill ── */
+.gbar { display: flex; align-items: center; gap: 16px; min-height: 64px; }
+.gbar-brand { display: inline-flex; align-items: center; gap: 8px; flex: none; color: var(--cab); }
+.gbar-brand .icon { width: 24px; height: 24px; stroke-width: 1.7; }
+.gbar-app { border: 0; margin: 0; padding: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; }
+.gsearch { flex: 1 1 360px; min-width: 180px; max-width: 360px; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 5px 0 16px; border-radius: 21px; background: var(--panel); color: var(--ink-3); transition: background .15s ease, box-shadow .15s ease; }
+.header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex: 1; min-width: 0; }
+.header-actions .gsearch { order: 0; min-width: 0; margin: 0; }
+.header-actions .runbox { flex: none; width: auto; margin: 0; }
+.gsearch:focus-within { background: #fff; box-shadow: 0 1px 1px rgba(23, 35, 48, .25), 0 1px 3px 1px rgba(23, 35, 48, .12); }
+.gsearch input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 15.5px; color: var(--ink); outline: none; }
+.gsearch input::placeholder { color: var(--ink-3); }
+.gsearch .go { min-height: 34px; padding: 6px 14px; border: 0; border-radius: 17px; background: transparent; color: var(--accent-ink); font-size: 14px; font-weight: 700; }
+.gsearch .go:hover { background: var(--accent-tint); }
+
+/* ── Pages: plain text tabs in the top row; the open one in ink with a 2px line under it ── */
+.pages { flex: none; display: flex; align-self: stretch; gap: 22px; min-width: 0; margin-inline-start: 18px; }
+.pages button { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ink-3); font-size: 15px; font-weight: 600; white-space: nowrap; transition: color .15s ease; }
+.gbar .pages button:hover { color: var(--ink); background: transparent; }
+.gbar .pages button[aria-current="page"] { background: transparent; box-shadow: none; color: var(--ink); border-bottom-color: var(--ink); }
+.pages button:focus-visible { border-radius: 4px; }
+
+/* ── The strip under the top row: the Example label, Connect chips, and Update now at the right ── */
+.strip { display: flex; align-items: center; gap: 10px 16px; padding: 10px 12px 10px 14px; border-radius: 14px; background: var(--strip, #f6efe0); border: 1px solid var(--strip-line, #eadfca); }
+.st-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.st-main:empty { display: none; }
+.st-ex { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--ink-2); font-size: 14.5px; }
+.st-ex b { color: var(--ink); font-weight: 700; }
+.tag-example { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.st-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.strip:has(.st-x) { position: relative; padding-inline-end: 52px; }
+.st-x { position: absolute; top: 8px; inset-inline-end: 8px; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; }
+.st-x:hover { background: rgba(0, 0, 0, .06); color: var(--ink); }
+.st-x .icon { width: 16px; height: 16px; }
+@media (max-width: 720px) { .st-x { width: 44px; height: 44px; top: 4px; inset-inline-end: 4px; } .strip:has(.st-x) { padding-inline-end: 52px; } }
+.cchip { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 12px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font-size: 13.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 2px rgba(23, 35, 48, .08); transition: background .15s ease; }
+.cchip:has(img) { padding-inline-start: 8px; }
+.cchip:hover { background: var(--panel); }
+.cchip img { width: 18px; height: 18px; object-fit: contain; }
+/* A connection that stopped working: the chip reads "Reconnect <Name>" in the template's warning colour. */
+.cchip.broken { color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad-tint), 0 1px 2px rgba(23, 35, 48, .08); }
+.st-owner { margin: 0; font-size: 14px; color: var(--ink-2); }
+.runbox { flex: none; display: inline-flex; align-items: center; gap: 4px 10px; margin-inline-start: auto; }
+.runbox:empty { display: none; }
+.runbox .when { font-size: 13px; color: var(--ink-3); white-space: nowrap; } .runbox .when .nw { white-space: nowrap; }
+.upd { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 14px; border: 0; border-radius: 999px; background: #fff; color: var(--accent-ink); font-size: 13.5px; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 2px rgba(23, 35, 48, .08); transition: background .15s ease; }
+.upd:hover:not([disabled]) { background: var(--accent-tint); }
+.upd[disabled] { cursor: default; color: var(--ink-3); }
+.upd .icon { width: 15px; height: 15px; stroke-width: 2.2; }
+.upd .spinning { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* One quiet line under the strip while a later update reads, or when it did not work. */
+.runline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: -10px 0 -6px; padding: 8px 14px; border-radius: 12px; background: rgba(255, 255, 255, .6); color: var(--ink-2); font-size: 14px; }
+.runline.bad { background: var(--bad-tint); color: var(--bad); }
+.runline .btn { min-height: 36px; padding: 4px 12px; font-size: 13.5px; }
+.pulse-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: read-pulse 1.2s ease-in-out infinite; }
+@keyframes read-pulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+/* A box that still shows items after its source stopped connecting says so, once, as a second source line
+   (class "from fb-stopped": the template's .from gives the spacing, this the warning colour). */
+p.fb-stopped { color: var(--bad); font-weight: 600; }
+
+/* ── The first update from the example: the reading is the whole page, no made-up example under it ── */
+.first-read .main > :not(.reading) { display: none !important; }
+.first-read .wrap { min-height: 100vh; padding-top: 28px; }
+.reading { display: grid; gap: 6px; max-width: 760px; padding: clamp(24px, 3.4vw, 44px) clamp(20px, 3.4vw, 52px); border-radius: 26px; background: var(--page); box-shadow: var(--shadow-1); }
+.reading h2 { margin: 0; font: 600 clamp(28px, 3vw, 38px)/1.15 var(--serif); letter-spacing: -.02em; }
+.reading > p { margin: 0 0 10px; color: var(--ink-3); font-size: 15.5px; }
+.read-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.read-lines li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 16.5px; color: var(--ink-2); animation: line-in .5s cubic-bezier(.2, .8, .2, 1) both; }
+.read-lines li .icon { width: 18px; height: 18px; margin-top: 3px; color: var(--ok); }
+.read-lines li.now { color: var(--ink-3); }
+.read-lines li.now .pulse-dot { width: 9px; height: 9px; margin: 8px 0 0 5px; }
+.reading .fine { margin: 10px 0 0; }
+@keyframes line-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ── The ask button and the phone Ideas copy (its script draws both); hidden outside their widths ── */
+.gbar .fb-askbtn, .gbar .fb-ideas { display: none; }
+.fb-askbtn { flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--panel); color: var(--ink-2); transition: background .15s ease; }
+.fb-askbtn:hover { background: var(--accent-tint); color: var(--ink); }
+.fb-askbtn .icon { width: 18px; height: 18px; }
+.fb-ideas .icon { width: 16px; height: 16px; }
+
+/* ── A mid-size frame (721 to 1000px): the ask pill is a 36px round button that opens the box across the top row;
+   "Updated" and Update now stay. ── */
+@media (min-width: 721px) and (max-width: 1000px) {
+  .gbar { position: relative; }
+  .gbar .header-actions .fb-askbtn { display: inline-flex; }
+  .gbar:not(.fb-asking) .header-actions .gsearch { display: none !important; }
+  .gbar.fb-asking .header-actions .gsearch { position: absolute; z-index: 5; inset-inline: 0; top: 50%; transform: translateY(-50%); width: auto; min-width: 0; max-width: none; margin: 0; background: #fff; box-shadow: 0 1px 1px rgba(23, 35, 48, .25), 0 1px 3px 1px rgba(23, 35, 48, .12); }
+  .gbar.fb-asking > :not(.header-actions), .gbar.fb-asking .header-actions > :not(.gsearch) { visibility: hidden; }
+  /* When the name and tabs leave too little room, "Updated 9:31 AM" folds onto two lines before anything clips. */
+  .gbar .header-actions .runbox { flex: 0 1 auto; min-width: 0; }
+  .gbar .header-actions .runbox .when { display: inline; min-width: 0; white-space: normal; text-align: end; line-height: 1.25; }
+}
+
+/* ── Phone (720px and under): the top row wraps, the ask pill goes full width, every target is 44px ── */
+@media (max-width: 720px) {
+  .gbar { flex-wrap: wrap; gap: 10px 12px; min-height: 52px; } .gsearch { flex-basis: 100%; max-width: none; height: 50px; } .gsearch .go { min-height: 44px; } .gbar-app { font-size: 18px; }
+  .pages { gap: 12px; margin-inline-start: 8px; } .pages button { min-height: 44px; min-width: 44px; justify-content: center; }
+  .strip { flex-wrap: wrap; padding: 10px 12px; } .st-main { flex-basis: 100%; } .cchip, .upd, .runline .btn { min-height: 44px; } .cchip { padding-inline: 10px; font-size: 13px; } .cchip:has(img) { padding-inline-start: 7px; } .cchip img { width: 17px; height: 17px; }
+  .runbox { width: 100%; margin: 0; } .runbox .upd { flex: 1 1 auto; justify-content: center; } .runline { margin: -6px 0 -4px; }
+  .first-read .wrap { padding-top: 16px; } .read-lines li { font-size: 15.5px; }
+  .header-actions { flex-basis: 100%; }
+  .header-actions .when { display: none; }
+}
+/* Under 600px: logo-only Connect chips, 44px round, on one row with Update now under the Example label. */
+@media (max-width: 599px) {
+  .strip { flex-wrap: wrap; gap: 8px 6px; } .st-main { display: contents; } .st-ex, .st-owner { flex-basis: 100%; }
+  .st-chips { flex: none; flex-wrap: nowrap; }
+  .cchip.has-logo { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 50%; }
+  .cchip.has-logo .cl { display: none; } .cchip.has-logo img { width: 22px; height: 22px; }
+  /* Exactly one chip left: it has the room for its words, so it shows the logo and "Connect X". */
+  .st-chips .cchip.has-logo:only-child { width: auto; padding: 0 14px 0 9px; border-radius: 22px; gap: 8px; } .st-chips .cchip.has-logo:only-child .cl { display: inline; }
+  .runbox { flex: 1 1 0; width: auto; min-width: 0; } .strip:has(.cchip) .runbox .when { display: none; }
+  /* A chip with no logo keeps its words: then the chips wrap and Update now goes full width under them. */
+  .st-chips:has(.cchip:not(.has-logo)) { flex: 1 1 100%; flex-wrap: wrap; } .strip:has(.cchip:not(.has-logo)) .runbox { flex-basis: 100%; }
+}
+/* 600px and under: the page's Ideas moves to the top row, left of Update now (its script); the original hides. */
+@media (max-width: 600px) {
+  .gbar .header-actions .fb-ideas:not([hidden]) { display: inline-flex; }
+  .fb-ideas-from { display: none !important; }
+  .gbar .header-actions .fb-ideas.fb-round { width: 44px; padding: 0; justify-content: center; }
+  .gbar .header-actions .fb-ideas.fb-round .icon { width: 18px; height: 18px; }
+  /* Beside Ideas the ask pill drops its search mark, so its short words still fit. */
+  .header-actions:has(.fb-ideas:not([hidden])) .gsearch > .icon { display: none; }
+  .gbar .header-actions .fb-ideas { flex: none; gap: 6px; white-space: nowrap; min-height: 44px; padding: 4px 12px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font-size: 13.5px; font-weight: 700; box-shadow: 0 1px 2px rgba(23, 35, 48, .08); }
+}
+</style>
+<style>
+/* The look of the HR pages: a blue sky band, white cards, one color per team. The styles above draw the
+   strip, Update now and the first reading; the tokens under "family" feed it. */
+:root{--bg:#eef4fd;--card:#fff;--ink:#0d2147;--mut:#55678a;--line:#d9e4f5;--acc:#1d5bff;--on:#fff;--soft:#e9f1ff;--hi:#ffe58f;--good:#0b7f56;--warn:#b3401a;--bar:#a9c6ff;--glass:rgba(13,33,71,.22);--r:24px;--sh:0 22px 44px -30px rgba(13,50,130,.45);
+  --c0:#dde6f5;--c1:#bfe0ff;--c2:#d5ccff;--c3:#ffd9b0;--c4:#bdecd6;--p1:#8fc4ff;--sans:"Inter",system-ui,sans-serif;--serif:"Lora",Georgia,serif;
+  /* family */ --ink-2:#33466c;--ink-3:var(--mut);--page:#fff;--panel:var(--soft);--accent:var(--acc);--accent-ink:var(--acc);--accent-tint:var(--soft);--ok:var(--good);--bad:var(--warn);--bad-tint:#ffe9df;--shadow-1:var(--sh);--strip:rgba(255,255,255,.96);--strip-line:transparent}
+*{box-sizing:border-box}body{overflow-wrap:anywhere}html{-webkit-text-size-adjust:100%;scrollbar-color:var(--line) transparent}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:fixed;left:16px;top:-60px;z-index:40;padding:10px 18px;border-radius:12px;background:#fff;color:var(--acc);font-weight:600}.skip:focus{top:12px}#page:focus,h1:focus,h2:focus{outline:none}
+body{margin:0;font:400 14px/1.5 var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased;color-scheme:light;accent-color:var(--acc);caret-color:var(--acc);background:linear-gradient(var(--acc) 0 0) top/100% calc(156px + var(--extra,0px)) no-repeat var(--bg);min-height:100vh}
+body[data-p=today]{background-size:100% calc(330px + var(--extra,0px))}body[data-p=calendar]{background-size:100% calc(330px + var(--extra,0px))}
+::selection{background:var(--hi)}
+h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:-.015em;margin:0;text-wrap:balance;line-height:1.16}
+h1{font-size:38px}h2{font-size:25px}h3{font-size:16px}p,dl,dd{margin:0}p{text-wrap:pretty}ul{list-style:none;margin:0;padding:0}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:start}em,i{font-style:normal}small{font-size:12.5px;color:var(--mut)}b{font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.top :focus-visible,.ph :focus-visible,.back:focus-visible{outline-color:#fff}
+.ic,.icon{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.mut{color:var(--mut)}
+#app{max-width:1240px;margin:0 auto;padding:0 28px 48px}
+/* top row */
+.top{display:flex;align-items:center;gap:18px;height:76px;color:#fff}.logo{display:flex;align-items:center;gap:9px;font-size:17px}.logo svg{width:27px;fill:#fff}
+.nav{display:flex;gap:2px;margin:0 auto}.nav button{display:flex;align-items:center;gap:8px;height:38px;padding:0 15px;border-radius:99px;font-weight:500;white-space:nowrap;transition:background-color .15s ease-out}.nav button:hover{background:rgba(255,255,255,.13)}.nav .ic{display:none}
+.nav button[aria-current]{background:#fff;color:var(--acc)}.nav sup{font:600 11.5px/20px var(--sans);min-width:20px;height:20px;border-radius:99px;text-align:center;background:rgba(13,33,71,.3);padding:0 5px}.nav [aria-current] sup{background:var(--acc);color:#fff}
+.top .runbox{margin:0;flex:none;width:auto}.top .upd{width:auto}.runbox .when{color:#eef4ff}.upd{min-height:38px;padding:0 16px;background:var(--glass);color:#fff;box-shadow:none;font-weight:600}.upd:hover:not([disabled]){background:#fff;color:var(--acc)}.upd[disabled]{color:#fff}
+@media(max-width:1040px){.runbox .when{display:none}}
+.strip{border-radius:18px;margin:0 0 6px;padding:9px 12px 9px 14px;color:var(--ink)}.st-main{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 16px}.tag-example{background:var(--hi);color:var(--ink);letter-spacing:0;text-transform:none;font-size:12.5px;font-weight:600}.st-ex{font-size:14px}.cchip{background:var(--soft);box-shadow:none}
+.runline{margin:0 0 6px;padding:10px 16px;border-radius:16px;background:rgba(255,255,255,.96);color:var(--ink)}.runline.bad{background:var(--bad-tint)}.runline.miss{margin-top:10px}
+.reading{margin:20px 0;max-width:none;border-radius:var(--r);background:var(--card)}.reading h2{font:500 34px/1.15 var(--serif);letter-spacing:-.015em}.first-read #page,.first-read .strip{display:none!important}.reading .fine{color:var(--mut)}
+/* parts */
+.av{width:38px;height:38px;border-radius:50%;flex:none;display:inline-grid;place-items:center;font:600 13px/1 var(--sans);color:var(--ink);background:var(--ta,var(--c0))}
+.t0{--ta:var(--c0)}.t1{--ta:var(--c1)}.t2{--ta:var(--c2)}.t3{--ta:var(--c4)}.t4{--ta:var(--c3)}.av.out{background:none;border:1.5px dashed var(--mut)!important;color:var(--mut)}
+.faces{display:flex}.faces .av{width:26px;height:26px;border:2px solid var(--card);font-size:9.5px}.faces .av+.av{margin-left:-8px}.lg.faces .av{width:46px;height:46px;border-width:3px;font-size:14px}.lg.faces .av+.av{margin-left:-12px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh)}.pad{padding:26px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-bottom:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:13px;font-weight:600;font-size:14px;white-space:nowrap;background:var(--soft);transition:background-color .15s ease-out,transform .15s ease-out,filter .15s ease-out}.btn:hover{filter:brightness(.96)}.btn:not([disabled]):active{transform:scale(.96)}.pri,.btn.primary{background:var(--acc);color:var(--on)}.pri:hover{filter:brightness(1.07)}.btn[disabled]{opacity:.5;cursor:default}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.lk{display:inline-flex;align-items:center;gap:6px;color:var(--acc);font-weight:600;font-size:13.5px}.lk:hover{text-decoration:underline;text-underline-offset:3px}.lk .ic{width:15px}
+.kind{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px 0 9px;border-radius:99px;font-size:12.5px;font-weight:550;white-space:nowrap}.kind .ic{width:15px;height:15px}.k-off{background:var(--c1)}.k-q{background:var(--c2)}.k-gap{background:var(--c3)}.k-paper{background:var(--c4)}
+mark{background:var(--hi);color:inherit;border-radius:4px;padding:1px 3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.field{width:100%;background:var(--soft);border:0;border-radius:16px;padding:14px 18px;line-height:1.6;outline-offset:0;resize:none;display:block}input.field{padding:11px 18px}.field::placeholder{color:var(--mut)}label.fl{display:grid;gap:6px;font-size:12.5px;color:var(--mut)}label.fl .field{font-size:14px;color:var(--ink)}
+.flag{display:flex;gap:10px;align-items:flex-start;color:var(--warn);font-weight:500}.flag .ic{margin-top:2px}
+.ph{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;padding:14px 0 38px;color:#fff}.ph p{font-size:15px;color:#eef4ff}.ph .btn{margin-left:auto;align-self:center;min-height:38px;background:var(--glass);color:#fff}.ph .btn:hover{background:#fff;color:var(--acc);filter:none}
+.blank{padding:56px 24px;display:grid;justify-items:center;gap:12px;text-align:center}.blank p{color:var(--mut);max-width:54ch}
+.recs{display:grid;gap:8px;margin-bottom:16px}.recs button{display:flex;align-items:center;gap:12px;width:100%;padding:9px 18px 9px 10px;border-radius:99px;background:#fff;box-shadow:var(--sh);font-weight:500}.recs .av{width:32px;height:32px;font-size:11.5px}.recs i{margin-left:auto;display:flex;gap:6px;align-items:center;font-weight:600;color:var(--good)}
+/* time off: who is in, the month */
+.cover{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.cd{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 4px 9px;border-radius:14px}.cd.ask{background:var(--soft)}
+.cl{font-size:12.5px;color:var(--mut)}.cl b{color:var(--ink)}.cn{font-size:12.5px}.cd .faces{display:grid;grid-template-columns:repeat(3,auto);justify-content:center;gap:4px 0}.cd .faces .av{width:27px;height:27px;margin:0 1px;border:0}
+.facts{display:flex;gap:28px;flex-wrap:wrap}.facts div{display:flex;flex-direction:column-reverse}.facts dt{font-size:12.5px;color:var(--mut)}.facts dd{font:500 24px/1.2 var(--serif);font-variant-numeric:lining-nums}
+.pop{display:grid;grid-template-columns:230px 1fr;overflow:hidden;margin-top:16px;scroll-margin-top:16px}.pop>div:last-child{padding:24px 26px;display:grid;gap:16px;align-content:center}.pop .mut{margin-top:-9px}
+.art{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:24px;overflow:hidden;background:var(--p1);isolation:isolate;container-type:inline-size;min-height:300px}
+.art::before{content:"";position:absolute;z-index:-1;width:300px;height:300px;border-radius:50%;right:-120px;top:-130px;background:rgba(255,255,255,.26)}.art strong{font:500 26px/1.1 var(--serif);letter-spacing:-.015em}
+.mon7{display:grid;grid-template-columns:repeat(7,1fr);row-gap:5px;margin:auto 0;text-align:center;font-variant-numeric:tabular-nums}.mon7 u{text-decoration:none;font-size:11.5px;opacity:.75;padding-bottom:4px}.mon7 i{display:grid;place-items:center;aspect-ratio:1;font-size:clamp(11.5px,5cqw,15px);font-weight:550}.mon7 .we{opacity:.78;font-weight:400}.mon7 .td{box-shadow:inset 0 0 0 1.5px currentColor;border-radius:50%}.mon7 .on{background:var(--ink);color:#fff;opacity:1}.mon7 .a{border-radius:99px 0 0 99px}.mon7 .z{border-radius:0 99px 99px 0}.mon7 .a.z{border-radius:50%}
+/* Calendar */
+.band{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;color:#fff;padding:26px 0 30px}.band h1{font-size:44px}.now-away{display:flex;align-items:center;gap:12px}.now-away .av{border-color:var(--acc);width:42px;height:42px;font-size:13px}
+.now-away .ic{margin-left:-4px}button.now-away{font-weight:600;border-radius:99px;padding:5px 14px 5px 5px;background:var(--glass);transition:background-color .15s ease-out}button.now-away:hover{background:#fff;color:var(--acc)}
+.ahead{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:16px;padding:8px}.ahead>div{padding:14px 14px 12px;border-radius:18px;display:grid;gap:2px;align-content:start}.ahead>div:first-child{background:var(--soft)}.ahead h2{font-size:20px;padding:0 4px 8px}.ahead h2 small{font-family:var(--sans);letter-spacing:0;margin-left:4px}.ahead .mut{padding:4px}.ahead .lk{padding:6px 4px}
+.ev{display:flex;align-items:center;gap:10px;width:100%;padding:5px 4px;border-radius:12px;line-height:1.35}.ev>.av{width:30px;height:30px;font-size:10.5px}.ev>span:last-child{min-width:0;overflow-wrap:anywhere}button.ev:hover>span:last-child{text-decoration:underline;text-underline-offset:3px}
+.cal{padding:22px 24px 18px}.ch{display:flex;align-items:center;gap:8px 16px;margin-bottom:14px;flex-wrap:wrap}.step{display:flex;gap:2px}.step button{width:34px;height:34px;border-radius:50%;display:grid;place-items:center}.step button:hover{background:var(--soft)}.legend{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mut);margin-left:auto}.legend i{width:20px;height:11px;border-radius:6px;background:var(--c1)}.legend .lw{background:var(--acc)}.legend .ly{margin-left:12px}
+.grid{position:relative;display:grid;gap:7px}.cr,.lines{display:grid;grid-template-columns:168px repeat(15,minmax(0,1fr));align-items:center}.cr{position:relative;z-index:1;min-height:46px}.cr>*{grid-row:1}.cw{grid-column:1;display:flex;align-items:center;gap:10px;min-width:0;font-size:13.5px;border-radius:12px}.cw .av{width:34px;height:34px;font-size:12px}.cw>span:not(.av){min-width:0}.cw b,.cw small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cw small{line-height:1.3}button.cw:hover b{text-decoration:underline;text-underline-offset:3px}
+.lines{position:absolute;inset:0;z-index:0;align-items:stretch}.lines i{border-left:1px solid transparent}.lines .mon{border-left-color:var(--line)}.lines .now{background:var(--soft);border-radius:12px}
+.dh{text-align:center;display:grid;justify-items:center;gap:1px}.dh small{font-size:11.5px}.dh b{font-weight:550;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-variant-numeric:tabular-nums}.dh.now b{background:var(--acc);color:var(--on)}
+.bar{display:flex;align-items:center;height:36px;margin:0 3px;padding:0 12px;border-radius:12px;background:var(--ta);font-size:13px;font-weight:550;min-width:0;overflow:hidden}.bar em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar.wait{position:relative;z-index:1;outline:2px solid var(--card);background:var(--acc);color:var(--on);box-shadow:0 6px 16px -6px var(--acc)}.bar.one{padding:0}
+.sum{align-items:end;padding-top:10px;color:var(--mut)}.sd{display:grid;justify-items:center;gap:3px;font-size:12px}.sd i{width:62%;max-width:26px;border-radius:5px;background:var(--bar)}.sd b{font-weight:500}
+.more{margin:12px 0 0 178px}
+/* Today, as chats */
+.pg-today{padding-top:6px}.talk{display:grid;grid-template-columns:312px minmax(0,1fr);height:calc(100vh - var(--talk,82px) - 28px);min-height:560px;overflow:hidden;border-radius:30px}
+.list{padding:24px 12px 12px;border-right:1px solid var(--line);overflow:auto;scrollbar-width:thin}.list h1{font-size:28px;padding:0 12px 16px}.li{display:grid;grid-template-columns:48px 1fr;gap:13px;width:100%;padding:11px 12px;border-radius:20px;align-items:center;transition:background-color .15s ease-out}.li:hover{background:var(--soft)}.li .av{width:48px;height:48px;font-size:15px}.li[aria-pressed=true]{background:var(--c1)}.li[aria-pressed=true] .av{background:#fff}.li small{color:var(--ink);opacity:.75;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li div{min-width:0}.li b{display:flex;justify-content:space-between;gap:8px;font-size:14.5px}.li b i{font-weight:400;font-size:12px;color:var(--mut);white-space:nowrap}.li[aria-pressed=true] b i{color:var(--ink)}
+.grp{padding:18px 12px 8px;font-size:13px;font-weight:600;color:var(--mut)}.li.was .av{background:var(--soft);color:var(--mut)}.li.was b{font-weight:500}.li.was[aria-pressed=true]{background:var(--soft)}.li.was[aria-pressed=true] .av{background:#fff}.li .ic{width:16px}.li .ok{color:var(--good)}
+.thread{display:flex;flex-direction:column;min-width:0;min-height:0}.th{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:1px solid var(--line)}.th .av{width:52px;height:52px;font-size:16px}.th h2{font-size:22px}.th h2 button:hover{text-decoration:underline;text-underline-offset:4px}.th p{color:var(--mut);font-size:13px}.th .kind{margin-left:auto}
+.msgs{flex:1;overflow:auto;padding:18px 26px;display:flex;flex-direction:column;gap:14px;background:linear-gradient(#f5f9ff,#fff)}.in{display:flex;gap:11px;align-items:flex-end;max-width:84%}.in .av{width:36px;height:36px;font-size:12px}.in p{background:#fff;border-radius:22px 22px 22px 6px;padding:14px 19px;font-size:16.5px;line-height:1.5;box-shadow:0 6px 20px -10px rgba(13,50,130,.3)}.stamp{font-size:12.5px;color:var(--mut);text-align:center}
+.quo{align-self:flex-end;width:min(440px,88%);background:var(--c2);border-radius:20px;padding:17px 20px}.quo b{display:flex;gap:8px;align-items:center;margin-bottom:7px}.quo p{font:500 16px/1.55 var(--serif)}button.quo:hover b{text-decoration:underline;text-underline-offset:3px}
+.att{background:#fff;border-radius:22px;padding:16px;box-shadow:0 6px 20px -10px rgba(13,50,130,.3);display:grid;gap:12px}.att>header{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.att h2{font-size:21px}.att .facts dd{font-size:21px}.att .cd{padding:8px 2px 7px;gap:6px}.att .cd .faces .av{width:24px;height:24px;margin:0;font-size:8.5px}
+.pick{display:flex;gap:6px;flex-wrap:wrap}.pick button{min-height:38px;padding:0 15px;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--line);font-weight:500}.pick [aria-pressed=true]{background:var(--ink);box-shadow:none;color:var(--card)}
+.out1{align-self:flex-end;max-width:84%;background:var(--acc);color:#fff;border-radius:22px 22px 6px 22px;padding:14px 19px;line-height:1.55;white-space:pre-line}.sent{align-self:flex-end;font-size:12.5px;color:var(--mut);margin-top:-8px;display:flex;gap:6px;align-items:center}.sent .ic{width:15px}
+.foot{padding:16px 26px 22px;border-top:1px solid var(--line);display:grid;gap:14px}.foot .field{max-height:150px;overflow:auto}.foot .acts{justify-content:flex-end}.foot .pri{order:2}.foot .note{font-size:12.5px;color:var(--mut);margin-bottom:-6px}
+.pad .foot{padding:0;border:0}.pad .foot .acts{justify-content:flex-start}.pad .foot .pri{order:0}.pad .att{box-shadow:none;padding:0}.pad .quo{align-self:auto;width:auto;max-width:560px}
+.talk .blank{margin:auto}
+/* People */
+.tools{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}.find{display:flex;align-items:center;gap:9px;height:44px;padding:0 16px;border-radius:99px;background:var(--card);box-shadow:var(--sh);flex:1 1 210px;color:var(--mut)}.find input{border:0;outline:0;background:none;width:100%;color:var(--ink)}.find input::placeholder{color:var(--mut)}.find:focus-within{outline:2px solid var(--acc)}
+.seg{display:flex;gap:2px;padding:4px;border-radius:99px;background:var(--card);box-shadow:var(--sh);overflow-x:auto;scrollbar-width:none;max-width:100%}.seg button{height:36px;padding:0 14px;border-radius:99px;font-weight:500;white-space:nowrap}.seg [aria-pressed=true]{background:var(--ink);color:var(--card)}
+.teams{columns:2;column-gap:16px}.tm{break-inside:avoid;margin-bottom:16px;padding:20px 14px 12px;box-shadow:none}.tm h2{padding:0 10px 10px;font-size:22px}.tm .lk{padding:10px}.pr{display:flex;align-items:center;gap:12px;width:100%;padding:8px 10px;border-radius:16px;transition:background-color .15s ease-out}.pr:hover{background:var(--soft)}.pr>span:not(.av){min-width:0}.pr b,.pr small{display:block;line-height:1.4;overflow:hidden;text-overflow:ellipsis}.pr em{margin-left:auto;flex:none;padding:4px 11px;border-radius:99px;background:var(--acc);color:var(--on);font-size:12.5px;font-weight:600;white-space:nowrap}.pr .aw{background:var(--soft);color:var(--ink)}
+.back{display:inline-flex;align-items:center;gap:6px;font-weight:550;padding:20px 0 20px;color:#fff}.prof{display:grid;grid-template-columns:270px minmax(0,1fr);overflow:hidden;margin-bottom:16px}.prof>div:last-child{padding:30px 34px;align-self:center}.prof .lead{margin:6px 0 20px;color:var(--mut);font-size:15.5px}.rows div{display:grid;grid-template-columns:165px 1fr;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.rows dt{color:var(--mut)}.rows dd{font-weight:550}
+.mono{display:grid;place-items:center;background:var(--ta);font:500 96px/1 var(--serif);letter-spacing:-.04em;min-height:280px}
+.nw{white-space:nowrap}.nm{font-weight:inherit;color:var(--acc)}.nm:hover{text-decoration:underline;text-underline-offset:3px}.mailto{user-select:all;overflow-wrap:anywhere}.facts .short{color:var(--warn)}
+/* Onboarding */
+.tracks{padding:20px 24px 14px}.tr{position:relative;display:block;width:100%;height:78px;border-radius:18px}.tr.hd{display:grid;grid-template-columns:repeat(4,1fr);height:28px;font-size:13px;font-weight:550}.tr.hd span{padding-left:4px}
+.rail{position:absolute;inset:22px 0 auto;height:34px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.rail i{border-radius:10px;background:var(--c1);opacity:.55}.rail i:nth-child(2){background:var(--c4)}.rail i:nth-child(3){background:var(--c3)}.rail i:nth-child(4){background:var(--c2)}
+.mk{position:absolute;top:10px;display:flex;align-items:center;gap:10px;max-width:calc(var(--room) + 28px);transform:translateX(-28px)}.mk .av{width:58px;height:58px;font-size:17px;border:4px solid var(--card);box-shadow:0 5px 14px -4px rgba(20,20,40,.28)}.mk>span:not(.av){min-width:0;background:var(--card);border-radius:12px;padding:5px 13px;box-shadow:0 4px 14px -5px rgba(20,20,40,.22);white-space:nowrap}.mk b,.mk small{display:block;line-height:1.35;overflow:hidden;text-overflow:ellipsis}.tr:hover b{text-decoration:underline;text-underline-offset:3px}.flip .mk{flex-direction:row-reverse;transform:translateX(calc(-100% + 28px))}.tr[aria-pressed=true] .mk>span:not(.av){background:var(--ink);color:var(--card)}.tr[aria-pressed=true] small{color:inherit;opacity:.8}
+.steps{margin-top:16px;padding:24px;scroll-margin-top:16px}.who{display:flex;gap:20px;align-items:center;margin-bottom:22px}.who>.av{width:76px;height:76px;font:500 27px/1 var(--serif)}.who p{color:var(--mut);margin:3px 0 10px}.meter{display:flex;align-items:center;gap:12px}.meter span{display:flex;gap:4px}.meter i{width:22px;height:8px;border-radius:4px;background:var(--line)}.meter .on{background:var(--good)}.meter b{font-size:13px;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:12px}.cols>div{border-radius:18px;padding:16px 12px 12px;background:var(--c1)}.cols .p1{background:var(--c4)}.cols .p2{background:var(--c3)}.cols .p3{background:var(--c2)}.cols h3{padding:0 6px 8px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 8px}.cols h3 small{font-family:var(--sans);letter-spacing:0;color:var(--ink)}.cols h3 small b{color:#8f2f0e}
+.st{display:flex;gap:10px;width:100%;padding:8px 6px;border-radius:12px;line-height:1.35}button.st:hover{background:rgba(255,255,255,.5)}.st i{width:22px;height:22px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--mut);display:grid;place-items:center;flex:none;color:transparent}.st>span:not(.sr){min-width:0}.st .ic{width:14px;stroke-width:3}.st[aria-checked=true] i,.st.done i{background:var(--good);box-shadow:none;color:#fff}.st small{display:block;color:var(--ink);opacity:.78}.st .late{opacity:1;font-weight:600;color:#8f2f0e}
+.leave{display:flex;align-items:center;gap:14px;width:100%;margin-top:16px;padding:14px 20px 14px 14px}.leave .av{width:48px;height:48px}.leave>.ic{margin-left:auto}.leave b,.leave small{display:block}
+/* Handbook */
+.hb{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}.hb nav{display:grid;gap:4px}.hb nav button{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;padding:8px 12px 8px 17px;border-radius:16px;font-weight:550;line-height:1.3}.hb nav button:hover{background:rgba(255,255,255,.6)}.hb nav [aria-pressed=true]{background:var(--card);box-shadow:var(--sh)}.hb nav .av{border-color:var(--bg)}.hb nav .lk{font-weight:600}
+.sheet{padding:36px 40px}.sheet>header>div{min-width:0}.sheet>header .btn{flex:none}.sheet>header{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:16px}.sheet h2{font-size:30px}.sheet>p{font-size:16px;line-height:1.75;max-width:62ch;margin-bottom:14px}.sheet .src{font-size:12.5px;color:var(--mut);margin:0}.sheet form{display:grid;gap:14px}.sheet textarea{line-height:1.7;font-size:16px!important}
+.aud{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:var(--mut)}.aud .ic{width:14px;height:14px}.hb nav small{display:block;font-weight:400}.logb{margin-top:8px}.logb .ic{color:var(--mut)}.sheet .two{display:grid;grid-template-columns:1fr 1.6fr;gap:14px}
+.log{list-style:none;margin:0;padding:0}.log li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}.log time{color:var(--mut);font-size:13px;line-height:22px}.log div{display:grid;gap:8px}.log .was,.log .now{border-radius:14px;padding:10px 14px;background:var(--soft)}.log .was{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--mut)}.log p i{display:block;font-size:12px;font-weight:600}
+.asked{display:grid;gap:8px;margin-top:26px}.asked button{display:flex;gap:12px;align-items:center;padding:10px 14px 10px 10px;border-radius:18px;background:var(--soft)}.asked .av{background:#fff}.asked b,.asked small{display:block;line-height:1.4}.asked .ic{margin-left:auto}
+#toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,12px);opacity:0;pointer-events:none;visibility:hidden;display:flex;gap:16px;align-items:center;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:#fff;border-radius:26px;padding:12px 22px;box-shadow:0 14px 34px -8px rgba(0,0,0,.35);transition:opacity .15s ease-out,transform .15s ease-out,visibility .15s;z-index:30}#toast.on{transition-duration:.25s;opacity:1;visibility:visible;transform:translate(-50%,0);pointer-events:auto}#toast button{min-height:24px;flex:none;font-weight:650;text-decoration:underline;text-underline-offset:3px}#toast .x{display:grid;place-items:center;width:24px}#toast :focus-visible{outline-color:#fff}
+@media(max-width:700px){
+html{scroll-padding-bottom:84px}
+.now-away>span:not(.faces){min-width:0}.now-away .av:nth-child(n+4){display:none}.btn{white-space:normal;padding-block:8px}.ahead{grid-template-columns:1fr}.ev{min-height:44px}.sheet .two{grid-template-columns:1fr}.log li{grid-template-columns:1fr;gap:6px}.logb{margin-top:0}
+#app{padding:0 16px 104px}h1{font-size:31px}h2{font-size:22px}.top{height:62px;justify-content:space-between}body[data-p=today],body[data-p=calendar]{background-size:100% calc(290px + var(--extra,0px))}
+.nav{position:fixed;inset:auto 0 0;z-index:20;margin:0;padding:7px 6px calc(7px + env(safe-area-inset-bottom));background:var(--card);color:var(--mut);box-shadow:0 -6px 24px -10px rgba(20,20,40,.2);justify-content:space-around;gap:0}.nav button{position:relative;flex:1;flex-direction:column;justify-content:center;gap:3px;height:50px;padding:0;font-size:11px}.nav button:hover,.nav button[aria-current]{background:none}.nav .ic{display:block;width:21px;height:21px}.nav [aria-current]{color:var(--acc);font-weight:650}.nav sup{position:absolute;top:1px;left:calc(50% + 4px);background:var(--acc);color:#fff;font-size:10px;line-height:17px;min-width:17px;height:17px}
+#toast{bottom:80px}.upd{min-height:44px}.strip{align-items:flex-start}
+.btn,.lk,.pick button,.seg button,.step button{min-height:44px}.step button{width:44px}.seg button{height:44px}
+.band{flex-direction:column;align-items:flex-start;gap:14px;padding:16px 0 22px}.band h1{font-size:33px}.pop,.prof,.hb{grid-template-columns:minmax(0,1fr)}.pop>div:last-child,.prof>div:last-child{padding:20px}.acts .btn{flex:1 1 auto}.art{min-height:340px}
+.cr,.lines{grid-template-columns:42px repeat(15,minmax(0,1fr))}.cw>span:not(.av){display:none}.cw .av{width:30px;height:30px;font-size:11px}.cal{padding:18px 12px}.dh b{width:21px;font-size:11.5px;border-radius:9px}.dh small{font-size:10px}.bar{padding:0 5px;margin:0 1px;font-size:11px}.bar.wait em,.bar.sm em{display:none}.ph{gap:6px 12px;padding-bottom:30px}.ph p{order:3;width:100%}body{background-size:100% calc(180px + var(--extra,0px))}.sum .cw{font-size:0}.sd{font-size:10px}.legend{margin-left:0}.more{margin-left:0}
+.pg-today{padding-top:0}.talk{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;border-radius:24px}.list{border:0;padding:14px 10px 6px;display:flex;gap:4px;overflow-x:auto}.list h1{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0}.grp{display:none}.li{grid-template-columns:1fr;justify-items:center;width:72px;flex:none;padding:8px 4px;gap:5px}.li small,.li i{display:none}.li div{width:100%}.li b{display:block;font-size:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li.was{opacity:.75}.th{padding:14px 16px}.th .kind{display:none}.msgs{padding:16px 14px}.foot{padding:14px 14px 18px}.in{max-width:96%}.in p{font-size:15.5px}.out1{max-width:94%}.recs button{border-radius:20px;flex-wrap:wrap}
+.cd .faces{width:100%;grid-template-columns:repeat(auto-fit,24px)}.cd .faces .av{width:24px;height:24px;margin:0;font-size:8.5px}.bar.wait.one{overflow:visible}.bar.wait.one::after{content:"";position:absolute;inset:-4px}.cn,.cl{font-size:11.5px}
+.tracks{padding:16px 12px 10px}.tr.hd{font-size:10.5px;gap:4px}.mk .av{width:46px;height:46px;font-size:14px}.mk{top:16px;transform:translateX(-14px);gap:6px}.mk>span:not(.av){padding:4px 9px}.mk small{font-size:11px}.mk b{font-size:12.5px}.flip .mk{transform:translateX(calc(-100% + 26px))}
+.steps{padding:18px}.who{gap:14px}.who>div{min-width:0;flex:1}.meter{flex-wrap:wrap;gap:6px 12px}.meter span{width:100%}.meter i{flex:1;width:auto}.teams{columns:1}.mono{min-height:170px}.rows div{grid-template-columns:120px 1fr}
+.hb nav{display:flex;overflow-x:auto;margin:0 -16px;padding:0 16px 6px}.hb nav button{white-space:nowrap;min-height:44px;background:var(--card);flex:none}.hb nav .faces{display:none}.hb nav [aria-pressed=true]{background:var(--ink);color:var(--card)}.hb nav [aria-pressed=true] small,.hb nav [aria-pressed=true] .ic{color:inherit;opacity:.8}.sheet{padding:24px 20px}
+input,textarea{font-size:16px!important}}
+@media(max-width:360px){.dh b{font-size:10px}.cl{white-space:nowrap;font-size:10.5px}.ph .btn{padding-inline:12px;white-space:nowrap}.ph h1{font-size:28px}}
+/* Less motion: nothing moves or scales; colors and the message at the bottom still fade, and the update spinner still turns */
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important}.btn{transition-property:background-color,filter}.btn:not([disabled]):active{transform:none}#toast,#toast.on{transform:translate(-50%,0);transition-property:opacity,visibility}.upd .spinning{animation:spin 1.2s linear infinite!important}}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -55,8 +306,1113 @@
 </div>
 <div id="toast"></div>
 <p id="said" class="sr" role="status"></p>
-<script src="family-b.js"></script>
-<script src="sample.js"></script>
-<script src="hr.js"></script>
+<script>
+/* The same file is in other templates. Each template installs alone, so each has its own copy. */
+// family-b v4
+// family-b v5 (2026-12-03): the strip has an x that hides it per person; a box then offers its own Connect button.
+// Layout B, shared by every template: the top row (tabs, the ask pill and its short placeholder), the strip under it
+// (the EXAMPLE label, Connect chips, Update now with its "Updated" time), example or own (never mixed, kept in
+// cabinet.mine), and Update now as Gmail for Business does it (runNow, watchRun, setJobs, connect then run, the
+// .first-read reading view fed by data/reading.json, the failure notice). One global: FamilyB(config) returns the
+// template's handle. It needs nothing else from the page and works beside family.js.
+(function () {
+  "use strict";
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function icon(id, cls) { return '<svg class="icon' + (cls ? " " + cls : "") + '" aria-hidden="true"><use href="#' + id + '" /></svg>'; }
+  function today() { var n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function at(d) { return new Date(d + "T12:00:00Z"); }
+  function addDays(d, n) { return new Date(at(d).getTime() + n * 86400000).toISOString().slice(0, 10); }
+  function localDay(iso) { var t = new Date(iso); return isNaN(t) ? String(iso).slice(0, 10) : new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function dshort(d) { return DAYS[(at(d).getUTCDay() + 6) % 7] + ", " + dmon(d); }
+  function dmon(d) { return MON[at(d).getUTCMonth()] + " " + at(d).getUTCDate(); }
+  function ampm(t) { var h = t.getHours(), m = t.getMinutes(); return (h % 12 || 12) + ":" + ("0" + m).slice(-2) + (h < 12 ? " AM" : " PM"); }
+  /** "7:00 AM" today; "yesterday" or "Mon, Nov 24" before ("Nov 24" with dateWords "short"). */
+  function whenWords(iso, shortDay) { var t = new Date(iso); if (isNaN(t)) return ""; var d = localDay(iso), n = today(); return d === n ? ampm(t) : d === addDays(n, -1) ? "yesterday" : shortDay ? dmon(d) : dshort(d); }
+  function lineHtml(line) { return esc(line).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>"); }
+
+  function FamilyB(t) {
+    var S = t.S, R = t.reading || {};
+    var READ_FRESH_MIN = t.freshMin || 20, REVEAL_MS = 1200;
+    var DATA = t.dataFile || "data/latest.json", READING = t.readingFile || "data/reading.json", LAST_TRY = t.lastTryFile || "data/last-try.json";
+    var CONNECT = t.connect || [], NEEDS = t.needs || [], NAMES = t.names || {}, TABS = t.tabs || [];
+    var ASK_FORM = t.askForm || "tell", ASK_INPUT = t.askInput || "tellText";
+    // ownOnlyWithData(l): true when the saved data holds a record of the person's own. A template that passes it keeps
+    // the example after a run (or a connection) until its data holds such a record, says when the last run found
+    // nothing, and offers its own page by hand. Without it, a template switches as it always has.
+    var KEEP = typeof t.ownOnlyWithData === "function";
+    var defaults = { sample: true, exampleData: false, ownView: false, updated: null, lastTry: null, loaded: false, conns: null, jobs: [],
+      running: false, runErr: "", sawRun: false, runFrom: 0, readFloor: 0, reading: null, readShown: 0, readStartedAt: null, sawReading: false };
+    Object.keys(defaults).forEach(function (k) { if (!(k in S)) S[k] = defaults[k]; });
+    var when = function (iso) { return whenWords(iso, t.dateWords === "short"); };
+    var cab = function () { return t.cab(); }, app = function () { return t.app(); }, role = function () { return t.role ? t.role() : "owner"; };
+    var render = function () { t.render(); };
+    var say = function (text) { if (t.say) t.say(text); };
+
+    /* ── What to connect: the template's declared entries (as in .cabinet), and their state from Cabinet ── */
+    function group(key) { return CONNECT.filter(function (g) { return g.key === key; })[0]; }
+    function conn(id) { return (S.conns || []).filter(function (c) { return c && c.id === id; })[0] || null; }
+    /** Cabinet's name for a service (a name equal to the id is no name); with preferNames, the template's names win. */
+    function name(id) { var c = conn(id), cn = c && c.name && c.name !== id ? c.name : ""; return (t.preferNames ? NAMES[id] || cn : cn || NAMES[id]) || id; }
+    /** "on", "off" (can be connected), "broken" (it stopped connecting), "na" (not here), or null (not listed). */
+    function state(id) {
+      var c = conn(id); if (!c) return null;
+      if (c.state === "not-available-here") return "na";
+      if (c.state === "connected" && !c.problem) return "on";
+      if (c.state === "not-added") return c.canConnect ? "off" : "na";
+      return "broken";
+    }
+    function groupOn(g) { return !!g && g.ids.some(function (id) { return state(id) === "on"; }); }
+    function anyOn() { return CONNECT.some(groupOn); }
+    /** The service an entry's chip names: its first id that Cabinet lists and that is available here. */
+    function chipId(g) { return g.ids.filter(function (id) { var c = conn(id); return c && c.state !== "not-available-here"; })[0] || ""; }
+    function brokenId(g) { return g.ids.filter(function (id) { return state(id) === "broken"; })[0] || ""; }
+    /** An entry's chip: Reconnect the one that stopped connecting, else Connect its first offered id; null once one is on. */
+    function chip(g) {
+      if (groupOn(g)) return null;
+      var b = brokenId(g); if (b) return { id: b, words: "Reconnect " + name(b), broken: true };
+      var id = chipId(g); return id ? { id: id, words: "Connect " + name(id), broken: false } : null;
+    }
+    /** The entries still to connect (or reconnect), as Cabinet reports them (none without the bridge). */
+    function toConnect() { return S.conns ? CONNECT.filter(function (g) { return !!chip(g); }) : []; }
+    function canConnect() { return role() !== "viewer" && (S.conns || []).some(function (c) { return c && c.canConnect; }); }
+    /** Cabinet reports connections often; keep the list and redraw only when a declared one really changed. */
+    function connKey(l) { return JSON.stringify((l || []).filter(function (c) { return c && t.add || c && CONNECT.some(function (g) { return g.ids.indexOf(c.id) >= 0; }); })
+      .map(function (c) { return [c.id, c.state, !!c.canConnect, c.name || "", c.logo || "", !!c.problem]; })); }
+    function setConns(l) {
+      if (!Array.isArray(l)) return false;
+      var changed = !S.conns || connKey(l) !== connKey(S.conns);
+      S.conns = l;
+      if (!KEEP && !S.ownView && CONNECT.length && CONNECT.every(groupOn)) {
+        goOwn();
+        reload();
+      } else if (changed) render();
+      if (changed && t.add) t.add().paint();
+      return changed;
+    }
+    /** A box's empty line: what fills it, or, while its entry is not connected, that it needs connecting. */
+    function fillLine(key, filled) {
+      var g = group(key), c = g && chip(g);
+      if (!c) return filled;
+      if (c.broken) return esc(name(c.id)) + " stopped connecting, so this stopped updating. " + (canConnect() ? "Reconnect it above." : "The owner can reconnect it.");
+      if (!canConnect()) return "The owner can connect " + esc(name(c.id)) + " to fill this.";
+      return S.stripHidden ? '<button type="button" class="linkb" data-act="connect" data-id="' + esc(c.id) + '">Connect ' + esc(name(c.id)) + "</button> to fill this." : "Connect " + esc(name(c.id)) + " above to fill this.";
+    }
+    /** For a box that still shows items: one plain line when its source stopped connecting, else "". */
+    function stoppedLine(key) {
+      var g = group(key), c = g && chip(g);
+      return c && c.broken ? '<p class="from fb-stopped">' + esc(name(c.id)) + " stopped connecting, so this stopped updating. " + (canConnect() ? "Reconnect it above." : "The owner can reconnect it.") + "</p>" : "";
+    }
+
+    /* ── Example or own, never mixed. The page shows the example until the data is the person's own, or an update
+       ran with something connected; from then on, kept in cabinet.mine, no example item shows again. ── */
+    function example() { return S.sample || (S.exampleData && !S.ownView); }
+    function goOwn() {
+      if (S.ownView) return; S.ownView = true;
+      var c = cab();
+      try { if (c && c.mine && typeof c.mine.set === "function") c.mine.set(t.ownKey, true).catch(function () { }); } catch (e) { }
+      // The template clears whatever example it still holds (its data, its caches).
+      if (t.onOwn) t.onOwn();
+    }
+
+    /* ── The top row: tabs, and the ask pill that gives way first ── */
+    function paintPages() {
+      if (!TABS.length || !$("pages")) return;
+      var page = t.page ? t.page() : "";
+      var h = TABS.map(function (p) { return '<button type="button" data-act="go" data-page="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : "") + ">" + p[1] + "</button>"; }).join("");
+      if (h !== paintPages.last) { $("pages").innerHTML = h; paintPages.last = h; }
+    }
+    var ASK_PH = t.askPlaceholders || [];
+    /** When the ask pill's placeholder would not fit, the next shorter one in the template's own words. */
+    function fitAsk() {
+      // One rule: the room is the input's inner width (clientWidth less its padding) less 2px for the caret.
+      var i = $(ASK_INPUT); if (!i || !i.clientWidth || !ASK_PH.length) return;
+      var c = fitAsk.c || (fitAsk.c = document.createElement("canvas").getContext("2d")), cs = getComputedStyle(i), room = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+      c.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      var ph = ASK_PH.filter(function (x) { return c.measureText(x).width <= room; })[0] || ASK_PH[ASK_PH.length - 1];
+      if (i.placeholder !== ph) i.placeholder = ph;
+    }
+    if ($(ASK_INPUT) && ASK_PH.length) {
+      if (window.ResizeObserver) new ResizeObserver(fitAsk).observe($(ASK_INPUT));
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAsk);
+    }
+
+    /* ── The top row in a mid-size frame (721 to 1000px: Cabinet beside its sidebar or chat): the ask pill folds into
+       a 36px round button, so the tabs, "Updated" and Update now keep their room. The button opens the same ask box
+       across the top row; Escape, or leaving it, folds it again. Shown and hidden by its styles. ── */
+    (function askButton() {
+      var form = $(ASK_INPUT) && $(ASK_INPUT).closest(".gsearch"), bar = form && form.closest(".gbar");
+      if (!form || !bar || bar.querySelector(".fb-askbtn")) return;
+      var go = form.querySelector(".go"), words = (go && go.textContent.trim()) || $(ASK_INPUT).getAttribute("placeholder") || "Ask";
+      var mark = form.querySelector("svg.icon"), b = document.createElement("button");
+      b.type = "button"; b.className = "fb-askbtn"; b.setAttribute("aria-label", words); b.title = words; b.setAttribute("aria-expanded", "false");
+      b.innerHTML = mark ? mark.outerHTML : '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>';
+      // A pill viewers do not get (data-viewer-off) gives them no button either.
+      if (form.hasAttribute("data-viewer-off")) b.setAttribute("data-viewer-off", "");
+      form.parentNode.insertBefore(b, form);
+      var fold = function () { if (!bar.classList.contains("fb-asking")) return; bar.classList.remove("fb-asking"); b.setAttribute("aria-expanded", "false"); };
+      b.addEventListener("click", function () { bar.classList.add("fb-asking"); b.setAttribute("aria-expanded", "true"); $(ASK_INPUT).focus(); fitAsk(); });
+      // Once asked, the box folds again, so the tabs are back under the person's hand.
+      form.addEventListener("submit", function () { setTimeout(function () { if (!bar.classList.contains("fb-asking")) return; var i = $(ASK_INPUT); if (i && document.activeElement === i) i.blur(); fold(); }, 0); });
+      form.addEventListener("keydown", function (e) { if (e.key === "Escape" && bar.classList.contains("fb-asking")) { fold(); b.focus(); } });
+      form.addEventListener("focusout", function (e) { if (!e.relatedTarget || !form.contains(e.relatedTarget)) setTimeout(function () { if (!form.contains(document.activeElement)) fold(); }, 0); });
+    })();
+
+    /* ── Ideas on a phone (600px and under): the template's own Ideas button sits in a box header; here it moves to the
+       top row, left of Update now, and never gets a row of its own. A copy in the top row presses the original, which
+       its styles hide at that width. A template whose Ideas is already in the top row gets no second one. ── */
+    var ideasCopy = null, ideasFrom = null;
+    function ideasSource() {
+      var all = document.querySelectorAll('[data-act="ideas"]');
+      for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (o.closest(".gbar")) return null;
+        // The first one the page really shows (the copy hides it only on a phone, so its parent tells).
+        if (!o.disabled && !o.hidden && !o.closest("[hidden]") && o.parentElement && o.parentElement.getClientRects().length) return o;
+      }
+      return null;
+    }
+    function paintIdeas() {
+      var runbox = $("runbox"), o = ideasSource();
+      if (ideasFrom && ideasFrom !== o) ideasFrom.classList.remove("fb-ideas-from");
+      ideasFrom = o;
+      // Ideas joins the ask box and Update now; where neither shows (a viewer, the sample) it stays in its box.
+      var row = runbox && runbox.closest(".gbar") ? runbox.parentNode : null;
+      var beside = row && [].some.call(row.children, function (el) { return el !== ideasCopy && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"; });
+      if (!o || !beside) { if (ideasCopy) ideasCopy.hidden = true; if (o) o.classList.remove("fb-ideas-from"); ideasFrom = null; return; }
+      o.classList.add("fb-ideas-from");
+      if (!ideasCopy) {
+        ideasCopy = document.createElement("button"); ideasCopy.type = "button"; ideasCopy.className = "btn fb-ideas"; ideasCopy.setAttribute("aria-haspopup", "dialog");
+        ideasCopy.addEventListener("click", function () { if (ideasFrom) ideasFrom.click(); });
+      }
+      if (ideasCopy.nextSibling !== runbox || ideasCopy.parentNode !== runbox.parentNode) runbox.parentNode.insertBefore(ideasCopy, runbox);
+      // Its own words when they are as short as "Ideas"; a longer label ("Plan posts") keeps the icon, its words in the
+      // name and the tooltip, so the ask box keeps room for its short words.
+      var words = o.textContent.replace(/\s+/g, " ").trim(), short = words.length <= 6, h = short ? o.innerHTML : (o.querySelector("svg") ? o.querySelector("svg").outerHTML : "") || esc(words);
+      if (ideasCopy.innerHTML !== h) ideasCopy.innerHTML = h;
+      ideasCopy.classList.toggle("fb-round", !short);
+      if (short) ideasCopy.removeAttribute("aria-label"); else ideasCopy.setAttribute("aria-label", words);
+      if (o.title || !short) ideasCopy.title = o.title || words; else ideasCopy.removeAttribute("title");
+      if (o.hasAttribute("data-viewer-off")) ideasCopy.setAttribute("data-viewer-off", ""); else ideasCopy.removeAttribute("data-viewer-off");
+      ideasCopy.hidden = false;
+    }
+    // Templates draw their boxes after paint(), and some show or hide Ideas on their own: follow the page.
+    var ideasQueued = false;
+    function queueIdeas() { if (ideasQueued) return; ideasQueued = true; (window.requestAnimationFrame || setTimeout)(function () { ideasQueued = false; paintIdeas(); }); }
+    if (window.MutationObserver && document.querySelector(".main")) new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) if (!ideasCopy || !ideasCopy.contains(list[i].target)) return queueIdeas();
+    }).observe(document.querySelector(".main"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+
+    /* ── The strip: the Example label, Connect chips, and Update now at the right ── */
+    function logoImg(c) { return c && typeof c.logo === "string" && /^data:image\//.test(c.logo) ? '<img src="' + esc(c.logo) + '" alt="" />' : ""; }
+    function paintStrip() {
+      var ex = example() ? (t.exampleName ? t.exampleName() : "") : "", left = "";
+      if (ex) left += '<p class="st-ex"><span class="tag-example">Example</span><span><b>' + esc(ex) + "</b>, " + esc(t.exampleWords || "a made-up business.") + "</span></p>";
+      if (ex && KEEP && cab()) { var none = foundNothing();
+        left += '<p class="st-owner">' + (none ? esc(none) + " " : "") + '<button type="button" class="cchip" data-act="own-view">' + esc(t.ownWords || "Show my own page") + "</button></p>"; }
+      // t.add (opt-in, family-add.js): "Add a connection" after the Connect chips, or alone beside the Example label.
+      // t.noChips: the template offers its own entries elsewhere.
+      var todo = t.noChips ? [] : toConnect(), add = t.add ? t.add().button() : "";
+      if (todo.length && canConnect()) left += '<div class="st-chips">' + todo.map(function (g) { var c = chip(g), img = logoImg(conn(c.id)), label = c.words;
+        // On a phone a chip with a logo shows the logo only; its name stays in the label and the tooltip.
+        return '<button type="button" class="cchip' + (img ? " has-logo" : "") + (c.broken ? " broken" : "") + '" data-act="connect" data-id="' + esc(c.id) + '"' + (img ? ' aria-label="' + esc(label) + '" title="' + esc(label) + '"' : "") + ">" + img + '<span class="cl">' + (t.add && !c.broken ? '<span class="cw">Connect </span>' + esc(name(c.id)) : esc(label)) + "</span></button>"; }).join("") + add + "</div>";
+      else if (add && (ex || add.indexOf("broken") > 0)) left += '<div class="st-chips">' + add + "</div>";
+      else if (todo.length) left += '<p class="st-owner">Ask the owner to connect what this uses.</p>';
+      // Written only when it changes, so a redraw never swaps a button under a press.
+      // A broken connection is a problem, not a hint: it shows even after the person hid the bar.
+      var broken = todo.some(function (g) { var c = chip(g); return c && c.broken; });
+      if (left) left += '<button type="button" class="st-x" data-act="strip-hide" aria-label="Hide this bar" title="Hide this bar"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>';
+      if (left !== paintStrip.last) { $("st-main").innerHTML = left; paintStrip.last = left; }
+      var off = !left || (S.stripHidden && !broken); paintStrip.off = off;
+      paintRun();
+      $("strip").hidden = off;
+    }
+
+    /* ── Update now: runs the main routine in the background, as Gmail for Business does. It never opens a chat. ── */
+    function canRun() { var c = cab(); return !!(c && c.jobs && typeof c.jobs.run === "function") && role() !== "viewer"; }
+    function mainJob() { return (S.jobs || []).filter(function (j) { return j && j.id === t.job; })[0] || null; }
+    function paintRun() {
+      var upd = !example() && S.updated && !S.running ? when(S.updated) : "";
+      // With no strip to hold it, "Add a connection" is a small button beside Update now.
+      var html = (t.add && paintStrip.off ? t.add().button("mini") : "") + (canRun() ? (upd ? '<span class="when">Updated <span class="nw">' + esc(upd) + "</span></span>" : "") +
+        (S.running ? '<button type="button" class="upd" data-act="run" disabled>' + icon("i-refresh", "spinning") + "Updating…</button>" : '<button type="button" class="upd" data-act="run">Update now</button>') : "");
+      if (html !== paintRun.last) { $("runbox").innerHTML = html; paintRun.last = html; }
+      var line = $("runline"), fail = failure(), last = S.running && !example() ? stillReading() : "";
+      if (last) { line.className = "runline"; line.innerHTML = '<i class="pulse-dot" aria-hidden="true"></i><span>Still reading: ' + lineHtml(last) + "</span>"; line.hidden = false; }
+      else if (S.running && !example()) { line.className = "runline"; line.innerHTML = '<i class="pulse-dot" aria-hidden="true"></i><span>' + esc(t.runningLine || "Updating in the background. This page refreshes when it is done.") + "</span>"; line.hidden = !canRun(); }
+      else if (S.readErr) { line.className = "runline bad"; line.innerHTML = esc(S.readErr) + ' <button type="button" class="btn" data-act="reread">Try again</button>'; line.hidden = false; }
+      else if (S.runErr) { line.className = "runline bad"; line.innerHTML = esc(S.runErr) + (canRun() ? ' <button type="button" class="btn" data-act="run">Try again</button>' : ""); line.hidden = false; }
+      else if (fail && !example()) { line.className = "runline bad"; line.innerHTML = "<b>" + esc(fail.head) + "</b> " + esc(fail.why) + " " + failButtons(false); line.hidden = false; }
+      else { line.hidden = true; line.innerHTML = ""; }
+    }
+    /** While the example shows: the line for a main run that finished and brought nothing of the person's own, or "". */
+    function foundNothing() {
+      var job = mainJob(), r = job && job.lastRun;
+      if (S.running || !r || r.ok === false || !r.at) return "";
+      var w = when(r.at);
+      return (w ? "The update " + (/^\d/.test(w) ? "at " : "") + w : "The last update") + " found nothing of yours yet, so this still shows the example.";
+    }
+    /** A run that did not work, newer than the data on screen: { head, why }, or null. */
+    function failure() {
+      if (S.running) return null;
+      var shown = !example() && S.updated ? Date.parse(S.updated) : 0, job = mainJob();
+      var tryAt = S.lastTry && S.lastTry.ok === false ? Date.parse(S.lastTry.at) : NaN;
+      var jobAt = job && job.lastRun && job.lastRun.ok === false ? Date.parse(job.lastRun.at) : NaN;
+      var at0 = 0, why = "";
+      if (tryAt && tryAt > shown) { at0 = tryAt; why = String(S.lastTry.why || "").slice(0, 240) || t.failureLine || "The update could not read what you connected."; }
+      else if (jobAt && jobAt > shown) { at0 = jobAt; why = "It stopped before it finished."; }
+      if (!at0) return null;
+      var w = when(new Date(at0).toISOString());
+      return { why: why, head: w ? "The update " + (/^\d/.test(w) ? "at " : "") + w + " didn't work." : "The last update didn't work." };
+    }
+    /** Try again, and "Connect <X> again" when a needed entry is the cause. primary: the hero's main button. */
+    function failButtons(primary) {
+      var again = NEEDS.map(group).filter(function (g) { return g && !groupOn(g) && chipId(g) && (conn(chipId(g)) || {}).canConnect; })[0];
+      return (canRun() ? '<button type="button" class="btn' + (primary ? " primary" : "") + '" data-act="run">' + icon("i-refresh") + "Try again</button>" : "") +
+        (again ? '<button type="button" class="btn" data-act="connect" data-id="' + esc(chipId(again)) + '">Connect ' + esc(name(chipId(again))) + " again</button>" : "");
+    }
+    function runNow() {
+      if (!canRun() || S.running) return;
+      // The template may take the press over (competitor-watch opens its questions first); false runs nothing.
+      if (t.beforeRun && t.beforeRun({ example: example() }) === false) return;
+      var need = NEEDS.map(group).filter(function (g) { return g && !groupOn(g); })[0];
+      if (need && S.conns) {
+        var id = need.ids.filter(function (x) { var c = conn(x); return c && c.canConnect; })[0];
+        if (!id) { S.runErr = "Ask the owner to connect " + name(need.ids[0]) + " first."; paintRun(); return; }
+        connect(id); return;
+      }
+      // A run pressed here counts only a reading.json started after the press (a minute's grace for the clock), so an
+      // earlier run's lines never flash up. A run already going (busy) may have started up to 15 minutes before.
+      S.running = true; S.runErr = ""; S.sawRun = false; S.runFrom = Date.now(); S.readFloor = S.runFrom - 60000; S.reading = null; render();
+      cab().jobs.run(t.job).then(watchRun, function (e) {
+        if (e && e.code === "busy") { S.sawRun = true; S.readFloor = S.runFrom - 15 * 60000; watchRun(); return; }
+        S.running = false; S.runErr = (e && e.message) || "The update did not start. Try again."; render();
+      });
+    }
+    /** Connect (or reconnect) one service. When it comes back connected while the example shows, the update starts
+        straight away, so the next thing the person sees is their own page. */
+    function connect(id) {
+      var c = cab(), fromExample = example();
+      if (!c || !c.connectors || typeof c.connectors.connect !== "function") return;
+      c.connectors.connect(id).then(function (result) {
+        return c.connectors.list().then(function (l) { setConns(l); if (result === "connected" && fromExample && canRun()) runNow(); });
+      }).catch(function (e) { say(e && e.message ? e.message : "That did not open. Try again."); });
+    }
+    // jobs.onChange says when the run ends; this is the fallback if a change is ever missed.
+    var runTimer = 0;
+    function watchRun() { clearInterval(runTimer); runTimer = setInterval(function () { if (!S.running) { clearInterval(runTimer); return; } cab().jobs.list().then(setJobs, function () { }); }, 8000); }
+    function setJobs(items) {
+      if (!Array.isArray(items)) return;
+      S.jobs = items; var job = mainJob();
+      if (job && job.running) { if (!S.running) { S.runFrom = Date.now(); S.readFloor = S.runFrom - 15 * 60000; S.running = true; watchRun(); } S.sawRun = true; }
+      else if (S.running && job && (S.sawRun || (job.lastRun && Date.parse(job.lastRun.at) >= S.runFrom - 1000))) {
+        S.running = false; S.sawRun = false;
+        // An update that ran with something connected brings the person's own page, even if it found nothing yet.
+        // ownAfterAnyRun: any run that did not fail does (a template whose main source needs no connection).
+        // With ownOnlyWithData, only data of the person's own does (load()); a run that found nothing keeps the example.
+        if (!KEEP && (t.ownAfterAnyRun ? !(job.lastRun && job.lastRun.ok === false) : S.conns && anyOn())) goOwn();
+        reload();
+      }
+      render();
+    }
+
+    /* ── The reading: lines the routine writes to data/reading.json as it goes (<app>/progress.mjs) ── */
+    function cleanReading(d) {
+      if (!d || typeof d !== "object" || !Array.isArray(d.lines)) return null;
+      var lines = d.lines.map(function (l) { return String(typeof l === "string" ? l : (l && l.text) || "").replace(/\s+/g, " ").trim().slice(0, 200); }).filter(Boolean).slice(-14);
+      return { startedAt: d.startedAt, done: d.done === true, lines: lines };
+    }
+    function fresh() { var a = S.reading ? Date.parse(S.reading.startedAt) : NaN; return !isNaN(a) && (Date.now() - a) / 60000 < READ_FRESH_MIN && a >= S.readFloor; }
+    function freshLines() { return fresh() ? S.reading.lines : []; }
+    // Only this run's reading can say it is done; an earlier run's "done" says nothing about this one.
+    function readDone() { return fresh() && S.reading.done; }
+    function stillReading() { var l = freshLines(); return S.reading && !S.reading.done && l.length ? l[l.length - 1] : ""; }
+    function revealing() { return !!(S.sawReading && S.reading && S.readShown < freshLines().length + (readDone() ? 1 : 0)); }
+    /** The first update from the example fills the page with the reading; with readingWhenEmpty (a function that says
+        the page has no data of its own yet, or true for "no Updated time yet"), so does a first run from an empty page. */
+    function emptyNow() { var e = t.readingWhenEmpty; return typeof e === "function" ? !!e() : e === true ? !S.updated : false; }
+    function firstRead() { return canRun() && ((S.running && (example() || emptyNow())) || revealing()); }
+    function setReading(r) { if (r && r.startedAt !== S.readStartedAt) { S.readShown = 0; S.readStartedAt = r.startedAt; } S.reading = r; }
+    function readingHtml() {
+      var all = freshLines(), lines = all.slice(0, Math.min(S.readShown, all.length)), done = readDone() && lines.length === all.length;
+      S.sawReading = true;
+      return "<h2>" + esc(R.title || "Reading what you connected") + "</h2><p>" + esc(R.lead || "About a minute. You don't need to do anything.") + "</p>" +
+        '<ul class="read-lines">' + lines.map(function (l) { return "<li>" + icon("i-check") + "<span>" + lineHtml(l) + "</span></li>"; }).join("") +
+        '<li class="now"><i class="pulse-dot" aria-hidden="true"></i><span>' + esc(done ? R.together || "Putting your page together…" : lines.length ? R.on || "Reading on…" : R.opening || "Opening what you connected…") + "</span></li></ul>" +
+        '<p class="fine">' + esc(R.fine || "Only reads. Nothing is sent, and it all stays in your cabinet.") + "</p>";
+    }
+    function paintReading() { var on = firstRead(); document.documentElement.classList.toggle("first-read", on); $("reading").hidden = !on; if (!on) { paintReading.last = ""; return; } var h = readingHtml(); if (h !== paintReading.last) { $("reading").innerHTML = h; paintReading.last = h; } }
+    function readJson(path) { var c = cab(); return c && c.files ? c.files.read(app() + "/" + path).then(function (x) { return JSON.parse(x); }).catch(function () { return null; }) : Promise.resolve(null); }
+    setInterval(function () {
+      if (!cab() || (!S.running && !revealing())) return;
+      readJson(READING).then(function (d) {
+        var r = cleanReading(d);
+        if (!r || (S.reading && r.lines.join("\n") === S.reading.lines.join("\n") && r.done === S.reading.done && r.startedAt === S.reading.startedAt)) return;
+        setReading(r); render();
+        if (r.done) reload();
+      });
+    }, 2500);
+    setInterval(function () { if (!revealing()) return; S.readShown++; render(); }, REVEAL_MS);
+
+    /** Tabs, strip and reading view: call once at the top of the template's render(). */
+    function paint() { paintPages(); paintStrip(); paintReading(); queueIdeas(); }
+
+    /* ── Loading: the data file, example or own. A template whose data is not one JSON file passes its own `load`
+       instead; it then sets S.sample, S.exampleData, S.updated and S.lastTry itself and calls goOwn() for own data. ── */
+    function reload() { return t.load ? t.load() : load(); }
+    function load() {
+      // Only a file that is not there is an empty page (the sample, or the own view's empty boxes). A read that fails, or a
+      // file that does not parse (half written, damaged), is tried twice more, then the last good view stays with one
+      // plain line and Try again: a busy Cabinet is not an empty one. A file over the bridge's 2 MiB limit is read from
+      // the app's own assets, which Cabinet serves to this page too, so a big business never falls back to the sample.
+      var FAILED = {}, big = function (e) { if (!e || e.code !== "too-big") throw e; return fetch(DATA, { credentials: "same-origin", cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("unavailable"); return r.text(); }); };
+      var c = cab(), tries = 0, readOnce = function () {
+        return c.files.read(app() + "/" + DATA).then(null, big).then(function (x) { try { return JSON.parse(x); } catch (e) { return FAILED; } }, function (e) { return e && e.code === "not-found" ? null : FAILED; })
+          .then(function (v) { return v === FAILED && ++tries < 3 ? new Promise(function (r) { setTimeout(r, 1500); }).then(readOnce) : v; });
+      };
+      var read = c ? readOnce() : Promise.resolve(null);
+      return Promise.all([read, readJson(LAST_TRY)]).then(function (got) {
+        var l = got[0];
+        S.readErr = l === FAILED ? (S.loaded ? t.readErrLater || "Your latest changes could not be read just now, so this page still shows what it had." : t.readErrFirst || "Your saved page could not be read just now. Nothing was changed.") : "";
+        // Never the sample over it: the last good view stays (on a first load, nothing is drawn over it), with Try again.
+        if (l === FAILED) { S.sample = false; S.loaded = true; if (t.loaded) t.loaded(); else render(); return; }
+        var has = t.hasData ? t.hasData(l) : !!(l && typeof l === "object");
+        S.lastTry = got[1] && typeof got[1] === "object" ? got[1] : null;
+        if (!cab()) { S.sample = true; t.sample(); }
+        else if (!has) { if (S.ownView) { S.sample = false; S.exampleData = false; S.updated = null; t.show(null); } else { S.sample = true; t.sample(); } }
+        else {
+          // Example data is the template's own test (a [DEMO] tag, a flag). Data without it is the person's own, and so is the page from then on.
+          S.sample = false; S.exampleData = !!t.isExample(l);
+          // With ownOnlyWithData, a file with nothing of the person's own in it keeps the example until they open their page.
+          if (KEEP && !S.exampleData && !S.ownView && !t.ownOnlyWithData(l)) { S.sample = true; S.updated = null; t.sample(); }
+          else {
+            if (!S.exampleData) goOwn();
+            S.updated = S.exampleData ? null : (t.updatedOf ? t.updatedOf(l) : l.updated || l.generatedAt) || null;
+            t.show(S.ownView && S.exampleData ? null : l);
+          }
+        }
+        S.loaded = true; if (t.loaded) t.loaded(); else render();
+      });
+    }
+
+    // Templates with their own data loaders attach after their bridge and page are ready.
+    function observe(bridge) {
+      // Pages that start the bridge themselves come through here: the hidden-bar choice is read here too.
+      try { if (bridge.mine && typeof bridge.mine.get === "function" && bridge.mine.get(t.ownKey + ":strip") === true) S.stripHidden = true; } catch (e) { }
+      // The main routine's state, kept live, for Update now.
+      try { if (bridge.jobs && typeof bridge.jobs.list === "function") { bridge.jobs.list().then(setJobs, function () { }); if (typeof bridge.jobs.onChange === "function") bridge.jobs.onChange(setJobs); } } catch (e) { }
+      // Which declared connections are in place, kept live. An older Cabinet has no connectors list: no Connect chips.
+      try {
+        if (bridge.connectors && typeof bridge.connectors.list === "function") bridge.connectors.list().then(setConns, function () { });
+        if (bridge.connectors && typeof bridge.connectors.onChange === "function") bridge.connectors.onChange(setConns);
+      } catch (e) { }
+    }
+    /** Starts the page in Cabinet: waits for the bridge (a second at most, then the sample), reads the own switch,
+        asks where it is, loads, and keeps jobs, connections and the data folder live. Without a bridge: the sample.
+        Inside Cabinet's frame it waits 10s before giving up (1s when opened on its own), so the made-up example never
+        flashes before the person's own page; t.lateMs sets another wait.
+        h.bridge(c): the template's bridge variable (null when Cabinet never answers); h.ready(c): read your own
+        cabinet.mine keys; h.here(info): set your HERE / APP / ROLE; h.hold(): true to put off a reload (a drag). */
+    function start(h) {
+      h = h || {};
+      var bridge = cab(); if (!bridge) { reload(); return; }
+      var answered = false, late = setTimeout(function () { if (!answered) { if (h.bridge) h.bridge(null); reload(); } }, t.lateMs || (window.top === window ? 1000 : 10000));
+      (bridge.ready || Promise.resolve()).then(function () {
+        clearTimeout(late); if (h.bridge) h.bridge(bridge);
+        if (bridge.mine && typeof bridge.mine.get === "function") { S.ownView = bridge.mine.get(t.ownKey) === true; S.stripHidden = bridge.mine.get(t.ownKey + ":strip") === true; }
+        if (h.ready) h.ready(bridge);
+        return bridge.here().then(function (x) { answered = true; if (h.here) h.here(x || {}); }, function () { answered = true; if (h.here) h.here({}); }).then(reload).then(function () {
+          observe(bridge);
+          var again = function () { if (h.hold && h.hold()) return setTimeout(again, 500); reload(); };
+          bridge.files.onChange(app() + "/data", again);
+        });
+      });
+    }
+
+    // Update now, Try again, a Connect chip and "Connect X again" work wherever they are drawn.
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-act]"), act = b && b.getAttribute("data-act");
+      if (act === "run") runNow(); else if (act === "connect") connect(b.getAttribute("data-id"));
+      // The family's own Try again under the strip (a template's own "reread" button elsewhere is the template's).
+      else if (act === "reread" && b.closest("#runline")) reload();
+      // ownOnlyWithData: the person's own page, by hand, from the strip.
+      else if (act === "own-view") { goOwn(); reload(); }
+      else if (act === "strip-hide") {
+        S.stripHidden = true;
+        var c = cab(); try { if (c && c.mine && typeof c.mine.set === "function") c.mine.set(t.ownKey + ":strip", true).catch(function () { }); } catch (err) { }
+        t.render(); if (t.say) t.say("Hidden. Each box that needs a connection has its own Connect button.");
+      }
+    });
+
+    return {
+      paint: paint, paintRun: paintRun, load: reload, start: start, observe: observe, fitAsk: fitAsk,
+      example: example, goOwn: goOwn, canRun: canRun, canConnect: canConnect, mainJob: mainJob,
+      group: group, conn: conn, name: name, state: state, on: function (key) { return groupOn(group(key)); }, groupOn: groupOn, anyOn: anyOn, chipId: chipId, toConnect: toConnect,
+      fillLine: fillLine, stoppedLine: stoppedLine, failure: failure, failButtons: failButtons,
+      runNow: runNow, connect: connect, readJson: readJson, whenWords: when, lineHtml: lineHtml, firstRead: firstRead,
+    };
+  }
+  window.FamilyB = FamilyB;
+})();
+</script>
+<script>
+// The example: one made-up company, built around today so nothing in it is ever out of date. It is stored on disk only
+// when someone changes it (hr/server, POST /example), and the HR Partner drops all of it on the first real run (own).
+// The company name carries [DEMO]; the page shows an Example label instead.
+window.hrSample = function (t) {
+  // t: today and day sums from the pages below. D(week, weekday) counts from this week's Monday; W(n) is n working days from today.
+  const D = (w, d) => t.addDays(t.week, w * 7 + d), W = (n, from) => { let d = from || t.day; while (n) { d = t.addDays(d, Math.sign(n)); if (t.weekday(d) < 5) n -= Math.sign(n); } return d; };
+  const plus = (d, n) => { d = t.addDays(d, n); while (t.weekday(d) > 4) d = t.addDays(d, 1); return d; };
+  const ago = (h, m) => new Date(Date.now() - (h * 60 + (m || 0)) * 60000).toISOString();
+  const book = "Your Google Drive: Employee handbook", slack = "Your Slack: #hr-help", mail = "Your Gmail: hr@ inbox";
+  const years = (y, md) => Number(t.day.slice(0, 4)) - y + "-" + md;
+  const roster = (rows) => rows.map(([name, role, team, manager, started, left]) => Object.assign({ name, role, team, email: name.toLowerCase().replace(" ", ".") + "@juniperloop.example", started, from: "Your Google Drive: HR export" }, manager ? { manager } : {}, left != null ? { left } : {}));
+  // Two work anniversaries that always fall in the days ahead.
+  const since = (y, d) => years(y, d.slice(5) === "02-29" ? "02-28" : d.slice(5)), next = W(1), soon = W(3);
+  const hana = D(1, 0), luis = D(3, 0), diego = W(-1), wren = t.addDays(t.day, -29), ife = t.addDays(t.day, -57), carla = D(1, 4);
+  // Steps: [words, who does it, the day it is due, done?]
+  const steps = (list) => list.map(([text, owner, due, done], i) => Object.assign({ id: "step-" + (i + 1), text, owner, due }, done ? { done: true, by: owner, on: due < t.day ? due : t.day } : {}));
+  const first = (day, who, done) => steps([["Contract signed", who, plus(day, -21), done > 0], ["Accounts ready", "IT", plus(day, -5), done > 1], ["Buddy picked", "The manager", plus(day, -10), done > 2], ["Laptop set up", "IT", plus(day, -3), done > 3], ["First week plan sent", "The manager", plus(day, -3), done > 4],
+    ["ID papers checked", "HR", W(3, day), done > 5], ["Benefits explained", "HR", plus(day, 2), done > 6], ["30-day check-in", "The manager", t.addDays(day, 30), done > 7], ["60-day check-in", "The manager", t.addDays(day, 60), done > 8], ["90-day review", "The manager", t.addDays(day, 90), done > 9]]);
+  return {
+    sample: true, company: "Juniper Loop [DEMO]",
+    handbook: [
+      { id: "parental-leave", title: "Parental leave", from: book, text: "Every parent gets 16 weeks of parental leave after the birth or adoption of a child. You can start it up to two weeks before the due date.\n\nLeave can be taken in up to two blocks within 12 months of the birth or adoption. Tell your manager and HR at least 8 weeks before you plan to start, so cover can be planned." },
+      { id: "vacation-and-time-off", title: "Vacation and time off", from: book, text: "Full-time employees get 20 vacation days a year, counted by calendar year. Up to 5 unused vacation days carry over into the next calendar year. Days beyond that lapse at the end of the year.\n\nBook time off at least two weeks ahead for anything longer than three days." },
+      { id: "working-from-home", title: "Working from home and away", from: book, text: "Teams come to the office on Tuesdays, Wednesdays and Thursdays. Other days you can work from home.\n\nWorking from outside Texas for more than two weeks needs your manager's and HR's OK in advance, because of tax rules in other states." },
+      { id: "jury-duty-and-voting", title: "Jury duty and voting", from: book, text: "Jury duty is paid at your normal salary and never uses vacation days. Send HR a copy of the summons and tell your manager the dates.\n\nYou get two paid hours to vote on any election day." },
+      { id: "your-details", title: "Your details", from: book, text: "Update your address, bank details and emergency contact yourself in the HR system. For a change of name, send HR the new document and we update the rest." },
+      { id: "leaving-the-company", title: "Leaving the company", for: "Managers", from: book, text: "Give your manager at least two weeks' notice in writing. On your last day, return your laptop and badge to IT. HR sends your benefits end letter in your last week." },
+    ],
+    changes: [
+      { on: W(-4), by: "Elena Voss", section: "working-from-home", page: "Working from home and away", kind: "changed", note: "Mondays are now free for focus work.", was: "Teams come to the office on Mondays, Tuesdays, Wednesdays and Thursdays.", now: "Teams come to the office on Tuesdays, Wednesdays and Thursdays." },
+      { on: W(-13), by: "Tom Becker", section: "leaving-the-company", page: "Leaving the company", kind: "changed", now: "HR sends your benefits end letter in your last week." },
+      { on: W(-31), by: "HR Partner", page: "6 pages", kind: "imported", from: book },
+    ],
+    questions: [
+      { id: "q-raj-address", who: "Raj Patel", team: "Engineering", via: "email", asked: ago(75), text: "I moved. Where do I change my address?", status: "answered", from: mail, answer: "Hi Raj, you can do it yourself. Update your address, bank details and emergency contact yourself in the HR system.", quote: { section: "your-details", words: "Update your address, bank details and emergency contact yourself in the HR system." }, askedOn: ago(52), askedBy: "Elena Voss", doneOn: ago(51), doneBy: "HR Partner", doneHow: "email" },
+      { id: "q-jordan-leave", who: "Jordan Pike", team: "Engineering", via: "slack", asked: ago(20, 10), text: "How many weeks of parental leave do I get, and when should I tell my manager?", status: "drafted", from: slack, answer: "Hi Jordan, you get 16 weeks. The handbook says: Every parent gets 16 weeks of parental leave after the birth or adoption of a child. Please tell your manager and HR at least 8 weeks before you plan to start, so cover can be planned.", quote: { section: "parental-leave", words: "Every parent gets 16 weeks of parental leave after the birth or adoption of a child." } },
+      { id: "q-aisha-blocks", who: "Aisha Karim", team: "Design", via: "slack", asked: ago(19, 25), text: "Can I take my parental leave in two parts?", status: "drafted", from: slack, answer: "Hi Aisha, yes, you can. The handbook says: Leave can be taken in up to two blocks within 12 months of the birth or adoption. Agree the dates with your manager and HR at least 8 weeks before the first block.", quote: { section: "parental-leave", words: "Leave can be taken in up to two blocks within 12 months of the birth or adoption." } },
+      { id: "q-grace-away", who: "Grace Lindqvist", team: "Engineering", via: "email", asked: ago(2, 40), text: "Can I work from Colorado for three weeks in the spring?", status: "drafted", from: mail, answer: "Hi Grace, three weeks needs an OK first. The handbook says: Working from outside Texas for more than two weeks needs your manager's and HR's OK in advance, because of tax rules in other states. Send us the exact dates and we will look at it with Marcus.", quote: { section: "working-from-home", words: "Working from outside Texas for more than two weeks needs your manager's and HR's OK in advance, because of tax rules in other states." } },
+      { id: "q-theo-jury", who: "Theo Grant", team: "Support", via: "slack", asked: ago(2, 5), text: "I got a jury summons. Does it use my vacation days?", status: "drafted", from: slack, answer: "Hi Theo, no, it does not. The handbook says: Jury duty is paid at your normal salary and never uses vacation days. Please send us a copy of the summons and tell your manager the dates.", quote: { section: "jury-duty-and-voting", words: "Jury duty is paid at your normal salary and never uses vacation days." } },
+      { id: "q-omar-desk", who: "Omar Haddad", team: "Sales", via: "slack", asked: ago(1, 30), text: "Does the company pay for a standing desk at home?", status: "new", from: slack, gap: true, choices: [
+        { label: "Yes, up to a limit", title: "Home office equipment", text: "The company pays for home office equipment up to a yearly limit. Ask HR for the current limit before you buy." },
+        { label: "Case by case", title: "Home office equipment", text: "Ask your manager and HR before you buy home office equipment. Each request is decided on its own." },
+        { label: "No", title: "Home office equipment", text: "The company provides equipment in the office. Equipment for your home is your own cost." }] },
+    ],
+    requests: [
+      { id: "r-ben", who: "Ben Ochoa", team: "Support", via: "slack", asked: ago(22), first: D(2, 0), last: D(2, 4), status: "new", from: slack },
+      { id: "r-lena", who: "Lena Park", team: "Design", via: "email", asked: ago(3, 10), first: D(1, 3), last: D(1, 4), status: "new", from: mail },
+    ],
+    roster: roster([
+      ["Elena Voss", "Head of people", "People", "", years(9, "01-15"), 16], ["Tom Becker", "Office manager", "People", "Elena Voss", years(5, "03-01"), 9],
+      ["Theo Grant", "Support lead", "Support", "Elena Voss", years(7, "02-04"), 13], ["Ben Ochoa", "Support specialist", "Support", "Theo Grant", years(3, "03-13"), 11], ["Nina Brooks", "Support specialist", "Support", "Theo Grant", years(4, "11-07"), 8], ["Rosa Diaz", "Support specialist", "Support", "Theo Grant", years(2, "02-12"), 12], ["Mika Tan", "Support specialist", "Support", "Theo Grant", since(2, soon), 17], ["Cole Reyes", "Support specialist", "Support", "Theo Grant", years(5, "09-20"), 6],
+      ["Marcus Bell", "Engineering lead", "Engineering", "Elena Voss", years(7, "05-06"), 10], ["Jordan Pike", "Platform engineer", "Engineering", "Marcus Bell", years(4, "05-16"), 14], ["Grace Lindqvist", "Data engineer", "Engineering", "Marcus Bell", years(2, "09-09"), 7], ["Owen Lee", "Site reliability engineer", "Engineering", "Marcus Bell", years(5, "07-19"), 3], ["Raj Patel", "Frontend engineer", "Engineering", "Marcus Bell", years(3, "10-02"), 12], ["Ifeoma Obi", "Data analyst", "Engineering", "Marcus Bell", ife, 18],
+      ["Aisha Karim", "Design lead", "Design", "Elena Voss", years(6, "01-20"), 15], ["Lena Park", "Brand designer", "Design", "Aisha Karim", years(5, "08-02"), 14], ["Noa Weiss", "Product designer", "Design", "Aisha Karim", years(4, "06-13"), 9], ["Wren Abbott", "Product designer", "Design", "Aisha Karim", wren, 19],
+      ["Kofi Mensah", "Head of sales", "Sales", "Elena Voss", years(8, "04-09"), 5], ["Omar Haddad", "Account manager", "Sales", "Kofi Mensah", years(3, "06-19"), 10], ["Diego Morales", "Account executive", "Sales", "Kofi Mensah", diego, 20],
+      ["Carla Jensen", "Product manager", "Product", "Elena Voss", years(6, "10-12"), 4], ["Maria Lopez", "Payroll analyst", "Finance", "Elena Voss", since(6, next), 11],
+    ]),
+    people: [
+      { id: "p-hana", name: "Hana Suzuki", role: "Backend engineer", team: "Engineering", kind: "start", day: hana, items: first(hana, "Hana", 3) },
+      { id: "p-luis", name: "Luis Ortega", role: "Support specialist", team: "Support", kind: "start", day: luis, items: first(luis, "Luis", 1) },
+      { id: "p-diego", name: "Diego Morales", role: "Account executive", team: "Sales", kind: "start", day: diego, items: first(diego, "Diego", 5) },
+      { id: "p-wren", name: "Wren Abbott", role: "Product designer", team: "Design", kind: "start", day: wren, items: first(wren, "Wren", 7) },
+      { id: "p-ife", name: "Ifeoma Obi", role: "Data analyst", team: "Engineering", kind: "start", day: ife, items: first(ife, "Ifeoma", 8) },
+      { id: "p-carla", name: "Carla Jensen", role: "Product manager", team: "Product", kind: "leave", day: carla, items: steps([["Last day agreed", "Carla", plus(carla, -14), true], ["Handover started", "Elena", plus(carla, -10), true], ["Final pay form to payroll", "HR", plus(carla, -3)], ["Exit chat", "HR", plus(carla, -1)], ["Laptop returned", "Carla", carla]]) },
+    ],
+    away: [
+      { id: "a-nina", name: "Nina Brooks", team: "Support", kind: "time off", from: D(2, 0), to: D(2, 1) }, { id: "a-rosa", name: "Rosa Diaz", team: "Support", kind: "time off", from: D(2, 2), to: D(2, 4) },
+      { id: "a-owen", name: "Owen Lee", team: "Engineering", kind: "on leave", from: D(0, 0), to: D(4, 4) }, { id: "a-grace", name: "Grace Lindqvist", team: "Engineering", kind: "time off", from: D(1, 0), to: D(1, 1) }, { id: "a-kofi", name: "Kofi Mensah", team: "Sales", kind: "time off", from: D(0, 0), to: D(0, 4) },
+    ],
+    papers: [
+      { id: "d-diego-i9", name: "Diego Morales", kind: "i9", what: "ID papers for Form I-9", due: W(3, diego), from: "Your Google Drive: HR export" },
+      { id: "d-mika-training", name: "Mika Tan", kind: "training", what: "Data privacy training", due: plus(t.day, 24), from: "Your Google Drive: Training list" },
+      { id: "d-noa-visa", name: "Noa Weiss", kind: "visa", what: "O-1 work visa", due: plus(t.day, 47), from: "Your Google Drive: HR export" },
+    ],
+  };
+};
+</script>
+<script>
+// Draws the HR pages from hr/data/latest.json. What a person does here is saved by the page's own server
+// (hr/server/main.mjs); a reply is asked for in the chat, where the HR Partner sends it only after an OK.
+(function () {
+  "use strict";
+  let cab = window.cabinet && window.cabinet.files ? window.cabinet : null, APP = "hr", HERE = null, ROLE = "owner";
+  const AGENT = "hr-partner", $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Demo files keep their [DEMO] tag on disk; on screen the Example label says it.
+  const plain = (x) => String(x || "").replace(/\s*\[DEMO\]\s*/g, " ").trim();
+  const ic = (n, c) => `<svg class="ic ${c || ""}" aria-hidden="true"><use href="#i-${n}" /></svg>`;
+  const some = (n, one, many) => `${n} ${n === 1 ? one : many}`, cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+  const list = (a) => a.length < 2 ? a[0] || "" : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+  // The words of a name that carry letters: an emoji or a "III" at the end gives no initial and no first name.
+  const words = (name) => { const l = plain(name).split(/\s+/).filter((w) => /\p{L}/u.test(w)), k = l.filter((w, i) => !i || !/^(?:jr|sr|ii|iii|iv)\.?$/i.test(w)); return k.length ? k : [plain(name)]; };
+  const letter = (w) => { const m = /\p{L}\p{M}*/u.exec(w); return m ? m[0] : [...w][0] || ""; };
+  const first = (name) => words(name)[0], nk = (name) => plain(name).toLowerCase();
+  const VIA = { slack: "Slack", teams: "Microsoft Teams", email: "email" };
+
+  /* ── Days are YYYY-MM-DD strings; the sums are done at noon UTC so no clock change moves a day ── */
+  const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const at = (d) => new Date(d + "T12:00:00Z"), addDays = (d, n) => new Date(at(d).getTime() + n * 864e5).toISOString().slice(0, 10);
+  const weekday = (d) => (at(d).getUTCDay() + 6) % 7, monday = (d) => addDays(d, -weekday(d)), between = (a, b) => Math.round((at(b) - at(a)) / 864e5);
+  /** Today, or on a weekend the Monday after: the day the calendar opens on. */
+  const workday = () => { const d = today(); return weekday(d) > 4 ? addDays(monday(d), 7) : d; };
+  const fmt = (o) => { const f = new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: "UTC" }, o)); return (d) => f.format(at(d)); };
+  const mDay = fmt({ month: "short", day: "numeric" }), mDayY = fmt({ month: "short", day: "numeric", year: "numeric" }), month = fmt({ month: "long" }), longDay = fmt({ weekday: "long" });
+  const short = (d) => (Math.abs(between(today(), d)) > 200 ? mDayY : mDay)(d);
+  const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+  const localDay = (iso) => { const t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  /** "today", "tomorrow", "Thursday" within the week ahead, else the date. */
+  const near = (d) => { const n = between(today(), d); return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 1 && n < 7 ? longDay(d) : short(d); };
+  const came = (iso) => { const d = localDay(iso), n = between(d, today()); return (n === 0 ? "today" : n === 1 ? "yesterday" : n < 7 ? longDay(d) : short(d)) + " " + clock.format(new Date(iso)); };
+  const cameShort = (iso) => { const d = localDay(iso), n = between(d, today()); return n === 0 ? clock.format(new Date(iso)) : n === 1 ? "Yesterday" : n < 7 ? longDay(d).slice(0, 3) : short(d); };
+  /** "Jan 21", "Jan 21 and 22", "Jan 25 to 29", "Jan 29 to Feb 3". */
+  const range = (a, b) => a === b ? short(a) : `${short(a)}${addDays(a, 1) === b ? " and " : " to "}${a.slice(0, 7) === b.slice(0, 7) ? Number(b.slice(8)) : short(b)}`;
+  const workdays = (a, b) => { let n = 0; for (let d = a; d <= b && n < 400; d = addDays(d, 1)) if (weekday(d) < 5) n++; return n; };
+
+  const LISTS = ["handbook", "questions", "requests", "roster", "people", "away", "papers", "changes"];
+  const S = { company: "", page: "calendar", sel: "", who: "", hire: "", sec: "", team: "All", q: "", edit: false, dec: "", renew: "", start: "", cal: "", allRows: false, allDays: false, busy: false };
+  LISTS.forEach((k) => { S[k] = []; });
+  const apply = (l) => { S.company = l.company || ""; LISTS.forEach((k) => { S[k] = Array.isArray(l[k]) ? l[k] : []; }); };
+  // The example as shown, until it is on disk: the first change stores it there first, so the change has a desk to land on.
+  let SHOWN = null;
+  function useSample() { const l = window.hrSample({ day: workday(), week: monday(workday()), addDays, weekday }); SHOWN = l; S.sample = true; apply(JSON.parse(JSON.stringify(l))); }
+
+  /* ── Words being typed are kept in this browser until they are saved, so a reload never loses them ── */
+  const TKEY = "hr.typed"; let TXT = {};
+  const place = () => (HERE && HERE.cabinetPath) || "";
+  const keep = (k, v) => { if (v == null) delete TXT[k]; else TXT[k] = v; try { if (Object.keys(TXT).length) localStorage.setItem(TKEY, JSON.stringify({ at: place(), txt: TXT })); else localStorage.removeItem(TKEY); } catch (e) { } };
+  const typed = (k, saved) => k in TXT ? TXT[k] : saved;
+
+  let tt, undoFn = null;
+  const hush = () => { clearTimeout(tt); $("toast").classList.remove("on"); undoFn = null; };
+  /** A short message at the bottom. One that offers Undo, or says something went wrong (stay), waits to be closed; the
+      rest leave by themselves. #said reads it out: it is always on the page, so a screen reader hears every change. */
+  function say(text, undo, stay) {
+    const el = $("toast"), hold = undo || stay; clearTimeout(tt); undoFn = undo || null; $("said").textContent = text;
+    el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" data-act="undo">Undo</button>' : ""}${hold ? `<button type="button" class="x" data-act="hush" aria-label="Close this message">${ic("x")}</button>` : ""}`;
+    el.classList.add("on"); if (!hold) tt = setTimeout(hush, 6000);
+  }
+  /** A field that needs words before anything can be sent: marked, focused, and said. */
+  function missing(k, text) { const f = document.querySelector(k[0] === "#" ? k : `[data-k="${CSS.escape(k)}"]`); if (f) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "said"); f.focus(); } say(text, null, true); }
+
+  /* ── Saving, and asking in the chat ── */
+  // On Cabinet Cloud the page runs sealed for everyone but the owner (its origin is "null") and cannot reach its server, so
+  // an editor reads it, asks the HR Partner and presses Update now, and only the owner changes the desk here.
+  const mayAsk = () => !!cab && ROLE !== "viewer", reader = () => ROLE === "viewer" || self.origin === "null", canWrite = () => !!cab && !reader();
+  const serverUrl = (route) => "/api/app-server/run/" + (place() + "/" + APP).split("/").map(encodeURIComponent).join("/") + "/~/" + route;
+  function send(route, body) {
+    if (S.sample && SHOWN && route !== "example") return send("example", { example: SHOWN }).then((j) => { if (!j) return j; SHOWN = null; return send(route, body); });
+    return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then((r) => r.json().then((j) => ({ ok: r.ok, j: j || {} }), () => ({ ok: false, j: {} })))
+      .then((x) => { if (x.ok) return x.j; if (x.j.code === "own-desk") loadDesk(); say(x.j.code === "app-not-allowed" ? "Press Allow at the top of this page first, then try again." : x.j.error || "That did not save. Try again.", null, true); return null; },
+        () => { say("That did not save. Try again.", null, true); return null; });
+  }
+  // Nothing is typed into a field while a save runs, also in one drawn meanwhile: those words would be in no save, and cleared after it.
+  const hold = () => document.querySelectorAll("#page .field").forEach((f) => { f.disabled = !!S.busy; });
+  let saving = Promise.resolve();
+  /** Saves one change and shows it. Resolves true once it is on disk. A press during another save does nothing. */
+  function post(route, body) {
+    if (!cab) { say("Open this in Cabinet to try it."); return Promise.resolve(false); }
+    if (!canWrite() || S.busy) return Promise.resolve(false);
+    S.busy = true; hold();
+    return saving = send(route, demo() ? Object.assign({ example: true }, body) : body).then((j) => { S.busy = false; hold(); if (!j || !j.latest) { render(); return false; } apply(j.latest); return true; });
+  }
+  const demo = () => B.example();
+  const noAsk = () => demo() ? "This is the example. Press Update now to fill it with your own." : !cab ? "Open this in Cabinet to ask the HR Partner." : !mayAsk() ? "Only the owner and editors can ask the HR Partner." : "";
+  /** Resolves "sent", "box" (written in the chat box, for the person to send), or false when the chat did not open. */
+  function ask(text, done) {
+    const why = noAsk(); if (why) { say(why); return Promise.resolve(false); }
+    return cab.ask(text, { agent: AGENT }).then((r) => { const sent = !!(r && r.conversationId); if (!sent) say("It is in the chat box. Press Send there."); else if (done) say(done); return sent ? "sent" : "box"; }, (e) => { say((e && e.message) || "The chat did not open. Try again.", null, true); return false; });
+  }
+
+  /* ── The handbook and its quotes ── */
+  const section = (id) => S.handbook.find((s) => s.id === id) || null;
+  const qnorm = (s) => String(s || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim().toLowerCase();
+  /** The same check as the helper: "ok", "gone" (the handbook no longer has these words) or "none". */
+  // The same check as holds in server/lib.mjs: a quote never starts or ends inside a word or a number.
+  const whole = (where, i, words) => !(/^[\p{L}\p{N}]/u.test(words) && /(?:[\p{L}\p{N}]|\p{N}[.,])$/u.test(where.slice(0, i))) && !(/[\p{L}\p{N}]$/u.test(words) && /^(?:[\p{L}\p{N}]|[.,]\p{N}|['\u2019]\p{L})/u.test(where.slice(i + words.length)));
+  const holds = (where, words) => { for (let i = where.indexOf(words); i >= 0; i = where.indexOf(words, i + 1)) if (whole(where, i, words)) return true; return false; };
+  const quoteState = (q) => { if (!q.quote) return "none"; const s = section(q.quote.section), w = qnorm(q.quote.words); return s && w.split(" ").length >= 3 && holds(qnorm(s.text), w) ? "ok" : "gone"; };
+  /** Text with each of these quotes marked, matched the way the check matches: spacing and curly marks aside. */
+  function marked(text, quotes) {
+    const hits = [];
+    quotes.forEach((w) => { const re = qnorm(w).split(" ").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['\u2018\u2019]").replace(/"/g, '["\u201c\u201d]')).join("\\s+"); if (w) for (const m of text.matchAll(new RegExp(`(?=(${re}))`, "gi"))) if (whole(text, m.index, m[1])) { hits.push([m.index, m.index + m[1].length]); break; } });
+    hits.sort((a, b) => a[0] - b[0]); let out = "", i = 0;
+    hits.forEach(([a, b]) => { if (a < i) return; out += esc(text.slice(i, a)) + "<mark>" + esc(text.slice(a, b)) + "</mark>"; i = b; });
+    return out + esc(text.slice(i));
+  }
+
+  /* ── People: everyone the desk knows, the HR export first ── */
+  let DIR = new Map(), TEAMS = [];
+  function directory() {
+    DIR = new Map();
+    const add = (name, o) => { const k = nk(name); if (!k) return; const e = DIR.get(k) || { name: plain(name) }; for (const f in o) if (o[f] != null && o[f] !== "" && e[f] == null) e[f] = o[f]; DIR.set(k, e); };
+    S.roster.forEach((p) => add(p.name, { role: p.role, team: p.team, manager: p.manager, email: p.email, started: p.started, left: p.left }));
+    S.people.forEach((p) => add(p.name, p.kind === "start" ? { role: p.role, team: p.team, started: p.day, hire: p } : { role: p.role, team: p.team, leaves: p.day, hire: p }));
+    S.questions.concat(S.requests).forEach((q) => add(q.who, { team: q.team })); S.away.concat(S.papers).forEach((a) => add(a.name, { team: a.team }));
+    const n = {}; DIR.forEach((p) => { if (p.team) n[p.team] = (n[p.team] || 0) + 1; });
+    TEAMS = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+  }
+  const person = (name) => DIR.get(nk(name)) || { name: plain(name) };
+  const color = (name) => { const i = TEAMS.indexOf(person(name).team); return "t" + (i >= 0 && i < 4 ? i + 1 : 0); };
+  const av = (name, c) => `<span class="av ${color(name)} ${c || ""}" title="${esc(plain(name))}" aria-hidden="true">${esc(words(name).filter((w, i, a) => i === 0 || i === a.length - 1).map(letter).join("").toUpperCase())}</span>`;
+
+  /** The first name, or the whole one when two people here share it. Replies always start with the first name. */
+  const call = (n) => { const f = first(n); let k = 0; DIR.forEach((p) => { if (first(p.name) === f) k++; }); return k > 1 ? person(n).name : f; };
+  /** How it came: "by email", "on Slack", or "in your time off list" when nobody wrote a message. */
+  const how = (v) => v === "email" ? "by email" : v === "list" ? "in your time off list" : "on " + VIA[v];
+
+  /* ── Time off ── */
+  const approved = () => S.requests.filter((r) => r.decision === "approve");
+  /** Already in the time off list the HR Partner read: it needs no bar of its own and no reminder. */
+  const listed = (r) => S.away.some((a) => nk(a.name) === nk(r.who) && a.from <= r.first && a.to >= r.last);
+  const offs = () => S.away.map((a) => ({ name: a.name, from: a.from, to: a.to })).concat(approved().filter((r) => !listed(r)).map((r) => ({ name: r.who, from: r.first, to: r.last })));
+  const outOn = (d) => [...new Set(offs().filter((o) => o.from <= d && o.to >= d).map((o) => nk(o.name)))];
+  const mates = (r) => { const t = person(r.who).team; return t ? [...DIR.values()].filter((p) => p.team === t && nk(p.name) !== nk(r.who) && !(p.started > r.last) && !(p.leaves && p.leaves < r.first)) : []; };
+  function others(r) {
+    const t = person(r.who).team; if (!t) return "";
+    const m = mates(r).map((p) => nk(p.name)), o = offs().filter((x) => m.includes(nk(x.name)) && x.from <= r.last && x.to >= r.first);
+    if (!o.length) return `Nobody else in ${t} is away then.`;
+    return list(o.slice(0, 3).map((x) => { const a = x.from < r.first ? r.first : x.from, b = x.to > r.last ? r.last : x.to; return `${call(x.name)} (${range(a, b)})`; }).concat(o.length > 3 ? [`${o.length - 3} more`] : [])) + ` ${o.length === 1 ? "is" : "are"} away too.`;
+  }
+  /** Who is in on each day of the first week asked for. A big team shows as numbers, with only the people away drawn. */
+  function cover(r) {
+    const m = mates(r); if (!m.length || !S.roster.length) return "";
+    const w = monday(weekday(r.first) > 4 ? addDays(r.first, 7 - weekday(r.first)) : r.first), all = [{ name: r.who }, ...m], big = all.length > 9;
+    return `<div class="cover">${[0, 1, 2, 3, 4].map((i) => { const d = addDays(w, i), on = d >= r.first && d <= r.last, gone = outOn(d), out = all.filter((p) => gone.includes(nk(p.name)) || (on && nk(p.name) === nk(r.who))), inn = all.filter((p) => !out.includes(p));
+      return `<div class="cd ${on ? "ask" : ""}"><span class="cl">${longDay(d).slice(0, 3)} <b>${Number(d.slice(8))}</b></span><span class="faces">${(big ? [] : inn).map((p) => av(p.name)).join("")}${out.slice(0, 6).map((p) => av(p.name, "out")).join("")}</span><span class="cn"><b>${inn.length}</b> in</span></div>`; }).join("")}</div>`;
+  }
+  function facts(r) { const p = person(r.who), n = workdays(r.first, r.last), left = p.left != null ? Math.round((p.left - n) * 100) / 100 : 0; return `<dl class="facts"><div><dt>Working days asked for</dt><dd>${n}</dd></div>${p.left != null ? `<div><dt>Vacation days left now</dt><dd>${p.left}</dd></div><div><dt>Left after these ${n === 1 ? "1 day" : n + " days"}</dt><dd${left < 0 ? ' class="short"' : ""}>${left}</dd></div>` : ""}</dl>`; }
+
+  /* ── Everything that needs an answer, as one list: questions, time off, papers. state: todo, chat (waiting for an OK
+     there), done (today) or later (a paper due in the next 90 days) ── */
+  const SOON = 14;
+  function items() {
+    const out = [], n = today(), doneToday = (o) => o.doneOn && localDay(o.doneOn) === n;
+    S.questions.forEach((q) => { const st = q.status === "asked" ? "chat" : q.status === "new" || q.status === "drafted" ? "todo" : doneToday(q) ? "done" : ""; if (st) out.push({ key: "q-" + q.id, k: q.gap && !q.answer ? "gap" : "q", who: q.who, t: q.asked, state: st, o: q }); });
+    S.requests.forEach((r) => { const st = r.status === "asked" ? "chat" : r.status === "new" ? "todo" : doneToday(r) ? "done" : ""; if (st) out.push({ key: "r-" + r.id, k: "off", who: r.who, t: r.asked, state: st, o: r }); });
+    S.papers.forEach((p) => { const open = !p.checked && p.due <= addDays(n, 90) && !(p.renewedOn && p.renewedOn > addDays(n, -30)), st = open ? (p.due <= addDays(n, SOON) ? "todo" : "later") : p.renewedOn === n ? "done" : ""; if (st) out.push({ key: "p-" + p.id, k: "paper", who: p.name, t: "9999" + p.due, state: st, o: p }); });
+    return out.sort((a, b) => String(a.t).localeCompare(String(b.t)));
+  }
+  const find = (key) => items().find((i) => i.key === key) || null;
+  const KIND = { off: ["cal", "Time off"], q: ["chat", "Question"], gap: ["book", "No policy yet"], paper: ["id", "Paperwork"] };
+  const kind = (k) => `<span class="kind k-${k}">${ic(KIND[k][0])}${KIND[k][1]}</span>`;
+  const title = (i) => i.k === "off" ? `${call(i.who)} wants ${range(i.o.first, i.o.last)} off` : i.k === "paper" ? `${call(i.who)}: ${i.o.what}` : `${call(i.who)} asked a question`;
+  const line = (i) => i.k === "off" ? `Can I take ${range(i.o.first, i.o.last)} off?` : i.k === "paper" ? `${i.o.what}, ${i.state === "done" ? "done" : (i.o.due < today() ? "was due " : "due ") + near(i.o.due)}` : i.o.text;
+  const stamp = (i) => i.k === "paper" ? (i.o.from ? `From ${plain(i.o.from).replace(/^Your\b/, "your")}` : "") : i.o.via === "list" ? "In your time off list" : `${cap(VIA[i.o.via] || "")}, ${came(i.o.asked)}`;
+
+  /* The words that go out: what is typed here, else the draft */
+  const okText = (r) => `Hi ${first(r.who)}, your time off for ${range(r.first, r.last)} is approved.`;
+  const noText = (r) => `Hi ${first(r.who)}, I can't approve ${range(r.first, r.last)}. Can we find other dates that work for you and the team?`;
+  const area = (k, saved, label, max) => `<textarea class="field" dir="auto" data-k="${esc(k)}" rows="1" maxlength="${max || 1200}" aria-label="${esc(label)}">${esc(typed(k, saved))}</textarea>`;
+  const btn = (act, key, words, icon, cls, off) => `<button type="button" class="btn ${cls || ""}" data-act="${act}" data-id="${esc(key)}"${off ? " disabled" : ""}>${icon ? ic(icon) : ""}${esc(words)}</button>`;
+
+  function context(i, card) {
+    const o = i.o;
+    if (i.k === "off") return `<div class="att"><header><b>${esc(others(o)) || esc(range(o.first, o.last))}</b>${card ? "" : `<button type="button" class="lk" data-act="on-cal" data-id="${esc(i.key)}">${ic("cal")}See the calendar</button>`}</header>${cover(o)}${facts(o)}</div>`;
+    if (i.k === "gap") {
+      const c = o.choices || [], pick = TXT[i.key + ":pick"] || 0, own = c.length && pick >= c.length;
+      return `<div class="att"><h2>The handbook has no answer yet</h2><p class="mut">What you write becomes a policy in the handbook, and ${esc(first(i.who))} gets it as the reply.</p>${c.length ? `<div class="pick" role="group" aria-label="A starting point">${c.map((x, n) => `<button type="button" data-act="pick" data-id="${esc(i.key)}" data-n="${n}" aria-pressed="${n === pick}">${esc(x.label)}</button>`).join("")}<button type="button" data-act="pick" data-id="${esc(i.key)}" data-n="${c.length}" aria-pressed="${!!own}">Write my own</button></div>` : ""}</div>`;
+    }
+    if (i.k === "paper") {
+      const help = o.kind === "i9" ? "You look at the original documents yourself, within three business days of the first day." : o.kind === "visa" ? "Once it is renewed, set the new date it runs until." : "Mark it once it is finished.";
+      const late = o.due < today();
+      return `<div class="att">${card ? "" : `<h2>${esc(o.what)}</h2>`}<p class="${late ? "flag" : "mut"}">${late ? ic("clock") + "Was due " + esc(near(o.due)) + "." : "Due " + esc(near(o.due)) + (Math.abs(between(today(), o.due)) < 7 ? ", " + short(o.due) : "") + "."}</p><p>${help}</p></div>`;
+    }
+    if (!o.answer) return `<div class="att"><h2>No draft yet</h2><p class="mut">The HR Partner drafts it from the handbook, or you write it yourself.</p></div>`;
+    const s = o.quote && section(o.quote.section);
+    if (quoteState(o) === "gone") return `<div class="att"><p class="flag">${ic("book")}<span>The words this answer quotes are no longer in the handbook${s ? `. "${esc(s.title)}" changed` : ""}. Ask for a new draft before you send it.</span></p></div>`;
+    return s ? `<button type="button" class="quo" data-act="section" data-id="${esc(s.id)}"><b>${ic("book")}${esc(s.title)}</b><p dir="auto">${esc(o.quote.words)}</p></button>` : "";
+  }
+  function foot(i) {
+    const o = i.o, key = i.key, f = first(i.who);
+    if (reader()) return `<footer class="foot">${i.k === "q" && o.answer ? `<p>${esc(o.answer)}</p>` : ""}<p class="note">Only the cabinet's owner answers here.</p></footer>`;
+    if (i.k === "off") return S.dec === key
+      ? `<footer class="foot"><p class="note">You are declining these dates</p>${area(key + ":no", noText(o), "Reply to " + f, 1200)}<div class="acts">${btn("decline", key, "Send and decline", "send", "pri", S.busy)}${btn("dec-back", key, "Back")}</div></footer>`
+      : `<footer class="foot">${area(key + ":ok", okText(o), "Reply to " + f, 1200)}<div class="acts">${btn("approve", key, "Approve and tell " + f, "check", "pri", S.busy)}${btn("dec", key, "Decline")}</div></footer>`;
+    if (i.k === "paper") return S.renew === key
+      ? `<footer class="foot"><label class="fl">Runs until<input class="field" type="date" id="until" min="${addDays(today(), 1)}" /></label><div class="acts">${btn("renew", key, "Save the new date", "check", "pri", S.busy)}${btn("renew-back", key, "Back")}</div></footer>`
+      : `<footer class="foot"><div class="acts">${o.kind === "visa" ? btn("renew-open", key, "Mark as renewed", "check", "pri") : btn("checked", key, o.kind === "i9" ? "Mark as checked" : "Mark as finished", "check", "pri", S.busy)}${btn("remind", key, "Draft a reminder")}</div></footer>`;
+    if (i.k === "gap") { const c = (o.choices || [])[TXT[key + ":pick"] || 0] || {};
+      return `<footer class="foot"><label class="fl">Name of the policy<input class="field" data-k="${esc(key)}:title" maxlength="80" value="${esc(typed(key + ":title", c.title || ""))}" placeholder="For example, Home office equipment" /></label>${`<label class="fl">The policy, in plain words${area(key + ":text", c.text || "", "The policy", 1000)}</label>`}<div class="acts">${btn("policy", key, "Add and tell " + f, "check", "pri", S.busy)}${btn("elsewhere", key, "Answered elsewhere")}</div></footer>`; }
+    if (!o.answer && !((key + ":a") in TXT)) return `<footer class="foot"><div class="acts">${btn("draft", key, "Ask for a draft", "send", "pri")}${btn("write", key, "Write it myself")}${btn("elsewhere", key, "Answered elsewhere")}</div></footer>`;
+    const gone = quoteState(o) === "gone";
+    return `<footer class="foot">${area(key + ":a", o.answer || "", "Reply to " + f, 1200)}<div class="acts">${gone ? btn("redraft", key, "Ask for a new draft", "send", "pri") : btn("answer", key, "Send answer", "send", "pri", S.busy)}${btn("elsewhere", key, "Answered elsewhere")}</div></footer>`;
+  }
+  /** What was answered, and where that reply is now. The page says sent only once the HR Partner has marked it so. */
+  function answered(i) {
+    const o = i.o, sent = o.doneHow, f = first(i.who);
+    if (i.k === "paper") return `<div class="att"><h2>${esc(o.what)}</h2><p class="mut">${o.checked ? "Marked done today." : `Runs until ${short(o.due)}.`} Nothing was sent to ${esc(f)}.</p></div>`;
+    const text = i.k === "off" ? o.reply : sent === "elsewhere" && !o.askedOn ? "" : o.answer;
+    const say = i.state === "chat" ? ["clock", "In the chat. It goes out when you press Send there, and shows as sent here after the next update."] : sent === "example" ? ["check", "This is the example, so nothing was sent."] : sent === "elsewhere" ? ["check", "You answered this yourself."] : ["check", `Sent ${sent === "email" ? "by email" : "on " + VIA[sent || o.via]}, ${came(o.doneOn)}`];
+    return (i.k === "off" ? `<span class="kind k-off" style="align-self:flex-end">${ic(o.decision === "approve" ? "check" : "x")}${o.decision === "approve" ? "Approved" : "Declined"}</span>` : "") + (text ? `<div class="out1" dir="auto">${esc(text)}</div>` : "") + `<span class="sent">${ic(say[0])}${esc(say[1])}</span>`;
+  }
+  function answeredFoot(i) {
+    const o = i.o; if (reader()) return "";
+    const back = i.k === "paper" || i.state === "chat" || o.doneHow === "elsewhere" || o.doneHow === "example";
+    return i.state === "chat" ? `<footer class="foot"><div class="acts">${btn("take-back", i.key, "Take it back", "undo")}${btn("sent", i.key, "Mark as sent", "check", "pri")}</div></footer>` : back ? `<footer class="foot"><div class="acts">${btn("take-back", i.key, "Take it back", "undo")}</div></footer>` : "";
+  }
+
+  /* ── After an approval the days still go into the team's HR system. The line goes when someone marks it, or when the
+     time off list the HR Partner reads has the days ── */
+  const toRecord = () => approved().filter((r) => !r.recordedOn && !listed(r));
+  const recs = () => { const l = toRecord(); return l.length && !reader() ? `<div class="recs">${l.map((r) => `<button type="button" data-act="recorded" data-id="${esc(r.id)}">${av(r.who)}<span>Record ${esc(range(r.first, r.last))} for ${esc(call(r.who))} in your HR system</span><i>${ic("check")}Mark as recorded</i></button>`).join("")}</div>` : ""; };
+
+  /* ── Pages ── */
+  function todayPage() {
+    const all = items(), by = (s) => all.filter((i) => i.state === s), todo = by("todo");
+    const cur = find(S.sel) || todo[0] || by("chat")[0] || null;
+    const row = (i, was) => `<button type="button" class="li ${was ? "was" : ""}" data-act="open" data-id="${esc(i.key)}" aria-pressed="${!!cur && i.key === cur.key}">${av(i.who)}<div><b>${esc(call(i.who))}<i>${i.state === "done" ? ic("check", "ok") : i.state === "chat" ? ic("clock") : i.k === "paper" ? esc(cap(short(i.o.due))) : esc(cameShort(i.o.asked))}</i></b><small>${esc(line(i))}</small></div></button>`;
+    const group = (s, name) => { const l = by(s); return l.length ? `<div class="grp">${name}</div>${l.map((i) => row(i, 1)).join("")}` : ""; };
+    let body;
+    if (!cur || (!todo.length && !S.sel)) body = empty();
+    else { const p = person(cur.who), open = cur.state === "todo" || cur.state === "later";
+      body = `<header class="th">${av(cur.who)}<div><h2><button type="button" data-act="who" data-id="${esc(nk(cur.who))}">${esc(p.name)}</button></h2><p>${esc([p.role || "", p.role ? "" : p.team].filter(Boolean).join(""))}</p></div>${kind(cur.k)}</header>
+      <div class="msgs" tabindex="0" role="region" aria-label="What ${esc(first(cur.who))} asked"><span class="stamp">${esc(stamp(cur))}</span>${cur.k === "paper" ? "" : `<div class="in">${av(cur.who)}<p dir="auto">${esc(line(cur))}</p></div>`}${open ? context(cur) : answered(cur)}</div>${open ? foot(cur) : answeredFoot(cur)}`; }
+    return `${recs()}<section class="card talk"><div class="list"><h1>${todo.length ? `${todo.length} to answer` : "All answered"}</h1>${todo.map((i) => row(i)).join("")}${group("chat", "In the chat for your OK")}${group("later", "Coming up")}${group("done", "Answered today")}</div><div class="thread">${body}</div></section>`;
+  }
+  /** Nothing waits. A new desk says what is missing and the one thing that fills it. */
+  function empty() {
+    if (!S.handbook.length) return `<div class="blank"><h2>Start with your handbook</h2><p>Questions people send HR show here, each with an answer that quotes your handbook. Bring it in first.</p>${mayAsk() ? btn("import", "", "Bring in our handbook", "book", "pri") : ""}</div>`;
+    return `<div class="blank"><span class="faces lg">${items().filter((i) => i.state === "done").slice(0, 8).map((i) => av(i.who)).join("")}</span><h2>Everyone has an answer</h2><p>New questions and time off requests are read at 8:30 every weekday.</p></div>`;
+  }
+
+  /* ── The days ahead in sentences: who is away or back, who starts, last days and work anniversaries. Never a reason,
+     and no birthdays: the desk does not keep them ── */
+  function daysAhead() {
+    const a = workday(), b = addDays(a, weekday(a) === 4 ? 3 : 1), end = addDays(a, 7), col = [[], [], []];
+    const of = (n) => call(n) + (/s$/i.test(call(n)) ? "'" : "'s");
+    const put = (d, who, text) => { const i = d === a ? 0 : d === b ? 1 : d > a && d <= end ? 2 : -1; if (i >= 0) col[i].push({ d, who, text }); };
+    const on = (d) => d === a || d === b ? "" : (d === end ? " next " : " on ") + longDay(d), day = (d) => d === end ? "next " + longDay(d) : d >= a && d < end ? longDay(d) : short(d), work = (d) => weekday(d) > 4 ? addDays(monday(d), 7) : d;
+    const all = offs().filter((o, i, l) => l.findIndex((x) => nk(x.name) === nk(o.name) && x.from === o.from && x.to === o.to) === i), now = all.filter((o) => o.from <= a && o.to >= a), gone = outOn(a);
+    if (gone.length > 3) col[0].push({ d: a, faces: gone, text: `${list([...gone.slice(0, 2).map((k) => call(person(k).name)), `${gone.length - 2} more`])} are away` });
+    else now.forEach((o) => put(a, o.name, `${call(o.name)} is away ${o.to === a ? "today" : "until " + day(o.to)}`));
+    all.forEach((o) => {
+      const from = work(o.from), back = work(addDays(o.to, 1));
+      if (o.from > a && from <= o.to) put(from, o.name, `${call(o.name)} is away${from === o.to ? on(from) || " for the day" : from === b ? " until " + day(o.to) : ` from ${day(from)} to ${day(o.to)}`}`);
+      else if (o.from <= a && o.to >= addDays(a, -3) && !outOn(back).includes(nk(o.name))) put(back, o.name, `${call(o.name)} is back${on(back)}`);
+    });
+    S.people.forEach((p) => p.kind === "start" ? put(work(p.day), p.name, `${call(p.name)} starts${p.team ? " in " + p.team : ""}${on(work(p.day))}`) : put(p.day, p.name, `${of(p.name)} last day${on(p.day) ? " is" + on(p.day).replace(" on", "") : ""}`));
+    DIR.forEach((p) => { if (p.started) for (let d = a; d <= end && !(p.leaves && p.leaves < d); d = addDays(d, 1)) { const y = d.slice(0, 4) - p.started.slice(0, 4); if (y > 0 && d.slice(5) === p.started.slice(5)) put(d, p.name, `${call(p.name)} reaches ${some(y, "year", "years")} here${on(d)}`); } });
+    col[2].sort((x, y) => x.d.localeCompare(y.d));
+    const names = [a === today() ? "Today" : longDay(a), b === addDays(today(), 1) ? "Tomorrow" : longDay(b), "Next 7 days"], when = [mDay(a), mDay(b), "until " + mDay(end)];
+    const row = (e) => e.faces ? `<div class="ev"><span class="faces">${e.faces.slice(0, 3).map((k) => av(person(k).name)).join("")}</span><span>${esc(e.text)}</span></div>` : `<button type="button" class="ev" data-act="who" data-id="${esc(nk(e.who))}">${av(e.who)}<span>${esc(e.text)}</span></button>`;
+    return `<section class="card ahead" aria-label="The days ahead">${col.map((l, i) => { const show = S.allDays ? l : l.slice(0, 4); return `<div><h2>${names[i]} <small>${when[i]}</small></h2>${show.map(row).join("") || `<p class="mut">${i ? "Nothing planned." : "Everyone is in."}</p>`}${l.length > 4 ? `<button type="button" class="lk" data-act="all-days">${S.allDays ? "Show fewer" : `${l.length - 4} more`}</button>` : ""}</div>`; }).join("")}</section>`;
+  }
+
+  function calendarPage() {
+    const now = workday(), start = S.start || monday(now), D = []; for (let w = 0; w < 3; w++) for (let i = 0; i < 5; i++) D.push(addDays(start, w * 7 + i));
+    const end = D[14], span = (a, b) => { const l = D.map((d, i) => d >= a && d <= b ? i : -1).filter((i) => i >= 0); return l.length ? [l[0], l[l.length - 1]] : null; };
+    const waits = items().filter((i) => i.k === "off" && i.state === "todo"), rows = new Map();
+    const put = (name, o) => { const s = span(o.from, o.to); if (!s) return; const k = nk(name); if (!rows.has(k)) rows.set(k, { name, bars: [], wait: false }); rows.get(k).bars.push(Object.assign(o, { s })); if (o.key) rows.get(k).wait = true; };
+    waits.forEach((i) => put(i.who, { from: i.o.first, to: i.o.last, key: i.key }));
+    offs().sort((a, b) => a.from.localeCompare(b.from)).forEach((o) => put(o.name, o));
+    const all = [...rows.values()].sort((a, b) => b.wait - a.wait), show = S.allRows ? all : all.slice(0, 12);
+    const label = (b) => { const n = b.s[1] - b.s[0] + 1; return b.key ? (n > 2 ? `Wants ${some(workdays(b.from, b.to), "day", "days")}` : n > 1 ? "2 days" : "") : (b.to > end || b.from < start) && n > 2 ? `Away until ${short(b.to)}` : n > 2 ? range(b.from, b.to) : n > 1 ? "2 days" : ""; };
+    const bar = (b, name) => { const words = `${person(name).name}, ${b.key ? "asked for" : "away"} ${range(b.from, b.to)}`, at = `style="grid-column:${b.s[0] + 2}/${b.s[1] + 3}" title="${esc(words)}"`, c = `bar ${b.s[1] - b.s[0] < 2 ? "sm" : ""} ${b.s[0] === b.s[1] ? "one" : ""}`;
+      return b.key ? `<button type="button" class="${c} wait" data-act="cal-pick" data-id="${esc(b.key)}" aria-label="${esc(words)}" ${at}><em>${label(b)}</em></button>` : `<span class="${c} ${color(name)}" ${at}><em aria-hidden="true">${label(b)}</em><span class="sr">${esc(words)}</span></span>`; };
+    const n = D.map((d) => outOn(d).length), high = Math.max(4, ...n), todo = items().filter((i) => i.state === "todo");
+    const sel = waits.find((i) => i.key === S.cal) || waits[0];
+    const askers = [...new Set(todo.map((i) => nk(i.who)))];
+    return `<div class="band"><h1>Who's in,<br>and who's away</h1>${todo.length ? `<button type="button" class="now-away" data-act="go" data-page="today"><span class="faces">${askers.slice(0, 5).map((k) => av(person(k).name)).join("")}</span><span>${todo.length} waiting for your answer</span>${ic("right")}</button>` : ""}</div>
+    ${DIR.size ? daysAhead() : ""}
+    <section class="card cal"><header class="ch"><h2>${month(D[0])} ${Number(D[0].slice(8))} to ${month(D[0]) === month(end) ? "" : month(end) + " "}${Number(end.slice(8))}</h2><span class="step"><button type="button" data-act="weeks" data-n="-1" aria-label="A week earlier">${ic("left")}</button><button type="button" data-act="weeks" data-n="1" aria-label="A week later">${ic("right")}</button></span>${S.start && S.start !== monday(now) ? '<button type="button" class="lk" data-act="weeks" data-n="0">Back to this week</button>' : ""}<span class="legend"><i class="lw"></i>Waiting for you<i class="ly"></i>Approved</span></header>
+    <div class="grid"><div class="cr hd"><span class="cw"></span>${D.map((d, i) => `<span class="dh ${d === now ? "now" : ""}" style="grid-column:${i + 2}"><small>${"MTWTF"[i % 5]}</small><b>${Number(d.slice(8))}</b></span>`).join("")}</div>
+    <div class="lines" aria-hidden="true"${all.length ? "" : " hidden"}>${D.map((d, i) => `<i class="${d === now ? "now" : ""} ${i % 5 === 0 ? "mon" : ""}" style="grid-column:${i + 2}"></i>`).join("")}</div>
+    ${show.map((r) => `<div class="cr"><button type="button" class="cw" data-act="who" data-id="${esc(nk(r.name))}" aria-label="${esc([person(r.name).name, person(r.name).team].filter(Boolean).join(", "))}" title="${esc(person(r.name).name)}">${av(r.name)}<span><b>${esc(person(r.name).name)}</b><small>${esc(person(r.name).team || "")}</small></span></button>${r.bars.map((b) => bar(b, r.name)).join("")}</div>`).join("") || `<p class="mut" style="padding:18px 2px">${emptyAway()}</p>`}
+    ${all.length ? `<div class="cr sum"><span class="cw">People away</span>${n.map((x, i) => `<span class="sd" style="grid-column:${i + 2}"><i style="height:${Math.round(x / high * 30)}px"></i><b>${x}</b></span>`).join("")}</div>` : ""}</div>
+    ${all.length > 12 ? `<button type="button" class="lk more" data-act="all-rows">${S.allRows ? "Show fewer" : `Show all ${all.length} people`}</button>` : ""}</section>
+    ${toRecord().length ? `<div style="margin-top:16px">${recs()}</div>` : ""}
+    ${sel ? `<section class="card pop" id="pop">${monthArt(sel.o)}<div><h2>${esc(title(sel))}</h2><p class="mut">${esc(`Asked ${how(sel.o.via)}${sel.o.via === "list" ? "" : " " + came(sel.o.asked)}. ${others(sel.o)}`)}</p>${cover(sel.o)}${facts(sel.o)}${reader() ? "" : `<div class="acts">${btn("approve", sel.key, "Approve and tell " + first(sel.who), "check", "pri", S.busy)}${btn("dec", sel.key, "Decline")}<button type="button" class="btn" data-act="open" data-id="${esc(sel.key)}">See the reply</button></div>`}</div></section>` : ""}`;
+  }
+  const emptyAway = () => S.away.length || demo() ? "Nobody is away in these three weeks." : "Nobody is away in these three weeks, as far as the desk knows. It fills from your time off list or HR export: drop the file in incoming/, or connect the drive it is in.";
+  /** The month of a request, with its days filled in. */
+  function monthArt(r) {
+    const m1 = r.first.slice(0, 8) + "01", pad = weekday(m1), days = new Date(Date.UTC(+r.first.slice(0, 4), +r.first.slice(5, 7), 0)).getUTCDate(), last = m1.slice(0, 8) + String(days).padStart(2, "0"), to = r.last < last ? r.last : last;
+    let c = "<i></i>".repeat(pad); for (let i = 1; i <= days; i++) { const d = m1.slice(0, 8) + String(i).padStart(2, "0"); c += `<i class="${d >= r.first && d <= to ? "on" : ""} ${d === r.first ? "a" : ""} ${d === to ? "z" : ""} ${weekday(d) > 4 ? "we" : ""} ${d === today() ? "td" : ""}">${i}</i>`; }
+    return `<div class="art" role="img" aria-label="${esc(range(r.first, r.last))} on the calendar"><strong>${month(r.first)}</strong><div class="mon7">${[..."MTWTFSS"].map((x) => `<u>${x}</u>`).join("")}${c}</div></div>`;
+  }
+
+  const personPage = (k) => {
+    const p = DIR.get(k); if (!p) return `<button type="button" class="back" data-act="go" data-page="people">${ic("left")}Everyone</button><section class="card blank"><h2>This person is not on the desk any more</h2></section>`;
+    const o = offs().filter((x) => nk(x.name) === k && x.to >= today()).sort((a, b) => a.from.localeCompare(b.from)), papers = S.papers.filter((x) => nk(x.name) === k && !x.checked), mine = items().filter((i) => nk(i.who) === k && (i.state === "todo" || i.state === "chat"));
+    const team = [...DIR.values()].filter((x) => x.manager && nk(x.manager) === k).sort((a, b) => a.name.localeCompare(b.name)), whoLink = (n) => DIR.has(nk(n)) ? `<button type="button" class="nm" data-act="who" data-id="${esc(nk(n))}">${esc(plain(n))}</button>` : esc(plain(n));
+    const row = (a, b) => b || b === 0 ? `<div><dt>${a}</dt><dd>${b}</dd></div>` : "";
+    return `<button type="button" class="back" data-act="go" data-page="people">${ic("left")}Everyone</button><section class="card prof"><div class="mono ${color(p.name)}" aria-hidden="true">${av(p.name).replace(/<[^>]+>/g, "")}</div><div><h1>${esc(p.name)}</h1><p class="lead">${esc(p.role || "")}</p><dl class="rows">${row("Team", esc(p.team || ""))}${row("Manager", p.manager ? whoLink(p.manager) : "")}${row("Direct reports", team.map((x, i) => `<span class="nw">${whoLink(x.name)}${i < team.length - 1 ? "," : ""}</span>`).join(" "))}${row("Email", p.email ? `<span class="mailto">${esc(p.email)}</span>` : "")}${p.started ? row(p.started > today() ? "Starts" : "Started", mDayY(p.started)) : ""}${p.leaves ? row("Last day", mDayY(p.leaves)) : ""}${row("Away", o.map((x) => x.from <= today() ? "Until " + short(x.to) : range(x.from, x.to)).join("<br>"))}${p.left != null ? row("Vacation days left", p.left) : ""}${papers.map((x) => row(esc(x.what), (x.due < today() ? "Was due " : x.kind === "visa" ? "Until " : "Due ") + short(x.due))).join("")}</dl>${reader() ? "" : `<div class="acts" style="margin-top:20px">${btn("write-to", k, "Write to " + first(p.name), "pen")}</div>`}</div></section>
+    ${mine.map((i) => `<section class="card pad"><h2>${esc(i.k === "q" || i.k === "gap" ? i.o.text : title(i))}</h2>${i.state === "todo" ? context(i, 1) + foot(i) : `<div class="msgs" style="background:none;padding:0">${answered(i)}</div>` + answeredFoot(i)}</section>`).join("")}${p.hire ? steps(p.hire) : ""}`;
+  };
+  function peoplePage() {
+    if (S.who) return personPage(S.who);
+    const q = nk(S.q), wait = new Map(items().filter((i) => i.state === "todo").map((i) => [nk(i.who), i])), out = outOn(today());
+    const team = (p) => p.team || "No team yet", ts = [...TEAMS, ...([...DIR.values()].some((p) => !p.team) ? ["No team yet"] : [])], pick = ts.includes(S.team) ? S.team : "All";
+    const l = [...DIR.values()].filter((p) => (pick === "All" || team(p) === pick) && nk(p.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name)), few = pick === "All" && !q ? 8 : 1e4;
+    if (!DIR.size) return `<div class="ph"><h1>People</h1></div><section class="card blank"><h2>Nobody here yet</h2><p>People come from your HR export: a file with names, roles, teams and managers. Drop it in incoming/, or connect the drive it is in, then press Update now.</p></section>`;
+    return `<div class="ph"><h1>People</h1><p>${some(DIR.size, "person", "people")}</p></div><div class="tools"><label class="find">${ic("search")}<input id="find" type="search" placeholder="Find a person" aria-label="Find a person" value="${esc(S.q)}"></label>${ts.length > 1 ? `<div class="seg" role="group" aria-label="Team">${["All", ...ts].map((t) => `<button type="button" data-act="team" data-id="${esc(t)}" aria-pressed="${pick === t}">${esc(t)}</button>`).join("")}</div>` : ""}</div>
+    <div class="teams">${ts.map((t) => { const m = l.filter((p) => team(p) === t); return m.length ? `<section class="card tm"><h2>${esc(t)}</h2>${m.slice(0, few).map((p) => { const k = nk(p.name), w = wait.get(k); return `<button type="button" class="pr" data-act="who" data-id="${esc(k)}">${av(p.name)}<span><b>${esc(p.name)}</b><small>${esc(p.role || "")}</small></span>${w ? `<em>${KIND[w.k][1]}</em>` : out.includes(k) ? '<em class="aw">Away</em>' : p.started > today() ? `<em class="aw">Starts ${short(p.started)}</em>` : ""}</button>`; }).join("")}${m.length > few ? `<button type="button" class="lk" data-act="team" data-id="${esc(t)}">All ${m.length} in ${esc(t)}</button>` : ""}</section>` : ""; }).join("") || '<p class="mut">No one by that name.</p>'}</div>`;
+  }
+
+  /* ── Onboarding: each step belongs to the part of the first 90 days its due day falls in ── */
+  const PH = ["Before day one", "Week 1", "First 30 days", "Up to 90 days"];
+  const phase = (p, s) => { if (!s.due) return 0; const n = between(p.day, s.due); return p.kind === "leave" ? (n > 0 ? 1 : 0) : n < 0 ? 0 : n < 7 ? 1 : n <= 30 ? 2 : 3; };
+  const next = (p) => p.items.filter((s) => !s.done).sort((a, b) => String(a.due || "9").localeCompare(String(b.due || "9")))[0];
+  const owes = (s) => s ? `${s.text}${s.due ? (s.due < today() ? ", was due " : ", ") + near(s.due) : ""}` : "Every step is done";
+  const dayWords = (p) => { const n = between(p.day, today()); return p.kind === "leave" ? `Last day ${n > 0 ? "was " : ""}${near(p.day)}` : n < 0 ? `Starts ${near(p.day)}${n > -7 ? ", " + short(p.day) : ""}` : n === 0 ? "Starts today" : `Day ${n + 1}`; };
+  const starters = () => S.people.filter((p) => p.kind === "start" && between(p.day, today()) <= 95).sort((a, b) => b.day.localeCompare(a.day)), leavers = () => S.people.filter((p) => p.kind === "leave" && between(p.day, today()) <= 14);
+  function steps(p) {
+    const done = p.items.filter((s) => s.done).length, names = p.kind === "leave" ? ["Before the last day", "After"] : PH;
+    return `<section class="card steps" id="steps"><header class="who">${av(p.name)}<div><h2>${esc(plain(p.name))}</h2><p>${esc([p.role, dayWords(p)].filter(Boolean).join(". "))}</p>${p.items.length ? `<div class="meter"><span>${p.items.map((s) => `<i class="${s.done ? "on" : ""}"></i>`).join("")}</span><b>${done} of ${p.items.length} done</b></div>` : ""}</div></header>
+    ${p.items.length ? `<div class="cols">${names.map((n, i) => { const l = p.items.filter((s) => phase(p, s) === i); const late = l.filter((s) => !s.done && s.due && s.due < today()).length; return l.length ? `<div class="p${i}"><h3>${n}<small>${l.filter((s) => s.done).length} of ${l.length}${late ? `, <b>${late} late</b>` : ""}</small></h3>${l.map((s) => { const late = !s.done && s.due && s.due < today(), small = s.done ? [s.by ? cap(plain(s.by)) : "", s.on ? short(s.on) : ""] : [s.owner ? cap(plain(s.owner)) : "", s.due ? (late ? "was due " : "by ") + short(s.due) : ""];
+      const inner = `<i>${ic("check")}</i><span>${esc(s.text)}<small class="${late ? "late" : ""}">${esc(small.filter(Boolean).join(", "))}</small></span>`; return reader() ? `<div class="st${s.done ? " done" : ""}"><span class="sr">${s.done ? "Done:" : "Not done:"}</span>${inner}</div>` : `<button type="button" class="st" role="checkbox" aria-checked="${!!s.done}" data-act="tick" data-id="${esc(s.id)}" data-person="${esc(p.id)}">${inner}</button>`; }).join("")}</div>` : ""; }).join("")}</div>` : '<p class="mut">No checklist yet. Tell the HR Partner your steps and it adds them here.</p>'}</section>`;
+  }
+  /** How far along the four parts, in percent of the track. */
+  const along = (p) => { const n = between(p.day, today()); return n < 0 ? Math.max(4, 25 + n * 25 / 28) : n < 7 ? 26 + n * 24 / 7 : n <= 30 ? 50 + (n - 7) * 25 / 23 : Math.min(97, 75 + (n - 30) * 22 / 60); };
+  function onboardingPage() {
+    const s = starters(), l = leavers(), cur = S.people.find((p) => p.id === S.hire && (s.includes(p) || l.includes(p))) || s.filter((p) => p.day >= today()).pop() || s[0] || l[0];
+    const words = [s.length ? `${some(s.length, "person is", "people are")} joining` : "", l.length ? `${some(l.length, "is", "are")} leaving` : ""].filter(Boolean).join(", ");
+    return `<div class="ph"><h1>Onboarding</h1><p>${words}</p></div>${!cur ? `<section class="card blank"><h2>Nobody is starting or leaving</h2><p>New hires and last days come from your HR export every Monday, each with your own checklist, up to their first 90 days.</p></section>` : ""}
+    ${s.length ? `<section class="tracks card"><div class="tr hd">${PH.map((p) => `<span>${p}</span>`).join("")}</div>${s.map((p) => { const x = along(p); return `<button type="button" class="tr ${x > 55 ? "flip" : ""}" data-act="hire" data-id="${esc(p.id)}" aria-pressed="${p === cur}"><span class="rail"><i></i><i></i><i></i><i></i></span><span class="mk" style="left:${x.toFixed(1)}%;--room:${(x > 55 ? x : 100 - x).toFixed(1)}%">${av(p.name)}<span><b>${esc(plain(p.name))}</b><small>${esc(owes(next(p)))}</small></span></span></button>`; }).join("")}</section>` : ""}${cur && cur.kind === "start" ? steps(cur) : ""}
+    ${l.map((p) => p === cur ? steps(p) : `<button type="button" class="card leave" data-act="hire" data-id="${esc(p.id)}">${av(p.name)}<span><b>${esc(plain(p.name))} is leaving</b><small>${esc(dayWords(p))}. ${esc(owes(next(p)))}</small></span>${ic("right")}</button>`).join("")}`;
+  }
+
+  /** The changelog: what was added or changed in the handbook, by whom, with the words that went out and came in. */
+  function changesPage() {
+    const kinds = { added: "added", changed: "changed", imported: "brought in" };
+    return `<header><h2>What changed</h2></header>${S.changes.length ? `<ol class="log">${S.changes.map((c) => { const s = section(c.section);
+      return `<li><time datetime="${esc(c.on)}">${esc(cap(near(c.on)))}</time><div><p><b>${esc(plain(c.by))}</b> ${kinds[c.kind]} ${s ? `<button type="button" class="nm" data-act="section" data-id="${esc(s.id)}">${esc(c.page)}</button>` : esc(c.page)}${c.renamed ? `, called ${esc(c.renamed)} before` : ""}</p>${c.note ? `<p class="mut">${esc(c.note)}</p>` : ""}${c.was ? `<p class="was"><i>Before</i>${esc(c.was)}</p>` : ""}${c.now ? `<p class="now"><i>Now</i>${esc(c.now)}</p>` : ""}${c.from ? `<p class="src">${esc(plain(c.from).replace(/^Your\b/, "From your"))}</p>` : ""}</div></li>`; }).join("")}</ol>` : '<p class="mut">Nothing yet. Each edit, new page and import shows here with who made it and the words that changed.</p>'}`;
+  }
+  const LOG = "_changes";
+  function handbookPage() {
+    const log = S.sec === LOG, s = section(S.sec) || S.handbook[0], w = canWrite() || (!cab && !reader());
+    const head = `<div class="ph"><h1>Handbook</h1><p>Every answer quotes a page from here</p>${w && S.handbook.length ? btn("add-section", "", "Add a page", "plus") : ""}</div>`;
+    if (!s) return `${head}<section class="card blank"><h2>No handbook yet</h2><p>The HR Partner brings it in from the file you name, one page per heading. Your file is never changed.</p>${mayAsk() ? btn("import", "", "Bring in our handbook", "book", "pri") : ""}</section>`;
+    const quoting = (id) => S.questions.filter((q) => q.quote && q.quote.section === id && q.status !== "elsewhere").sort((a, b) => b.asked.localeCompare(a.asked)), live = quoting(s.id).slice(0, 6), gone = live.filter((q) => (q.status === "drafted" || q.status === "asked") && quoteState(q) === "gone"), chat = gone.filter((q) => q.status === "asked");
+    const st = { "new": "Waiting for you", drafted: "Waiting for you", asked: "In the chat for your OK", answered: "Answered" };
+    const page = log ? changesPage() : S.edit ? `<form id="sec-form"><label class="fl">Name of the page<input class="field" data-k="s-${esc(s.id)}:title" maxlength="80" value="${esc(typed(`s-${s.id}:title`, s.title))}" required /></label><label class="fl">The policy, in plain words${area(`s-${s.id}:text`, s.text, "The policy", 6000)}</label><div class="two"><label class="fl">Who it is for<input class="field" data-k="s-${esc(s.id)}:for" maxlength="30" list="audiences" value="${esc(typed(`s-${s.id}:for`, s.for || "Everyone"))}" /></label><label class="fl">Why it changed, for the changelog<input class="field" data-k="s-${esc(s.id)}:note" maxlength="160" value="${esc(typed(`s-${s.id}:note`, ""))}" placeholder="Optional" /></label></div><datalist id="audiences"><option value="Everyone"><option value="Managers"><option value="New hires"></datalist><div class="acts"><button type="submit" class="btn pri"${S.busy ? " disabled" : ""}>${ic("check")}Save</button>${btn("sec-cancel", s.id, "Cancel")}</div><p class="src">Saved in this cabinet. The file it came from is not changed.</p></form>`
+      : `<header><div><h2>${esc(s.title)}</h2><span class="aud">${ic("users")}For ${esc((s.for || "everyone").replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase()))}</span></div>${w ? btn("sec-edit", s.id, "Edit", "pen") : ""}</header>${s.text.split(/\n+/).filter(Boolean).map((x) => `<p>${marked(x, live.filter((q) => quoteState(q) === "ok").map((q) => q.quote.words))}</p>`).join("") || '<p class="mut">Nothing written yet.</p>'}<p class="src">${esc([s.hand ? `Edited here by ${plain(s.hand.by)}, ${short(s.hand.on)}` : "", s.from ? plain(s.from).replace(/^Your\b/, "From your") : ""].filter(Boolean).join(". "))}</p>
+        ${gone.length ? `<p class="flag" style="margin-top:18px">${ic("book")}<span>${esc(list(gone.map((q) => first(q.who))))}: the words ${gone.length === 1 ? "this answer quotes" : "these answers quote"} are no longer on this page.${chat.length ? ` ${esc(list(chat.map((q) => first(q.who))))}: in the chat already. Take ${chat.length === 1 ? "it" : "them"} back in Today to get a new draft.` : ""}</span></p>${w && chat.length < gone.length ? `<div class="acts" style="margin-top:12px">${btn("redraft-section", s.id, "Ask for new drafts", "send")}</div>` : ""}` : ""}
+        ${live.length ? `<div class="asked">${live.map((q) => `<button type="button" data-act="${q.status === "answered" && localDay(q.doneOn) !== today() ? "who" : "open"}" data-id="${esc(q.status === "answered" && localDay(q.doneOn) !== today() ? nk(q.who) : "q-" + q.id)}">${av(q.who)}<span><b>${esc(q.text)}</b><small>${esc(plain(q.who))}. ${st[q.status]}</small></span>${ic("right")}</button>`).join("")}</div>` : ""}`;
+    return `${head}<div class="hb"><nav aria-label="Handbook pages">${S.handbook.map((x) => `<button type="button" data-act="section" data-id="${esc(x.id)}" aria-pressed="${!log && x === s}"><span>${esc(x.title)}${x.for ? `<small>${esc(x.for)}</small>` : ""}</span><span class="faces">${quoting(x.id).filter((q) => q.status !== "answered").slice(0, 3).map((q) => av(q.who)).join("")}</span></button>`).join("")}<button type="button" class="logb" data-act="section" data-id="${LOG}" aria-pressed="${log}"><span>What changed${S.changes[0] ? `<small>Last ${esc(near(S.changes[0].on))}</small>` : ""}</span>${ic("clock")}</button></nav><article class="card sheet">${page}</article></div>`;
+  }
+
+  /* ── Drawing: written only when it changed, with the focus, the typing place and the scroll kept ── */
+  /** The first update stopped to ask the team something: every page says so, until there is a desk. */
+  const askedFirst = () => S.asked && !DIR.size && !S.handbook.length && !S.questions.length ? `<section class="card blank" style="margin-top:14px">${av("HR").replace("av t0", "av t1")}<h2>The HR Partner needs your answer first</h2><p>It asked you a few short questions in the chat, like where people send HR questions and which file is your handbook. Answer there, and this page fills with your own team.</p></section>` : "";
+  const PAGE_NAME = { calendar: "Calendar", today: "Today", people: "People", onboarding: "Onboarding", handbook: "Handbook" };
+  const PAGES = { calendar: calendarPage, today: todayPage, people: peoplePage, onboarding: onboardingPage, handbook: handbookPage };
+  const grow = () => document.querySelectorAll("#page textarea").forEach((t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; });
+  let readFailed = false, hadDesk = false, last = "", lastPlace = "";
+  function render() {
+    directory();
+    const waiting = items().filter((i) => i.state === "todo").length;
+    TABS[1][1] = tab("chat", "Today", waiting); B.paint();
+    $("read-problem").hidden = !readFailed; $("page").hidden = readFailed && !hadDesk;
+    if (readFailed) { $("read-problem-text").textContent = "Cabinet could not read your HR desk." + (hadDesk ? " This is the last one loaded in this tab. Nothing is lost." : " Your file is left as it is."); if (!hadDesk) { $("strip").hidden = true; return; } }
+    document.body.dataset.p = askedFirst() ? "" : S.page; document.title = `${PAGE_NAME[S.page]}, HR`;
+    if (S.loaded) {
+      const fail = demo() && B.canRun() ? B.failure() : null;
+      const h = (fail ? `<div class="runline bad"><b>${esc(fail.head)}</b> ${esc(fail.why)} The example stays until an update works. ${B.failButtons(false)}</div>` : "") + (S.missed && S.missed.length && !S.exampleData ? `<div class="runline miss"><b>Not read in the last update.</b> ${S.missed.map(esc).join(" ")}</div>` : "") + (askedFirst() || PAGES[S.page]());
+      if (h !== last) {
+        const a = document.activeElement, inside = a && $("page").contains(a), sel = inside && (a.id ? "#" + a.id : [...a.attributes].filter((x) => /^data-(act|id|k|n|person|page)$/.test(x.name)).map((x) => `[${x.name}="${CSS.escape(x.value)}"]`).join(""));
+        let caret = null; try { caret = inside && "selectionStart" in a ? [a.selectionStart, a.selectionEnd] : null; } catch (e) { }
+        const place = where(), scroll = place === lastPlace ? [...document.querySelectorAll(".msgs,.list,.seg,.hb nav")].map((x) => [x.scrollTop, x.scrollLeft]) : null, lst = document.querySelector(".list"), listAt = lst && [lst.scrollTop, lst.scrollLeft];
+        $("page").className = "pg-" + S.page; $("page").innerHTML = h; last = h; lastPlace = place; hold(); grow();
+        if (scroll) document.querySelectorAll(".msgs,.list,.seg,.hb nav").forEach((x, i) => { if (scroll[i]) { x.scrollTop = scroll[i][0]; x.scrollLeft = scroll[i][1]; } });
+        else if (listAt && document.querySelector(".list")) { const x = document.querySelector(".list"); x.scrollTop = listAt[0]; x.scrollLeft = listAt[1]; }
+        if (!scroll) { const nav = document.querySelector(".hb nav"), on = nav && nav.querySelector('[aria-pressed="true"]'); if (on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 16; }
+        if (sel) { const f = $("page").querySelector(sel); if (f) { f.focus({ preventScroll: true }); if (caret && caret[0] != null) try { f.setSelectionRange(caret[0], caret[1]); } catch (e) { } }
+          // What had the focus is gone (answered, or another page): the focus goes to the heading of what shows now.
+          else { const t = $("page").querySelector(".th h2, .back + .card h1, .sheet h2, h1"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } } }
+      }
+    }
+    // Notices push the page down, so the blue band grows by their height and the white words stay on it.
+    const told = [...$("page").querySelectorAll(":scope > .runline")].reduce((n, x) => n + x.offsetHeight + 16, 0);
+    document.body.style.setProperty("--extra", Math.max(0, $("page").offsetTop - document.querySelector(".top").offsetHeight) + told + "px");
+    // The chat fills the window under whatever stands above it, so the reply and its buttons stay in view.
+    const talk = document.querySelector(".talk"); if (talk) document.body.style.setProperty("--talk", talk.offsetTop + "px");
+  }
+
+  /* ── The strip, example or own, and Update now ── */
+  const tab = (icon, name, n) => `${ic(icon)}<span>${name}</span>${n ? `<sup>${n}<span class="sr"> waiting</span></sup>` : ""}`;
+  const TABS = [["calendar", tab("cal", "Calendar")], ["today", tab("chat", "Today")], ["people", tab("users", "People")], ["onboarding", tab("flag", "Onboarding")], ["handbook", tab("book", "Handbook")]];
+  const B = window.FamilyB({
+    S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => S.page, render: () => render(), say, tabs: TABS, preferNames: true,
+    ownKey: "hr-team-own@1", job: "read-new-questions", needs: [],
+    connect: [{ key: "chat", ids: ["slack", "microsoft-teams"] }, { key: "mail", ids: ["gmail", "outlook"] }, { key: "files", ids: ["google-drive", "sharepoint"] }],
+    names: { slack: "Slack", "microsoft-teams": "Microsoft Teams", gmail: "Gmail", outlook: "Outlook", "google-drive": "Google Drive", sharepoint: "SharePoint" },
+    exampleName: () => plain(S.company), exampleWords: "a made-up company.",
+    isExample: (l) => /\[DEMO\]/.test(l.company || ""), hasData: (l) => !!(l && typeof l === "object"), updatedOf: (l) => l.updated,
+    sample: useSample, show: (l) => apply(l || {}), load: () => loadDesk(), loaded: () => render(),
+    readingWhenEmpty: () => !S.questions.length && !S.requests.length && !S.roster.length,
+    reading: { title: "Reading your HR questions", lead: "New questions and time off requests from what you connected, each answer drafted from your handbook. About a minute. You don't need to do anything." },
+  });
+
+  /* ── Loading. A read that fails, or a file that is not a desk (half written, damaged), never turns the team's page
+     into the example or an empty desk: the last one loaded stays, with Try again. A file past Cabinet's 2 MiB text
+     limit is read through the app's own file route ── */
+  let version = 0;
+  function readDesk() {
+    if (!cab) return Promise.resolve(null);
+    let tries = 0; const rows = (r) => Array.isArray(r) && r.every((x) => x && typeof x === "object" && !Array.isArray(x));
+    const once = () => cab.files.read(APP + "/data/latest.json").then(JSON.parse, (e) => {
+      if (e && (e.code === "not-found" || e.code === "no-file") && !hadDesk) return undefined;
+      if (!e || e.code !== "too-big") throw e;
+      return fetch("data/latest.json", { credentials: "same-origin", cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("no desk"); return r.json(); });
+    }).then((v) => { if (v === undefined) return null; if (!v || typeof v !== "object" || !(Array.isArray(v.questions) || Array.isArray(v.handbook)) || LISTS.some((k) => v[k] !== undefined && !rows(v[k]))) throw new Error("not a desk"); return v; });
+    const again = (e) => { if (++tries < 3) return new Promise((r) => setTimeout(r, 1500)).then(() => once().catch(again)); throw e; };
+    return once().catch(again);
+  }
+  function loadDesk() {
+    const v = ++version;
+    return Promise.all([readDesk(), B.readJson("data/last-try.json"), B.readJson("data/reading.json")]).then(([l, lastTry, reading]) => {
+      if (v !== version) return;
+      readFailed = false; S.lastTry = lastTry && typeof lastTry === "object" ? lastTry : null;
+      S.asked = !!(cab && !l && reading && reading.done);
+      S.missed = cab && l && reading && reading.done && Array.isArray(reading.lines) ? reading.lines.filter((x) => /^Not read: /.test(x)).map((x) => x.slice(10)) : [];
+      if (!cab) useSample();
+      else if (!l) { if (S.ownView) { S.sample = false; S.exampleData = false; S.updated = null; apply({}); } else useSample(); }
+      else {
+        S.sample = false; S.exampleData = /\[DEMO\]/.test(l.company || ""); SHOWN = null;
+        if (!S.exampleData) B.goOwn();
+        // An update that found nothing new saves no desk, but it did run: its time counts too.
+        const ran = reading && reading.done && reading.startedAt ? new Date(reading.startedAt).toISOString() : "";
+        S.updated = S.exampleData ? null : (ran > (l.updated || "") ? ran : l.updated) || null;
+        apply(S.ownView && S.exampleData ? {} : l); hadDesk = true;
+      }
+      S.loaded = true; render();
+    }, () => { if (v !== version) return; readFailed = true; S.loaded = true; S.sample = false; render(); });
+  }
+
+  /* ── Places: each one is a step in the browser's history, and is kept for this tab because Cabinet reloads the page
+     without its address ── */
+  const PLACE = "hr.place";
+  const where = () => { const x = { calendar: "", today: S.sel, people: S.who, onboarding: S.hire, handbook: S.sec }[S.page]; return S.page + (x ? "/" + encodeURIComponent(x) : ""); };
+  function fromHash(h) { const [p, x] = String(h || "").replace(/^#/, "").split("/"); S.page = PAGES[p] ? p : "calendar"; let v = ""; try { v = decodeURIComponent(x || ""); } catch (e) { } S.sel = p === "today" ? v : ""; S.who = p === "people" ? v : ""; S.hire = p === "onboarding" ? v : ""; S.sec = p === "handbook" ? v : ""; S.edit = false; S.dec = ""; S.renew = ""; }
+  function visit(change, stay) {
+    hush();
+    try { history.replaceState({ y: scrollY }, ""); } catch (e) { }
+    Object.assign(S, { edit: false, dec: "", renew: "" }, change); const r = where();
+    try { history.pushState({ y: 0 }, "", location.pathname + location.search + "#" + r); sessionStorage.setItem(PLACE, r); } catch (e) { }
+    render(); if (!stay) scrollTo(0, 0);
+  }
+  window.addEventListener("popstate", (e) => { fromHash(location.hash); try { sessionStorage.setItem(PLACE, where()); } catch (x) { } render(); scrollTo(0, (e.state && e.state.y) || 0); });
+  let begin = location.hash; if (!begin) try { begin = sessionStorage.getItem(PLACE) || ""; } catch (e) { }
+  fromHash(begin);
+
+  /* ── What each press does ── */
+  /** The one waiting after this one, so answering goes straight on. */
+  const after = (key) => { const l = items().filter((i) => i.state === "todo" || i.key === key), n = l.findIndex((i) => i.key === key), t = l.slice(n + 1).concat(l.slice(0, Math.max(0, n)))[0]; return t ? t.key : ""; };
+  // The approval card shows the whole message and where it goes, so it is the one OK: a question before it only adds a step.
+  const sendAsk = (what, o, words, id) => `${what}, but only after I OK it. The message, word for word:\n\n${words}\n\nPut these exact words in a card for me now, with no question first: my press on Send is the OK.${o.via === "list" ? "" : ` It goes back where it came from, ${o.via === "email" ? "to the address the email was sent from" : "in the same thread or chat"}.`} If it can't go through a card, show me the words as plain text, never as a quote, wait for my OK, ${o.via === "email" ? "send" : "post or send"} it once, then run node hr/hr.mjs answered ${id}${o.via === "list" ? " --how <slack, teams or email>" : ""}.`;
+  const IN_CHAT = "In the chat for your OK. Nothing is sent until you give it.";
+  /** Saves that it goes to the chat, then asks there (never on the example), so a card never waits for something the desk
+      does not know about. When the chat does not open, it is put back as it was, words and all. */
+  function deliver(i, question, route, body, exampleWords) {
+    const next = after(i.key);
+    return post(route, body).then((ok) => {
+      if (!ok) { render(); return; }
+      S.dec = ""; if (S.page === "today") S.sel = next; render();
+      return (demo() ? Promise.resolve("sent") : ask(question)).then((went) => {
+        if (!went) return back(i.key, route, i.o.id);
+        [":a", ":ok", ":no"].forEach((x) => keep(i.key + x, null)); render();
+        if (went === "sent") say(demo() ? exampleWords : IN_CHAT, () => takeBack(i.key));
+      });
+    });
+  }
+  /** Puts one back after the chat did not open, once any other save is done. When that fails too, it says so and offers it again. */
+  function back(key, route, id) {
+    if (S.busy) return saving.then(() => back(key, route, id));
+    return post(route, { id, action: "reopen" }).then((ok) => { if (S.page === "today") S.sel = key; render(); if (!ok) say("The chat did not open, and this still shows as in the chat. Nothing was sent. Undo puts it back.", () => back(key, route, id)); });
+  }
+  function takeBack(key) {
+    const i = find(key); if (!i) return;
+    const was = i.state === "chat", undo = i.k === "paper" ? ["renew", { id: i.o.id, undo: true }] : [i.k === "off" ? "request" : "question", { id: i.o.id, action: "reopen" }];
+    post(undo[0], undo[1]).then((ok) => { if (!ok) return; if (S.page === "today") S.sel = key; render(); say(was ? "Taken back. Decline the card in the chat if it is still there." : "Taken back."); });
+  }
+  /** Lets the HR Partner write these answers again: the words a person put there quote what the handbook no longer says. */
+  const fresh = (l) => l.reduce((p, q) => p.then((ok) => ok && (demo() || !(q.hand && q.hand.answer) ? true : post("question", { id: q.id, action: "redraft" }))), Promise.resolve(true)).then((ok) => { if (ok) l.forEach((q) => keep("q-" + q.id + ":a", null)); render(); return ok; });
+  const answer = (i) => {
+    const o = i.o, text = typed(i.key + ":a", o.answer || "").trim(); if (!text) return missing(i.key + ":a", "An answer needs words.");
+    if (!cab) return post("answer", {});
+    const saved = text === o.answer ? Promise.resolve(true) : post("answer", { id: o.id, text });
+    return saved.then((ok) => ok && deliver(i, sendAsk(`Send this answer to ${plain(o.who)} ${o.via === "email" ? "by email" : "on " + VIA[o.via]}`, o, text, o.id).replace("The message,", `Question id ${o.id}. Their question: "${o.text}" The message,`), "question", { id: o.id, action: "asked" }, `${first(o.who)} would get this answer. In the example nothing is sent.`));
+  };
+  const decide = (i, action) => {
+    const o = i.o, yes = action === "approve", reply = typed(i.key + (yes ? ":ok" : ":no"), yes ? okText(o) : noText(o)).trim(); if (!reply) return missing(i.key + (yes ? ":ok" : ":no"), "A reply needs words.");
+    return deliver(i, sendAsk(`Tell ${plain(o.who)} ${o.via === "list" ? `${person(o.who).email ? `by email (${person(o.who).email}) ` : ""}or in the chat you have connected` : how(o.via)} that I ${yes ? "approved" : "can't approve"} their time off, ${range(o.first, o.last)} (request id ${o.id})`, o, reply, o.id), "request", { id: o.id, action, reply }, yes ? `${first(o.who)} is off ${range(o.first, o.last)}. In the example nothing is sent.` : `Declined. In the example nothing is sent.`);
+  };
+  const names = (l) => l.map((q) => `${plain(q.who)} (${q.id})`).join(", ");
+  const DO = {
+    undo() { const f = undoFn; hush(); if (f) f(); },
+    hush,
+    "retry-data": () => loadDesk(),
+    go: (b) => visit({ page: b.dataset.page, sel: "", who: "", sec: "", hire: "" }),
+    open: (b, id) => visit({ page: "today", sel: id }, S.page === "today"),
+    who: (b, id) => visit({ page: "people", who: id }),
+    hire: (b, id) => { visit({ page: "onboarding", hire: id }, true); },
+    section: (b, id) => visit({ page: "handbook", sec: id }),
+    team: (b, id) => { S.team = id; S.q = ""; render(); },
+    weeks: (b) => { const n = Number(b.dataset.n); S.start = n ? addDays(S.start || monday(workday()), n * 7) : ""; render(); },
+    "all-days": () => { S.allDays = !S.allDays; render(); },
+    "all-rows": () => { S.allRows = !S.allRows; render(); },
+    "cal-pick": (b, id) => { S.cal = id; render(); const p = $("pop"); if (p) p.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); },
+    "on-cal": (b, id) => { const i = find(id), m = monday(i.o.first), n = monday(workday()); visit({ page: "calendar", cal: id, start: m >= n && m < addDays(n, 21) ? "" : m }); },
+    answer: (b, id, i) => answer(i), approve: (b, id, i) => decide(i, "approve"), decline: (b, id, i) => decide(i, "decline"),
+    dec: (b, id) => { if (S.page !== "people") visit({ page: "today", sel: id }, S.page === "today"); S.dec = id; render(); const t = document.querySelector(".foot textarea"); if (t) t.focus({ preventScroll: true }); },
+    "dec-back": () => { S.dec = ""; render(); },
+    pick: (b, id) => { keep(id + ":title", null); keep(id + ":text", null); keep(id + ":pick", Number(b.dataset.n)); render(); },
+    policy: (b, id, i) => {
+      const c = (i.o.choices || [])[TXT[id + ":pick"] || 0] || {}, title = typed(id + ":title", c.title || "").trim(), text = typed(id + ":text", c.text || "").trim();
+      if (!title) return missing(id + ":title", "Give the policy a name first."); if (!text) return missing(id + ":text", "Write the policy first.");
+      return post("policy", { id: i.o.id, title, text }).then((ok) => { if (!ok) return; [":title", ":text", ":pick"].forEach((x) => keep(id + x, null)); return answer(find(id)); });
+    },
+    write: (b, id) => { keep(id + ":a", ""); render(); const t = document.querySelector(".foot textarea"); if (t) t.focus(); },
+    draft: (b, id, i) => ask(`Draft an answer from the handbook to ${plain(i.who)}'s question (id ${i.o.id}): "${i.o.text}". Quote the handbook word for word and save it as a draft.`, "Asked. The draft shows here once it is saved."),
+    redraft: (b, id, i) => fresh([i.o]).then((ok) => ok && ask(`Draft the answer to ${plain(i.who)}'s question (id ${i.o.id}) again from the handbook as it is now: "${i.o.text}". Its quote is no longer in the handbook. Save it as a draft.`, "Asked. The new draft shows here once it is saved.")),
+    "redraft-section": (b, id) => { const l = S.questions.filter((q) => q.status === "drafted" && q.quote && q.quote.section === id && quoteState(q) === "gone"); fresh(l).then((ok) => ok && ask(`The handbook page "${section(id).title}" changed. Draft these answers again from it as it is now: ${names(l)}. Save them as drafts.`, "Asked. The new drafts show in Today once they are saved.")); },
+    elsewhere: (b, id, i) => { const next = after(id); post("question", { id: i.o.id, action: "elsewhere" }).then((ok) => { if (!ok) return; keep(id + ":a", null); if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}'s question is marked answered.`, () => takeBack(id)); }); },
+    sent: (b, id, i) => post(i.k === "off" ? "request" : "question", { id: i.o.id, action: "sent" }).then((ok) => { if (ok) { render(); say("Marked as sent. If its card still waits in the chat, choose Not now there."); } }),
+    "take-back": (b, id) => takeBack(id),
+    recorded: (b, id) => post("request", { id, action: "recorded" }).then((ok) => { if (ok) { render(); say("Marked as recorded.", () => post("request", { id, action: "unrecorded" }).then(render)); } }),
+    checked: (b, id, i) => { const next = after(id); post("renew", { id: i.o.id }).then((ok) => { if (!ok) return; if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}: ${i.o.what} marked done.`, () => takeBack(id)); }); },
+    "renew-open": (b, id) => { S.renew = id; render(); const d = $("until"); if (d) d.focus(); },
+    "renew-back": () => { S.renew = ""; render(); },
+    renew: (b, id, i) => { const until = $("until").value, next = after(id); if (!until) return missing("#until", "Choose the new date first."); post("renew", { id: i.o.id, until }).then((ok) => { if (!ok) return; S.renew = ""; if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}: ${i.o.what} runs until ${short(until)}.`, () => takeBack(id)); }); },
+    remind: (b, id, i) => ask(`Draft a short, kind reminder to ${plain(i.who)} that their ${i.o.what} is due ${mDayY(i.o.due)} (paper id ${i.o.id}). Say what HR needs from them and by when. Show it to me here first. Nothing is sent without my OK.`, "Asked. The draft comes in the chat for your OK."),
+    tick: (b, id) => post("tick", { person: b.dataset.person, item: id, done: b.getAttribute("aria-checked") !== "true" }).then((ok) => { if (ok) render(); }),
+    "write-to": (b, k) => { const p = person(k); ask(`I want to write to ${p.name}${p.email ? ` (${p.email})` : ""}. Ask me what it is about, then draft a short, kind message and show it to me here. Nothing is sent without my OK.`, "Asked. Say what it is about in the chat."); },
+    import: () => ask("Bring in our handbook, one section per heading. Ask me which file if notes.md does not say.", "Asked. The pages show here once they are in."),
+    "sec-edit": () => { S.edit = true; render(); const t = document.querySelector("#sec-form textarea"); if (t) t.focus({ preventScroll: true }); },
+    "sec-cancel": (b, id) => { keep(`s-${id}:title`, null); keep(`s-${id}:text`, null); keep(`s-${id}:for`, null); keep(`s-${id}:note`, null); S.edit = false; render(); },
+    "add-section": () => { const id = "section-" + Date.now().toString(36); post("section", { id, add: true, title: "New page", text: "" }).then((ok) => { if (!ok) return; visit({ page: "handbook", sec: id }); S.edit = true; render(); const t = document.querySelector("#sec-form input"); if (t) { t.focus(); t.select(); } }); },
+  };
+  const NEEDS = ["answer", "approve", "decline", "policy", "draft", "redraft", "elsewhere", "sent", "checked", "renew", "remind", "on-cal"];
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-act]"), act = b && b.dataset.act; if (!act || !DO[act]) return;
+    const i = NEEDS.includes(act) ? find(b.dataset.id) : null; if (NEEDS.includes(act) && !i) return render();
+    DO[act](b, b.dataset.id, i);
+  });
+  document.addEventListener("submit", (e) => {
+    if (e.target.id !== "sec-form") return; e.preventDefault();
+    const s = section(S.sec) || S.handbook[0], t = `s-${s.id}:title`, x = `s-${s.id}:text`, f = `s-${s.id}:for`, n = `s-${s.id}:note`;
+    post("section", { id: s.id, title: typed(t, s.title).trim(), text: typed(x, s.text), for: typed(f, s.for || "").trim(), note: typed(n, "").trim() }).then((ok) => { if (!ok) return; [t, x, f, n].forEach((k) => keep(k, null)); S.edit = false; render(); say("Saved. Your file is not changed."); });
+  });
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.hasAttribute("aria-invalid")) { t.removeAttribute("aria-invalid"); t.removeAttribute("aria-describedby"); }
+    if (t.dataset.k) { keep(t.dataset.k, t.value); if (t.tagName === "TEXTAREA") { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; } last = ""; }
+    if (t.id === "find") { S.q = t.value; render(); }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (S.dec || S.renew)) { S.dec = ""; S.renew = ""; render(); } });
+  addEventListener("resize", () => { grow(); render(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(grow);
+
+  B.start({
+    bridge: (c) => { cab = c; },
+    here: (h) => { HERE = h; if (h.appPath) APP = h.appPath; if (h.role) ROLE = h.role; try { const v = JSON.parse(localStorage.getItem(TKEY) || "null"); if (v && v.at === place() && v.txt) TXT = v.txt; } catch (e) { } },
+  });
+})();
+</script>
 </body>
 </html>

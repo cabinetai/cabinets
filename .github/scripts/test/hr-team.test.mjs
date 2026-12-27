@@ -46,7 +46,8 @@ test("a quote is whole words and numbers from the handbook", () => {
 
 test("a draft promises no money in any currency, except in the handbook's own words", () => {
   const d = desk(); saved(d.run(["import"], HANDBOOK));
-  for (const money of ["$100", "€100", "100 €", "£1,000", "₪300", "100 EUR", "CHF 200", "50 pounds", "a bonus"]) refused(d.run(["save"], answer(`Hi Ann. You get 20 days a year. You get ${money} too.`)), /promises money/);
+  for (const money of ["$100", "€100", "100 €", "£1,000", "₪300", "100 EUR", "CHF 200", "50 pounds", "a bonus", "€  100", "100  EUR"]) refused(d.run(["save"], answer(`Hi Ann. You get 20 days a year. You get ${money} too.`)), /promises money/);
+  refused(d.run(["save"], question({ choices: [{ title: "Desk budget", text: "Each person gets €  100." }] })), /no amount of money/);
   saved(d.run(["save"], answer("Hi Ann. Each desk has a €50 budget.", "Each desk has a €50 budget.")));
 });
 
@@ -67,14 +68,23 @@ test("a message read twice is one question, and a question and a request never s
 });
 
 test("saves at the same moment all land, also when a stopped process left its lock", async () => {
-  const d = desk(); saved(d.run(["save"], question({})));
+  const d = desk(), gone = spawnSync(process.execPath, ["-e", "0"]).pid; saved(d.run(["save"], question({})));
   for (const round of ["one", "two", "three"]) {
-    fs.writeFileSync(d.file + ".lock", "stopped"); const then = new Date(Date.now() - 60000); fs.utimesSync(d.file + ".lock", then, then);
+    fs.writeFileSync(d.file + ".lock", `${gone}-stopped`); const then = new Date(Date.now() - 60000); fs.utimesSync(d.file + ".lock", then, then);
     const all = await Promise.all(Array.from({ length: 12 }, (_, i) => d.later(["save"], { papers: [{ id: `${round}-${i}`, name: `P ${i}`, kind: "training", what: round, due: day(20) }] })));
     all.forEach(saved);
     assert.equal(d.read().papers.filter((p) => p.what === round).length, 12);
   }
   assert.deepEqual(fs.readdirSync(path.dirname(d.file)).filter((f) => /lock|tmp/.test(f)), []);
+});
+
+test("a slow save keeps its lock: nobody takes it over while its process runs", async () => {
+  const d = desk(), lock = d.file + ".lock"; saved(d.run(["import"], HANDBOOK));
+  fs.writeFileSync(lock, `${process.pid}-slow`); fs.utimesSync(lock, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+  const waiting = d.later(["save"], question());
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(fs.readFileSync(lock, "utf8"), `${process.pid}-slow`); assert.deepEqual(d.read().questions, []);
+  fs.rmSync(lock); saved(await waiting); assert.equal(d.read().questions.length, 1);
 });
 
 test("a damaged desk is never written over", () => {
@@ -112,4 +122,9 @@ test("what the team does on the page: the old date comes back, the update time s
     const late = await s.post("section", { id: "page-new", add: true, title: "New page", example: true });
     assert.deepEqual([late.status, late.code, d.read().handbook.length], [409, "own-desk", 0]);
   } finally { s.close(); }
+});
+
+test("the page loads no file beside it: on Cabinet Cloud only the owner could", () => {
+  const page = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
+  assert.deepEqual([...page.matchAll(/<(?:script|link|img)\b[^>]*\b(?:src|href)="(?!https:|data:|#)[^"]*"/g)].map((m) => m[0]), []);
 });

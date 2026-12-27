@@ -29,7 +29,7 @@ const DAY = /^\d{4}-\d\d-\d\d$/;
 const DASH = /[\u2013\u2014]|\s-\s/;
 // A draft never promises money: no amounts, refunds, bonuses or raises. The handbook's own words are checked as a quote.
 const COIN = "(?:dollars?|euros?|pounds?|francs?|shekels?|rupees?|yen|usd|eur|gbp|chf|cad|aud|nzd|ils|nis|inr|jpy|cny|sek|nok|dkk|pln|brl|mxn|zar|sgd|hkd)";
-const MONEY = new RegExp(`\\p{Sc}\\s?\\d|\\d\\s?\\p{Sc}|\\b\\d[\\d.,]*\\s?${COIN}\\b|\\b${COIN}\\s?\\d|\\b(?:refunds?|refunded|reimburs\\w*|bonus(?:es)?|pay ?rise|raise in pay|salary increase|we(?:'ll| will) pay)\\b`, "iu");
+const MONEY = new RegExp(`\\p{Sc}\\s*\\d|\\d\\s*\\p{Sc}|\\b\\d[\\d.,]*\\s*${COIN}\\b|\\b${COIN}\\s*\\d|\\b(?:refunds?|refunded|reimburs\\w*|bonus(?:es)?|pay ?rise|raise in pay|salary increase|we(?:'ll| will) pay)\\b`, "iu");
 // Words that judge people. No field of the desk holds a score, a rank or a rating.
 const JUDGE = /^(score|scores|rank|ranking|rating|ratings|sentiment|grade|performance|risk)$/i;
 const KEEP_DAYS = 60;
@@ -69,13 +69,21 @@ function current() {
 const LOCK = FILE + ".lock", TAKEOVER = LOCK + ".takeover", MARK = `${process.pid}-${randomUUID()}`;
 const BUSY = "Someone else is saving the desk right now. Nothing was changed. Try again in a moment.";
 const claim = (file) => { try { fs.writeFileSync(file, MARK, { flag: "wx" }); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; } };
-const old = (file) => { try { return Date.now() - fs.statSync(file).mtimeMs > 10000; } catch (e) { if (e.code === "ENOENT") return false; throw e; } };
+const old = (file, ms = 10000) => { try { return Date.now() - fs.statSync(file).mtimeMs > ms; } catch (e) { if (e.code === "ENOENT") return false; throw e; } };
+// A lock is left over only when its process is gone, so one that is slow or paused keeps it. The number of a process that
+// is gone can be given to another one, so after ten minutes it counts as left over in any case. A save takes far less.
+const running = (file) => {
+  let pid = 0; try { pid = parseInt(fs.readFileSync(file, "utf8"), 10) || 0; } catch (e) { if (e.code !== "ENOENT") throw e; }
+  if (!pid || pid === process.pid) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
+};
+const left = (file) => old(file) && (!running(file) || old(file, 600000));
 const mine = () => { try { return fs.readFileSync(LOCK, "utf8") === MARK; } catch (e) { if (e.code === "ENOENT") return false; throw e; } };
 function locked(work) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   for (const until = Date.now() + 15000; !claim(LOCK);) {
-    if (old(LOCK) && claim(TAKEOVER)) { try { if (old(LOCK)) fs.rmSync(LOCK, { force: true }); } finally { fs.rmSync(TAKEOVER, { force: true }); } continue; }
-    if (old(TAKEOVER)) fs.rmSync(TAKEOVER, { force: true });
+    if (left(LOCK) && claim(TAKEOVER)) { try { if (left(LOCK)) fs.rmSync(LOCK, { force: true }); } finally { fs.rmSync(TAKEOVER, { force: true }); } continue; }
+    if (left(TAKEOVER)) fs.rmSync(TAKEOVER, { force: true });
     if (Date.now() > until) throw no(409, BUSY);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
   }
@@ -85,7 +93,7 @@ function locked(work) {
 /* ── Quotes: word for word, ignoring only spacing and curly quote marks ── */
 const qnorm = (s) => String(s || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim().toLowerCase();
 /** Are these words in the section whole? A quote never starts or ends inside a word or a number: "5 days" is not in
-    "15 days", and not in "2.5 days" either. hr.js holds the same check for the page. */
+    "15 days", and not in "2.5 days" either. index.html holds the same check. */
 function holds(where, words) {
   for (let i = where.indexOf(words); i >= 0; i = where.indexOf(words, i + 1)) {
     const cutStart = /^[\p{L}\p{N}]/u.test(words) && /(?:[\p{L}\p{N}]|\p{N}[.,])$/u.test(where.slice(0, i));
