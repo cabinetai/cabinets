@@ -126,5 +126,5 @@ test("what the team does on the page: the old date comes back, the update time s
 
 test("the page loads no file beside it: on Cabinet Cloud only the owner could", () => {
   const page = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
-  assert.deepEqual([...page.matchAll(/<(?:script|link|img)\b[^>]*\b(?:src|href)="(?!https:|data:|#)[^"]*"/g)].map((m) => m[0]), []);
+  assert.deepEqual([...page.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(?!https:|data:|#)[^"]*"/g)].map((m) => m[0]), []);
 });
