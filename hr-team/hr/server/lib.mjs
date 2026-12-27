@@ -9,6 +9,7 @@
 //   - only a person on the page approves or declines time off. An agent brings the request in, never the decision.
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const abs = (v) => (v && path.isAbsolute(v) ? v : null);
@@ -27,7 +28,8 @@ const ID = /^[a-z0-9][a-z0-9-]{2,59}$/;
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const DASH = /[\u2013\u2014]|\s-\s/;
 // A draft never promises money: no amounts, refunds, bonuses or raises. The handbook's own words are checked as a quote.
-const MONEY = /\$\s?\d|\b\d[\d,]*\s?(?:dollars|usd)\b|\b(?:refunds?|refunded|reimburs\w*|bonus(?:es)?|pay ?rise|raise in pay|salary increase|we(?:'ll| will) pay)\b/i;
+const COIN = "(?:dollars?|euros?|pounds?|francs?|shekels?|rupees?|yen|usd|eur|gbp|chf|cad|aud|nzd|ils|nis|inr|jpy|cny|sek|nok|dkk|pln|brl|mxn|zar|sgd|hkd)";
+const MONEY = new RegExp(`\\p{Sc}\\s?\\d|\\d\\s?\\p{Sc}|\\b\\d[\\d.,]*\\s?${COIN}\\b|\\b${COIN}\\s?\\d|\\b(?:refunds?|refunded|reimburs\\w*|bonus(?:es)?|pay ?rise|raise in pay|salary increase|we(?:'ll| will) pay)\\b`, "iu");
 // Words that judge people. No field of the desk holds a score, a rank or a rating.
 const JUDGE = /^(score|scores|rank|ranking|rating|ratings|sentiment|grade|performance|risk)$/i;
 const KEEP_DAYS = 60;
@@ -60,21 +62,24 @@ function current() {
 }
 
 // The page's server and the HR Partner's CLI are two processes that read the desk, change it and write it back. One at a
-// time holds the lock for all three steps, so neither writes over what the other just saved. A lock left by a process
-// that was stopped is taken over after ten seconds; a save itself takes milliseconds.
-const LOCK = FILE + ".lock";
+// time holds the lock for all three steps, so neither writes over what the other just saved. The lock holds its owner's
+// mark: only the owner removes it, and commit() checks the mark right before it writes. A lock older than ten seconds
+// was left by a process that stopped (a save takes milliseconds). Taking it over is itself done by one process at a
+// time, which looks at the age again first, so a fresh lock is never taken for the old one.
+const LOCK = FILE + ".lock", TAKEOVER = LOCK + ".takeover", MARK = `${process.pid}-${randomUUID()}`;
+const BUSY = "Someone else is saving the desk right now. Nothing was changed. Try again in a moment.";
+const claim = (file) => { try { fs.writeFileSync(file, MARK, { flag: "wx" }); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; } };
+const old = (file) => { try { return Date.now() - fs.statSync(file).mtimeMs > 10000; } catch (e) { if (e.code === "ENOENT") return false; throw e; } };
+const mine = () => { try { return fs.readFileSync(LOCK, "utf8") === MARK; } catch (e) { if (e.code === "ENOENT") return false; throw e; } };
 function locked(work) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  for (const until = Date.now() + 15000; ;) {
-    try { fs.closeSync(fs.openSync(LOCK, "wx")); break; }
-    catch (e) {
-      if (e.code !== "EEXIST") throw e;
-      try { if (Date.now() - fs.statSync(LOCK).mtimeMs > 10000) { fs.rmSync(LOCK, { force: true }); continue; } } catch { continue; }
-      if (Date.now() > until) throw Object.assign(new Error("The desk is being saved by someone else. Try again in a moment."), { status: 409 });
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-    }
+  for (const until = Date.now() + 15000; !claim(LOCK);) {
+    if (old(LOCK) && claim(TAKEOVER)) { try { if (old(LOCK)) fs.rmSync(LOCK, { force: true }); } finally { fs.rmSync(TAKEOVER, { force: true }); } continue; }
+    if (old(TAKEOVER)) fs.rmSync(TAKEOVER, { force: true });
+    if (Date.now() > until) throw no(409, BUSY);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
   }
-  try { return work(); } finally { fs.rmSync(LOCK, { force: true }); }
+  try { return work(); } finally { if (mine()) fs.rmSync(LOCK, { force: true }); }
 }
 
 /* ── Quotes: word for word, ignoring only spacing and curly quote marks ── */
@@ -129,7 +134,7 @@ function build(given) {
 
   for (const q of g.questions || []) {
     const name = `Question ${q && q.id ? q.id : "(no id)"}`;
-    if (!q || !ID.test(q.id || "") || !uniq("q", q.id)) { problems.push(`${name}: the id must be lower case letters, numbers and hyphens, 3 to 60 long, and used once`); continue; }
+    if (!q || !ID.test(q.id || "") || !uniq("asked", q.id)) { problems.push(`${name}: the id must be lower case letters, numbers and hyphens, 3 to 60 long, and used once`); continue; }
     judged(q, name, problems);
     const o = { id: q.id, who: line(q.who, 80), team: line(q.team, 60), via: q.via, asked: q.asked, text: line(q.text, 300), status: q.status };
     if (!o.who) problems.push(`${name}: "who" is the name of the person who asked`);
@@ -157,9 +162,10 @@ function build(given) {
   }
   l.questions.sort((a, b) => String(a.asked).localeCompare(String(b.asked)));
 
+  // `answered <id>` names a question or a request, so the two never share an id.
   for (const r of g.requests || []) {
     const name = `Request ${r && r.id ? r.id : "(no id)"}`;
-    if (!r || !ID.test(r.id || "") || !uniq("r", r.id)) { problems.push(`${name}: the id must be lower case letters, numbers and hyphens, 3 to 60 long, and used once`); continue; }
+    if (!r || !ID.test(r.id || "") || !uniq("asked", r.id)) { problems.push(`${name}: the id must be lower case letters, numbers and hyphens, 3 to 60 long, and used once`); continue; }
     const extra = Object.keys(r).filter((k) => !REQUEST.includes(k));
     if (extra.length) problems.push(`${name}: a request keeps who, team, when it was asked and the days. Nothing about why (${extra.join(", ")})`);
     const o = { id: r.id, who: line(r.who, 80), team: line(r.team, 60), via: r.via, asked: r.asked, first: r.first, last: r.last, status: r.status };
@@ -247,7 +253,7 @@ function build(given) {
     if (!isDay(o.due)) problems.push(`${name}: "due" is a day written YYYY-MM-DD`);
     if (p.from) o.from = line(p.from, 200);
     if (p.checked) o.checked = true;
-    if (p.renewedOn) { o.renewedOn = isDay(p.renewedOn) ? p.renewedOn : today(); o.renewedBy = line(p.renewedBy || "you", 60); }
+    if (p.renewedOn) { o.renewedOn = isDay(p.renewedOn) ? p.renewedOn : today(); o.renewedBy = line(p.renewedBy || "you", 60); if (isDay(p.dueBefore)) o.dueBefore = p.dueBefore; }
     l.papers.push(o);
   }
   l.papers.sort((a, b) => String(a.due).localeCompare(String(b.due)));
@@ -263,11 +269,12 @@ function build(given) {
 }
 
 // Writes the desk. Answered questions and requests fall off after two months, and so do people who left; someone who
-// started stays through their first 90 days.
-function commit(l) {
+// started stays through their first 90 days. `updated` is when the HR Partner last filled the desk (read): the page shows
+// it, and a change made by hand must not make a failed update look fine.
+function commit(l, read) {
   const from = addDays(today(), -KEEP_DAYS);
   const out = Object.assign({}, l, {
-    updated: new Date().toISOString(),
+    updated: read ? new Date().toISOString() : l.updated,
     questions: l.questions.filter((q) => OPEN.includes(q.status) || !q.doneOn || localDay(q.doneOn) >= from),
     requests: l.requests.filter((r) => r.status !== "answered" || r.last >= today() || localDay(r.doneOn) >= from),
     people: l.people.filter((p) => p.day >= (p.kind === "start" ? addDays(today(), -ONBOARD_DAYS) : from)),
@@ -276,6 +283,7 @@ function commit(l) {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   const tmp = FILE + ".tmp-" + process.pid;
   fs.writeFileSync(tmp, JSON.stringify(out, null, 1) + "\n");
+  if (!mine()) { fs.rmSync(tmp, { force: true }); throw no(409, BUSY); }
   fs.renameSync(tmp, FILE);
   return out;
 }
@@ -320,7 +328,8 @@ function merge(cur, incoming) {
     const theirs = e.hand && e.hand.answer;
     if (theirs && g.answer != null && g.answer !== e.answer) kept.push(`${e.id}: kept the answer the person wrote`);
     for (const k of ["who", "team", "via", "asked", "text", "from"]) if (g[k] != null) e[k] = g[k];
-    if (g.quote) e.quote = g.quote;
+    // An answer and its quote go together: a new quote under the person's own words would hide that they are out of date.
+    if (!theirs && g.quote) e.quote = g.quote;
     if (!theirs && g.answer != null) e.answer = g.answer;
     if (g.gap != null) e.gap = g.gap;
     if (g.choices) e.choices = g.choices;
@@ -359,9 +368,9 @@ function merge(cur, incoming) {
     if (!g || !g.id) { refused.push("a paper without an id"); continue; }
     let e = out.papers.find((p) => p.id === g.id);
     if (!e && (e = twin.paper(out.papers, g))) { kept.push(`${g.id}: the same paper as ${e.id}, so it is not added again`); g.id = e.id; }
-    if (!e) { const n = Object.assign({}, g); for (const k of ["renewedOn", "renewedBy", "checked"]) delete n[k]; out.papers.push(n); continue; }
+    if (!e) { const n = Object.assign({}, g); for (const k of ["renewedOn", "renewedBy", "checked", "dueBefore"]) delete n[k]; out.papers.push(n); continue; }
     if (e.renewedOn && g.due !== e.due) { kept.push(`${e.id}: kept ${e.due}, the date ${e.renewedBy} set when it was renewed`); for (const k of ["name", "what", "from"]) if (g[k] != null) e[k] = g[k]; continue; }
-    Object.assign(e, g, { renewedOn: e.renewedOn, renewedBy: e.renewedBy, checked: e.checked });
+    Object.assign(e, g, { renewedOn: e.renewedOn, renewedBy: e.renewedBy, checked: e.checked, dueBefore: e.dueBefore });
   }
   return { given: out, kept, refused };
 }
@@ -404,6 +413,8 @@ export const apply = (route, b, by) => locked(() => change(route, b, by));
 function change(route, b, by) {
   const cur = current(), who = line(by || "you", 60), now = new Date().toISOString();
   let message;
+  // A press made on the example, after an update put the team's own desk here: it must not land on that desk.
+  if (b.example && !isExample(cur)) throw Object.assign(no(409, "Your own desk is here now, so nothing from the example was saved on it."), { code: "own-desk" });
   if (route === "section") {
     const t = b.title == null ? null : line(b.title, 200), x = b.text == null ? null : text(b.text, 7000);
     if (t != null && (!t || t.length > 80)) throw no(400, "A section needs a title of at most 80 characters.");
@@ -430,13 +441,13 @@ function change(route, b, by) {
   } else if (route === "renew") {
     const p = cur.papers.find((x) => x.id === b.id);
     if (!p) throw no(404, "That paper is not here any more. Reload and try again.");
-    if (b.undo) { delete p.renewedOn; delete p.renewedBy; delete p.checked; if (isDay(b.undo)) p.due = b.undo; message = `${who} took a paper back`; }
+    if (b.undo) { if (p.dueBefore) p.due = p.dueBefore; for (const k of ["renewedOn", "renewedBy", "checked", "dueBefore"]) delete p[k]; message = `${who} took a paper back`; }
     // ID papers are looked at once, a training is finished once: neither needs a new date. A visa does.
     else if (!b.until && p.kind !== "visa") { p.checked = true; p.renewedOn = today(); p.renewedBy = who; message = `${who} marked a paper checked`; }
     else {
       if (!isDay(b.until)) throw no(400, "Choose the new date it runs until.");
       if (b.until <= today()) throw no(400, "The new date is after today.");
-      p.due = b.until; p.renewedOn = today(); p.renewedBy = who;
+      p.dueBefore = p.due; p.due = b.until; p.renewedOn = today(); p.renewedBy = who;
       message = `${who} marked a paper renewed`;
     }
   } else if (route === "request") {
@@ -506,6 +517,11 @@ function change(route, b, by) {
       if (q.status !== "asked") throw no(409, "Only a reply waiting in the chat can be marked this way.");
       Object.assign(q, { status: "answered", doneOn: now, doneBy: who, doneHow: q.via });
       message = `${who} marked an answer sent`;
+    } else if (b.action === "redraft") {
+      // The person asks for a new draft in place of their own words, which quote what the handbook no longer says.
+      if (q.status !== "drafted" || quoteState(q, cur.handbook) !== "gone") throw no(409, "Only an answer whose quote has left the handbook is drafted again.");
+      delete q.hand;
+      message = `${who} asked for a new draft`;
     } else if (b.action === "elsewhere") {
       if (!OPEN.includes(q.status)) throw no(409, "This question is already answered.");
       q.status = "elsewhere"; q.doneOn = now; q.doneBy = who; q.doneHow = "elsewhere";
@@ -584,7 +600,7 @@ function command(argv) {
   // The first real run: every example item goes, so the page never mixes the example with the team's own.
   if (cmd === "own") {
     if (!isExample(cur)) return out({ ok: true, saved: false, note: "The desk is already the team's own. Nothing was dropped." });
-    commit({ company: line(rest.join(" ").replace(/\[DEMO\]/g, ""), 80), handbook: [], questions: [], requests: [], roster: [], people: [], away: [], papers: [] });
+    commit({ company: line(rest.join(" ").replace(/\[DEMO\]/g, ""), 80), handbook: [], questions: [], requests: [], roster: [], people: [], away: [], papers: [] }, true);
     return out({ ok: true, saved: true, note: "Every example item is gone. Add only what you found in connected services or the team's own files." });
   }
   if (cmd === "handbook") return out({ ok: true, sections: cur.handbook.map((s) => ({ id: s.id, title: s.title, text: s.text, edited: s.hand ? `here, by ${s.hand.by} on ${s.hand.on}` : undefined })) });
@@ -596,7 +612,7 @@ function command(argv) {
     if (m.refused.length) return fail("Nothing was saved.", { problems: m.refused });
     const b = build(m.given);
     if (b.problems.length) return fail("Nothing was saved.", { problems: b.problems });
-    if (cmd === "save") commit(b.l);
+    if (cmd === "save") commit(b.l, true);
     return out({ ok: true, saved: cmd === "save", kept: m.kept });
   }
   if (cmd === "away") {
@@ -604,7 +620,7 @@ function command(argv) {
     if (!Array.isArray(inc.away)) return fail('Give Who\'s out as { "away": [...] }');
     const b = build(Object.assign({}, cur, { away: inc.away }));
     if (b.problems.length) return fail("Nothing was saved.", { problems: b.problems });
-    commit(b.l);
+    commit(b.l, true);
     return out({ ok: true, saved: true, away: b.l.away.length });
   }
   if (cmd === "roster") {
@@ -612,7 +628,7 @@ function command(argv) {
     if (!Array.isArray(inc.roster)) return fail('Give who works here as { "roster": [...] }');
     const b = build(Object.assign({}, cur, { roster: inc.roster }));
     if (b.problems.length) return fail("Nothing was saved.", { problems: b.problems });
-    commit(b.l);
+    commit(b.l, true);
     return out(Object.assign({ ok: true, saved: true, roster: b.l.roster.length }, unfollowed(b.l)));
   }
   if (cmd === "import") {
@@ -620,7 +636,7 @@ function command(argv) {
     if (!Array.isArray(inc.sections)) return fail('Give the handbook as { "sections": [...] }');
     const m = importHandbook(cur, inc.sections), b = build(m.given);
     if (b.problems.length) return fail("Nothing was saved.", { problems: b.problems });
-    commit(b.l);
+    commit(b.l, true);
     const gone = b.l.questions.filter((q) => OPEN.includes(q.status) && quoteState(q, b.l.handbook) === "gone").map((q) => q.id);
     return out({ ok: true, saved: true, sections: b.l.handbook.length, kept: m.kept, redraft: gone });
   }

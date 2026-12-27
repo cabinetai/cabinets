@@ -1,0 +1,115 @@
+// The HR template's helper (hr-team/hr/hr.mjs) and page server, each run the way Cabinet runs them, on a copy.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFile, fork, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../hr-team/hr");
+const dirs = [];
+after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+const day = (n) => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000 + n * 864e5).toISOString().slice(0, 10); };
+const ago = (hours) => new Date(Date.now() - hours * 36e5).toISOString();
+const HANDBOOK = { sections: [{ id: "vacation", title: "Vacation", text: "You get 20 days a year. You keep 15 unused days, and earn 2.5 days a month. Each desk has a €50 budget." }] };
+
+function desk() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hr-")); dirs.push(dir);
+  fs.cpSync(SRC, dir, { recursive: true });
+  const env = { ...process.env, CABINET_APP_DIR: dir }, file = path.join(dir, "data/latest.json");
+  const arg = (json) => { const f = path.join(dir, `in-${Math.random()}.json`); fs.writeFileSync(f, JSON.stringify(json)); return "@" + f; };
+  const run = (cmd, json) => JSON.parse(spawnSync(process.execPath, [path.join(dir, "hr.mjs"), ...cmd, ...(json ? [arg(json)] : [])], { env, encoding: "utf8" }).stdout);
+  const later = (cmd, json) => new Promise((done) => execFile(process.execPath, [path.join(dir, "hr.mjs"), ...cmd, arg(json)], { env }, (e, out) => done(JSON.parse(out))));
+  return { dir, env, file, run, later, read: () => JSON.parse(fs.readFileSync(file, "utf8")) };
+}
+const saved = (r) => assert.ok(r.ok, JSON.stringify(r));
+const refused = (r, why) => { assert.equal(r.ok, false); assert.match(JSON.stringify(r), why); };
+const question = (more) => ({ questions: [{ id: "q-ann", who: "Ann Lee", via: "email", asked: "2026-01-05T09:00:00.000Z", text: "How many days?", ...more }] });
+const answer = (words, quote = "You get 20 days a year.") => question({ answer: words, quote: { section: "vacation", words: quote } });
+
+async function server(d) {
+  const kid = fork(path.join(d.dir, "server/main.mjs"), { env: { ...d.env, CABINET_APP_TOKEN: "t", CABINET_APP_PATH: "hr" } });
+  const port = await new Promise((ready) => kid.on("message", (m) => m.type === "ready" && ready(m.port)));
+  const post = async (route, body, role = "owner") => {
+    const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Yael", role })) }, body: JSON.stringify(body) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  return { post, close: () => kid.kill() };
+}
+
+test("a quote is whole words and numbers from the handbook", () => {
+  const d = desk(); saved(d.run(["import"], HANDBOOK));
+  for (const words of ["5 unused days", "5 days a month", "15 unused day", "You get 30 days a year."]) refused(d.run(["quote", "vacation", words]), /word for word/);
+  for (const words of ["15 unused days", "earn 2.5 days a month.", "you get  20 days"]) saved(d.run(["quote", "vacation", words]));
+});
+
+test("a draft promises no money in any currency, except in the handbook's own words", () => {
+  const d = desk(); saved(d.run(["import"], HANDBOOK));
+  for (const money of ["$100", "€100", "100 €", "£1,000", "₪300", "100 EUR", "CHF 200", "50 pounds", "a bonus"]) refused(d.run(["save"], answer(`Hi Ann. You get 20 days a year. You get ${money} too.`)), /promises money/);
+  saved(d.run(["save"], answer("Hi Ann. Each desk has a €50 budget.", "Each desk has a €50 budget.")));
+});
+
+test("nothing about why, no scores, and no decision from an agent", () => {
+  const d = desk(), r = { id: "r-ann", who: "Ann Lee", via: "slack", asked: ago(1), first: day(9), last: day(10) };
+  refused(d.run(["save"], { requests: [{ ...r, reason: "surgery" }] }), /No reason/);
+  refused(d.run(["save"], { requests: [{ ...r, status: "asked", decision: "approve" }] }), /team decides/);
+  refused(d.run(["save"], question({ score: 4 })), /scores or ranks/);
+  refused(d.run(["roster"], { roster: [{ name: "Ann Lee", salary: 1 }] }), /nothing else/);
+  refused(d.run(["away"], { away: [{ id: "a-ann", name: "Ann Lee", kind: "sick", from: day(0), to: day(1) }] }), /never a reason/);
+});
+
+test("a message read twice is one question, and a question and a request never share an id", () => {
+  const d = desk(); saved(d.run(["save"], question({})));
+  saved(d.run(["save"], { questions: [{ ...question({}).questions[0], id: "q-again" }] }));
+  assert.equal(d.read().questions.length, 1);
+  refused(d.run(["save"], { requests: [{ id: "q-ann", who: "Bo Ray", via: "slack", asked: ago(1), first: day(9), last: day(9) }] }), /used once/);
+});
+
+test("saves at the same moment all land, also when a stopped process left its lock", async () => {
+  const d = desk(); saved(d.run(["save"], question({})));
+  for (const round of ["one", "two", "three"]) {
+    fs.writeFileSync(d.file + ".lock", "stopped"); const then = new Date(Date.now() - 60000); fs.utimesSync(d.file + ".lock", then, then);
+    const all = await Promise.all(Array.from({ length: 12 }, (_, i) => d.later(["save"], { papers: [{ id: `${round}-${i}`, name: `P ${i}`, kind: "training", what: round, due: day(20) }] })));
+    all.forEach(saved);
+    assert.equal(d.read().papers.filter((p) => p.what === round).length, 12);
+  }
+  assert.deepEqual(fs.readdirSync(path.dirname(d.file)).filter((f) => /lock|tmp/.test(f)), []);
+});
+
+test("a damaged desk is never written over", () => {
+  const d = desk(); fs.mkdirSync(path.dirname(d.file), { recursive: true }); fs.writeFileSync(d.file, '{"comp');
+  refused(d.run(["save"], question({})), /could not be read/);
+  assert.equal(fs.readFileSync(d.file, "utf8"), '{"comp');
+});
+
+test("the team's own answer keeps its own quote until they ask for a new draft", async () => {
+  const d = desk(); saved(d.run(["import"], HANDBOOK)); saved(d.run(["save"], answer("Hi Ann. You get 20 days a year.")));
+  const s = await server(d);
+  try {
+    assert.equal((await s.post("answer", { id: "q-ann", text: "Hi Ann, it is 20 days." })).status, 200);
+    saved(d.run(["import"], { sections: [{ ...HANDBOOK.sections[0], text: "You get 12 days a year." }] }));
+    const fresh = answer("Hi Ann. You get 12 days a year.", "You get 12 days a year.");
+    saved(d.run(["save"], fresh));
+    assert.equal(d.read().questions[0].quote.words, "You get 20 days a year.");
+    assert.equal((await s.post("question", { id: "q-ann", action: "asked" })).status, 409);
+    assert.equal((await s.post("question", { id: "q-ann", action: "redraft" })).status, 200);
+    saved(d.run(["save"], fresh));
+    assert.equal(d.read().questions[0].answer, "Hi Ann. You get 12 days a year.");
+  } finally { s.close(); }
+});
+
+test("what the team does on the page: the old date comes back, the update time stays, viewers change nothing", async () => {
+  const d = desk(); saved(d.run(["save"], { papers: [{ id: "v-ann", name: "Ann Lee", kind: "visa", what: "Work visa", due: day(5) }] }));
+  const updated = d.read().updated, s = await server(d);
+  try {
+    assert.equal((await s.post("renew", { id: "v-ann", until: day(400) }, "viewer")).status, 403);
+    assert.equal((await s.post("renew", { id: "v-ann", until: day(400) })).status, 200);
+    assert.equal(d.read().papers[0].due, day(400));
+    assert.equal((await s.post("renew", { id: "v-ann", undo: true })).status, 200);
+    assert.equal(d.read().papers[0].due, day(5));
+    assert.equal(d.read().updated, updated);
+    const late = await s.post("section", { id: "page-new", add: true, title: "New page", example: true });
+    assert.deepEqual([late.status, late.code, d.read().handbook.length], [409, "own-desk", 0]);
+  } finally { s.close(); }
+});

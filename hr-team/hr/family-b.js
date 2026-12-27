@@ -1,12 +1,11 @@
-/* Copied from .github/family. Edit there, then run node .github/scripts/sync-family.mjs. */
+/* The same file is in other templates. Each template installs alone, so each has its own copy. */
 // family-b v4
 // family-b v5 (2026-12-03): the strip has an x that hides it per person; a box then offers its own Connect button.
 // Layout B, shared by every template: the top row (tabs, the ask pill and its short placeholder), the strip under it
 // (the EXAMPLE label, Connect chips, Update now with its "Updated" time), example or own (never mixed, kept in
 // cabinet.mine), and Update now as Gmail for Business does it (runNow, watchRun, setJobs, connect then run, the
 // .first-read reading view fed by data/reading.json, the failure notice). One global: FamilyB(config) returns the
-// template's handle. It needs nothing else from the page and works beside family.js. How a template adopts it:
-// ~/Desktop/tools-round2/v3/FAMILY-B-API.md.
+// template's handle. It needs nothing else from the page and works beside family.js.
 (function () {
   "use strict";
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

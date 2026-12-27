@@ -10,7 +10,10 @@
   const ic = (n, c) => `<svg class="ic ${c || ""}" aria-hidden="true"><use href="#i-${n}" /></svg>`;
   const some = (n, one, many) => `${n} ${n === 1 ? one : many}`, cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
   const list = (a) => a.length < 2 ? a[0] || "" : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
-  const first = (name) => plain(name).split(" ")[0], nk = (name) => plain(name).toLowerCase();
+  // The words of a name that carry letters: an emoji or a "III" at the end gives no initial and no first name.
+  const words = (name) => { const l = plain(name).split(/\s+/).filter((w) => /\p{L}/u.test(w)), k = l.filter((w, i) => !i || !/^(?:jr|sr|ii|iii|iv)\.?$/i.test(w)); return k.length ? k : [plain(name)]; };
+  const letter = (w) => { const m = /\p{L}\p{M}*/u.exec(w); return m ? m[0] : [...w][0] || ""; };
+  const first = (name) => words(name)[0], nk = (name) => plain(name).toLowerCase();
   const VIA = { slack: "Slack", teams: "Microsoft Teams", email: "email" };
 
   /* ── Days are YYYY-MM-DD strings; the sums are done at noon UTC so no clock change moves a day ── */
@@ -47,7 +50,16 @@
   const typed = (k, saved) => k in TXT ? TXT[k] : saved;
 
   let tt, undoFn = null;
-  function say(text, undo) { const el = $("toast"); undoFn = undo || null; el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" data-act="undo">Undo</button>' : ""}`; el.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => { el.classList.remove("on"); undoFn = null; }, undo ? 9000 : 5000); }
+  const hush = () => { clearTimeout(tt); $("toast").classList.remove("on"); undoFn = null; };
+  /** A short message at the bottom. One that offers Undo, or says something went wrong (stay), waits to be closed; the
+      rest leave by themselves. #said reads it out: it is always on the page, so a screen reader hears every change. */
+  function say(text, undo, stay) {
+    const el = $("toast"), hold = undo || stay; clearTimeout(tt); undoFn = undo || null; $("said").textContent = text;
+    el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" data-act="undo">Undo</button>' : ""}${hold ? `<button type="button" class="x" data-act="hush" aria-label="Close this message">${ic("x")}</button>` : ""}`;
+    el.classList.add("on"); if (!hold) tt = setTimeout(hush, 6000);
+  }
+  /** A field that needs words before anything can be sent: marked, focused, and said. */
+  function missing(k, text) { const f = document.querySelector(k[0] === "#" ? k : `[data-k="${CSS.escape(k)}"]`); if (f) { f.setAttribute("aria-invalid", "true"); f.setAttribute("aria-describedby", "said"); f.focus(); } say(text, null, true); }
 
   /* ── Saving, and asking in the chat ── */
   const canWrite = () => !!cab && ROLE !== "viewer", viewer = () => ROLE === "viewer";
@@ -56,21 +68,24 @@
     if (S.sample && SHOWN && route !== "example") return send("example", { example: SHOWN }).then((j) => { if (!j) return j; SHOWN = null; return send(route, body); });
     return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
       .then((r) => r.json().then((j) => ({ ok: r.ok, j: j || {} }), () => ({ ok: false, j: {} })))
-      .then((x) => { if (x.ok) return x.j; say(x.j.code === "app-not-allowed" ? "Press Allow at the top of this page first, then try again." : x.j.error || "That did not save. Try again."); return null; },
-        () => { say("That did not save. Try again."); return null; });
+      .then((x) => { if (x.ok) return x.j; if (x.j.code === "own-desk") loadDesk(); say(x.j.code === "app-not-allowed" ? "Press Allow at the top of this page first, then try again." : x.j.error || "That did not save. Try again.", null, true); return null; },
+        () => { say("That did not save. Try again.", null, true); return null; });
   }
   /** Saves one change and shows it. Resolves true once it is on disk. */
   function post(route, body) {
     if (!cab) { say("Open this in Cabinet to try it."); return Promise.resolve(false); }
     if (!canWrite() || S.busy) return Promise.resolve(false);
     S.busy = true;
-    return send(route, body).then((j) => { S.busy = false; if (!j || !j.latest) return false; apply(j.latest); return true; });
+    // Nothing is typed into a field while it is being saved: those words would be in no save, and cleared after it.
+    const fields = [...document.querySelectorAll("#page .field")]; fields.forEach((f) => { f.disabled = true; });
+    return send(route, demo() ? Object.assign({ example: true }, body) : body).then((j) => { S.busy = false; fields.forEach((f) => { f.disabled = false; }); if (!j || !j.latest) return false; apply(j.latest); return true; });
   }
   const demo = () => B.example();
   const noAsk = () => demo() ? "This is the example. Press Update now to fill it with your own." : !cab ? "Open this in Cabinet to ask the HR Partner." : viewer() ? "Only the owner and editors can ask the HR Partner." : "";
+  /** Resolves "sent", "box" (written in the chat box, for the person to send), or false when the chat did not open. */
   function ask(text, done) {
     const why = noAsk(); if (why) { say(why); return Promise.resolve(false); }
-    return cab.ask(text, { agent: AGENT }).then((r) => { const sent = !!(r && r.conversationId); if (!sent) say("It is in the chat box. Press Send there."); else if (done) say(done); return sent; }, (e) => { say((e && e.message) || "The chat did not open. Try again."); return false; });
+    return cab.ask(text, { agent: AGENT }).then((r) => { const sent = !!(r && r.conversationId); if (!sent) say("It is in the chat box. Press Send there."); else if (done) say(done); return sent ? "sent" : "box"; }, (e) => { say((e && e.message) || "The chat did not open. Try again.", null, true); return false; });
   }
 
   /* ── The handbook and its quotes ── */
@@ -78,12 +93,13 @@
   const qnorm = (s) => String(s || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim().toLowerCase();
   /** The same check as the helper: "ok", "gone" (the handbook no longer has these words) or "none". */
   // The same check as holds in server/lib.mjs: a quote never starts or ends inside a word or a number.
-  const holds = (where, words) => { for (let i = where.indexOf(words); i >= 0; i = where.indexOf(words, i + 1)) if (!(/^[\p{L}\p{N}]/u.test(words) && /(?:[\p{L}\p{N}]|\p{N}[.,])$/u.test(where.slice(0, i))) && !(/[\p{L}\p{N}]$/u.test(words) && /^(?:[\p{L}\p{N}]|[.,]\p{N}|'\p{L})/u.test(where.slice(i + words.length)))) return true; return false; };
+  const whole = (where, i, words) => !(/^[\p{L}\p{N}]/u.test(words) && /(?:[\p{L}\p{N}]|\p{N}[.,])$/u.test(where.slice(0, i))) && !(/[\p{L}\p{N}]$/u.test(words) && /^(?:[\p{L}\p{N}]|[.,]\p{N}|['\u2019]\p{L})/u.test(where.slice(i + words.length)));
+  const holds = (where, words) => { for (let i = where.indexOf(words); i >= 0; i = where.indexOf(words, i + 1)) if (whole(where, i, words)) return true; return false; };
   const quoteState = (q) => { if (!q.quote) return "none"; const s = section(q.quote.section), w = qnorm(q.quote.words); return s && w.split(" ").length >= 3 && holds(qnorm(s.text), w) ? "ok" : "gone"; };
   /** Text with each of these quotes marked, matched the way the check matches: spacing and curly marks aside. */
   function marked(text, quotes) {
     const hits = [];
-    quotes.forEach((w) => { const re = qnorm(w).split(" ").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['\u2018\u2019]").replace(/"/g, '["\u201c\u201d]')).join("\\s+"); const m = w && new RegExp(re, "i").exec(text); if (m) hits.push([m.index, m.index + m[0].length]); });
+    quotes.forEach((w) => { const re = qnorm(w).split(" ").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['\u2018\u2019]").replace(/"/g, '["\u201c\u201d]')).join("\\s+"); if (w) for (const m of text.matchAll(new RegExp(`(?=(${re}))`, "gi"))) if (whole(text, m.index, m[1])) { hits.push([m.index, m.index + m[1].length]); break; } });
     hits.sort((a, b) => a[0] - b[0]); let out = "", i = 0;
     hits.forEach(([a, b]) => { if (a < i) return; out += esc(text.slice(i, a)) + "<mark>" + esc(text.slice(a, b)) + "</mark>"; i = b; });
     return out + esc(text.slice(i));
@@ -102,7 +118,7 @@
   }
   const person = (name) => DIR.get(nk(name)) || { name: plain(name) };
   const color = (name) => { const i = TEAMS.indexOf(person(name).team); return "t" + (i >= 0 && i < 4 ? i + 1 : 0); };
-  const av = (name, c) => `<span class="av ${color(name)} ${c || ""}" title="${esc(plain(name))}" aria-hidden="true">${esc(plain(name).split(/\s+/).filter((w, i, a) => i === 0 || i === a.length - 1).map((w) => [...w][0] || "").join("").toUpperCase())}</span>`;
+  const av = (name, c) => `<span class="av ${color(name)} ${c || ""}" title="${esc(plain(name))}" aria-hidden="true">${esc(words(name).filter((w, i, a) => i === 0 || i === a.length - 1).map(letter).join("").toUpperCase())}</span>`;
 
   /** The first name, or the whole one when two people here share it. Replies always start with the first name. */
   const call = (n) => { const f = first(n); let k = 0; DIR.forEach((p) => { if (first(p.name) === f) k++; }); return k > 1 ? person(n).name : f; };
@@ -151,7 +167,7 @@
   /* The words that go out: what is typed here, else the draft */
   const okText = (r) => `Hi ${first(r.who)}, your time off for ${range(r.first, r.last)} is approved.`;
   const noText = (r) => `Hi ${first(r.who)}, I can't approve ${range(r.first, r.last)}. Can we find other dates that work for you and the team?`;
-  const area = (k, saved, label, max) => `<textarea class="field" data-k="${esc(k)}" rows="1" maxlength="${max || 1200}" aria-label="${esc(label)}">${esc(typed(k, saved))}</textarea>`;
+  const area = (k, saved, label, max) => `<textarea class="field" dir="auto" data-k="${esc(k)}" rows="1" maxlength="${max || 1200}" aria-label="${esc(label)}">${esc(typed(k, saved))}</textarea>`;
   const btn = (act, key, words, icon, cls, off) => `<button type="button" class="btn ${cls || ""}" data-act="${act}" data-id="${esc(key)}"${off ? " disabled" : ""}>${icon ? ic(icon) : ""}${esc(words)}</button>`;
 
   function context(i, card) {
@@ -169,7 +185,7 @@
     if (!o.answer) return `<div class="att"><h2>No draft yet</h2><p class="mut">The HR Partner drafts it from the handbook, or you write it yourself.</p></div>`;
     const s = o.quote && section(o.quote.section);
     if (quoteState(o) === "gone") return `<div class="att"><p class="flag">${ic("book")}<span>The words this answer quotes are no longer in the handbook${s ? `. "${esc(s.title)}" changed` : ""}. Ask for a new draft before you send it.</span></p></div>`;
-    return s ? `<button type="button" class="quo" data-act="section" data-id="${esc(s.id)}"><b>${ic("book")}${esc(s.title)}</b><p>${esc(o.quote.words)}</p></button>` : "";
+    return s ? `<button type="button" class="quo" data-act="section" data-id="${esc(s.id)}"><b>${ic("book")}${esc(s.title)}</b><p dir="auto">${esc(o.quote.words)}</p></button>` : "";
   }
   function foot(i) {
     const o = i.o, key = i.key, f = first(i.who);
@@ -192,7 +208,7 @@
     if (i.k === "paper") return `<div class="att"><h2>${esc(o.what)}</h2><p class="mut">${o.checked ? "Marked done today." : `Runs until ${short(o.due)}.`} Nothing was sent to ${esc(f)}.</p></div>`;
     const text = i.k === "off" ? o.reply : sent === "elsewhere" && !o.askedOn ? "" : o.answer;
     const say = i.state === "chat" ? ["clock", "In the chat. It goes out when you press Send there, and shows as sent here after the next update."] : sent === "example" ? ["check", "This is the example, so nothing was sent."] : sent === "elsewhere" ? ["check", "You answered this yourself."] : ["check", `Sent ${sent === "email" ? "by email" : "on " + VIA[sent || o.via]}, ${came(o.doneOn)}`];
-    return (i.k === "off" ? `<span class="kind k-off" style="align-self:flex-end">${ic(o.decision === "approve" ? "check" : "x")}${o.decision === "approve" ? "Approved" : "Declined"}</span>` : "") + (text ? `<div class="out1">${esc(text)}</div>` : "") + `<span class="sent">${ic(say[0])}${esc(say[1])}</span>`;
+    return (i.k === "off" ? `<span class="kind k-off" style="align-self:flex-end">${ic(o.decision === "approve" ? "check" : "x")}${o.decision === "approve" ? "Approved" : "Declined"}</span>` : "") + (text ? `<div class="out1" dir="auto">${esc(text)}</div>` : "") + `<span class="sent">${ic(say[0])}${esc(say[1])}</span>`;
   }
   function answeredFoot(i) {
     const o = i.o; if (viewer()) return "";
@@ -215,7 +231,7 @@
     if (!cur || (!todo.length && !S.sel)) body = empty();
     else { const p = person(cur.who), open = cur.state === "todo" || cur.state === "later";
       body = `<header class="th">${av(cur.who)}<div><h2><button type="button" data-act="who" data-id="${esc(nk(cur.who))}">${esc(p.name)}</button></h2><p>${esc([p.role || "", p.role ? "" : p.team].filter(Boolean).join(""))}</p></div>${kind(cur.k)}</header>
-      <div class="msgs"><span class="stamp">${esc(stamp(cur))}</span>${cur.k === "paper" ? "" : `<div class="in">${av(cur.who)}<p>${esc(line(cur))}</p></div>`}${open ? context(cur) : answered(cur)}</div>${open ? foot(cur) : answeredFoot(cur)}`; }
+      <div class="msgs" tabindex="0" role="region" aria-label="What ${esc(first(cur.who))} asked"><span class="stamp">${esc(stamp(cur))}</span>${cur.k === "paper" ? "" : `<div class="in">${av(cur.who)}<p dir="auto">${esc(line(cur))}</p></div>`}${open ? context(cur) : answered(cur)}</div>${open ? foot(cur) : answeredFoot(cur)}`; }
     return `${recs()}<section class="card talk"><div class="list"><h1>${todo.length ? `${todo.length} to answer` : "All answered"}</h1>${todo.map((i) => row(i)).join("")}${group("chat", "In the chat for your OK")}${group("later", "Coming up")}${group("done", "Answered today")}</div><div class="thread">${body}</div></section>`;
   }
   /** Nothing waits. A new desk says what is missing and the one thing that fills it. */
@@ -256,8 +272,8 @@
     offs().sort((a, b) => a.from.localeCompare(b.from)).forEach((o) => put(o.name, o));
     const all = [...rows.values()].sort((a, b) => b.wait - a.wait), show = S.allRows ? all : all.slice(0, 12);
     const label = (b) => { const n = b.s[1] - b.s[0] + 1; return b.key ? (n > 2 ? `Wants ${some(workdays(b.from, b.to), "day", "days")}` : n > 1 ? "2 days" : "") : (b.to > end || b.from < start) && n > 2 ? `Away until ${short(b.to)}` : n > 2 ? range(b.from, b.to) : n > 1 ? "2 days" : ""; };
-    const bar = (b, name) => { const words = `${plain(name)}, ${b.key ? "asked for" : "away"} ${range(b.from, b.to)}`, at = `style="grid-column:${b.s[0] + 2}/${b.s[1] + 3}" title="${esc(words)}"`, c = `bar ${b.s[1] - b.s[0] < 2 ? "sm" : ""} ${b.s[0] === b.s[1] ? "one" : ""}`;
-      return b.key ? `<button type="button" class="${c} wait" data-act="cal-pick" data-id="${esc(b.key)}" aria-label="${esc(words)}" ${at}><em>${label(b)}</em></button>` : `<span class="${c} ${color(name)}" ${at}><em>${label(b)}</em></span>`; };
+    const bar = (b, name) => { const words = `${person(name).name}, ${b.key ? "asked for" : "away"} ${range(b.from, b.to)}`, at = `style="grid-column:${b.s[0] + 2}/${b.s[1] + 3}" title="${esc(words)}"`, c = `bar ${b.s[1] - b.s[0] < 2 ? "sm" : ""} ${b.s[0] === b.s[1] ? "one" : ""}`;
+      return b.key ? `<button type="button" class="${c} wait" data-act="cal-pick" data-id="${esc(b.key)}" aria-label="${esc(words)}" ${at}><em>${label(b)}</em></button>` : `<span class="${c} ${color(name)}" ${at}><em aria-hidden="true">${label(b)}</em><span class="sr">${esc(words)}</span></span>`; };
     const n = D.map((d) => outOn(d).length), high = Math.max(4, ...n), todo = items().filter((i) => i.state === "todo");
     const sel = waits.find((i) => i.key === S.cal) || waits[0];
     const askers = [...new Set(todo.map((i) => nk(i.who)))];
@@ -266,7 +282,7 @@
     <section class="card cal"><header class="ch"><h2>${month(D[0])} ${Number(D[0].slice(8))} to ${month(D[0]) === month(end) ? "" : month(end) + " "}${Number(end.slice(8))}</h2><span class="step"><button type="button" data-act="weeks" data-n="-1" aria-label="A week earlier">${ic("left")}</button><button type="button" data-act="weeks" data-n="1" aria-label="A week later">${ic("right")}</button></span>${S.start && S.start !== monday(now) ? '<button type="button" class="lk" data-act="weeks" data-n="0">Back to this week</button>' : ""}<span class="legend"><i class="lw"></i>Waiting for you<i class="ly"></i>Approved</span></header>
     <div class="grid"><div class="cr hd"><span class="cw"></span>${D.map((d, i) => `<span class="dh ${d === now ? "now" : ""}" style="grid-column:${i + 2}"><small>${"MTWTF"[i % 5]}</small><b>${Number(d.slice(8))}</b></span>`).join("")}</div>
     <div class="lines" aria-hidden="true"${all.length ? "" : " hidden"}>${D.map((d, i) => `<i class="${d === now ? "now" : ""} ${i % 5 === 0 ? "mon" : ""}" style="grid-column:${i + 2}"></i>`).join("")}</div>
-    ${show.map((r) => `<div class="cr"><button type="button" class="cw" data-act="who" data-id="${esc(nk(r.name))}">${av(r.name)}<span><b>${esc(person(r.name).name)}</b><small>${esc(person(r.name).team || "")}</small></span></button>${r.bars.map((b) => bar(b, r.name)).join("")}</div>`).join("") || `<p class="mut" style="padding:18px 2px">${emptyAway()}</p>`}
+    ${show.map((r) => `<div class="cr"><button type="button" class="cw" data-act="who" data-id="${esc(nk(r.name))}" aria-label="${esc([person(r.name).name, person(r.name).team].filter(Boolean).join(", "))}" title="${esc(person(r.name).name)}">${av(r.name)}<span><b>${esc(person(r.name).name)}</b><small>${esc(person(r.name).team || "")}</small></span></button>${r.bars.map((b) => bar(b, r.name)).join("")}</div>`).join("") || `<p class="mut" style="padding:18px 2px">${emptyAway()}</p>`}
     ${all.length ? `<div class="cr sum"><span class="cw">People away</span>${n.map((x, i) => `<span class="sd" style="grid-column:${i + 2}"><i style="height:${Math.round(x / high * 30)}px"></i><b>${x}</b></span>`).join("")}</div>` : ""}</div>
     ${all.length > 12 ? `<button type="button" class="lk more" data-act="all-rows">${S.allRows ? "Show fewer" : `Show all ${all.length} people`}</button>` : ""}</section>
     ${toRecord().length ? `<div style="margin-top:16px">${recs()}</div>` : ""}
@@ -284,7 +300,7 @@
     const p = DIR.get(k); if (!p) return `<button type="button" class="back" data-act="go" data-page="people">${ic("left")}Everyone</button><section class="card blank"><h2>This person is not on the desk any more</h2></section>`;
     const o = offs().filter((x) => nk(x.name) === k && x.to >= today()).sort((a, b) => a.from.localeCompare(b.from)), papers = S.papers.filter((x) => nk(x.name) === k && !x.checked), mine = items().filter((i) => nk(i.who) === k && (i.state === "todo" || i.state === "chat"));
     const team = [...DIR.values()].filter((x) => x.manager && nk(x.manager) === k).sort((a, b) => a.name.localeCompare(b.name)), whoLink = (n) => DIR.has(nk(n)) ? `<button type="button" class="nm" data-act="who" data-id="${esc(nk(n))}">${esc(plain(n))}</button>` : esc(plain(n));
-    const row = (a, b) => b ? `<div><dt>${a}</dt><dd>${b}</dd></div>` : "";
+    const row = (a, b) => b || b === 0 ? `<div><dt>${a}</dt><dd>${b}</dd></div>` : "";
     return `<button type="button" class="back" data-act="go" data-page="people">${ic("left")}Everyone</button><section class="card prof"><div class="mono ${color(p.name)}" aria-hidden="true">${av(p.name).replace(/<[^>]+>/g, "")}</div><div><h1>${esc(p.name)}</h1><p class="lead">${esc(p.role || "")}</p><dl class="rows">${row("Team", esc(p.team || ""))}${row("Manager", p.manager ? whoLink(p.manager) : "")}${row("Direct reports", team.map((x, i) => `<span class="nw">${whoLink(x.name)}${i < team.length - 1 ? "," : ""}</span>`).join(" "))}${row("Email", p.email ? `<span class="mailto">${esc(p.email)}</span>` : "")}${p.started ? row(p.started > today() ? "Starts" : "Started", mDayY(p.started)) : ""}${p.leaves ? row("Last day", mDayY(p.leaves)) : ""}${row("Away", o.map((x) => x.from <= today() ? "Until " + short(x.to) : range(x.from, x.to)).join("<br>"))}${p.left != null ? row("Vacation days left", p.left) : ""}${papers.map((x) => row(esc(x.what), (x.due < today() ? "Was due " : x.kind === "visa" ? "Until " : "Due ") + short(x.due))).join("")}</dl>${viewer() ? "" : `<div class="acts" style="margin-top:20px">${btn("write-to", k, "Write to " + first(p.name), "pen")}</div>`}</div></section>
     ${mine.map((i) => `<section class="card pad"><h2>${esc(i.k === "q" || i.k === "gap" ? i.o.text : title(i))}</h2>${i.state === "todo" ? context(i, 1) + foot(i) : `<div class="msgs" style="background:none;padding:0">${answered(i)}</div>` + answeredFoot(i)}</section>`).join("")}${p.hire ? steps(p.hire) : ""}`;
   };
@@ -309,7 +325,7 @@
     const done = p.items.filter((s) => s.done).length, names = p.kind === "leave" ? ["Before the last day", "After"] : PH;
     return `<section class="card steps" id="steps"><header class="who">${av(p.name)}<div><h2>${esc(plain(p.name))}</h2><p>${esc([p.role, dayWords(p)].filter(Boolean).join(". "))}</p>${p.items.length ? `<div class="meter"><span>${p.items.map((s) => `<i class="${s.done ? "on" : ""}"></i>`).join("")}</span><b>${done} of ${p.items.length} done</b></div>` : ""}</div></header>
     ${p.items.length ? `<div class="cols">${names.map((n, i) => { const l = p.items.filter((s) => phase(p, s) === i); const late = l.filter((s) => !s.done && s.due && s.due < today()).length; return l.length ? `<div class="p${i}"><h3>${n}<small>${l.filter((s) => s.done).length} of ${l.length}${late ? `, <b>${late} late</b>` : ""}</small></h3>${l.map((s) => { const late = !s.done && s.due && s.due < today(), small = s.done ? [s.by ? cap(plain(s.by)) : "", s.on ? short(s.on) : ""] : [s.owner ? cap(plain(s.owner)) : "", s.due ? (late ? "was due " : "by ") + short(s.due) : ""];
-      const inner = `<i>${ic("check")}</i><span>${esc(s.text)}<small class="${late ? "late" : ""}">${esc(small.filter(Boolean).join(", "))}</small></span>`; return viewer() ? `<div class="st" aria-checked="${!!s.done}">${inner}</div>` : `<button type="button" class="st" role="checkbox" aria-checked="${!!s.done}" data-act="tick" data-id="${esc(s.id)}" data-person="${esc(p.id)}">${inner}</button>`; }).join("")}</div>` : ""; }).join("")}</div>` : '<p class="mut">No checklist yet. Tell the HR Partner your steps and it adds them here.</p>'}</section>`;
+      const inner = `<i>${ic("check")}</i><span>${esc(s.text)}<small class="${late ? "late" : ""}">${esc(small.filter(Boolean).join(", "))}</small></span>`; return viewer() ? `<div class="st${s.done ? " done" : ""}"><span class="sr">${s.done ? "Done:" : "Not done:"}</span>${inner}</div>` : `<button type="button" class="st" role="checkbox" aria-checked="${!!s.done}" data-act="tick" data-id="${esc(s.id)}" data-person="${esc(p.id)}">${inner}</button>`; }).join("")}</div>` : ""; }).join("")}</div>` : '<p class="mut">No checklist yet. Tell the HR Partner your steps and it adds them here.</p>'}</section>`;
   }
   /** How far along the four parts, in percent of the track. */
   const along = (p) => { const n = between(p.day, today()); return n < 0 ? Math.max(4, 25 + n * 25 / 28) : n < 7 ? 26 + n * 24 / 7 : n <= 30 ? 50 + (n - 7) * 25 / 23 : Math.min(97, 75 + (n - 30) * 22 / 60); };
@@ -317,7 +333,7 @@
     const s = starters(), l = leavers(), cur = S.people.find((p) => p.id === S.hire && (s.includes(p) || l.includes(p))) || s.filter((p) => p.day >= today()).pop() || s[0] || l[0];
     const words = [s.length ? `${some(s.length, "person is", "people are")} joining` : "", l.length ? `${some(l.length, "is", "are")} leaving` : ""].filter(Boolean).join(", ");
     return `<div class="ph"><h1>Onboarding</h1><p>${words}</p></div>${!cur ? `<section class="card blank"><h2>Nobody is starting or leaving</h2><p>New hires and last days come from your HR export every Monday, each with your own checklist, up to their first 90 days.</p></section>` : ""}
-    ${s.length ? `<section class="tracks card"><div class="tr hd">${PH.map((p) => `<span>${p}</span>`).join("")}</div>${s.map((p) => { const x = along(p); return `<button type="button" class="tr ${x > 55 ? "flip" : ""}" data-act="hire" data-id="${esc(p.id)}" aria-pressed="${p === cur}"><span class="rail"><i></i><i></i><i></i><i></i></span><span class="mk" style="left:${x.toFixed(1)}%">${av(p.name)}<span><b>${esc(plain(p.name))}</b><small>${esc(owes(next(p)))}</small></span></span></button>`; }).join("")}</section>` : ""}${cur && cur.kind === "start" ? steps(cur) : ""}
+    ${s.length ? `<section class="tracks card"><div class="tr hd">${PH.map((p) => `<span>${p}</span>`).join("")}</div>${s.map((p) => { const x = along(p); return `<button type="button" class="tr ${x > 55 ? "flip" : ""}" data-act="hire" data-id="${esc(p.id)}" aria-pressed="${p === cur}"><span class="rail"><i></i><i></i><i></i><i></i></span><span class="mk" style="left:${x.toFixed(1)}%;--room:${(x > 55 ? x : 100 - x).toFixed(1)}%">${av(p.name)}<span><b>${esc(plain(p.name))}</b><small>${esc(owes(next(p)))}</small></span></span></button>`; }).join("")}</section>` : ""}${cur && cur.kind === "start" ? steps(cur) : ""}
     ${l.map((p) => p === cur ? steps(p) : `<button type="button" class="card leave" data-act="hire" data-id="${esc(p.id)}">${av(p.name)}<span><b>${esc(plain(p.name))} is leaving</b><small>${esc(dayWords(p))}. ${esc(owes(next(p)))}</small></span>${ic("right")}</button>`).join("")}`;
   }
 
@@ -332,11 +348,11 @@
     const log = S.sec === LOG, s = section(S.sec) || S.handbook[0], w = canWrite() || (!cab && !viewer());
     const head = `<div class="ph"><h1>Handbook</h1><p>Every answer quotes a page from here</p>${w && S.handbook.length ? btn("add-section", "", "Add a page", "plus") : ""}</div>`;
     if (!s) return `${head}<section class="card blank"><h2>No handbook yet</h2><p>The HR Partner brings it in from the file you name, one page per heading. Your file is never changed.</p>${canWrite() ? btn("import", "", "Bring in our handbook", "book", "pri") : ""}</section>`;
-    const quoting = (id) => S.questions.filter((q) => q.quote && q.quote.section === id && q.status !== "elsewhere").sort((a, b) => b.asked.localeCompare(a.asked)), live = quoting(s.id).slice(0, 6), gone = live.filter((q) => (q.status === "drafted" || q.status === "asked") && quoteState(q) === "gone");
+    const quoting = (id) => S.questions.filter((q) => q.quote && q.quote.section === id && q.status !== "elsewhere").sort((a, b) => b.asked.localeCompare(a.asked)), live = quoting(s.id).slice(0, 6), gone = live.filter((q) => (q.status === "drafted" || q.status === "asked") && quoteState(q) === "gone"), chat = gone.filter((q) => q.status === "asked");
     const st = { "new": "Waiting for you", drafted: "Waiting for you", asked: "In the chat for your OK", answered: "Answered" };
     const page = log ? changesPage() : S.edit ? `<form id="sec-form"><label class="fl">Name of the page<input class="field" data-k="s-${esc(s.id)}:title" maxlength="80" value="${esc(typed(`s-${s.id}:title`, s.title))}" required /></label><label class="fl">The policy, in plain words${area(`s-${s.id}:text`, s.text, "The policy", 6000)}</label><div class="two"><label class="fl">Who it is for<input class="field" data-k="s-${esc(s.id)}:for" maxlength="30" list="audiences" value="${esc(typed(`s-${s.id}:for`, s.for || "Everyone"))}" /></label><label class="fl">Why it changed, for the changelog<input class="field" data-k="s-${esc(s.id)}:note" maxlength="160" value="${esc(typed(`s-${s.id}:note`, ""))}" placeholder="Optional" /></label></div><datalist id="audiences"><option value="Everyone"><option value="Managers"><option value="New hires"></datalist><div class="acts"><button type="submit" class="btn pri"${S.busy ? " disabled" : ""}>${ic("check")}Save</button>${btn("sec-cancel", s.id, "Cancel")}</div><p class="src">Saved in this cabinet. The file it came from is not changed.</p></form>`
       : `<header><div><h2>${esc(s.title)}</h2><span class="aud">${ic("users")}For ${esc((s.for || "everyone").replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase()))}</span></div>${w ? btn("sec-edit", s.id, "Edit", "pen") : ""}</header>${s.text.split(/\n+/).filter(Boolean).map((x) => `<p>${marked(x, live.filter((q) => quoteState(q) === "ok").map((q) => q.quote.words))}</p>`).join("") || '<p class="mut">Nothing written yet.</p>'}<p class="src">${esc([s.hand ? `Edited here by ${plain(s.hand.by)}, ${short(s.hand.on)}` : "", s.from ? plain(s.from).replace(/^Your\b/, "From your") : ""].filter(Boolean).join(". "))}</p>
-        ${gone.length ? `<p class="flag" style="margin-top:18px">${ic("book")}<span>${esc(list(gone.map((q) => first(q.who))))}: the words ${gone.length === 1 ? "this answer quotes" : "these answers quote"} are no longer on this page.</span></p>${w ? `<div class="acts" style="margin-top:12px">${btn("redraft-section", s.id, "Ask for new drafts", "send")}</div>` : ""}` : ""}
+        ${gone.length ? `<p class="flag" style="margin-top:18px">${ic("book")}<span>${esc(list(gone.map((q) => first(q.who))))}: the words ${gone.length === 1 ? "this answer quotes" : "these answers quote"} are no longer on this page.${chat.length ? ` ${esc(list(chat.map((q) => first(q.who))))}: in the chat already. Take ${chat.length === 1 ? "it" : "them"} back in Today to get a new draft.` : ""}</span></p>${w && chat.length < gone.length ? `<div class="acts" style="margin-top:12px">${btn("redraft-section", s.id, "Ask for new drafts", "send")}</div>` : ""}` : ""}
         ${live.length ? `<div class="asked">${live.map((q) => `<button type="button" data-act="${q.status === "answered" && localDay(q.doneOn) !== today() ? "who" : "open"}" data-id="${esc(q.status === "answered" && localDay(q.doneOn) !== today() ? nk(q.who) : "q-" + q.id)}">${av(q.who)}<span><b>${esc(q.text)}</b><small>${esc(plain(q.who))}. ${st[q.status]}</small></span>${ic("right")}</button>`).join("")}</div>` : ""}`;
     return `${head}<div class="hb"><nav aria-label="Handbook pages">${S.handbook.map((x) => `<button type="button" data-act="section" data-id="${esc(x.id)}" aria-pressed="${!log && x === s}"><span>${esc(x.title)}${x.for ? `<small>${esc(x.for)}</small>` : ""}</span><span class="faces">${quoting(x.id).filter((q) => q.status !== "answered").slice(0, 3).map((q) => av(q.who)).join("")}</span></button>`).join("")}<button type="button" class="logb" data-act="section" data-id="${LOG}" aria-pressed="${log}"><span>What changed${S.changes[0] ? `<small>Last ${esc(near(S.changes[0].on))}</small>` : ""}</span>${ic("clock")}</button></nav><article class="card sheet">${page}</article></div>`;
   }
@@ -344,6 +360,7 @@
   /* ── Drawing: written only when it changed, with the focus, the typing place and the scroll kept ── */
   /** The first update stopped to ask the team something: every page says so, until there is a desk. */
   const askedFirst = () => S.asked && !DIR.size && !S.handbook.length && !S.questions.length ? `<section class="card blank" style="margin-top:14px">${av("HR").replace("av t0", "av t1")}<h2>The HR Partner needs your answer first</h2><p>It asked you a few short questions in the chat, like where people send HR questions and which file is your handbook. Answer there, and this page fills with your own team.</p></section>` : "";
+  const PAGE_NAME = { calendar: "Calendar", today: "Today", people: "People", onboarding: "Onboarding", handbook: "Handbook" };
   const PAGES = { calendar: calendarPage, today: todayPage, people: peoplePage, onboarding: onboardingPage, handbook: handbookPage };
   const grow = () => document.querySelectorAll("#page textarea").forEach((t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; });
   let readFailed = false, hadDesk = false, last = "", lastPlace = "";
@@ -353,7 +370,7 @@
     TABS[1][1] = tab("chat", "Today", waiting); B.paint();
     $("read-problem").hidden = !readFailed; $("page").hidden = readFailed && !hadDesk;
     if (readFailed) { $("read-problem-text").textContent = "Cabinet could not read your HR desk." + (hadDesk ? " This is the last one loaded in this tab. Nothing is lost." : " Your file is left as it is."); if (!hadDesk) { $("strip").hidden = true; return; } }
-    document.body.dataset.p = askedFirst() ? "" : S.page;
+    document.body.dataset.p = askedFirst() ? "" : S.page; document.title = `${PAGE_NAME[S.page]}, HR`;
     if (S.loaded) {
       const fail = demo() && B.canRun() ? B.failure() : null;
       const h = (fail ? `<div class="runline bad"><b>${esc(fail.head)}</b> ${esc(fail.why)} The example stays until an update works. ${B.failButtons(false)}</div>` : "") + (S.missed && S.missed.length && !S.exampleData ? `<div class="runline miss"><b>Not read in the last update.</b> ${S.missed.map(esc).join(" ")}</div>` : "") + (askedFirst() || PAGES[S.page]());
@@ -365,7 +382,9 @@
         if (scroll) document.querySelectorAll(".msgs,.list,.seg,.hb nav").forEach((x, i) => { if (scroll[i]) { x.scrollTop = scroll[i][0]; x.scrollLeft = scroll[i][1]; } });
         else if (listAt && document.querySelector(".list")) { const x = document.querySelector(".list"); x.scrollTop = listAt[0]; x.scrollLeft = listAt[1]; }
         if (!scroll) { const nav = document.querySelector(".hb nav"), on = nav && nav.querySelector('[aria-pressed="true"]'); if (on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 16; }
-        if (sel) { const f = $("page").querySelector(sel); if (f) { f.focus({ preventScroll: true }); if (caret && caret[0] != null) try { f.setSelectionRange(caret[0], caret[1]); } catch (e) { } } }
+        if (sel) { const f = $("page").querySelector(sel); if (f) { f.focus({ preventScroll: true }); if (caret && caret[0] != null) try { f.setSelectionRange(caret[0], caret[1]); } catch (e) { } }
+          // What had the focus is gone (answered, or another page): the focus goes to the heading of what shows now.
+          else { const t = $("page").querySelector(".th h2, .back + .card h1, .sheet h2, h1"); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } } }
       }
     }
     // Notices push the page down, so the blue band grows by their height and the white words stay on it.
@@ -376,7 +395,7 @@
   }
 
   /* ── The strip, example or own, and Update now (family-b.js) ── */
-  const tab = (icon, name, n) => `${ic(icon)}<span>${name}</span>${n ? `<sup aria-label="${n} waiting">${n}</sup>` : ""}`;
+  const tab = (icon, name, n) => `${ic(icon)}<span>${name}</span>${n ? `<sup>${n}<span class="sr"> waiting</span></sup>` : ""}`;
   const TABS = [["calendar", tab("cal", "Calendar")], ["today", tab("chat", "Today")], ["people", tab("users", "People")], ["onboarding", tab("flag", "Onboarding")], ["handbook", tab("book", "Handbook")]];
   const B = window.FamilyB({
     S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => S.page, render: () => render(), say, tabs: TABS, preferNames: true,
@@ -432,6 +451,7 @@
   const where = () => { const x = { calendar: "", today: S.sel, people: S.who, onboarding: S.hire, handbook: S.sec }[S.page]; return S.page + (x ? "/" + encodeURIComponent(x) : ""); };
   function fromHash(h) { const [p, x] = String(h || "").replace(/^#/, "").split("/"); S.page = PAGES[p] ? p : "calendar"; let v = ""; try { v = decodeURIComponent(x || ""); } catch (e) { } S.sel = p === "today" ? v : ""; S.who = p === "people" ? v : ""; S.hire = p === "onboarding" ? v : ""; S.sec = p === "handbook" ? v : ""; S.edit = false; S.dec = ""; S.renew = ""; }
   function visit(change, stay) {
+    hush();
     try { history.replaceState({ y: scrollY }, ""); } catch (e) { }
     Object.assign(S, { edit: false, dec: "", renew: "" }, change); const r = where();
     try { history.pushState({ y: 0 }, "", location.pathname + location.search + "#" + r); sessionStorage.setItem(PLACE, r); } catch (e) { }
@@ -447,35 +467,41 @@
   // The approval card shows the whole message and where it goes, so it is the one OK: a question before it only adds a step.
   const sendAsk = (what, o, words, id) => `${what}, but only after I OK it. The message, word for word:\n\n${words}\n\nPut these exact words in a card for me now, with no question first: my press on Send is the OK.${o.via === "list" ? "" : ` It goes back where it came from, ${o.via === "email" ? "to the address the email was sent from" : "in the same thread or chat"}.`} If it can't go through a card, show me the words as plain text, never as a quote, wait for my OK, ${o.via === "email" ? "send" : "post or send"} it once, then run node hr/hr.mjs answered ${id}${o.via === "list" ? " --how <slack, teams or email>" : ""}.`;
   const IN_CHAT = "In the chat for your OK. Nothing is sent until you give it.";
-  /** Asks in the chat (never on the example), then saves that it is there. Goes on to the next one; Undo takes it back. */
+  /** Saves that it goes to the chat, then asks there (never on the example), so a card never waits for something the desk
+      does not know about. When the chat does not open, it is put back as it was, words and all. */
   function deliver(i, question, route, body, exampleWords) {
-    const go = demo() ? Promise.resolve(true) : ask(question), next = after(i.key);
-    return go.then((sent) => sent && post(route, body)).then((ok) => {
+    const next = after(i.key);
+    return post(route, body).then((ok) => {
       if (!ok) { render(); return; }
-      S.dec = ""; [":a", ":ok", ":no"].forEach((x) => keep(i.key + x, null));
-      if (S.page === "today") S.sel = next; render();
-      say(demo() ? exampleWords : IN_CHAT, () => takeBack(i.key));
+      S.dec = ""; if (S.page === "today") S.sel = next; render();
+      return (demo() ? Promise.resolve("sent") : ask(question)).then((went) => {
+        if (!went) return post(route, { id: i.o.id, action: "reopen" }).then(() => { if (S.page === "today") S.sel = i.key; render(); });
+        [":a", ":ok", ":no"].forEach((x) => keep(i.key + x, null)); render();
+        if (went === "sent") say(demo() ? exampleWords : IN_CHAT, () => takeBack(i.key));
+      });
     });
   }
   function takeBack(key) {
     const i = find(key); if (!i) return;
-    const was = i.state === "chat", undo = i.k === "paper" ? ["renew", { id: i.o.id, undo: UNDO[key] || i.o.due }] : [i.k === "off" ? "request" : "question", { id: i.o.id, action: "reopen" }];
+    const was = i.state === "chat", undo = i.k === "paper" ? ["renew", { id: i.o.id, undo: true }] : [i.k === "off" ? "request" : "question", { id: i.o.id, action: "reopen" }];
     post(undo[0], undo[1]).then((ok) => { if (!ok) return; if (S.page === "today") S.sel = key; render(); say(was ? "Taken back. Decline the card in the chat if it is still there." : "Taken back."); });
   }
-  const UNDO = {}; // the date a paper had before it was renewed in this tab
+  /** Lets the HR Partner write these answers again: the words a person put there quote what the handbook no longer says. */
+  const fresh = (l) => l.reduce((p, q) => p.then((ok) => ok && (demo() || !(q.hand && q.hand.answer) ? true : post("question", { id: q.id, action: "redraft" }))), Promise.resolve(true)).then((ok) => { if (ok) l.forEach((q) => keep("q-" + q.id + ":a", null)); render(); return ok; });
   const answer = (i) => {
-    const o = i.o, text = typed(i.key + ":a", o.answer || "").trim(); if (!text) return say("An answer needs words.");
+    const o = i.o, text = typed(i.key + ":a", o.answer || "").trim(); if (!text) return missing(i.key + ":a", "An answer needs words.");
     if (!cab) return post("answer", {});
     const saved = text === o.answer ? Promise.resolve(true) : post("answer", { id: o.id, text });
     return saved.then((ok) => ok && deliver(i, sendAsk(`Send this answer to ${plain(o.who)} ${o.via === "email" ? "by email" : "on " + VIA[o.via]}`, o, text, o.id).replace("The message,", `Question id ${o.id}. Their question: "${o.text}" The message,`), "question", { id: o.id, action: "asked" }, `${first(o.who)} would get this answer. In the example nothing is sent.`));
   };
   const decide = (i, action) => {
-    const o = i.o, yes = action === "approve", reply = typed(i.key + (yes ? ":ok" : ":no"), yes ? okText(o) : noText(o)).trim(); if (!reply) return say("A reply needs words.");
+    const o = i.o, yes = action === "approve", reply = typed(i.key + (yes ? ":ok" : ":no"), yes ? okText(o) : noText(o)).trim(); if (!reply) return missing(i.key + (yes ? ":ok" : ":no"), "A reply needs words.");
     return deliver(i, sendAsk(`Tell ${plain(o.who)} ${o.via === "list" ? `${person(o.who).email ? `by email (${person(o.who).email}) ` : ""}or in the chat you have connected` : how(o.via)} that I ${yes ? "approved" : "can't approve"} their time off, ${range(o.first, o.last)} (request id ${o.id})`, o, reply, o.id), "request", { id: o.id, action, reply }, yes ? `${first(o.who)} is off ${range(o.first, o.last)}. In the example nothing is sent.` : `Declined. In the example nothing is sent.`);
   };
   const names = (l) => l.map((q) => `${plain(q.who)} (${q.id})`).join(", ");
   const DO = {
-    undo() { const f = undoFn; undoFn = null; $("toast").classList.remove("on"); if (f) f(); },
+    undo() { const f = undoFn; hush(); if (f) f(); },
+    hush,
     "retry-data": () => loadDesk(),
     go: (b) => visit({ page: b.dataset.page, sel: "", who: "", sec: "", hire: "" }),
     open: (b, id) => visit({ page: "today", sel: id }, S.page === "today"),
@@ -494,21 +520,21 @@
     pick: (b, id) => { keep(id + ":title", null); keep(id + ":text", null); keep(id + ":pick", Number(b.dataset.n)); render(); },
     policy: (b, id, i) => {
       const c = (i.o.choices || [])[TXT[id + ":pick"] || 0] || {}, title = typed(id + ":title", c.title || "").trim(), text = typed(id + ":text", c.text || "").trim();
-      if (!title) return say("Give the policy a name first."); if (!text) return say("Write the policy first.");
+      if (!title) return missing(id + ":title", "Give the policy a name first."); if (!text) return missing(id + ":text", "Write the policy first.");
       return post("policy", { id: i.o.id, title, text }).then((ok) => { if (!ok) return; [":title", ":text", ":pick"].forEach((x) => keep(id + x, null)); return answer(find(id)); });
     },
     write: (b, id) => { keep(id + ":a", ""); render(); const t = document.querySelector(".foot textarea"); if (t) t.focus(); },
     draft: (b, id, i) => ask(`Draft an answer from the handbook to ${plain(i.who)}'s question (id ${i.o.id}): "${i.o.text}". Quote the handbook word for word and save it as a draft.`, "Asked. The draft shows here once it is saved."),
-    redraft: (b, id, i) => ask(`Draft the answer to ${plain(i.who)}'s question (id ${i.o.id}) again from the handbook as it is now: "${i.o.text}". Its quote is no longer in the handbook. Save it as a draft.`, "Asked. The new draft shows here once it is saved."),
-    "redraft-section": (b, id) => { const l = S.questions.filter((q) => q.status === "drafted" && q.quote && q.quote.section === id && quoteState(q) === "gone"); if (l.length) ask(`The handbook page "${section(id).title}" changed. Draft these answers again from it as it is now: ${names(l)}. Save them as drafts.`, "Asked. The new drafts show in Today once they are saved."); },
+    redraft: (b, id, i) => fresh([i.o]).then((ok) => ok && ask(`Draft the answer to ${plain(i.who)}'s question (id ${i.o.id}) again from the handbook as it is now: "${i.o.text}". Its quote is no longer in the handbook. Save it as a draft.`, "Asked. The new draft shows here once it is saved.")),
+    "redraft-section": (b, id) => { const l = S.questions.filter((q) => q.status === "drafted" && q.quote && q.quote.section === id && quoteState(q) === "gone"); fresh(l).then((ok) => ok && ask(`The handbook page "${section(id).title}" changed. Draft these answers again from it as it is now: ${names(l)}. Save them as drafts.`, "Asked. The new drafts show in Today once they are saved.")); },
     elsewhere: (b, id, i) => { const next = after(id); post("question", { id: i.o.id, action: "elsewhere" }).then((ok) => { if (!ok) return; keep(id + ":a", null); if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}'s question is marked answered.`, () => takeBack(id)); }); },
     sent: (b, id, i) => post(i.k === "off" ? "request" : "question", { id: i.o.id, action: "sent" }).then((ok) => { if (ok) { render(); say("Marked as sent. If its card still waits in the chat, choose Not now there."); } }),
     "take-back": (b, id) => takeBack(id),
     recorded: (b, id) => post("request", { id, action: "recorded" }).then((ok) => { if (ok) { render(); say("Marked as recorded.", () => post("request", { id, action: "unrecorded" }).then(render)); } }),
-    checked: (b, id, i) => { const next = after(id); UNDO[id] = i.o.due; post("renew", { id: i.o.id }).then((ok) => { if (!ok) return; if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}: ${i.o.what} marked done.`, () => takeBack(id)); }); },
+    checked: (b, id, i) => { const next = after(id); post("renew", { id: i.o.id }).then((ok) => { if (!ok) return; if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}: ${i.o.what} marked done.`, () => takeBack(id)); }); },
     "renew-open": (b, id) => { S.renew = id; render(); const d = $("until"); if (d) d.focus(); },
     "renew-back": () => { S.renew = ""; render(); },
-    renew: (b, id, i) => { const until = $("until").value, next = after(id); UNDO[id] = i.o.due; post("renew", { id: i.o.id, until }).then((ok) => { if (!ok) return; S.renew = ""; if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}: ${i.o.what} runs until ${short(until)}.`, () => takeBack(id)); }); },
+    renew: (b, id, i) => { const until = $("until").value, next = after(id); if (!until) return missing("#until", "Choose the new date first."); post("renew", { id: i.o.id, until }).then((ok) => { if (!ok) return; S.renew = ""; if (S.page === "today") S.sel = next; render(); say(`${first(i.who)}: ${i.o.what} runs until ${short(until)}.`, () => takeBack(id)); }); },
     remind: (b, id, i) => ask(`Draft a short, kind reminder to ${plain(i.who)} that their ${i.o.what} is due ${mDayY(i.o.due)} (paper id ${i.o.id}). Say what HR needs from them and by when. Show it to me here first. Nothing is sent without my OK.`, "Asked. The draft comes in the chat for your OK."),
     tick: (b, id) => post("tick", { person: b.dataset.person, item: id, done: b.getAttribute("aria-checked") !== "true" }).then((ok) => { if (ok) render(); }),
     "write-to": (b, k) => { const p = person(k); ask(`I want to write to ${p.name}${p.email ? ` (${p.email})` : ""}. Ask me what it is about, then draft a short, kind message and show it to me here. Nothing is sent without my OK.`, "Asked. Say what it is about in the chat."); },
@@ -530,6 +556,7 @@
   });
   document.addEventListener("input", (e) => {
     const t = e.target;
+    if (t.hasAttribute("aria-invalid")) { t.removeAttribute("aria-invalid"); t.removeAttribute("aria-describedby"); }
     if (t.dataset.k) { keep(t.dataset.k, t.value); if (t.tagName === "TEXTAREA") { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; } last = ""; }
     if (t.id === "find") { S.q = t.value; render(); }
   });
