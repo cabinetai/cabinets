@@ -1,0 +1,108 @@
+<!doctype html>
+<!--
+  Legal: the page the cabinet opens on, for a small law firm. Five pages: Today (the next deadline, the next 14 days, what
+  waits for an answer, a review or a bill), Matters, Calendar, Inquiries and Money.
+
+  Where the data comes from: firm/data/latest.json, written by the Legal Assistant through node firm/firm.mjs and by the
+  lawyers through firm/server/main.mjs. The page never sends anything and never touches a calendar: both happen from the
+  chat, after an OK there.
+  firm.js draws the pages, firm.css is their look (glass over tower.webp, tower-dark.webp in dark mode), sample.js is the
+  made-up firm it shows first. family-b.js holds the strip, example or own, and Update now; it is copied from
+  .github/family (edit there). This page draws those parts in its own look.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Legal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Lora:wght@400..700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="firm.css" />
+<script>
+// Theme and type from Cabinet: follow the app's light or dark, and use its own fonts when the frame can read them.
+// On its own, the page follows the system setting.
+(function () {
+  var root = document.documentElement;
+  function set(dark, src) {
+    root.classList.add('still'); root.classList.toggle('dark', dark); root.classList.toggle('light', !dark); root.dataset.themeSrc = src;
+    void root.offsetWidth; requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove('still'); }); });
+  }
+  var forced = /[?&]theme=(dark|light)/.exec(location.search);
+  if (forced) { set(forced[1] === 'dark', 'forced'); return; }
+  var P = null, pd = null;
+  try { if (window.parent && window.parent !== window) { P = window.parent; pd = P.document; void pd.documentElement; } } catch (e) { P = null; pd = null; }
+  if (window.parent && window.parent !== window) root.classList.add('framed');
+  if (pd) {
+    var sync = function () { set(pd.documentElement.classList.contains('dark'), 'parent'); };
+    sync();
+    new P.MutationObserver(sync).observe(pd.documentElement, { attributes: true, attributeFilter: ['class'] });
+    var faces = [];
+    for (var i = 0; i < pd.styleSheets.length; i++) {
+      var sh = pd.styleSheets[i], rules;
+      try { rules = sh.cssRules; } catch (e) { continue; }
+      var base = sh.href || P.location.href;
+      for (var j = 0; j < rules.length; j++) {
+        var r = rules[j];
+        if (r.type === 5 && /Inter Variable|Lora Variable/.test(r.style.getPropertyValue('font-family'))) {
+          faces.push(r.cssText.replace(/url\((['"]?)([^'")]+)\1\)/g, function (m, q, u) { return 'url("' + new URL(u, base).href + '")'; }));
+        }
+      }
+    }
+    if (faces.length) { var s = document.createElement('style'); s.textContent = faces.join('\n'); document.head.appendChild(s); }
+    return;
+  }
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  set(mq.matches, 'system');
+  if (mq.addEventListener) mq.addEventListener('change', function (e) { set(e.matches, 'system'); });
+})();
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 7h10v10" /><path d="M7 17 17 7" /></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><path d="M16 19h6" /><path d="M16 2v4" /><path d="M19 16v6" /><path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5" /><path d="M3 10h18" /><path d="M8 2v4" /></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></symbol>
+  <symbol id="i-court" viewBox="0 0 24 24"><path d="M10 18v-7" /><path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z" /><path d="M14 18v-7" /><path d="M18 18v-7" /><path d="M3 22h18" /><path d="M6 18v-7" /></symbol>
+  <symbol id="i-shake" viewBox="0 0 24 24"><path d="m11 17 2 2a1 1 0 1 0 3-3" /><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" /><path d="m21 3 1 11h-2" /><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" /><path d="M3 4h8" /></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></symbol>
+</svg>
+<div class="bg" aria-hidden="true"></div>
+<button type="button" class="btn skip" data-act="skip">Skip to content</button>
+<div class="main">
+  <header class="bar">
+    <button type="button" class="logo" data-act="go" data-page="today" id="firm">Legal</button><span class="ex" id="ex" hidden>Example</span>
+    <nav class="nav" id="pages" aria-label="Pages"></nav>
+    <div class="end">
+      <div class="runbox" id="runbox" data-cabinet-pdf="skip"></div>
+      <button type="button" class="ib" data-w data-act="new" aria-label="Add something" title="Add something"><svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></button>
+      <button type="button" class="ib" data-w data-act="sheet" data-id="ask" aria-label="Ask the Legal Assistant" title="Ask the Legal Assistant"><svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg></button>
+    </div>
+  </header>
+  <section class="strip" id="strip" aria-label="What this page shows" hidden><div class="st-main" id="st-main"></div></section>
+  <p class="runline" id="runline" role="status" aria-live="polite" hidden></p>
+  <div class="runline bad" id="read-problem" role="status" hidden><span id="read-problem-text"></span> <button type="button" class="btn sm q" data-act="retry-data">Try again</button></div>
+  <section class="reading gz" id="reading" aria-live="polite" hidden></section>
+  <main class="wrap" id="page"></main>
+</div>
+<dialog id="sheet" aria-labelledby="sheet-name"><i class="grab" aria-hidden="true"></i><div class="sheet" id="sheet-body"></div><p class="vh" id="said-sheet" role="status"></p></dialog>
+<p class="vh" id="said" role="status"></p>
+<div class="toast" id="toast"></div>
+<script src="family-b.js"></script>
+<script src="sample.js"></script>
+<script src="firm.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+schemaVersion: 1
+id: legal-root
+name: Legal
+kind: root
+version: 0.2.0
+description: See what is due next with the sentence that sets it, keep every matter, message and paper together, check conflicts and draft replies.
+entry: index.md
+domain: Professional Services
+app: firm
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: filings, court notices and inquiries can also be dropped into matters/ and inquiries/ as files.
+connectors:
+  - anyOf: [gmail, outlook]
+    need: better-with
+    access: [read, send]
+    why: Reads court notices, client mail and inquiries, and sends only after you OK it.
+    usedBy: [jobs/read-new-filings, jobs/replies-due, jobs/monday-docket-review, agents/legal-assistant]
+  - anyOf: [google-calendar, outlook-calendar]
+    need: better-with
+    access: [read, create]
+    why: Adds a confirmed deadline to your calendar, only after you OK it.
+    usedBy: [agents/legal-assistant]
+  - anyOf: [google-drive, dropbox, sharepoint]
+    need: better-with
+    access: [read]
+    why: Reads the matter folders you name for filings and documents. Read only.
+    usedBy: [jobs/read-new-filings, agents/legal-assistant]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: What deadlines did you find this week, and where is each one written?
+  - text: Run a conflict check on a new client's name
+  - text: Draft a reply to the newest inquiry for me to review
+    connector: gmail
+  - text: Read today's court notices for new deadlines
+    connector: gmail
+  - text: What is due on each open matter in the next 30 days?
+  - text: Get my matters ready for the Monday docket review
+  - text: Draft an update for every client who has not heard from us in 10 days
+  - text: Add our billing list to the matters
