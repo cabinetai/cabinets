@@ -6,6 +6,7 @@
 //   const ADD = FamilyAdd({ cab, role, conns, declared: [ids], name: (id) => "", connect: (id) => {}, lead: "", render });
 //   ADD.mark("Gmail: RE: RFI 014") is that service's logo, for a line that says where something came from.
 //   ADD.button() is the chip for the strip, ADD.button("mini") the round one for a top bar; both are "" when unavailable.
+//   With `words: true` the top bar's button says "Add a connection" ("Connect" on a narrow page) instead of a bare plus.
 (function () {
   "use strict";
   var KEY = "addedApps";
@@ -19,6 +20,7 @@
   var PLUS = '<svg class="cxn-plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>';
   var CSS = ".cxn-plus{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}" +
     ".cxn-mini{display:inline-grid;place-items:center;width:32px;height:32px;padding:0;border-radius:50%;flex:none;color:inherit;background:none;border:0;cursor:pointer}.cxn-mini:hover{background:var(--cxn-soft)}" +
+    ".cxn-words{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px 0 10px;border:0;border-radius:16px;flex:none;background:var(--cxn-bg);color:var(--cxn-tx);box-shadow:inset 0 0 0 1px var(--cxn-line);font:500 13px/1 var(--cxn-font,inherit);white-space:nowrap;cursor:pointer}.cxn-words:hover{background:var(--cxn-soft)}.cxn-short{display:none}@media (max-width:1099px){.cxn-long{display:none}.cxn-short{display:inline}}" +
     ".cxn{width:min(460px,calc(100vw - 32px));max-height:min(620px,calc(100dvh - 48px));margin:auto;padding:0;border:0;border-radius:16px;background:var(--cxn-bg);color:var(--cxn-tx);font:400 14px/1.45 var(--cxn-font,inherit);box-shadow:0 24px 64px -16px rgba(15,18,30,.45);overflow:hidden}" +
     ".cxn[open]{display:flex;flex-direction:column}.cxn::backdrop{background:rgba(15,18,30,.38)}.cxn *{box-sizing:border-box}" +
     ".cxn-h{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 0 24px}.cxn-h h2{flex:1;margin:0;font-size:20px;line-height:1.3;color:var(--cxn-tx)}" +
@@ -31,9 +33,9 @@
     ".cxn-r button{flex:none;height:34px;padding:0 14px;border:0;border-radius:17px;background:var(--cxn-soft);color:var(--cxn-tx);font:500 13px/1 var(--cxn-font,inherit);cursor:pointer}.cxn-r button:hover{background:var(--cxn-line)}.cxn-r button.quiet{background:none;color:var(--cxn-mut)}.cxn-r button.quiet:hover{background:var(--cxn-soft);color:var(--cxn-tx)}.cxn-r button[disabled]{opacity:.6;cursor:default}" +
     ".cxn-src{display:inline-block;width:15px;height:15px;flex:none;margin:0 6px 0 0;object-fit:contain;vertical-align:-3px}" +
     ".cxn-e{margin:16px 12px;color:var(--cxn-mut)}.cxn-s{margin:0;padding:10px 24px;border-top:1px solid var(--cxn-line);font-size:13px}.cxn-s:empty{display:none}" +
-    ".cxn button:focus-visible,.cxn-q:focus-visible,.cxn-mini:focus-visible{outline:2px solid var(--cxn-tx);outline-offset:1px}" +
+    ".cxn button:focus-visible,.cxn-q:focus-visible,.cxn-mini:focus-visible,.cxn-words:focus-visible{outline:2px solid var(--cxn-tx);outline-offset:1px}" +
     "@media (pointer:coarse){.cxn-r button{height:44px;border-radius:22px}.cxn-x{width:44px;height:44px;margin:-9px -8px 0 0}}" +
-    "@media print{.cxn,.cxn-mini{display:none}}";
+    "@media print{.cxn,.cxn-mini,.cxn-words{display:none}}";
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 
   function FamilyAdd(t) {
@@ -72,6 +74,7 @@
 
     function button(kind) {
       if (!can()) return "";
+      if (kind === "mini" && t.words) return '<button type="button" class="cxn-words" data-cxn="open" aria-haspopup="dialog">' + PLUS + '<span class="cxn-long">Add a connection</span><span class="cxn-short">Connect</span></button>';
       if (kind === "mini") return '<button type="button" class="cxn-mini" data-cxn="open" aria-haspopup="dialog" aria-label="Add a connection" title="Add a connection">' + PLUS + "</button>";
       var lost = picks().map(conn).filter(function (c) { return c && !mine(c.id) && state(c) === "broken" && c.canConnect; });
       return lost.map(function (c) { return '<button type="button" class="cchip broken" data-cxn="connect" data-id="' + esc(c.id) + '">Reconnect ' + esc(name(c)) + "</button>"; }).join("") +
