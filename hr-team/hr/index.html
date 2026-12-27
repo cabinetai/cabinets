@@ -1028,7 +1028,11 @@ window.hrSample = function (t) {
   }
   function foot(i) {
     const o = i.o, key = i.key, f = first(i.who);
-    if (reader()) return `<footer class="foot">${i.k === "q" && o.answer ? `<p>${esc(o.answer)}</p>` : ""}<p class="note">Only the cabinet's owner answers here.</p></footer>`;
+    if (reader()) {
+      // An editor on Cabinet Cloud cannot save here, but can ask in the chat. Words the owner wrote are only replaced by the owner.
+      const may = !mayAsk() ? "" : i.k === "paper" ? btn("remind", key, "Draft a reminder") : i.k !== "q" ? "" : !o.answer ? btn("draft", key, "Ask for a draft", "send") : quoteState(o) === "gone" && !(o.hand && o.hand.answer) ? btn("redraft", key, "Ask for a new draft", "send") : "";
+      return `<footer class="foot">${i.k === "q" && o.answer ? `<p>${esc(o.answer)}</p>` : ""}<p class="note">Only the cabinet's owner answers here.</p>${may ? `<div class="acts">${may}</div>` : ""}</footer>`;
+    }
     if (i.k === "off") return S.dec === key
       ? `<footer class="foot"><p class="note">You are declining these dates</p>${area(key + ":no", noText(o), "Reply to " + f, 1200)}<div class="acts">${btn("decline", key, "Send and decline", "send", "pri", S.busy)}${btn("dec-back", key, "Back")}</div></footer>`
       : `<footer class="foot">${area(key + ":ok", okText(o), "Reply to " + f, 1200)}<div class="acts">${btn("approve", key, "Approve and tell " + f, "check", "pri", S.busy)}${btn("dec", key, "Decline")}</div></footer>`;
@@ -1140,7 +1144,7 @@ window.hrSample = function (t) {
     const o = offs().filter((x) => nk(x.name) === k && x.to >= today()).sort((a, b) => a.from.localeCompare(b.from)), papers = S.papers.filter((x) => nk(x.name) === k && !x.checked), mine = items().filter((i) => nk(i.who) === k && (i.state === "todo" || i.state === "chat"));
     const team = [...DIR.values()].filter((x) => x.manager && nk(x.manager) === k).sort((a, b) => a.name.localeCompare(b.name)), whoLink = (n) => DIR.has(nk(n)) ? `<button type="button" class="nm" data-act="who" data-id="${esc(nk(n))}">${esc(plain(n))}</button>` : esc(plain(n));
     const row = (a, b) => b || b === 0 ? `<div><dt>${a}</dt><dd>${b}</dd></div>` : "";
-    return `<button type="button" class="back" data-act="go" data-page="people">${ic("left")}Everyone</button><section class="card prof"><div class="mono ${color(p.name)}" aria-hidden="true">${av(p.name).replace(/<[^>]+>/g, "")}</div><div><h1>${esc(p.name)}</h1><p class="lead">${esc(p.role || "")}</p><dl class="rows">${row("Team", esc(p.team || ""))}${row("Manager", p.manager ? whoLink(p.manager) : "")}${row("Direct reports", team.map((x, i) => `<span class="nw">${whoLink(x.name)}${i < team.length - 1 ? "," : ""}</span>`).join(" "))}${row("Email", p.email ? `<span class="mailto">${esc(p.email)}</span>` : "")}${p.started ? row(p.started > today() ? "Starts" : "Started", mDayY(p.started)) : ""}${p.leaves ? row("Last day", mDayY(p.leaves)) : ""}${row("Away", o.map((x) => x.from <= today() ? "Until " + short(x.to) : range(x.from, x.to)).join("<br>"))}${p.left != null ? row("Vacation days left", p.left) : ""}${papers.map((x) => row(esc(x.what), (x.due < today() ? "Was due " : x.kind === "visa" ? "Until " : "Due ") + short(x.due))).join("")}</dl>${reader() ? "" : `<div class="acts" style="margin-top:20px">${btn("write-to", k, "Write to " + first(p.name), "pen")}</div>`}</div></section>
+    return `<button type="button" class="back" data-act="go" data-page="people">${ic("left")}Everyone</button><section class="card prof"><div class="mono ${color(p.name)}" aria-hidden="true">${av(p.name).replace(/<[^>]+>/g, "")}</div><div><h1>${esc(p.name)}</h1><p class="lead">${esc(p.role || "")}</p><dl class="rows">${row("Team", esc(p.team || ""))}${row("Manager", p.manager ? whoLink(p.manager) : "")}${row("Direct reports", team.map((x, i) => `<span class="nw">${whoLink(x.name)}${i < team.length - 1 ? "," : ""}</span>`).join(" "))}${row("Email", p.email ? `<span class="mailto">${esc(p.email)}</span>` : "")}${p.started ? row(p.started > today() ? "Starts" : "Started", mDayY(p.started)) : ""}${p.leaves ? row("Last day", mDayY(p.leaves)) : ""}${row("Away", o.map((x) => x.from <= today() ? "Until " + short(x.to) : range(x.from, x.to)).join("<br>"))}${p.left != null ? row("Vacation days left", p.left) : ""}${papers.map((x) => row(esc(x.what), (x.due < today() ? "Was due " : x.kind === "visa" ? "Until " : "Due ") + short(x.due))).join("")}</dl>${reader() && !mayAsk() ? "" : `<div class="acts" style="margin-top:20px">${btn("write-to", k, "Write to " + first(p.name), "pen")}</div>`}</div></section>
     ${mine.map((i) => `<section class="card pad"><h2>${esc(i.k === "q" || i.k === "gap" ? i.o.text : title(i))}</h2>${i.state === "todo" ? context(i, 1) + foot(i) : `<div class="msgs" style="background:none;padding:0">${answered(i)}</div>` + answeredFoot(i)}</section>`).join("")}${p.hire ? steps(p.hire) : ""}`;
   };
   function peoplePage() {
@@ -1308,12 +1312,16 @@ window.hrSample = function (t) {
   const IN_CHAT = "In the chat for your OK. Nothing is sent until you give it.";
   /** Saves that it goes to the chat, then asks there (never on the example), so a card never waits for something the desk
       does not know about. When the chat does not open, it is put back as it was, words and all. */
+  const turns = {};
   function deliver(i, question, route, body, exampleWords) {
     const next = after(i.key);
     return post(route, body).then((ok) => {
       if (!ok) { render(); return; }
       S.dec = ""; if (S.page === "today") S.sel = next; render();
+      // Taken back while the chat was still opening: what the chat says after that is about words nobody is sending.
+      const turn = turns[i.key] = (turns[i.key] || 0) + 1;
       return (demo() ? Promise.resolve("sent") : ask(question)).then((went) => {
+        if (turns[i.key] !== turn) return;
         if (!went) return back(i.key, route, i.o.id);
         [":a", ":ok", ":no"].forEach((x) => keep(i.key + x, null)); render();
         if (went === "sent") say(demo() ? exampleWords : IN_CHAT, () => takeBack(i.key));
@@ -1323,12 +1331,13 @@ window.hrSample = function (t) {
   /** Puts one back after the chat did not open, once any other save is done. When that fails too, it says so and offers it again. */
   function back(key, route, id) {
     if (S.busy) return saving.then(() => back(key, route, id));
+    if ((find(key) || {}).state !== "chat") return;
     return post(route, { id, action: "reopen" }).then((ok) => { if (S.page === "today") S.sel = key; render(); if (!ok) say("The chat did not open, and this still shows as in the chat. Nothing was sent. Undo puts it back.", () => back(key, route, id)); });
   }
   function takeBack(key) {
     const i = find(key); if (!i) return;
     const was = i.state === "chat", undo = i.k === "paper" ? ["renew", { id: i.o.id, undo: true }] : [i.k === "off" ? "request" : "question", { id: i.o.id, action: "reopen" }];
-    post(undo[0], undo[1]).then((ok) => { if (!ok) return; if (S.page === "today") S.sel = key; render(); say(was ? "Taken back. Decline the card in the chat if it is still there." : "Taken back."); });
+    post(undo[0], undo[1]).then((ok) => { if (!ok) return; turns[key] = (turns[key] || 0) + 1; if (S.page === "today") S.sel = key; render(); say(was ? "Taken back. Decline the card in the chat if it is still there." : "Taken back."); });
   }
   /** Lets the HR Partner write these answers again: the words a person put there quote what the handbook no longer says. */
   const fresh = (l) => l.reduce((p, q) => p.then((ok) => ok && (demo() || !(q.hand && q.hand.answer) ? true : post("question", { id: q.id, action: "redraft" }))), Promise.resolve(true)).then((ok) => { if (ok) l.forEach((q) => keep("q-" + q.id + ":a", null)); render(); return ok; });

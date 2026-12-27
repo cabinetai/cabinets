@@ -106,6 +106,16 @@ test("the team's own answer keeps its own quote until they ask for a new draft",
     assert.equal((await s.post("question", { id: "q-ann", action: "redraft" })).status, 200);
     saved(d.run(["save"], fresh));
     assert.equal(d.read().questions[0].answer, "Hi Ann. You get 12 days a year.");
+    // The handbook no longer answers it: the draft goes and the choices for a policy show. The team's own words stay.
+    const gap = question({ gap: true, choices: [{ label: "Same", title: "Days off", text: "Ask your manager." }] });
+    assert.equal((await s.post("answer", { id: "q-ann", text: "Hi Ann, ask me." })).status, 200);
+    saved(d.run(["save"], gap));
+    assert.equal(d.read().questions[0].answer, "Hi Ann, ask me.");
+    saved(d.run(["import"], { sections: [{ ...HANDBOOK.sections[0], text: "Ask People Operations." }] }));
+    assert.equal((await s.post("question", { id: "q-ann", action: "redraft" })).status, 200);
+    saved(d.run(["save"], gap));
+    const q = d.read().questions[0];
+    assert.deepEqual([q.answer, q.quote, q.gap, q.status, q.choices.length], [undefined, undefined, true, "new", 1]);
   } finally { s.close(); }
 });
 

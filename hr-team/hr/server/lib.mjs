@@ -337,6 +337,8 @@ function merge(cur, incoming) {
     if (theirs && g.answer != null && g.answer !== e.answer) kept.push(`${e.id}: kept the answer the person wrote`);
     for (const k of ["who", "team", "via", "asked", "text", "from"]) if (g[k] != null) e[k] = g[k];
     // An answer and its quote go together: a new quote under the person's own words would hide that they are out of date.
+    // A draft the handbook no longer answers becomes a gap: the old words go, or the page would keep showing them.
+    if (!theirs && g.gap && g.answer == null) { delete e.answer; delete e.quote; }
     if (!theirs && g.quote) e.quote = g.quote;
     if (!theirs && g.answer != null) e.answer = g.answer;
     if (g.gap != null) e.gap = g.gap;
