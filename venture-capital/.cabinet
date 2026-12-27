@@ -1,0 +1,44 @@
+schemaVersion: 1
+id: venture-capital-root
+name: Venture Capital
+kind: root
+version: 0.2.0
+description: See which companies are running low on cash, decide Monday's deals, catch the ones gone quiet and keep the LP letter ready.
+entry: index.md
+domain: Professional Services
+app: fund
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: decks, data room files and the fund admin's report can also be dropped into data-room/.
+connectors:
+  - anyOf: [gmail, outlook]
+    need: better-with
+    access: [read, send]
+    why: Reads intros, founder updates and LP mail. Sends only after you say yes in the chat.
+    usedBy: [agents/associate, agents/portfolio-analyst, jobs/morning-deal-flow, jobs/monthly-portfolio-read, jobs/quarterly-lp-letter]
+  - anyOf: [google-calendar, outlook-calendar]
+    need: better-with
+    access: [read]
+    why: Finds the Monday partner meeting and your board meetings. Read only.
+    usedBy: [agents/associate, agents/portfolio-analyst, jobs/morning-deal-flow, jobs/monthly-portfolio-read]
+  - anyOf: [google-drive, dropbox, onedrive]
+    need: better-with
+    access: [read]
+    why: Reads decks, data rooms, your LP list and the fund report. Read only.
+    usedBy: [agents/associate, agents/portfolio-analyst, jobs/morning-deal-flow, jobs/quarterly-lp-letter]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: What is on Monday's partner meeting, and what do we decide?
+    connector: google-calendar
+  - text: Which intros came in this week, and who sent them?
+    connector: gmail
+  - text: What is still missing from the data room for each deal in diligence?
+    connector: google-drive
+  - text: Which portfolio companies have not sent this month's update?
+    connector: gmail
+  - text: Which deals have gone quiet, and what should we write to them?
+    connector: gmail
+  - text: Which companies have under six months of cash?
+  - text: Bring in our LP list from a spreadsheet
+  - text: What news from our companies should go in the next LP letter?

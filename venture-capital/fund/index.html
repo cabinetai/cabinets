@@ -1,0 +1,78 @@
+<!doctype html>
+<!--
+  Venture Capital: the page the cabinet opens on, for a venture fund. Five pages: Today (the companies running low on cash,
+  the partner meeting, deals gone quiet, the fund's value, the LP letter, the next board), the partner meeting, Deals,
+  Portfolio and LPs.
+
+  Where the data comes from: fund/data/latest.json, written by the Associate and the Portfolio analyst through
+  node fund/fund.mjs and by the partners through fund/server/main.mjs. The page never sends anything: a mail goes out from
+  the chat, after an OK there.
+  fund.js draws the pages, fund.css is their look (dark glass over halo.webp, the same in light and dark mode), sample.js is
+  the made-up fund it shows first. family-b.js holds the strip, example or own, and Update now; it is copied from
+  .github/family (edit there). This page draws those parts in its own look and does not load family-b.css.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Venture Capital</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Lora:wght@400..700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="fund.css" />
+<script>
+// Cabinet's own fonts, when the frame can read them; Google's otherwise.
+(function () {
+  var P, pd; try { if (!window.parent || window.parent === window) return; P = window.parent; pd = P.document; void pd.documentElement; } catch (e) { return; }
+  var faces = [];
+  for (var i = 0; i < pd.styleSheets.length; i++) {
+    var sh = pd.styleSheets[i], rules; try { rules = sh.cssRules; } catch (e) { continue; }
+    var base = sh.href || P.location.href;
+    for (var j = 0; j < rules.length; j++) if (rules[j].type === 5 && /Inter Variable|Lora Variable/.test(rules[j].style.getPropertyValue('font-family'))) faces.push(rules[j].cssText.replace(/url\((['"]?)([^'")]+)\1\)/g, function (m, q, u) { return 'url("' + new URL(u, base).href + '")'; }));
+  }
+  if (faces.length) { var s = document.createElement('style'); s.textContent = faces.join('\n'); document.head.appendChild(s); }
+})();
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><path d="M16 19h6" /><path d="M16 2v4" /><path d="M19 16v6" /><path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5" /><path d="M3 10h18" /><path d="M8 2v4" /></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12" /><path d="m17 8-5-5-5 5" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.900a2 2 0 0 1-1.690-.900L9.600 3.900A2 2 0 0 0 7.930 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+  <symbol id="i-missing" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="3.6 3.470" /></symbol>
+</svg>
+<a class="skip" href="#page" id="skip">Skip to the page</a>
+<div class="bg" aria-hidden="true"></div>
+<div id="app" class="main">
+  <header class="g nav">
+    <button type="button" class="brand" data-act="go" data-page="today" id="brand">Venture Capital</button>
+    <nav aria-label="Pages"><i id="ind" aria-hidden="true"></i><span id="pages"></span></nav>
+    <div class="nr">
+      <button type="button" class="con" id="con" data-act="src" aria-label="What this page reads" hidden></button>
+      <div class="runbox" id="runbox" data-cabinet-pdf="skip"></div>
+      <button type="button" class="b s ic" data-act="find" aria-label="Find a company" title="Find a company"><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg></button>
+      <button type="button" class="b s ic" data-w data-act="ask" aria-label="Ask your agents" title="Ask your agents"><svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg></button>
+    </div>
+  </header>
+  <section class="strip" id="strip" aria-label="What is connected" hidden><div class="st-main" id="st-main"></div></section>
+  <p class="runline" id="runline" role="status" aria-live="polite" hidden></p>
+  <div class="runline bad" id="read-problem" role="status" hidden><span id="read-problem-text"></span> <button type="button" class="btn" data-act="retry-data">Try again</button></div>
+  <section class="g reading" id="reading" aria-live="polite" hidden></section>
+  <main id="page" tabindex="-1"></main>
+  <footer class="foot" id="foot"></footer>
+</div>
+<dialog id="sheet" aria-label="Details"><div id="sheet-body"></div><p class="sr" id="live-d" role="status"></p></dialog>
+<p class="sr" id="live" role="status"></p>
+<div class="toast" id="toast" hidden></div>
+<script src="family-b.js"></script>
+<script src="sample.js"></script>
+<script src="fund.js"></script>
+</body>
+</html>
