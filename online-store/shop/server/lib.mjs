@@ -333,7 +333,7 @@ function profit(l, day = today()) {
     // Money the export says went back comes off the sales, unless the person recorded that refund under Returns.
     const kept = o.refunded && !o.items.some((i) => refunded[o.id + "|" + keyOf(i)]) ? o.total / (o.total + o.refunded) : 1;
     const f = feeOf(l, o.channel), fee = o.fee != null ? o.fee : (sub + (o.shipping || 0)) * f.pct / 100 + f.fixed;
-    const sh = shops[o.channel] || (shops[o.channel] = { shop: o.channel, orders: 0, sales: 0, fees: 0, feesFromExport: 0, feesEstimated: 0, left: 0, noCost: [] });
+    const sh = shops[o.channel] || (shops[o.channel] = { shop: o.channel, orders: 0, sales: 0, fees: 0, feesFromExport: 0, feesEstimated: 0, left: 0, counted: 0, noCost: [] });
     sh.orders++; if (o.fee != null) sh.feesFromExport++; else sh.feesEstimated++;
     for (const it of o.items) {
       if (it.out === "digital" && /gift card/i.test(it.name)) continue; // money held for a later order, not a sale of an item
@@ -342,7 +342,7 @@ function profit(l, day = today()) {
       x.refunded += back; if (qty <= 0) continue;
       const sales = it.price * qty * kept, share = fee * (it.price * qty) / sub;
       x.qty += qty; x.sales += sales; x.fees += share; sh.sales += sales; sh.fees += share;
-      if (x.cost != null) sh.left += sales - share - x.cost * qty; else if (!sh.noCost.includes(k)) sh.noCost.push(k);
+      if (x.cost != null) { sh.left += sales - share - x.cost * qty; sh.counted++; } else if (!sh.noCost.includes(k)) sh.noCost.push(k);
     }
   }
   const list = Object.values(items).filter((x) => x.qty > 0).map((x) => {
@@ -679,7 +679,7 @@ export function cli(argv) {
     if (cmd === "profit") {
       const p = l.profit; if (!p.items.length) return console.log("No sales in the last 30 days.");
       console.log(`${p.from} to ${p.to}, after fees and costs. Shipping the buyer paid is taken as spent on the label.`);
-      p.shops.forEach((s) => console.log(`  ${s.shop}: ${n_(s.orders, "order", "orders")}, ${cur(s.sales, p.currency)} sales, ${cur(s.fees, p.currency)} fees (${s.feesFromExport} from the payouts export, ${s.feesEstimated} estimated), ${cur(s.left, p.currency)} profit` + (s.noCost.length ? `, not counting ${n_(s.noCost.length, "item", "items")} with no cost` : "") + "."));
+      p.shops.forEach((s) => console.log(`  ${s.shop}: ${n_(s.orders, "order", "orders")}, ${cur(s.sales, p.currency)} sales, ${cur(s.fees, p.currency)} fees (${s.feesFromExport} from the payouts export, ${s.feesEstimated} estimated), ` + (s.counted ? `${cur(s.left, p.currency)} profit` : "no cost entered yet, so no profit to show") + (s.counted && s.noCost.length ? `, not counting ${n_(s.noCost.length, "item", "items")} with no cost` : "") + "."));
       p.items.forEach((x) => console.log(`  ${x.name}: ${x.qty} sold at ${cur(x.price, p.currency)}, ` + (x.left == null ? "no cost entered, so not counted in the profit." : `${cur(x.each, p.currency)} profit each, ${cur(x.left, p.currency)} in all.`)));
       if (p.missing.length) console.log(`No cost yet: ${p.missing.map((m) => m.name).join(", ")}.`);
       return;
