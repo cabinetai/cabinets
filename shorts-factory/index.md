@@ -2,12 +2,12 @@
 title: Shorts Factory
 created: '2026-11-03T00:00:00Z'
 modified: '2026-11-03T00:00:00Z'
-tags: [shorts, video, marketing, social, tiktok, reels, youtube]
+tags: [shorts, video, creator, marketing, social, tiktok, reels, youtube]
 order: 1
 ---
 # Shorts Factory
 
-Short vertical videos that market your business, made from what your cabinet already knows.
+Short vertical videos for your channel or your business, made from what your cabinet already knows.
 No editing skills needed: pick an idea, and the script, the captions and the finished video
 are made for you, ready for TikTok, Instagram Reels and YouTube Shorts.
 

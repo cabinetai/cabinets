@@ -44,18 +44,24 @@ prompt: |-
        are rooms: skip them. Never use `gws calendar +agenda` here: it gives no guests.
      - "connected by its secret address": read the same days through the Google Calendar
        skill, at most 62 days per ask. Its events carry `guests` (`name`, `email`,
-       `response`); the person's own address is the calendar's `label`.
+       `response`); the person's own address is the calendar's `label`. Ask with dates
+       (`from=2026-09-25`, midnight in the calendar's zone): a "+" in the address reads
+       as a space. Its events have no `id`: use `<startsAt>|<title>` as their id.
      Leave out cancelled events and events the person declined.
   3. This run only reads. Never create, move, shorten, cancel or answer an event.
   4. If you could not read the calendar, write no page. In `calendar-brief/data/latest.json`
      set only `status` to one plain sentence and `checkedAt` to now, keeping everything else
      (if the file does not exist, write {"generatedAt": null, "checkedAt": "<now>",
      "status": "<sentence>", "events": [], "clients": []}), then stop:
-     - not connected (no Connections line says it is, or gws exits with code 2,
-       `error[auth]`): "Google Calendar isn't connected yet."
+     - not connected (no Connections line says it is, gws exits with code 2,
+       `error[auth]`, or the skill answers `not-connected`): "Google Calendar isn't
+       connected yet."
      - gws exits with code 1 and its answer has `401` or `UNAUTHENTICATED`: "Google
        Calendar needs you to sign in again." Also add
        `NEEDS_CONNECTION: google-calendar | Google needs a new sign-in` in your cabinet block.
+     - the skill answers `signed-out`, `calendar-address-refused` or `key-missing`:
+       "Google Calendar needs you to connect it again." Also add
+       `NEEDS_CONNECTION: google-calendar | Connect Google Calendar again` in your cabinet block.
      - `403`, `insufficientPermissions` or `ACCESS_TOKEN_SCOPE_INSUFFICIENT`: "Cabinet isn't
        allowed to read your calendar."
      - `429` or a code of 500 or more: try once more after a few seconds; then, or on

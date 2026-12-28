@@ -81,12 +81,26 @@
   .empty { color: var(--muted); font-size: 14px; }
   .empty code { font-size: 13px; }
   .scroll { overflow-x: auto; }
+  /* One press narrows the table to one urgency; All puts every row back. */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .chip {
+    font: inherit; font-size: 13px; font-weight: 600; padding: 4px 13px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
   .picker { margin-top: 18px; font-size: 14px; color: var(--muted); }
   .picker select {
     font: inherit; color: var(--ink); background: var(--card); max-width: 100%;
     border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; margin-left: 6px;
   }
   .picker .next { display: block; margin-top: 7px; color: var(--faint); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own note says nothing. */
+  :root { --cabinet-film-bg: color-mix(in srgb, var(--line) 45%, var(--parchment)); --cabinet-film-window: var(--parchment);
+    --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--muted); --cabinet-film-line: var(--line);
+    --cabinet-film-accent: var(--accent); --cabinet-film-font: Geist, "Geist Fallback", system-ui, sans-serif; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
+  html.cabinet-film-on .seeded { display: none !important; }
   .seeded {
     margin: 0 0 14px; padding: 9px 12px; border-radius: 8px;
     background: var(--parchment); border: none; color: var(--muted); font-size: 13.5px;
@@ -185,12 +199,26 @@
       html += '<div class="card empty">Nothing to show for this day.</div>';
       root.innerHTML = html;
       bind(files);
+      paintFilm(files);
       return;
     }
 
     var urlCol = data.cols.findIndex(function (c) { return c.toLowerCase() === 'url'; });
+    var filterCol = data.cols.findIndex(function (c) { return c.toLowerCase() === 'urgency'; });
+    function filterKey(r) { return filterCol > -1 ? String(r[filterCol] || '').toLowerCase() : ''; }
+    var seen = [], chips = '';
+    data.rows.forEach(function (r) {
+      var k = filterKey(r);
+      if (!k || seen.indexOf(k) > -1) return;
+      seen.push(k);
+      chips += '<button type="button" class="chip" data-f="' + esc(k) + '" aria-pressed="false">' +
+               esc(r[filterCol]) + '</button>';
+    });
+    /* A filter over one value filters nothing, so the chips show from two values up. */
+    chips = seen.length > 1 ? '<div class="chips"><button type="button" class="chip" data-f="" ' +
+            'aria-pressed="true">All</button>' + chips + '</div>' : '';
 
-    var t = '<div class="card scroll"><table><thead><tr>';
+    var t = chips + '<div class="card scroll"><table><thead><tr>';
     data.cols.forEach(function (c) {
       if (c.toLowerCase() === 'url') return;
       t += '<th>' + esc(c) + '</th>';
@@ -198,7 +226,7 @@
     t += '</tr></thead><tbody>';
     data.rows.forEach(function (r) {
       var url = urlCol > -1 ? r[urlCol] : '';
-      t += '<tr>';
+      t += '<tr data-f="' + esc(filterKey(r)) + '">';
       r.forEach(function (cell, i) {
         var head = (data.cols[i] || '').toLowerCase();
         if (head === 'url') {
@@ -221,6 +249,35 @@
 
     root.innerHTML = html + t;
     bind(files);
+    paintFilm(files);
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up digest is the only summary, Cabinet plays it as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet), and its end offers Cabinet's own connect flow.
+     Its shots press the urgency chips, which only hide rows. The first real summary stops it. */
+  function paintFilm(files) {
+    var film = window.cabinet && window.cabinet.film;
+    if (!film) return;
+    var onlyExample = files.length > 0 && files.every(function (f) { return f.indexOf('EXAMPLE-') === 0; });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      connector: 'confluence',
+      shots: [
+        { rest: 600, find: '#root .chip[data-f="high"]' },
+        { rest: 900, find: '#root .chip[data-f="medium"]' },
+        { rest: 900, find: '#root .chip[data-f=""]' }
+      ],
+      onReplay: function () { filterRows(''); },
+      words: {
+        title: 'This is how your wiki digest looks in Cabinet',
+        made: 'A made-up team wiki',
+        endTitle: 'Now, your own digest',
+        line: 'Connect Confluence and every morning you see what changed in your wiki, and what needs you.',
+        button: 'Connect Confluence'
+      }
+    });
   }
 
   /* ---- the folder of summaries ------------------------------------------------------ */
@@ -269,6 +326,19 @@
   function bind(files) {
     var sel = document.getElementById('pick');
     if (sel) sel.addEventListener('change', function () { show(sel.value, files); });
+    Array.prototype.forEach.call(root.querySelectorAll('.chip'), function (b) {
+      b.addEventListener('click', function () { filterRows(b.getAttribute('data-f')); });
+    });
+  }
+
+  /* Shows the rows of one urgency ('' shows them all). It only hides rows: nothing is saved. */
+  function filterRows(f) {
+    Array.prototype.forEach.call(root.querySelectorAll('.chip'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-f') === f ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('tbody tr'), function (tr) {
+      tr.hidden = !!f && tr.getAttribute('data-f') !== f;
+    });
   }
 
   function show(name, files) {

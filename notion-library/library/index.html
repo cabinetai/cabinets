@@ -67,6 +67,9 @@
   }
   .i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. */
+  :root { --cabinet-film-bg: var(--tint); --cabinet-film-window: var(--paper); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--ink-3);
+    --cabinet-film-line: var(--rule); --cabinet-film-accent: var(--ink); --cabinet-film-font: var(--sans); }
 
   /* ── Top bar ─────────────────────────────────────────────────────────── */
   .top { border-bottom: 1px solid var(--rule); background: var(--paper); }
@@ -801,13 +804,13 @@
   }
 
   function connect() {
-    if (S.connecting || S.mode !== "v2") return;
+    if (S.connecting || S.mode !== "v2") return Promise.resolve();
     S.connecting = true;
     S.connectError = null;
     S.connectClosed = false;
     hideToast();
     render();
-    cab.connectors.connect(CONNECTOR).then(function (outcome) {
+    return cab.connectors.connect(CONNECTOR).then(function (outcome) {
       S.connecting = false;
       if (outcome === "connected") {
         return cab.connectors.list().then(function (list) {
@@ -977,6 +980,57 @@
     renderIdeas();
     renderContents(view);
     renderFoot();
+    paintFilm();
+  }
+
+  // ── The example film ──────────────────────────────────────────────────────
+  // Cabinet plays the made-up company before Notion is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): an area opens its pages, then a second one, then the press to connect Notion.
+
+  function areaButton(id) {
+    var found = null;
+    Array.prototype.forEach.call(document.querySelectorAll("#legend button"), function (b) {
+      var name = b.querySelector(".name");
+      if (!found && name && name.textContent === id) found = b;
+    });
+    return found;
+  }
+  function areaFilter(id) {
+    var found = null;
+    Array.prototype.forEach.call(document.querySelectorAll("#filters .filter"), function (b) {
+      if (!found && b.textContent.indexOf(id) === 0) found = b;
+    });
+    return found;
+  }
+  var FILM = {
+    frame: "#main",
+    connector: CONNECTOR,
+    press: function () { return connect(); },
+    shots: [
+      { rest: 900, find: function () { return areaButton("Procedures"); } },
+      { rest: 1700, find: function () { return areaFilter("Clients"); } }
+    ],
+    onReplay: function () { S.area = "All"; S.showAll = false; renderContents(shown()); },
+    words: {
+      title: "This is how your company knowledge looks in Cabinet",
+      made: "A made-up company",
+      endTitle: "Now, your own company knowledge",
+      line: "Connect Notion and this page shows your own procedures, clients and policies, and what may be out of date. It only reads, and never changes a page.",
+      button: "Connect Notion",
+      connected: "Notion is connected. Your first overview starts now.",
+      askOwner: "Ask the person who owns this cabinet to connect Notion."
+    }
+  };
+
+  /** The example plays while it is the page and Notion is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var view = shown();
+    var st = state();
+    var on = S.mode === "v2" && !!view && view.example && st !== "loading" && st !== "connected" && !running();
+    if (on) film.play(FILM);
+    else film.stop();
   }
 
   function renderState() {

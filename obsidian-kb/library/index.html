@@ -67,6 +67,19 @@
     box-shadow: 0 1px 2px rgba(59,47,47,.05), 0 10px 28px -14px rgba(59,47,47,.14);
   }
   .page-card:hover { box-shadow: 0 2px 4px rgba(59,47,47,.08), 0 14px 32px -12px rgba(59,47,47,.22); }
+  /* Above the grid: a field that narrows the cards by title, and the two orders. */
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .tools input {
+    flex: 1; min-width: 160px; padding: 7px 12px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--card); color: var(--ink); font: inherit;
+  }
+  .tools input::placeholder { color: var(--faint); }
+  .tools input:focus { outline: none; border-color: var(--blue); }
+  .chip {
+    font: inherit; font-size: 13px; font-weight: 600; padding: 4px 13px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
   .page-title { font-weight: 600; font-size: 15px; }
   .page-meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
   .panel {
@@ -89,6 +102,13 @@
   .panel button:disabled { opacity: 0.45; cursor: default; }
   .panel .status { font-size: 13px; color: var(--muted); }
   .panel .status.err { color: var(--terracotta); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end names the import step, so the page's own note says nothing. */
+  :root { --cabinet-film-bg: color-mix(in srgb, var(--line) 45%, var(--parchment)); --cabinet-film-window: var(--parchment);
+    --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--muted); --cabinet-film-line: var(--line);
+    --cabinet-film-accent: var(--ink); --cabinet-film-font: Geist, "Geist Fallback", system-ui, sans-serif; }
+  html.cabinet-film-on .seeded { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
 </style>
 </head>
 <body>
@@ -216,17 +236,34 @@
       ? '<p class="seeded">These pages are made up examples. Import your Obsidian vault and ' +
         'the library rebuilds itself from your real notes.</p>'
       : '';
+    /* With one page there is nothing to find or to order, so the tools show from two up. */
+    var tools = pages.length > 1
+      ? '<div class="tools"><input id="find" type="search" placeholder="Find a page…" />' +
+        '<button type="button" class="chip" data-sort="updated" aria-pressed="true">Newest</button>' +
+        '<button type="button" class="chip" data-sort="title" aria-pressed="false">A to Z</button></div>'
+      : '';
+    return banner + tools + '<div id="cards">' + gridHtml(pages) + '</div>';
+  }
+
+  /* What the tools hold. Both only change which cards show and in what order. */
+  var library = [], sortBy = 'updated', query = '';
+
+  function gridHtml(pages) {
+    var shown = pages.filter(function (p) {
+      return !query || String(p.meta.title || p.name).toLowerCase().indexOf(query) > -1;
+    });
+    if (!shown.length) return '<div class="card empty">No pages match.</div>';
     /* Seeded examples always sink to the bottom; among the rest, most recently updated
-       first, then title, so the grid has a stable, predictable order run to run. */
-    var sorted = pages.slice().sort(function (a, b) {
+       first, then title (or title alone for A to Z), so the grid has a stable order. */
+    var sorted = shown.sort(function (a, b) {
       var aSeed = a.name.indexOf('EXAMPLE-') === 0, bSeed = b.name.indexOf('EXAMPLE-') === 0;
       if (aSeed !== bSeed) return aSeed ? 1 : -1;
       var au = a.meta.updated || '', bu = b.meta.updated || '';
-      if (au !== bu) return au < bu ? 1 : -1;
-      var at = a.meta.title || '', bt = b.meta.title || '';
+      if (sortBy === 'updated' && au !== bu) return au < bu ? 1 : -1;
+      var at = String(a.meta.title || a.name).toLowerCase(), bt = String(b.meta.title || b.name).toLowerCase();
       return at < bt ? -1 : at > bt ? 1 : 0;
     });
-    return banner + '<div class="grid">' + sorted.map(function (p) {
+    return '<div class="grid">' + sorted.map(function (p) {
       var url = '../' + DIR + '/' + encodeURIComponent(p.name);
       var title = p.meta.title || p.name;
       var sources = p.meta.sources || '?';
@@ -236,6 +273,36 @@
              '<div class="page-title">' + esc(title) + '</div>' +
              '<div class="page-meta">' + esc(line) + '</div></a>';
     }).join('') + '</div>';
+  }
+
+  /* The cards alone are redrawn, so the field keeps its text and its caret. */
+  function drawCards() {
+    var box = document.getElementById('cards');
+    if (box) box.innerHTML = gridHtml(library);
+    Array.prototype.forEach.call(root.querySelectorAll('.chip'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-sort') === sortBy ? 'true' : 'false');
+    });
+  }
+
+  /* root.innerHTML is rewritten on every load, so the page starts from its first state. */
+  function showLibrary(nextHtml, pages) {
+    library = pages; sortBy = 'updated'; query = '';
+    root.innerHTML = nextHtml + renderCards(pages);
+    var find = document.getElementById('find');
+    if (find) find.addEventListener('input', function () {
+      query = find.value.trim().toLowerCase();
+      drawCards();
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('.chip'), function (b) {
+      b.addEventListener('click', function () { sortBy = b.getAttribute('data-sort'); drawCards(); });
+    });
+  }
+
+  function resetLibrary() {
+    var find = document.getElementById('find');
+    if (find) find.value = '';
+    sortBy = 'updated'; query = '';
+    drawCards();
   }
 
   /* ---- when the routine next runs ---------------------------------------------------
@@ -339,7 +406,8 @@
         var nextHtml = next ? '<div class="picker"><span class="next">' + esc(next) +
           '</span></div>' : '';
         if (!names.length) {
-          root.innerHTML = nextHtml + renderCards([]);
+          showLibrary(nextHtml, []);
+          paintFilm([]);
           return;
         }
         /* Every page's frontmatter is a few bytes; fetching all of them in parallel keeps
@@ -350,13 +418,40 @@
             .then(function (text) { return { name: name, meta: parseMeta(text) }; })
             .catch(function () { return { name: name, meta: {} }; });
         })).then(function (pages) {
-          root.innerHTML = nextHtml + renderCards(pages);
+          showLibrary(nextHtml, pages);
+          paintFilm(pages);
         });
       })
       .catch(function (err) {
         root.innerHTML = '<div class="card empty">Could not list <code>' + DIR + '/</code> (' +
           esc(err.message) + '). Reload in a moment.</div>';
       });
+  }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up pages are the only ones, Cabinet plays them as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet). Obsidian is not a Cabinet connector, so
+     its end names the import step and offers no press. Its shots order the cards and type in
+     the find field; neither opens a page or asks anything. The first real page stops it. */
+  function paintFilm(pages) {
+    var film = window.cabinet && window.cabinet.film;
+    if (!film) return;
+    var onlyExample = pages.length > 0 && pages.every(function (p) { return p.name.indexOf('EXAMPLE-') === 0; });
+    if (!onlyExample) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      shots: [
+        { rest: 600, find: '#root .chip[data-sort="title"]' },
+        { rest: 800, find: '#find', type: 'thursday' }
+      ],
+      onReplay: resetLibrary,
+      words: {
+        title: 'This is how your library looks in Cabinet',
+        made: 'Made-up notes',
+        endTitle: 'Now, your own library',
+        line: 'Import your Obsidian vault and the library rebuilds itself from your real notes.'
+      }
+    });
   }
 
   load();

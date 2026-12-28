@@ -150,8 +150,8 @@
   }
   .sheet { border-left: 1px solid var(--hair); padding: 0 var(--gutter); min-width: 0; }
   .sheet-head { display: flex; align-items: baseline; gap: 10px; border-top: 2px solid var(--ink); padding: 8px 0 9px; border-bottom: 1px solid var(--ink); }
-  .sheet-head .ico { width: 18px; height: 18px; color: var(--ink); flex: none; align-self: center; }
-  .sheet-head .ico img { width: 18px; height: 18px; display: block; border-radius: 3px; }
+  .sheet-head .ico { width: 26px; height: 26px; color: var(--ink); flex: none; align-self: center; }
+  .sheet-head .ico img { width: 26px; height: 26px; display: block; border-radius: 5px; object-fit: contain; }
   .sheet-head h2 { font-weight: 600; font-size: 27px; line-height: 1.05; margin: 0; flex: 1; letter-spacing: -.01em; }
   .clear { font-style: italic; font-size: 15px; white-space: nowrap; color: var(--clear); }
   .items { list-style: none; margin: 0; padding: 0; }
@@ -177,7 +177,7 @@
   .apps li { border-bottom: 1px solid var(--hair); display: flex; align-items: center; gap: 10px; min-height: 52px; }
   .apps label { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; align-self: stretch; padding: 0 2px; cursor: pointer; }
   .apps input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--ink); cursor: pointer; }
-  .apps img, .apps .ph { width: 22px; height: 22px; border-radius: 4px; flex: none; }
+  .apps img, .apps .ph { width: 26px; height: 26px; border-radius: 5px; flex: none; object-fit: contain; }
   .apps .ph { display: grid; place-items: center; border: 1px solid var(--ink-3); font: 600 12px var(--small); color: var(--ink-2); }
   .apps .nm { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .apps .st { font-family: var(--small); font-size: 12.5px; color: var(--warn); white-space: nowrap; }
@@ -193,10 +193,24 @@
   .pick-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--ink); }
   .pick-foot .count { margin-right: auto; color: var(--ink-2); font-style: italic; }
 
+  /* The example film's moment of reading: the picked apps light up one after the other. */
+  .digest { margin-top: 34px; }
+  .digest ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 34px; }
+  .digest li { display: flex; align-items: center; gap: 12px; font-weight: 500; opacity: .25; animation: digest-read .3s ease-out forwards; }
+  .digest img, .digest .ph { width: 28px; height: 28px; border-radius: 5px; flex: none; }
+  .digest .ph { display: grid; place-items: center; border: 1px solid var(--ink-3); font: 600 13px var(--small); color: var(--ink-2); }
+  @keyframes digest-read { from { opacity: .25; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
   .empty { margin-top: 26px; padding: 24px 0; border-block: 1px solid var(--hair); font-size: 18px; font-style: italic; color: var(--ink-2); }
 
   .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; background: var(--ink); color: var(--paper); padding: 11px 18px; border-radius: 10px; font: 600 14px var(--small); transition: opacity .2s ease, transform .2s ease; z-index: 50; max-width: calc(100% - 40px); text-align: center; pointer-events: none; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own sample note steps aside. */
+  :root { --cabinet-film-bg: var(--paper-2); --cabinet-film-window: var(--paper); --cabinet-film-text: var(--ink); --cabinet-film-meta: var(--ink-3);
+    --cabinet-film-line: var(--hair); --cabinet-film-accent: var(--ink); --cabinet-film-accent-text: var(--paper); --cabinet-film-font: var(--small); }
+  html.cabinet-film-on .note:has(.tag) { display: none !important; }
+  html.cabinet-film-on .wrap { padding: 18px clamp(16px, 3.4vw, 40px) 40px; }
 
   @media (max-width: 760px) {
     .ears { grid-template-columns: 1fr; gap: 0; }
@@ -215,6 +229,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .act.spin svg { animation: none; }
+    .digest li { animation: none; opacity: 1; }
     .toast { transition: none; }
   }
 </style>
@@ -412,7 +427,7 @@
 
   function drawMast() {
     var now = new Date(), name = state.name, d = stamp(name), data = state.data;
-    var me = myName(), picking = showPicker();
+    var me = myName(), picking = showPicker() || !!scene;
     var ago = morningsAgo(name), today = ago === null || ago === 0;
     var eyebrow = dayWords(today ? morningStart(now) : d) + ".";
     // Opened on its own because this morning is not written yet: say so, and when it comes.
@@ -427,6 +442,7 @@
     else $("headline").textContent = meta.headline ? meta.headline.replace(/\s*This page is a made-up example\.?$/i, "") : (data ? "Here is what came in." : $("headline").textContent);
     $("when").innerHTML = data && !picking ? whenWords(meta, d).map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("") : "";
     drawNav();
+    paintFilm();
   }
 
   /* The dateline: which edition, when it was written, how many sources, when the next one comes. */
@@ -438,6 +454,7 @@
     if (g) bits.push("Written at " + two(+g[1]) + ":" + g[2]);
     else if (d) bits.push("Written at " + two(d.getHours()) + ":" + two(d.getMinutes()));
     var srcs = (state.data.sections || []).filter(function (s) { return !/^checked$/i.test(s.title); }).length;
+    if (isExample(state.name) && sceneShown && sceneShown.length) srcs = sceneShown.length;
     if (srcs) bits.push(srcs + (srcs === 1 ? " app" : " apps"));
     var next = nextRunWords();
     if (next) bits.push(next);
@@ -445,7 +462,7 @@
   }
 
   function drawNav() {
-    var n = state.files.length, picking = showPicker();
+    var n = state.files.length, picking = showPicker() || !!scene;
     $("daynav").hidden = n < 2 || picking;
     $("older").disabled = state.at >= n - 1;
     $("newer").disabled = state.at <= 0;
@@ -467,6 +484,7 @@
 
   function drawBody() {
     var data = state.data, html = "";
+    if (scene) { root.innerHTML = scene === "pick" ? scenePicker() : sceneDigest(); wireScene(); return; }
     if (showPicker()) { root.innerHTML = picker(); wirePicker(); return; }
     if (!data) return;
     var meta = data.meta;
@@ -487,13 +505,19 @@
     }
 
     var sources = data.sections.filter(function (s) { return !/^checked$/i.test(s.title) && s.items.length; });
+    // After the example's own picking, the made-up morning holds the apps picked there.
+    if (isExample(state.name) && sceneShown) {
+      var kept = sources.filter(function (s) { return sceneShown.indexOf(s.title) >= 0; });
+      if (kept.length) sources = kept;
+    }
     if (sources.length) {
       html += '<div class="cols"><div class="grid">' + sources.map(sheet).join("") + "</div></div>";
     } else {
       html += '<div class="empty">This report has no sections yet. The file may still be being written. Look again in a moment.</div>';
     }
 
-    html += looked(data.sections.filter(function (s) { return /^checked$/i.test(s.title); })[0]);
+    // The made-up list of what was read names apps the example's own picking may have left out.
+    html += looked(isExample(state.name) && sceneShown ? null : data.sections.filter(function (s) { return /^checked$/i.test(s.title); })[0]);
     root.innerHTML = html;
     var fr = $("first-run");
     if (fr) fr.addEventListener("click", runAgain);
@@ -556,8 +580,10 @@
   function others() { return state.connectors.filter(function (c) { return readable(c) && c.state === "not-added" && c.canConnect && !picked(c.id); }); }
   function canPick() { return V2 && storeOk() && state.role === "owner" && (typeof cab.canWrite !== "function" || cab.canWrite()); }
   /* The picker shows the first time (nothing picked yet) and whenever asked for. */
-  function showPicker() { return canPick() && (state.picking || !state.picks); }
+  function showPicker() { return canPick() && (state.picking || (!state.picks && !filmFirst())); }
   function pickHeadline() {
+    if (scene === "digest") return "Reading your apps\u2026";
+    if (scene) return "Pick the apps for your mornings.";
     if (state.picks) return "Your morning apps.";
     if (!state.connectorsLoaded) return "Looking at your apps…";
     return mine().length ? "Pick the apps for your mornings." : "Connect an app to start your mornings.";
@@ -696,7 +722,7 @@
     if (state.running) return;
     state.pinned = false;
     state.running = true; drawNav();
-    cab.jobs.run(JOB).then(function () { toast("Reading your apps. This takes a minute or two."); })
+    return cab.jobs.run(JOB).then(function () { toast("Reading your apps. This takes a minute or two."); })
       .catch(function (e) { state.running = false; drawNav(); toast((e && e.message) || "That could not start. Try again in a moment."); });
   }
   /* Cabinet's own connect sheet, opened from a row. An app connected from this page is wanted on it. */
@@ -785,7 +811,11 @@
       state.name = name; state.data = parse(text);
       drawMast(); drawBody();
     }).catch(function (e) {
-      state.name = name; state.data = null; drawMast();
+      state.name = name; state.data = null;
+      // The example cannot play, so the first visit goes on to the picker it was holding back.
+      if (isExample(name)) filmPast = true;
+      drawMast();
+      if (isExample(name) && showPicker()) { drawBody(); return; }
       $("headline").textContent = "This morning could not be read.";
       root.innerHTML = '<div class="empty">Could not read <b>' + esc(name) + "</b>. It may still be being written. Look again in a moment.</div>";
     });
@@ -795,6 +825,7 @@
     return listNames().then(function (names) {
       var current = state.files[state.at];
       state.files = sortFiles(names);
+      filmListed = true;
       if (!state.files.length) {
         state.data = null; drawMast();
         if (showPicker()) { drawBody(); return; }
@@ -814,10 +845,127 @@
       }
       return show(keep);
     }).catch(function (e) {
+      filmListed = true;
       $("headline").textContent = "The reports folder could not be read.";
       root.innerHTML = '<div class="empty">Could not list the reports folder (' + esc(e && e.message) + "). Look again in a moment.</div>";
     });
   }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up morning (docs/apps/EXAMPLE_FILM.md in Cabinet) while no real
+  // morning is written yet. On the first visit it plays before the picker, and its end press
+  // opens the picker, whose save writes the first morning. With apps picked, it writes it.
+
+  var filmListed = false;   // the reports folder has been read once
+  var filmPast = false;     // the person went on from the film to the picker
+  // The film starts where a person does: it picks apps, Cabinet reads them for a moment,
+  // and the made-up morning shows. These steps are the film's own and keep nothing.
+  var scene = null;         // "pick" | "digest" while the film is before the morning
+  var sceneAsked = false;   // the film has been started once
+  var sceneTicks = {};      // the apps ticked in the film
+  var sceneShown = null;    // the sections of the made-up morning those apps give
+  var sceneTimer = 0;
+  var DIGEST_MS = 800;
+  /* The made-up apps: id, name, and the section of the made-up morning each one writes. */
+  var SCENE_APPS = [
+    ["google-calendar", "Google Calendar", "Calendar"], ["gmail", "Gmail", "Mail"], ["stripe", "Stripe", "Money"],
+    ["slack", "Slack", "Slack"], ["notion", "Notion", ""], ["github", "GitHub", ""]
+  ];
+  function sceneApps() {
+    return SCENE_APPS.map(function (a) { var c = byId(a[0]); return { id: a[0], name: a[1], logo: c ? c.logo : null, section: a[2] }; });
+  }
+  function sceneCount() { return SCENE_APPS.filter(function (a) { return sceneTicks[a[0]]; }).length; }
+  function sceneBox(id) { return function () { return root.querySelector('[data-scene-pick="' + id + '"]'); }; }
+  function scenePicker() {
+    var n = sceneCount();
+    return '<section class="pick" aria-label="Your morning apps">' +
+      '<p class="deck">One short section for each app, every morning at ' + morningClock() + ". I only read.</p>" +
+      '<h2 class="kicker">Connected</h2><ul class="apps">' + sceneApps().map(function (c) {
+        return '<li><label><input type="checkbox" data-scene-pick="' + esc(c.id) + '"' + (sceneTicks[c.id] ? " checked" : "") + ">" + logoOf(c) +
+          '<span class="nm">' + esc(c.name) + "</span></label></li>";
+      }).join("") + "</ul>" +
+      '<div class="pick-foot"><span class="count" id="pick-count">' + countWords(n) + "</span>" +
+      '<button type="button" class="solid" id="scene-save"' + (n ? "" : " disabled") + ">Start my mornings</button></div></section>";
+  }
+  function sceneDigest() {
+    var apps = sceneApps().filter(function (c) { return sceneTicks[c.id]; });
+    return '<section class="digest" aria-label="Reading your apps"><ul>' + apps.map(function (c, i) {
+      return '<li style="animation-delay:' + (i * Math.round(DIGEST_MS / (apps.length + 1))) + 'ms">' + logoOf(c) + '<span class="nm">' + esc(c.name) + "</span></li>";
+    }).join("") + "</ul></section>";
+  }
+  function wireScene() {
+    root.querySelectorAll("[data-scene-pick]").forEach(function (box) {
+      box.addEventListener("change", function () {
+        sceneTicks[box.getAttribute("data-scene-pick")] = box.checked;
+        var n = sceneCount();
+        $("pick-count").textContent = countWords(n);
+        $("scene-save").disabled = !n;
+      });
+    });
+    var save = $("scene-save");
+    if (save) save.addEventListener("click", function () {
+      if (!sceneCount()) return;
+      scene = "digest"; drawMast(); drawBody();
+      clearTimeout(sceneTimer);
+      sceneTimer = setTimeout(function () {
+        sceneShown = sceneApps().filter(function (c) { return sceneTicks[c.id] && c.section; }).map(function (c) { return c.section; });
+        scene = null; drawMast(); drawBody();
+      }, DIGEST_MS);
+    });
+  }
+  function sceneStart() {
+    clearTimeout(sceneTimer);
+    sceneTicks = {}; sceneShown = null; scene = "pick";
+    drawMast(); drawBody();
+  }
+  function sceneOff() { clearTimeout(sceneTimer); scene = null; sceneShown = null; sceneAsked = false; }
+  var FILM = {
+    frame: ".wrap",
+    shots: [
+      { find: sceneBox("google-calendar") },
+      { rest: 250, find: sceneBox("gmail") },
+      { rest: 250, find: sceneBox("stripe") },
+      { rest: 500, find: "#scene-save" },
+      // Cabinet reads the apps, then the morning shows.
+      { rest: 1300 }
+    ],
+    onReplay: sceneStart,
+    words: {
+      title: "This is how your morning looks in Cabinet",
+      made: "A made-up morning",
+      endTitle: "Now, your own morning",
+      connecting: "Starting..."
+    }
+  };
+
+  /* The first visit shows the example before the picker, while no real morning exists. */
+  function filmFirst() {
+    if (!cab || !cab.film || filmPast || state.picks) return false;
+    return !filmListed || (realCount() === 0 && state.files.some(isExample));
+  }
+
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var on = !!state.data && isExample(state.name) && realCount() === 0 && !showPicker() && !state.running;
+    /* A real morning that arrives in the middle of a scene takes the masthead and the body back too. */
+    if (!on) { var had = !!scene; sceneOff(); film.stop(); if (had) { drawMast(); drawBody(); } return; }
+    var pick = canPick() && !state.picks, run = !pick && canRun() && connectedCount() > 0;
+    FILM.press = pick ? pickFirst : run ? writeFirst : undefined;
+    FILM.words.line = pick ? "Pick the apps you use. Cabinet writes your first morning from them now."
+      : run ? "Press and Cabinet reads your apps and writes your first morning now."
+      : "Your first real morning shows here after the morning routine runs.";
+    FILM.words.button = pick ? "Pick my apps" : "Write my first morning";
+    film.play(FILM);
+    // Where the film plays as the page opens, it opens on the film's first step.
+    if (!sceneAsked) {
+      sceneAsked = true;
+      var at = typeof film.state === "function" ? film.state() : null;
+      if (at && at.showing && !at.ended && !at.still) sceneStart();
+    }
+  }
+  function pickFirst() { filmPast = true; openPicker(); return Promise.resolve(); }
+  function writeFirst() { return Promise.resolve(runAgain()).then(function () { drawMast(); }); }
 
   // ── Start ──────────────────────────────────────────────────────────────
 
