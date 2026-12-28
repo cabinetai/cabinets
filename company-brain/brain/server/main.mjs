@@ -1,0 +1,400 @@
+// The Brain page's own server. Cabinet starts it once the cabinet's owner has allowed it, and the page
+// reaches it at /api/app-server/run/<cabinet>/<app>/~/<route>. It writes only what the team does by hand
+// on the page, into the same index the agent writes (brain/data/latest.json), through the same helper.
+// It sends nothing to anyone: sending is asked of the agent in the chat, which makes an approval card.
+//
+// Who is asking comes from Cabinet (the x-cabinet-user header), never from the page. The owner and editors
+// write, and every add, change, settle, rule update and undo is kept in the index's edits with who and when.
+// A viewer reads and asks: /ask is the one route open to them. Only the owner sends to staff or colleagues and
+// turns on answering on its own, because only the owner approves cards in the chat.
+//
+//   GET  /ping
+//   GET  /source?path=                                    the text of one source file
+//   GET  /memos                                           the voice memos: title, date, audio file and its length
+//   GET  /audio?path=                                     a memo's audio, with ranges so the player can seek
+//   POST /ask         { q }                               logs a question typed into the ask bar, with who asked. A
+//                                                         viewer's question nothing answers goes to Nothing found.
+//                                                         With missed: a viewer says the saved answer it found is not
+//                                                         what they asked, and the question goes to Nothing found too
+//   POST /note        { text, q?, gap?, answer?, note?, pick? }  a team answer, live at once. With gap: settles it
+//                                                         (pick 0 or 1 takes that side). With answer: corrects that
+//                                                         answer. With note: changes that team answer. Neither: adds one
+//   POST /note-remove { id }                              takes a team answer back; its gap opens again
+//   POST /still-right { id }                              "Still right": an answer or team answer, checked by this person
+//   POST /check       { text, save? }                     Check it against our rules: the instant check of a pasted text.
+//                                                         The owner and editors keep it (the last five); a viewer only reads
+//   POST /check-remove { id }                             removes a kept check
+//   POST /undo        { id }                              puts back what an edit replaced, as a new edit
+//   POST /staff       { ids: [], status }                 asked (approved, the agent was asked to send), copied (a WhatsApp
+//                                                         answer a person sends there; kept as sent), skipped, waiting
+//   POST /staff-edit  { id, draft }                       the owner's own wording for a drafted answer
+//   POST /change      { id, do: update|keep|undo }        a rule that changed: move the answers onto the new rule,
+//                                                         keep the old rule (as the owner's note), or undo either
+//   POST /colleague   { gap, who, cancel? }               Brain was asked to message the person picked; cancel stops waiting
+//   GET  /files                                           the cabinet's text files, to link one to a site: owner and editors
+//   GET  /full                                            the whole index, managers-only answers too: owner and editors only
+//   POST /flag        { id, text }                        "This is wrong" on an answer or team answer, with one line. Anyone,
+//                                                         viewers too. It waits in Needs your call
+//   POST /flag-settle { id, do: still|remove }            a flag settled: Still true (checked by this person) or Remove the
+//                                                         answer. Change it is /note with flag
+//   POST /private     { id | path, on }                   managers only, for an answer, a team answer, a file or a folder
+//   POST /doc-right   { path }                            "Still right" on a document: read again by this person today
+//   POST /file?name=  the file's own bytes                adds a document to files/. A PDF or a Word file also gets a readable
+//                                                         copy under read/files/ when its words can be read out here
+//   POST /site        { id?, name, kind, aliases }        adds a customer or site, or changes its name, kind and other names
+//   POST /site-link   { id, path, on }                    links a file to a site's view, or unlinks one that only mentions it
+//
+// Managers are the people Cabinet gives edit access (owner and editors). Staff (viewers) get the staff copy of the
+// index from every route, never a managers-only answer: asking about one returns only who to ask.
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { GOOD, seedExample, ruleCheck, audioFile, memos, build, changeAct, commit, current, find, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, staffView, managersOnly, forManagers, ownerName, privatePath, openFlag, flagTarget, root, appName, fileList, keep } from "./lib.mjs";
+
+const TOKEN = process.env.CABINET_APP_TOKEN || "";
+const APP = process.env.CABINET_APP_PATH || "";
+const WS = process.env.CABINET_WORKSPACE || "";
+const LIMIT = 64 * 1024;
+
+const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
+const refuse = (res, code, error) => json(res, code, { error });
+// No header (a test, or Cabinet before roles) is the owner. A role Cabinet does not name reads as a viewer.
+function who(req) {
+  let u = null; try { u = JSON.parse(decodeURIComponent(req.headers["x-cabinet-user"] || "")); } catch { }
+  if (!u || typeof u !== "object") return { name: "The owner", role: "owner", named: false };
+  const role = ["owner", "editor", "viewer"].includes(u.role) ? u.role : u.role == null ? "owner" : "viewer";
+  const name = line(u.name, 60) || line(u.email, 60);
+  return { name: name || (role === "owner" ? "The owner" : "A teammate"), role, named: !!name };
+}
+const isStaff = (person) => person.role !== "owner" && person.role !== "editor";
+const OWNER_ONLY = { "/staff": (b) => b.status === "asked", "/colleague": () => true };
+function body(req) {
+  return new Promise((resolve, reject) => {
+    // Past the cap the rest is read and dropped, so the answer still reaches the page.
+    let size = 0; const chunks = [];
+    req.on("data", (c) => { size += c.length; if (size <= LIMIT) chunks.push(c); });
+    req.on("end", () => { if (size > LIMIT) return reject(new Error("too large")); try { const v = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}; if (!v || typeof v !== "object") throw 0; resolve(v); } catch { reject(new Error("not JSON")); } });
+    req.on("error", reject);
+  });
+}
+const words = (s) => (String(s).trim().match(/\S+/g) || []).length;
+// Writes the changed index. The helper re-checks every quote on the way, and the notes page follows.
+// With an edit (was: the index before the press), the edit is kept with what it replaced; then(edit, l) marks more.
+function save(res, l, message, extra, edit, was, then) {
+  const out = build({}, l);
+  if (edit) { const e = logEdit(was, out.l, edit); if (e && then) { then(e, out.l); undoable(out.l); } }
+  const paths = commit(out.l).map((p) => `${WS}/${p}`);
+  if (typeof process.send === "function") process.send({ type: "changed", paths, message });
+  // Staff get the staff copy, never the whole index.
+  return json(res, 200, Object.assign({ ok: true, latest: res.person && isStaff(res.person) ? staffView(out.l) : out.l }, extra));
+}
+
+// Undo: what the edit replaced goes back, as a new edit, and both keep a line in Recent changes.
+function undo(res, l, was, by, e, extra) {
+  const why = undoEdit(l, e); if (why) return refuse(res, 409, why);
+  return save(res, l, "Undone on the Brain", extra, { by, kind: "undo", q: e.q, text: e.kind === "undo" ? "" : e.text, of: e.id, ofBy: e.by, ofKind: e.kind }, was, (u, out) => {
+    const x = out.edits.find((y) => y.id === e.id); if (x) { x.undone = { by, at: u.at, edit: u.id }; delete x.canUndo; }
+    // Undoing an undo brings the first edit back.
+    if (e.kind === "undo" && e.of) { const first = out.edits.find((y) => y.id === e.of); if (first) delete first.undone; }
+  });
+}
+
+// A document added on the page. Its name is kept, a second one with that name gets a number, and nothing is overwritten.
+const FILE_LIMIT = 20 * 1024 * 1024, KINDS = /\.(md|txt|csv|eml|pdf|docx)$/i;
+async function addFile(req, res, url) {
+  const name = path.basename(String(url.searchParams.get("name") || "").replace(/\\/g, "/")).replace(/[\u0000-\u001f<>:"|?*]/g, "").replace(/^\.+/, "").trim().slice(-120);
+  const chunks = []; let size = 0; for await (const c of req) { size += c.length; if (size <= FILE_LIMIT) chunks.push(c); }
+  if (!name || !KINDS.test(name)) return refuse(res, 400, "Add a PDF, Word, text, Markdown, CSV or email file.");
+  if (!size) return refuse(res, 400, "That file is empty.");
+  if (size > FILE_LIMIT) return refuse(res, 413, "That file is over 20 MB.");
+  const dir = path.join(root, "files"); fs.mkdirSync(dir, { recursive: true });
+  const dot = name.lastIndexOf("."); let as = name, n = 2; while (fs.existsSync(path.join(dir, as))) as = `${name.slice(0, dot)} ${n++}${name.slice(dot)}`;
+  fs.writeFileSync(path.join(dir, as), Buffer.concat(chunks));
+  let shown = "files/" + as;
+  if (/\.(pdf|docx)$/i.test(as)) { const code = process.exitCode, log = []; try { keep(["files", path.join(dir, as)], (x) => log.push(x), () => { }); } catch { } process.exitCode = code; shown = fs.existsSync(path.join(root, "read/files", as + ".md")) ? `read/files/${as}.md` : null; }
+  return save(res, current(), "Document added on the Brain", { file: "files/" + as, path: shown });
+}
+
+async function handle(req, res) {
+  if (TOKEN && req.headers["x-cabinet-app-token"] !== TOKEN) return refuse(res, 403, "Not from this cabinet.");
+  const url = new URL(req.url || "/", "http://brain");
+  if (req.method === "GET" && url.pathname === "/ping") return json(res, 200, { ok: true });
+  // A source's text, for the page to show the quoted words in place. Mail saved as .eml is text the page cannot read itself.
+  if (req.method === "GET" && url.pathname === "/source") {
+    const rel = String(url.searchParams.get("path") || "").replace(/^\/+/, ""), l0 = current();
+    if (isStaff(who(req)) && privatePath(l0, rel)) return refuse(res, 403, forManagers(l0));
+    const text = sourceText(rel); return text == null ? refuse(res, 404, "That file is not in the cabinet any more.") : json(res, 200, { ok: true, text });
+  }
+  // The whole index, managers-only answers too. Staff read the staff copy (brain/data/latest.json) instead.
+  if (req.method === "GET" && url.pathname === "/files") { if (isStaff(who(req))) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers."); return json(res, 200, { ok: true, files: fileList() }); }
+  if (req.method === "GET" && url.pathname === "/full") return isStaff(who(req)) ? refuse(res, 403, "That one is for managers.") : json(res, 200, { ok: true, latest: current() });
+  if (req.method === "GET" && url.pathname === "/memos") return json(res, 200, { ok: true, memos: memos() });
+  if (req.method === "GET" && url.pathname === "/audio") {
+    const a = audioFile(url.searchParams.get("path")); if (!a) return refuse(res, 404, "That recording is not in the cabinet any more.");
+    const type = /\.mp3$/i.test(a.file) ? "audio/mpeg" : /\.wav$/i.test(a.file) ? "audio/wav" : "audio/mp4";
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? +m[1] : a.size - +m[2], end = m[1] && m[2] ? Math.min(+m[2], a.size - 1) : a.size - 1;
+      if (start < 0) start = 0;
+      if (start > end || start >= a.size) { res.writeHead(416, { "content-range": `bytes */${a.size}` }); return res.end(); }
+      res.writeHead(206, { "content-type": type, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${a.size}`, "content-length": end - start + 1, "cache-control": "no-store" });
+      return void fs.createReadStream(a.file, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { "content-type": type, "accept-ranges": "bytes", "content-length": a.size, "cache-control": "no-store" });
+    return void fs.createReadStream(a.file).pipe(res);
+  }
+  if (req.method !== "POST") return refuse(res, 404, "Not found");
+  const person = who(req);
+  if (isStaff(person) && !["/ask", "/check", "/flag"].includes(url.pathname)) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers.");
+  res.person = person;
+  if (!isStaff(person)) seedExample();
+  if (url.pathname === "/file") return addFile(req, res, url);
+  let b;
+  try { b = await body(req); } catch (e) { return refuse(res, 400, "The request was " + e.message + "."); }
+  // Cabinet on one computer names no one: then the name is the one Cabinet's bridge gave the page (me).
+  if (!person.named && typeof b.me === "string" && line(b.me, 60)) person.name = line(b.me, 60);
+  if (person.role !== "owner" && OWNER_ONLY[url.pathname] && OWNER_ONLY[url.pathname](b)) return refuse(res, 403, "Only the owner can do this: it makes a card that only the owner approves in the chat.");
+  const l = current(), was = current(), by = person.name;
+  // Who owns the business, for "Ask <the owner>": the person Cabinet calls the owner, by name.
+  // A shorter spelling of the same person ("Dana" for "Dana Whitfield") keeps the fuller name; another person replaces it.
+  const was0 = l.settings.owner || "";
+  if (person.role === "owner" && by && by !== "The owner" && !(was0.split(" ")[0].toLowerCase() === by.split(" ")[0].toLowerCase() && was0.length >= by.length)) l.settings.owner = by;
+
+  if (url.pathname === "/ask") {
+    const q = line(b.q, 300);
+    if (!q) return refuse(res, 400, "Type a question first.");
+    // "Not what you asked?" (the page offers it to staff): the question goes to the owner though a saved answer matched it.
+    if (b.missed) {
+      let g = l.gaps.find((x) => x.status === "open" && x.q.toLowerCase() === q.toLowerCase());
+      if (!g) { g = { id: "g-k-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: "none", q: line(q, 240), askedBy: `${by}, the ask bar, ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, status: "open", at: now() }; l.gaps.push(g); }
+      const k = l.asks.slice().reverse().find((x) => x.who === by && x.q.toLowerCase() === q.toLowerCase());
+      if (k) { k.found = null; k.gap = g.id; }
+      return save(res, l, "Question sent to the owner from the Brain", { found: null, gap: g.id });
+    }
+    const top = find(l, q)[0], found = top && top.score >= GOOD ? top.item.id : null;
+    // A staff member asking about a managers-only answer gets only who to ask, never the answer.
+    const mgr = !!found && managersOnly(l).has(found) && isStaff(person);
+    // The same person asking the same thing again within ten minutes counts once.
+    const dup = l.asks.slice().reverse().find((k) => k.who === by && k.q.toLowerCase() === q.toLowerCase() && Date.now() - Date.parse(k.at) < 600000);
+    if (!dup) {
+      const k = { id: "k-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), q, who: by, role: person.role, at: now(), found };
+      // Nothing answers it and a viewer cannot ask Brain: it goes to the owner, under Nothing found.
+      if (!found && isStaff(person) && !l.gaps.some((g) => g.status === "open" && g.q.toLowerCase() === q.toLowerCase())) {
+        const g = { id: "g-k-" + k.id.slice(2), kind: "none", q: line(q, 240), askedBy: `${by}, the ask bar, ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, status: "open", at: k.at };
+        l.gaps.push(g); k.gap = g.id;
+      }
+      l.asks.push(k); l.asks = l.asks.slice(-2000);
+    }
+    return save(res, l, "Question asked on the Brain", mgr ? { found: null, managers: { owner: ownerName(l), text: forManagers(l) }, gap: null } : { found, gap: dup ? dup.gap || null : l.asks[l.asks.length - 1].gap || null });
+  }
+
+  if (url.pathname === "/note") {
+    const gap = b.gap ? l.gaps.find((g) => g.id === b.gap) : null, ans = b.answer ? l.answers.find((a) => a.id === b.answer) : null;
+    if (b.gap && !gap) return refuse(res, 404, "That question is not here any more. Reload and try again.");
+    if (b.answer && !ans) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+    if (gap && gap.status === "settled") return refuse(res, 409, "This one is already settled. Undo it first to change it.");
+    // A team answer already there is changed in place: the one behind a corrected answer, or the one named.
+    const own = b.note ? l.notes.find((n) => n.id === b.note) : ans && ans.note ? l.notes.find((n) => n.id === ans.note) : null;
+    if (b.note && !own) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+    const side = gap && gap.kind === "conflict" && (b.pick === 0 || b.pick === 1) ? gap.sides[b.pick] : null;
+    const text = line(b.text, 600) || (side ? side.quote : "");
+    if (!text) return refuse(res, 400, "Write the answer first.");
+    if (words(text) > 60) return refuse(res, 400, "Keep it under 60 words, so it reads as one short answer.");
+    // Change it, from a flag: the normal change, and the flag is settled as changed.
+    const fl = b.flag ? l.flags.find((f) => f.id === b.flag && f.status === "open") : null;
+    if (b.flag && !fl) return refuse(res, 409, "That flag is settled already. Reload to see it.");
+    const settleFlag = () => { if (fl) Object.assign(fl, { status: "changed", doneBy: by, doneAt: now() }); };
+    if (own) {
+      if (own.text === text) return refuse(res, 409, "That is the answer already.");
+      own.text = text; own.changed = { by, at: now() }; delete own.checked; settleFlag();
+      return save(res, l, "Team answer changed on the Brain", null, { by, kind: "change", q: own.q, text }, was);
+    }
+    const q = line((gap && gap.q) || (ans && ans.q) || b.q, 300);
+    if (!q) return refuse(res, 400, "Say which question this answers.");
+    const note = { id: "n-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), q, text, by, at: now() };
+    if (side) note.from = { path: side.path, title: side.title, quote: side.quote };
+    if (gap) { note.gap = gap.id; gap.status = "settled"; gap.note = note.id; }
+    if (ans) { note.answer = ans.id; ans.note = note.id; if (ans.managers) note.managers = ans.managers; }
+    l.notes.push(note); settleFlag();
+    return save(res, l, gap ? "Settled on the Brain" : ans ? "Answer changed on the Brain" : "Team answer added on the Brain", { id: note.id }, { by, kind: gap ? "settle" : ans ? "change" : "add", q, text }, was);
+  }
+  if (url.pathname === "/note-remove") {
+    const n = l.notes.find((x) => x.id === b.id);
+    if (!n) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+    // The edit that made it is undone when nothing changed it since; otherwise taking it back is an edit of its own.
+    const e = lastEdit(l, "notes/" + n.id, ["add", "change", "settle", "keep"]);
+    if (e && e.before["notes/" + n.id] === null) return undo(res, l, was, by, e);
+    l.notes = l.notes.filter((x) => x !== n);
+    for (const g of l.gaps) if (g.note === n.id) { g.status = "open"; delete g.note; }
+    for (const a of l.answers) if (a.note === n.id) delete a.note;
+    for (const c of l.changes) if (c.note === n.id) { c.status = "open"; for (const k of ["note", "doneAt", "doneBy"]) delete c[k]; }
+    return save(res, l, "Team answer taken back on the Brain", null, { by, kind: "remove", q: n.q, text: n.text }, was);
+  }
+  if (url.pathname === "/check") {
+    const text = String(b.text == null ? "" : b.text).replace(/\r\n/g, "\n").trim();
+    if (!text) return refuse(res, 400, "Paste the text to check first.");
+    if (Buffer.byteLength(text) > LIMIT - 1024) return refuse(res, 400, "That text is over 64 KB. Check a shorter part.");
+    const findings = ruleCheck(isStaff(person) ? staffView(l) : l, text);
+    if (b.save === false || isStaff(person)) return json(res, 200, { ok: true, findings, saved: false });
+    const c = { id: "ck-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, by, at: now(), findings };
+    l.checks.push(c); l.checks = l.checks.slice(-5);
+    return save(res, l, "Text checked on the Brain", { id: c.id, findings });
+  }
+  if (url.pathname === "/check-remove") {
+    if (!l.checks.some((c) => c.id === b.id)) return refuse(res, 404, "That check is not here any more.");
+    l.checks = l.checks.filter((c) => c.id !== b.id);
+    return save(res, l, "Check removed on the Brain");
+  }
+  if (url.pathname === "/still-right") {
+    const x = l.answers.find((a) => a.id === b.id) || l.notes.find((n) => n.id === b.id);
+    if (!x) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+    if (x.outdated) return refuse(res, 409, "A rule this answer uses changed. Settle it under What changed first.");
+    x.checked = { by, at: now() };
+    return save(res, l, "Answer checked on the Brain");
+  }
+  if (url.pathname === "/flag") {
+    const id = String(b.id || ""), x = l.answers.find((a) => a.id === id) || l.notes.find((n) => n.id === id);
+    if (!x || (isStaff(person) && managersOnly(l).has(id))) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+    const text = line(b.text, 200);
+    if (!text) return refuse(res, 400, "Say in one line what is wrong, like \u201cthe gate code changed in October\u201d.");
+    if (words(text) > 30) return refuse(res, 400, "Keep it to one line, 30 words at most.");
+    if (l.flags.some((f) => f.status === "open" && f.target === id && f.by === by)) return refuse(res, 409, "You flagged this one already. It is being checked.");
+    const f = { id: "f-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), target: id, kind: l.notes.includes(x) ? "note" : "answer", q: x.q, text, by, where: "page", at: now(), status: "open" };
+    l.flags.push(f);
+    return save(res, l, "Answer flagged on the Brain", { id: f.id }, { by, kind: "flag", q: x.q, text }, was);
+  }
+  if (url.pathname === "/flag-settle") {
+    const f = l.flags.find((x) => x.id === b.id);
+    if (!f) return refuse(res, 404, "That flag is not here any more. Reload and try again.");
+    if (f.status !== "open") return refuse(res, 409, "That flag is settled already. Undo it in Recent changes first.");
+    const x = flagTarget(l, f);
+    if (b.do === "still") {
+      if (!x) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+      Object.assign(f, { status: "still", doneBy: by, doneAt: now() }); x.checked = { by, at: now() };
+      return save(res, l, "Flag settled on the Brain: still true", null, { by, kind: "flag-still", q: f.q, text: f.text }, was);
+    }
+    if (b.do === "remove") {
+      Object.assign(f, { status: "removed", doneBy: by, doneAt: now() });
+      if (x && f.kind === "answer") { l.answers = l.answers.filter((a) => a !== x); if (x.note) l.notes = l.notes.filter((n) => n.id !== x.note); }
+      else if (x) { l.notes = l.notes.filter((n) => n !== x); for (const g of l.gaps) if (g.note === x.id) { g.status = "open"; delete g.note; } for (const a of l.answers) if (a.note === x.id) delete a.note; }
+      return save(res, l, "Flagged answer removed on the Brain", null, { by, kind: "flag-remove", q: f.q, text: f.text }, was);
+    }
+    return refuse(res, 400, "A flag is settled with Still true, Change it or Remove the answer.");
+  }
+  if (url.pathname === "/private") {
+    if (typeof b.on !== "boolean") return refuse(res, 400, "Say on or off.");
+    if (b.id) {
+      const x = l.answers.find((a) => a.id === b.id) || l.notes.find((n) => n.id === b.id);
+      if (!x) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+      const tied = [x].concat(x.note ? l.notes.filter((n) => n.id === x.note) : [], x.answer ? l.answers.filter((a) => a.id === x.answer) : []);
+      if (!!x.managers === b.on) return refuse(res, 409, b.on ? "That one is for managers already." : "Everyone can see that one already.");
+      for (const y of tied) { if (b.on) y.managers = { by, at: now() }; else delete y.managers; }
+      return save(res, l, b.on ? "Answer made managers only on the Brain" : "Answer shown to everyone on the Brain", null, { by, kind: b.on ? "private" : "public", q: x.q }, was);
+    }
+    const rel = String(b.path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+    if (!rel || rel.startsWith("..") || rel.split("/").some((p) => p.startsWith(".")) || rel.startsWith(appName + "/") || (!fs.existsSync(path.join(root, rel)) && !(l.docs || []).some((d) => d.path === rel || d.path.startsWith(rel + "/"))))
+      return refuse(res, 404, "That file or folder is not in the cabinet.");
+    const has = l.private.find((x) => x.path === rel);
+    if (b.on) { if (privatePath(l, rel)) return refuse(res, 409, "That is for managers already."); l.private.push({ id: "p-" + rel.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60), path: rel, by, at: now() }); }
+    else { if (!has) return refuse(res, 409, privatePath(l, rel) ? "Its folder is for managers. Change the folder instead." : "Everyone can see that one already."); l.private = l.private.filter((x) => x !== has); }
+    return save(res, l, b.on ? "File made managers only on the Brain" : "File shown to everyone on the Brain", null, { by, kind: b.on ? "private" : "public", q: rel.split("/").pop().replace(/\.[a-z0-9]+$/i, "").replace(/^\[DEMO\]\s*/, "") }, was);
+  }
+  if (url.pathname === "/site") {
+    const name = line(b.name, 60), kind = b.kind === "customer" ? "customer" : b.kind === "site" ? "site" : "";
+    if (!name) return refuse(res, 400, "Give the customer a name.");
+    if (words(name) > 6) return refuse(res, 400, "Keep the name to six words or fewer.");
+    if (!kind) return refuse(res, 400, "Say whether it is a customer or a place.");
+    const aliases = [...new Set((Array.isArray(b.aliases) ? b.aliases : String(b.aliases || "").split(",")).map((x) => line(x, 60)).filter((x) => x && x.toLowerCase() !== name.toLowerCase()))].slice(0, 12);
+    const old = b.id ? l.sites.find((x) => x.id === b.id) : null;
+    if (b.id && !old) return refuse(res, 404, "That one is not here any more. Reload and try again.");
+    const clash = l.sites.find((x) => x !== old && [x.name].concat(x.aliases).some((n) => n.toLowerCase() === name.toLowerCase()));
+    if (clash) return refuse(res, 409, `${clash.name} already goes by that name.`);
+    if (old) { Object.assign(old, { name, kind, aliases, changed: { by, at: now() } }); return save(res, l, "Site changed on the Brain", { id: old.id }, { by, kind: "site-change", q: name }, was); }
+    const id = "st-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
+    if (l.sites.some((x) => x.id === id)) return refuse(res, 409, "There is one with that name already.");
+    l.sites.push({ id, name, kind, aliases, links: [], unlinks: [], rules: [], by, at: now() });
+    return save(res, l, "Site added on the Brain", { id }, { by, kind: "site-add", q: name }, was);
+  }
+  if (url.pathname === "/site-link") {
+    const st = l.sites.find((x) => x.id === b.id), rel = String(b.path || "").replace(/^\/+/, "");
+    if (!st) return refuse(res, 404, "That one is not here any more. Reload and try again.");
+    if (typeof b.on !== "boolean") return refuse(res, 400, "Say link or unlink.");
+    if (sourceText(rel) == null) return refuse(res, 404, "That file is not in the cabinet.");
+    const shown = ((l.siteViews || {})[st.id] || { files: [] }).files.some((f) => f.path === rel);
+    if (b.on) { if (shown && !st.unlinks.includes(rel)) return refuse(res, 409, "That file is linked already."); st.unlinks = st.unlinks.filter((p) => p !== rel); if (!st.links.includes(rel)) st.links.push(rel); }
+    else { if (!shown) return refuse(res, 409, "That file is not linked."); st.links = st.links.filter((p) => p !== rel); if (!st.unlinks.includes(rel)) st.unlinks.push(rel); }
+    return save(res, l, b.on ? "File linked on the Brain" : "File unlinked on the Brain", null, { by, kind: b.on ? "site-link" : "site-unlink", q: st.name, text: rel.split("/").pop().replace(/\.[a-z0-9]+$/i, "").replace(/^\[DEMO\]\s*/, "") }, was);
+  }
+  if (url.pathname === "/doc-right") {
+    const rel = String(b.path || "").replace(/^\/+/, ""), d = (l.docs || []).find((x) => x.path === rel);
+    if (sourceText(rel) == null) return refuse(res, 404, "That document is not in the cabinet any more.");
+    l.rights = l.rights.filter((x) => x.path !== rel); l.rights.push({ id: "r-" + rel.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(-60), path: rel, by, at: now() });
+    return save(res, l, "Document checked on the Brain", null, { by, kind: "doc-right", q: ((d && d.title) || rel.split("/").pop()).replace(/^\[DEMO\]\s*/, "") }, was);
+  }
+  if (url.pathname === "/undo") {
+    const e = l.edits.find((x) => x.id === b.id);
+    if (!e) return refuse(res, 404, "That change is not here any more. Reload and try again.");
+    return undo(res, l, was, by, e);
+  }
+  if (url.pathname === "/staff") {
+    const ids = Array.isArray(b.ids) ? b.ids.map(String) : [], status = String(b.status || "");
+    if (!["asked", "skipped", "waiting", "copied"].includes(status)) return refuse(res, 400, "A question is approved, copied, skipped or put back.");
+    if (!ids.length) return refuse(res, 400, "Pick at least one question.");
+    const rows = ids.map((id) => l.staff.find((s) => s.id === id));
+    if (rows.some((s) => !s)) return refuse(res, 404, "One of those questions is not here any more. Reload and try again.");
+    if (rows.some((s) => s.status === "sent")) return refuse(res, 409, "One of those was already sent.");
+    // Cabinet never sends on WhatsApp: a person copies the answer and sends it there. Email and Slack go out from a card.
+    if (status === "copied" && rows.some((s) => s.where !== "whatsapp")) return refuse(res, 400, "Only a WhatsApp answer is copied. Email and Slack answers go out from a card in the chat.");
+    if (status === "asked" && rows.some((s) => s.where === "whatsapp")) return refuse(res, 400, "Cabinet does not send on WhatsApp. Copy the answer and send it there yourself.");
+    for (const s of rows) {
+      if (status === "copied") { s.status = "sent"; s.copied = true; s.sentAt = now(); delete s.askedAt; continue; }
+      s.status = status; if (status === "asked") s.askedAt = now(); else delete s.askedAt;
+    }
+    return save(res, l, status === "asked" ? "Answers approved on the Brain" : "Staff questions changed on the Brain");
+  }
+  if (url.pathname === "/staff-edit") {
+    const s = l.staff.find((x) => x.id === b.id);
+    if (!s) return refuse(res, 404, "That question is not here any more. Reload and try again.");
+    if (s.status !== "waiting") return refuse(res, 409, "Put it back to waiting before changing the answer.");
+    const draft = line(b.draft, 600);
+    if (!draft) return refuse(res, 400, "The answer can't be empty.");
+    if (words(draft) > 60) return refuse(res, 400, "Keep it under 60 words.");
+    s.draft = draft; s.edited = true;
+    return save(res, l, "Answer reworded on the Brain");
+  }
+  if (url.pathname === "/change") {
+    const c = l.changes.find((x) => x.id === b.id);
+    if (!c) return refuse(res, 404, "That change is not here any more. Reload and try again.");
+    if (!["update", "keep", "undo"].includes(b.do)) return refuse(res, 400, "A change is updated, kept or undone.");
+    const rule = String(c.title).split(":")[0];
+    if (b.do === "undo") { const e = lastEdit(l, "changes/" + c.id, ["update", "keep"]); if (e) return undo(res, l, was, by, e, { redo: [] }); }
+    const r = changeAct(l, c, b.do, by);
+    if (typeof r === "string") return refuse(res, 409, r);
+    return save(res, l, b.do === "update" ? "Answers moved to the new rule on the Brain" : b.do === "keep" ? "Old rule kept on the Brain" : "Rule change undone on the Brain", { redo: r.redo },
+      { by, kind: b.do, q: rule, text: b.do === "update" ? c.new.quote : b.do === "keep" ? c.old.quote : "" }, was);
+  }
+  if (url.pathname === "/colleague") {
+    const g = l.gaps.find((x) => x.id === b.gap);
+    if (!g || g.kind !== "none") return refuse(res, 404, "That question is not here any more. Reload and try again.");
+    if (b.cancel) {
+      if (!g.colleague || g.colleague.status !== "asked") return refuse(res, 409, "Nobody is being waited on for this one.");
+      delete g.colleague; return save(res, l, "Stopped waiting on a colleague on the Brain");
+    }
+    if (g.status !== "open") return refuse(res, 409, "This one is already answered.");
+    if (g.colleague && g.colleague.status === "asked") return refuse(res, 409, `${g.colleague.who} was already asked.`);
+    // The owner picks the person each time, from the people seen in the staff chats and mail.
+    if (typeof b.who !== "string" || !b.who.trim()) return refuse(res, 400, "Pick who to ask.");
+    const t = (l.team || []).find((x) => x.who.toLowerCase() === b.who.trim().toLowerCase());
+    if (!t) return refuse(res, 409, "Pick someone from the list. Brain only messages people it has seen in your chats or mail.");
+    if (String(g.askedBy || "").toLowerCase().startsWith(t.who.toLowerCase())) return refuse(res, 409, `${t.who} asked this one. Pick someone else.`);
+    g.colleague = { who: t.who, where: t.where, at: now(), status: "asked", by: person.name };
+    return save(res, l, "Colleague asked on the Brain");
+  }
+  return refuse(res, 404, "Not found");
+}
+
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => e && e.code === "unreadable-index" ? refuse(res, 409, "Not saved: " + e.message + ".") : refuse(res, 500, "The Brain's server hit a snag: " + (e && e.message ? e.message : String(e)))); });
+server.listen(0, "127.0.0.1", () => { if (typeof process.send === "function") process.send({ type: "ready", port: server.address().port }); });
+process.on("message", () => { /* replies this server never asks for */ });
+const stop = () => server.close(() => process.exit(0));
+process.on("SIGTERM", stop); process.on("SIGINT", stop);
