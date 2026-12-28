@@ -1,7 +1,7 @@
 ---
 title: Job Hunt
 created: '2026-11-26T00:00:00Z'
-modified: '2026-11-26T00:00:00Z'
+modified: '2026-12-28T00:00:00Z'
 tags: [jobs, job search, cv, resume, cover letter, applications, interviews]
 order: 1
 ---
@@ -9,7 +9,10 @@ order: 1
 
 Open [Job Hunt](hunt/) to keep your search moving.
 
-- **Home**: the jobs ready to apply to, your applications by stage, the replies and quiet ones that need a follow-up, your interviews with a company brief, and the job links you saved.
+- **Home**: a map of the jobs you could go for next: new ones found for you, and ones you saved. Further right pays more, higher up means your CV shows more of what the job asks for. Below it, what needs you and your next interview.
+- **Jobs**: every job you track, as a table, a board or a timeline.
+- **Suggested**: new openings the Job Coach found for you to save or skip, and what you want it to look for.
+- **Interviews**: what is coming up, with a company brief and room for your own notes.
 - **CV**: your CV beside the one tailored for a job, line by line. Every line names the line of your CV it came from, and what the post asks for that your CV does not show is listed as a gap.
 
-Drop your CV in **cv**. The Job Coach never invents experience, and nothing is sent without your OK.
+To start, press **Add your CV** on the page. The Job Coach never invents experience, and nothing is sent without your OK.
