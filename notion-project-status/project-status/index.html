@@ -119,6 +119,12 @@
   .btn svg { width: 18px; height: 18px; flex: none; }
   .btn.primary { background: var(--button); color: var(--button-ink); border-color: var(--button); }
   .btn.primary:hover { background: #ffffff; }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example and its end offers Connect, so the page's own say nothing. */
+  :root { --cabinet-film-bg: var(--panel); --cabinet-film-window: var(--bg); --cabinet-film-text: var(--text); --cabinet-film-meta: var(--text-3);
+    --cabinet-film-line: var(--line-2); --cabinet-film-hover: var(--panel-2); --cabinet-film-accent: var(--button); --cabinet-film-accent-text: var(--button-ink);
+    --cabinet-film-font: var(--font); }
+  html.cabinet-film-on #notice, html.cabinet-film-on #eyebrow .pill, html.cabinet-film-on #panel-root .drawer-note { display: none !important; }
   .btn.big { min-height: 52px; padding: 0 22px; font-size: 17px; border-radius: 12px; }
   .btn.ghost { background: transparent; }
   .btn.ghost:hover { background: var(--panel-2); }
@@ -554,9 +560,9 @@
     <div class="legend" id="legend" aria-label="What the signals mean"></div>
     <div>This page only reads Notion. It never changes a page or writes a status back.</div>
   </footer>
+  <!-- An opened project sits inside the page, so Cabinet's example film shows it too. -->
+  <div id="panel-root"></div>
 </div>
-
-<div id="panel-root"></div>
 
 <script>
 (function () {
@@ -1112,11 +1118,11 @@
   }
 
   function connect() {
-    if (!canConnect() || S.connecting) return;
+    if (!canConnect() || S.connecting) return Promise.resolve();
     S.connecting = true;
     S.connectNote = null;
     render();
-    cab.connectors.connect(SERVICE).then(function (outcome) {
+    return cab.connectors.connect(SERVICE).then(function (outcome) {
       S.connecting = false;
       if (outcome !== "connected") S.connectNote = "Notion isn't connected yet. You can try again any time.";
       return cab.connectors.list().then(function (list) { S.notion = pickNotion(list); }, function () {});
@@ -1843,6 +1849,40 @@
     paintLegend();
     paintPanel();
     paintNav();
+    paintFilm();
+  }
+
+  // ── The example film ───────────────────────────────────────────────────
+  // Cabinet plays the made-up company before Notion is connected (docs/apps/EXAMPLE_FILM.md
+  // in Cabinet): the late projects show, one opens, then the press to connect Notion.
+
+  var FILM = {
+    frame: ".page",
+    connector: SERVICE,
+    press: function () { return connect(); },
+    shots: [
+      { rest: 900, find: "#tiles .tile.late" },
+      { rest: 1500, find: "#list .row" }
+    ],
+    onReplay: function () { S.openKey = null; S.filter = null; render(); },
+    words: {
+      title: "This is how your projects look in Cabinet",
+      made: "A made-up heating company",
+      endTitle: "Now, your own projects",
+      line: "Connect Notion and Cabinet checks your projects every weekday morning. It only reads, and never changes a page.",
+      button: "Connect Notion",
+      connected: "Notion is connected. Your first check starts now.",
+      askOwner: "Ask the person who owns this cabinet to connect Notion."
+    }
+  };
+
+  /** The example plays while it is the page and Notion is not connected; anything else is the page itself. */
+  function paintFilm() {
+    var film = cab && cab.film;
+    if (!film) return;
+    var on = v2 && isExample() && !!S.data && !!S.notion && !connected() && !running();
+    if (on) film.play(FILM);
+    else film.stop();
   }
 
   function setFilter(status) {
