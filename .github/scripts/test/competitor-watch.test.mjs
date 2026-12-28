@@ -1,0 +1,111 @@
+// The Competitor Watch template's helper (competitor-watch/watch/watch.mjs) and page server, each run the way Cabinet runs them, on a copy.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fork, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../competitor-watch/watch");
+const dirs = [], servers = [];
+after(() => { servers.forEach((s) => s.close()); dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })); });
+
+const page = (t) => `<html><body>${t.split("\n").map((l) => `<p>${l}</p>`).join("")}</body></html>`;
+async function site(pages) { // a competitor's website that the test can change
+  const s = http.createServer((q, r) => { const p = pages[q.url], t = typeof p === "function" ? p() : p; r.writeHead(t ? 200 : 404, { "content-type": "text/html" }); r.end(t ? page(t) : ""); });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); servers.push(s); return `http://127.0.0.1:${s.address().port}`;
+}
+async function desk() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "watch-")), dir = path.join(root, "watch"); dirs.push(root); fs.cpSync(SRC, dir, { recursive: true });
+  const env = { ...process.env, CABINET_APP_DIR: dir, CABINET_WORKSPACE_DIR: root };
+  const run = (...args) => new Promise((done) => { const k = spawn(process.execPath, [path.join(dir, "watch.mjs"), ...args], { env, cwd: root }); let text = ""; k.stdout.on("data", (b) => text += b); k.stderr.on("data", (b) => text += b); k.on("close", (c) => done({ ok: c === 0, text })); });
+  const read = (json, cmd = "read") => { fs.writeFileSync(path.join(root, "in.json"), JSON.stringify(json)); return run(cmd, "@in.json"); };
+  return { root, dir, env, run, read, now: () => JSON.parse(fs.readFileSync(path.join(dir, "data/latest.json"), "utf8")) };
+}
+const saved = (r) => { assert.ok(r.ok, r.text); return r; };
+async function watching() {
+  const pages = { "/": "Northfield\nTrusted by 12,000 companies around the world", "/pricing": "Plans for every team\nTeam $45\nBusiness $85\nEvery plan includes chat" }, url = await site(pages), d = await desk();
+  saved(await d.run("own", "Harbor Desk")); saved(await d.run("track", "Northfield", url, "--prices", url + "/pricing")); saved(await d.run("check"));
+  const copy = (k) => { const day = d.now().checks.at(-1).day; return `captures/northfield/${day}-${k}.md`; };
+  const yesterday = () => { // one day is one reading, so a change needs a copy from the day before
+    const day = d.now().checks.at(-1).day, was = new Date(Date.parse(day + "T12:00:00Z") - 864e5).toISOString().slice(0, 10), dir = path.join(d.root, "captures/northfield"), f = path.join(d.dir, "data/latest.json");
+    for (const n of fs.readdirSync(dir)) fs.renameSync(path.join(dir, n), path.join(dir, n.replace(day, was))); fs.writeFileSync(f, fs.readFileSync(f, "utf8").replaceAll(day, was));
+  };
+  return { ...d, pages, url, copy, yesterday };
+}
+async function server(d) {
+  const kid = fork(path.join(d.dir, "server/main.mjs"), { env: { ...d.env, CABINET_APP_TOKEN: "t", CABINET_APP_PATH: "watch" } }), port = await new Promise((ready) => kid.on("message", (m) => m.type === "ready" && ready(m.port)));
+  const go = async (route, body, role = "owner") => { const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Dana", role })) }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  return { go, close: () => kid.kill() };
+}
+
+test("the first real run drops every example item", async () => {
+  const d = await desk(); saved(await d.run("own", "Harbor Desk")); assert.equal(/DEMO/.test(JSON.stringify(d.now())), false);
+});
+
+test("a price or a number whose quote is not in the copy is refused", async () => {
+  const d = await watching(), price = { competitor: "Northfield", item: "Business plan", price: "$85", per: "a seat each month", path: d.copy("prices"), quote: "Business $85" }, num = { competitor: "Northfield", number: "customers", value: 12000, path: d.copy("home"), quote: "Trusted by 12,000 companies" };
+  saved(await d.read({ prices: [price], numbers: [num] })); assert.equal(d.now().numbers.customers.theirs.northfield.value, 12000);
+  assert.equal((await d.read({ prices: [{ ...price, price: "$75", quote: "Business $75" }] })).ok, false); assert.equal((await d.read({ numbers: [{ ...num, value: 13000 }] })).ok, false);
+});
+
+test("a changed page becomes a change, and matching it moves your own price until you undo", async () => {
+  const d = await watching(); saved(await d.read({ prices: [{ competitor: "Northfield", item: "Business plan", price: "$85", path: d.copy("prices"), quote: "Business $85" }] }));
+  d.yesterday(); d.pages["/pricing"] = d.pages["/pricing"].replace("$85", "$69"); saved(await d.run("check"));
+  const x = d.now().changes[0]; assert.ok(x.removed.includes("Business $85") && x.added.includes("Business $69"));
+  saved(await d.read({ changes: [{ id: x.id, title: "Business plan is down to $69", kind: "price", weight: "major", mark: "act", to: "$69", item: "Business plan", quote: "Business $69", sowhat: `${"Their plan is now under yours. ".repeat(8)}This one runs past the end of the room there is.`, draft: { post: "Our Business plan includes phone support." } }] }));
+  assert.match(d.now().changes[0].sowhat, /under yours\.$/); // a long text ends at a whole sentence
+  const s = await server(d);
+  try {
+    assert.equal((await s.go("mine", { item: "Business plan", price: "$79" })).status, 200);
+    const mine = (r) => r.body.latest.prices[0].mine.price;
+    assert.equal(mine(await s.go("status", { change: x.id, status: "matched" })), "$69"); assert.equal(mine(await s.go("status", { change: x.id, status: "new" })), "$79");
+    const r = await s.go("draft", { change: x.id, kind: "post", text: "Our own words." }); assert.equal(r.body.latest.changes[0].mine.post.text, "Our own words."); assert.equal(r.body.latest.changes[0].draft.post, "Our Business plan includes phone support.");
+    assert.equal((await s.go("status", { change: x.id, status: "held" }, "viewer")).status, 403);
+  } finally { s.close(); }
+});
+
+test("what a person set by hand stays when the agent writes", async () => {
+  const d = await watching(), s = await server(d);
+  try {
+    await s.go("item", { item: "Team plan" }); assert.equal((await s.go("heard", { competitor: "northfield", item: "Team plan", value: "$39" })).status, 200); assert.equal((await s.go("threat", { competitor: "northfield", level: "low" })).status, 200);
+  } finally { s.close(); }
+  saved(await d.read({ prices: [{ competitor: "Northfield", item: "Team plan", price: "$45", path: d.copy("prices"), quote: "Team $45" }], competitors: [{ name: "Northfield", threat: "active", threatWhy: "Cheaper on every plan." }] }));
+  assert.equal(d.now().prices[0].theirs.northfield.price, "$39"); assert.equal(d.now().competitors[0].threat.level, "low");
+});
+
+test("every quote in the example is in the example's pages", () => {
+  const ex = JSON.parse(fs.readFileSync(path.join(SRC, "data/EXAMPLE-latest.json"), "utf8")), copies = JSON.parse(fs.readFileSync(path.join(SRC, "data/EXAMPLE-copies.json"), "utf8")), flat = (s) => String(s).replace(/\s+/g, " ").trim();
+  let n = 0; const has = (p, q) => { n++; assert.ok(flat(copies[p] || "").includes(flat(q)), `${p}: ${q}`); };
+  for (const r of ex.prices) for (const v of Object.values(r.theirs)) if (v.path) has(v.path, v.quote);
+  for (const r of Object.values(ex.numbers)) for (const v of Object.values(r.theirs)) if (v.path) has(v.path, v.quote);
+  for (const x of ex.changes) assert.ok([x.before, x.after].some((p) => flat(copies[p] || "").includes(flat(x.quote))), x.id);
+  assert.ok(n > 20);
+});
+
+test("the page is one file, so people who are not the owner can open it on Cabinet Cloud", () => {
+  const html = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
+  assert.equal(/<(script|link|img)[^>]+(src|href)="(?!data:)/.test(html), false); assert.equal(/fonts\.googleapis|<link/.test(html), false);
+});
+
+test("a page that shows two versions at random is not a change, and a real change on it still is", async () => {
+  const d = await watching(), a = d.pages["/pricing"], b = a.replace("Every plan includes chat", "Chat on every plan"); let n = 0;
+  d.yesterday(); d.pages["/pricing"] = () => (n++ % 2 ? a : b); saved(await d.run("check"));
+  assert.equal(d.now().changes.length, 0); assert.equal(d.now().checks.at(-1).result, "same");
+  d.pages["/pricing"] = () => (n++ % 2 ? a : b) + "\nStart free"; saved(await d.run("check")); assert.equal(d.now().changes.length, 0); // a small new line waits a day
+  n = 0; d.pages["/pricing"] = () => (n++ % 2 ? a : b).replace("$85", "$69"); saved(await d.run("check"));
+  const x = d.now().changes; assert.equal(x.length, 1); assert.deepEqual([x[0].removed, x[0].added], [["Business $85"], ["Business $69"]]);
+});
+
+test("a rating typed in stays until it is cleared", async () => {
+  const d = await watching(), s = await server(d), add = (competitor, value) => s.go("heard", { competitor, rating: true, value });
+  try {
+    assert.equal((await add("northfield", "7")).status, 400); assert.equal((await add("you", "4,6")).body.latest.reviews.you.rating, "4.6"); assert.equal((await add("northfield", "4.4")).status, 200);
+    d.pages["/"] += "\nRated 4.9 on review sites"; saved(await d.run("copy", "Northfield", d.url)); const f = fs.readdirSync(path.join(d.root, "captures/northfield")).find((x) => x.endsWith("-source.md"));
+    const read = { reviews: [{ competitor: "Northfield", path: `captures/northfield/${f}`, rating: "4.9", quote: "Rated 4.9 on review sites" }] };
+    saved(await d.read(read)); assert.equal(d.now().reviews.northfield.rating, "4.4");
+    await add("northfield", ""); saved(await d.read(read)); assert.equal(d.now().reviews.northfield.rating, "4.9");
+  } finally { s.close(); }
+});
