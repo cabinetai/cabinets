@@ -28,8 +28,10 @@ function filled() {
 async function server(d) {
   const kid = fork(path.join(d.dir, "server/main.mjs"), { env: { ...d.env, CABINET_APP_TOKEN: "t", CABINET_APP_PATH: "brain" } }), port = await new Promise((ready) => kid.on("message", (m) => m.type === "ready" && ready(m.port)));
   const go = async (route, body, role = "owner") => { const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: body === undefined ? "GET" : "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Dana", role })) }, body: body === undefined || typeof body === "string" ? body : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
-  return { go, close: () => kid.kill() };
+  return { go, port, close: () => kid.kill() };
 }
+// The same, as a named viewer.
+const fetchAs = async (s, name, route, body) => { const r = await fetch(`http://127.0.0.1:${s.port}/${route}`, { method: "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name, role: "viewer" })) }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
 
 test("an answer whose quote is not in its file is refused", () => {
   const d = desk(); saved(d.run("own"));
@@ -74,5 +76,38 @@ test("a managers-only document leaves nothing of itself in the staff copy", asyn
     assert.ok(d.staff().includes("$39")); assert.equal((await s.go("private", { path: "files/pay.md", on: true })).status, 200);
     assert.equal(d.staff().includes("$39"), false); assert.equal(d.staff().includes('"title":"pay'), false); assert.equal((await s.go("full", undefined, "viewer")).status, 403);
     assert.notEqual((await s.go("source?path=files/pay.md", undefined, "viewer")).status, 200);
+  } finally { s.close(); }
+});
+
+test("people who got an answer that was corrected are told, and only when the owner says so", async () => {
+  const d = filled(), s = await server(d), fix = () => JSON.parse(fs.readFileSync(path.join(d.dir, ".data/full.json"), "utf8")).fixes;
+  try {
+    saved(d.put({ staff: [["Ben", "whatsapp"], ["Aisha", "slack"]].map(([who, where]) => ({ id: "s-" + who.toLowerCase(), q: "How long is a quote valid?", who, where, asked: "2026-12-01T08:00:00Z", draft: "30 days.", answer: "a-quote", sources: quote.sources })) }));
+    await s.go("staff", { ids: ["s-ben"], status: "copied" }); await s.go("staff", { ids: ["s-aisha"], status: "asked" }); saved(d.put({ staff: [{ id: "s-aisha", q: "How long is a quote valid?", who: "Aisha", where: "slack", asked: "2026-12-01T08:00:00Z", draft: "30 days.", answer: "a-quote", sources: quote.sources, status: "sent" }] }));
+    const ask = await fetchAs(s, "Sofia", "ask", { q: "How long is a quote valid?" }); assert.equal(ask.body.found, "a-quote");
+    let r = await s.go("note", { answer: "a-quote", text: "14 days." }); assert.deepEqual(fix()[0].people.map((p) => p.who).sort(), ["Aisha", "Ben", "Sofia"]); assert.match(fix()[0].draft, /14 days/);
+    // An undo tells nobody, and doing it again brings them back.
+    r = await s.go("undo", { id: r.body.latest.edits.at(-1).id }); assert.equal(fix().length, 0); await s.go("undo", { id: r.body.latest.edits.at(-1).id }); assert.equal(fix()[0].people.length, 3);
+    // Staff see only what changed for the people who asked on the page; Brain sends nothing the owner did not approve.
+    const staff = JSON.parse(d.staff()).fixes[0]; assert.deepEqual(staff.people.map((p) => p.who), ["Sofia"]); assert.equal(staff.draft || staff.old, undefined);
+    assert.equal(d.put({ fixes: [{ id: "x-a-quote", who: "Aisha", status: "sent" }] }).ok, false); assert.equal(d.run().text.includes("CORRECTIONS_TO_SEND"), false);
+    assert.equal((await s.go("told", { id: "x-a-quote", do: "asked" }, "editor")).status, 403); assert.equal((await s.go("told", { id: "x-a-quote", do: "skip" }, "viewer")).status, 403);
+    assert.equal((await s.go("told", { id: "x-a-quote", do: "asked" })).status, 200); assert.match(d.run().text, /CORRECTIONS_TO_SEND x-a-quote to Aisha by slack/); saved(d.put({ fixes: [{ id: "x-a-quote", who: "Aisha", status: "sent" }] }));
+    assert.equal((await fetchAs(s, "Tom", "told", { id: "x-a-quote", do: "seen" })).status, 409); assert.equal((await fetchAs(s, "Sofia", "told", { id: "x-a-quote", do: "seen" })).status, 200);
+    assert.deepEqual(fix()[0].people.filter((p) => p.status === "waiting").map((p) => p.who), ["Ben"]);
+    // Corrected again: everyone still has old words, whoever was told in between.
+    await s.go("note", { answer: "a-quote", text: "21 days." }); assert.equal(fix()[0].people.filter((p) => p.status === "waiting").length, 3);
+    // Made managers only: the message and the staff copy no longer hold the answer.
+    await s.go("private", { id: "a-quote", on: true }); assert.equal(fix()[0].draft.includes("21"), false); assert.equal(d.staff().includes("21 days"), false);
+  } finally { s.close(); }
+});
+
+test("an answer Brain writes again from a changed document tells people only when a figure they were given is gone", async () => {
+  const d = filled(), s = await server(d), fixes = () => JSON.parse(fs.readFileSync(path.join(d.dir, ".data/full.json"), "utf8")).fixes;
+  try {
+    await fetchAs(s, "Sofia", "ask", { q: quote.q });
+    saved(d.put({ answers: [{ ...quote, a: "They are valid for 30 days." }] })); assert.equal(fixes().length, 0);
+    const now = "Quotes are valid for 45 days."; fs.writeFileSync(path.join(d.root, "files/prices.md"), now);
+    saved(d.put({ answers: [{ ...quote, a: "45 days.", sources: [{ path: "files/prices.md", quote: now }] }] })); assert.equal(fixes()[0].people[0].who, "Sofia"); assert.equal(fixes()[0].now, "45 days.");
   } finally { s.close(); }
 });

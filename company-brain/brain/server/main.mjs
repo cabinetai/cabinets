@@ -5,7 +5,7 @@
 //
 // Who is asking comes from Cabinet (the x-cabinet-user header), never from the page. The owner and editors
 // write, and every add, change, settle, rule update and undo is kept in the index's edits with who and when.
-// A viewer reads and asks: /ask is the one route open to them. Only the owner sends to staff or colleagues and
+// A viewer reads and asks, and can flag an answer, check a text and say they saw a correction. Nothing else. Only the owner sends to staff or colleagues and
 // turns on answering on its own, because only the owner approves cards in the chat.
 //
 //   GET  /ping
@@ -28,6 +28,10 @@
 //   POST /staff       { ids: [], status }                 asked (approved, the agent was asked to send), copied (a WhatsApp
 //                                                         answer a person sends there; kept as sent), skipped, waiting
 //   POST /staff-edit  { id, draft }                       the owner's own wording for a drafted answer
+//   POST /told        { id, do, draft? }                  people who got an answer that was corrected since. do: asked (approved,
+//                                                         the agent was asked to send), copied (a person sends it on WhatsApp),
+//                                                         skip, back, edit (the owner's own wording), or seen: anyone, for the
+//                                                         question they asked on the page themselves
 //   POST /change      { id, do: update|keep|undo }        a rule that changed: move the answers onto the new rule,
 //                                                         keep the old rule (as the owner's note), or undo either
 //   POST /colleague   { gap, who, cancel? }               Brain was asked to message the person picked; cancel stops waiting
@@ -49,7 +53,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { GOOD, seedExample, ruleCheck, audioFile, memos, build, changeAct, commit, current, find, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, staffView, managersOnly, forManagers, ownerName, privatePath, openFlag, flagTarget, root, appName, fileList, keep } from "./lib.mjs";
+import { GOOD, seedExample, ruleCheck, audioFile, memos, build, changeAct, commit, current, find, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, staffView, managersOnly, forManagers, ownerName, privatePath, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -67,7 +71,7 @@ function who(req) {
   return { name: name || (role === "owner" ? "The owner" : "A teammate"), role, named: !!name };
 }
 const isStaff = (person) => person.role !== "owner" && person.role !== "editor";
-const OWNER_ONLY = { "/staff": (b) => b.status === "asked", "/colleague": () => true };
+const OWNER_ONLY = { "/staff": (b) => b.status === "asked", "/told": (b) => b.do === "asked", "/colleague": () => true };
 function body(req) {
   return new Promise((resolve, reject) => {
     // Past the cap the rest is read and dropped, so the answer still reaches the page.
@@ -82,7 +86,12 @@ const words = (s) => (String(s).trim().match(/\S+/g) || []).length;
 // With an edit (was: the index before the press), the edit is kept with what it replaced; then(edit, l) marks more.
 function save(res, l, message, extra, edit, was, then) {
   const out = build({}, l);
-  if (edit) { const e = logEdit(was, out.l, edit); if (e && then) { then(e, out.l); undoable(out.l); } }
+  if (edit) {
+    const e = logEdit(was, out.l, edit); if (e && then) { then(e, out.l); undoable(out.l); }
+    // Who was told the old answer. An undo goes back to words people already had, so only those told in between are added.
+    const of = edit.kind === "undo" && edit.ofKind !== "undo" && was.edits.find((y) => y.id === edit.of);
+    if (e && edit.kind !== "keep" && edit.ofKind !== "keep") corrections(was, out.l, { by: edit.by, since: of && of.at });
+  }
   const paths = commit(out.l).map((p) => `${WS}/${p}`);
   if (typeof process.send === "function") process.send({ type: "changed", paths, message });
   // Staff get the staff copy, never the whole index.
@@ -145,7 +154,7 @@ async function handle(req, res) {
   }
   if (req.method !== "POST") return refuse(res, 404, "Not found");
   const person = who(req);
-  if (isStaff(person) && !["/ask", "/check", "/flag"].includes(url.pathname)) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers.");
+  if (isStaff(person) && !["/ask", "/check", "/flag", "/told"].includes(url.pathname)) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers.");
   res.person = person;
   if (!isStaff(person)) seedExample();
   if (url.pathname === "/file") return addFile(req, res, url);
@@ -361,6 +370,31 @@ async function handle(req, res) {
     if (words(draft) > 60) return refuse(res, 400, "Keep it under 60 words.");
     s.draft = draft; s.edited = true;
     return save(res, l, "Answer reworded on the Brain");
+  }
+  if (url.pathname === "/told") {
+    if (isStaff(person) && b.do !== "seen") return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers.");
+    const chat = (p) => p.where !== "page", wait = (p) => p.status === "waiting";
+    const pick = {
+      asked: (p) => wait(p) && byChat(p), copied: (p) => wait(p) && chat(p) && !byChat(p), skip: (p) => wait(p) && chat(p), edit: (p) => wait(p) && chat(p),
+      back: (p) => chat(p) && (p.status === "asked" || p.status === "skipped"), seen: (p) => wait(p) && !chat(p) && p.who.toLowerCase() === by.toLowerCase()
+    }[String(b.do)];
+    if (!pick) return refuse(res, 400, "A correction is approved, copied, skipped, put back, reworded or seen.");
+    const f = l.fixes.find((x) => x.id === b.id), people = f ? f.people.filter(pick) : [];
+    if (!people.length) return refuse(res, 409, "There is nobody left to tell here. Reload to see it.");
+    if (b.do === "edit") {
+      const draft = line(b.draft, 1100);
+      if (!draft) return refuse(res, 400, "The message can't be empty.");
+      if (words(draft) > 120) return refuse(res, 400, "Keep it under 120 words.");
+      if (f.managers) return refuse(res, 409, "This answer is for managers, so staff get only these words.");
+      f.draft = draft; f.edited = true;
+    }
+    for (const p of people) {
+      if (b.do === "copied" || b.do === "seen") toldNow(f, p);
+      else if (b.do === "asked") { p.status = "asked"; p.askedAt = now(); }
+      else if (b.do === "skip") p.status = "skipped";
+      else if (b.do === "back") { p.status = "waiting"; delete p.askedAt; }
+    }
+    return save(res, l, b.do === "asked" ? "Correction approved on the Brain" : "Correction changed on the Brain");
   }
   if (url.pathname === "/change") {
     const c = l.changes.find((x) => x.id === b.id);

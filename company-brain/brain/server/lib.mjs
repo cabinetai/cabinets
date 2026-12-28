@@ -23,6 +23,8 @@
 //   sites    the company's customers and sites, each with other names (aliases) and the files the team linked or
 //            unlinked. The helper builds a view of each from the files (siteViews): every line quoted
 //   rights   documents someone read again and said are still right: the file, who and when. Written on the page only
+//   fixes    who was told an answer before it was corrected: the old and the new words, a drafted message, and each
+//            person with where they were told and whether they know by now. Worked out here when an answer changes
 //   docs     every text file Brain can quote: its title, what kind it is, the date written in it, and how many saved
 //            answers stand on it. Worked out here on every write, never given
 //   private  files and folders only managers see. A saved answer or team answer can be managers-only too (managers)
@@ -67,8 +69,8 @@ export const notesFile = path.join(root, "notes.md");
 
 const ID = /^[a-z0-9][a-z0-9-]{1,70}$/;
 const WHERE = ["slack", "whatsapp", "email", "other"];
-const MAX = { answers: 500, staff: 200, gaps: 200, notes: 500, sources: 40, asked: 2000, changes: 100, sheets: 30, roles: 30, edits: 300, asks: 2000, checks: 5, flags: 300, sites: 60, private: 100, rights: 300 };
-const LISTS = ["answers", "staff", "gaps", "notes", "sources", "asked", "changes", "sheets", "roles", "edits", "asks", "checks", "flags", "sites", "private", "rights"];
+const MAX = { answers: 500, staff: 200, gaps: 200, notes: 500, sources: 40, asked: 2000, changes: 100, sheets: 30, roles: 30, edits: 300, asks: 2000, checks: 5, flags: 300, sites: 60, private: 100, rights: 300, fixes: 200 };
+const LISTS = ["answers", "staff", "gaps", "notes", "sources", "asked", "changes", "sheets", "roles", "edits", "asks", "checks", "flags", "sites", "private", "rights", "fixes"];
 
 // The made-up example company: its name starts with [DEMO]. Its files carry [DEMO] in their name or their title.
 export const isExample = (l) => /^\[DEMO\]/.test(String((l && l.company) || ""));
@@ -363,6 +365,12 @@ function build0(given, cur) {
   if (given.settings) problems.push("settings are the owner's: they change on the page, never here");
   if (given.edits || given.asks) problems.push("edits and asks are the team's: they are written on the page, never here");
   if (given.rights) problems.push("a document marked still right is the team's: it is set on the page, never here");
+  // A correction the owner approved went out: that is all Brain may say about one.
+  for (const g of Array.isArray(given.fixes) ? given.fixes : []) {
+    const f = l.fixes.find((x) => x.id === String((g && g.id) || "")), ppl = f ? f.people.filter((p) => p.status === "asked" && (!g.who || same(p.who, line(g.who, 60)))) : [];
+    if (!f || g.status !== "sent" || !ppl.length) problems.push(`fix ${(g && g.id) || "?"}: only a correction the owner approved is put, with status sent. The ids are under CORRECTIONS_TO_SEND`);
+    else for (const p of ppl) toldNow(f, p);
+  }
   if (given.private) problems.push("managers-only marks are the team's: they are set on the page, never here");
   if (given.company != null) l.company = line(given.company, 80);
   // The example company and a real one never share an index: the example is cleared first, and from then on its
@@ -603,6 +611,9 @@ function build0(given, cur) {
   l.answers = [...answers.values()].slice(-MAX.answers); l.staff = [...staff.values()].slice(-MAX.staff); l.gaps = [...gaps.values()].slice(-MAX.gaps);
   l.changes = [...changes.values()].slice(-MAX.changes); l.sheets = [...sheets.values()].slice(-MAX.sheets);
   marks(l);
+  // Brain wrote an answer again, from a newer rule or a changed document: when a figure people were given is gone, they were told wrong.
+  const gone = (a, b) => { const has = sentences(b).flatMap(figures); return sentences(a).flatMap(figures).some((x) => !has.some((y) => y.kind === x.kind && y.value === x.value)); };
+  corrections(cur, l, { ids: l.answers.filter((a) => { const o = (cur.answers || []).find((x) => x.id === a.id); return o && o.a !== a.a && ((o.redo && !a.redo) || gone(o.a, a.a)); }).map((a) => a.id) });
   numbers(l);
   undoable(l);
   l.schema = 1; l.generatedAt = at;
@@ -624,6 +635,47 @@ function marks(l) {
   // "Flagged, being checked" while a flag on it is open.
   for (const x of l.answers.concat(l.notes)) { const f = openFlag(l, x.id); if (f) x.flagged = f.id; else delete x.flagged; }
   l.private = l.private.slice(-MAX.private);
+  drafts(l);
+}
+
+// ── Who was told an answer that turned out to be wrong. ─────────────────────────────────────────────
+// A person was told an answer in a reply that was sent (staff) or on the page (asks). When the answer changes, each of
+// them is kept with the words they heard until they know the new ones. Heard and now are the same again (an undo): nobody
+// is told anything. A message goes out only when the owner approves it, and the page tells the people who asked there.
+const textOf = (l, id) => { const a = l.answers.find((x) => x.id === id), n = l.notes.find((x) => x.id === (a ? a.note : id)); return n ? n.text : a ? a.a : null; };
+const rootOf = (l, id) => { const n = l.notes.find((x) => x.id === id); return n && n.answer ? n.answer : id; };
+export const byChat = (p) => p.where === "slack" || p.where === "email";
+export const toldNow = (f, p) => { p.status = "sent"; p.sentAt = now(); p.heard = f.now; delete p.askedAt; };
+// o: by (who changed it, they know), since (only people told after this), ids (only these answers).
+export function corrections(was, l, o = {}) {
+  const R = managersOnly(was), after = (t, u) => new Date(t).getTime() > new Date(u).getTime();
+  for (const id of new Set(o.ids || was.answers.concat(was.notes.filter((n) => !n.answer)).map((x) => x.id).concat(l.fixes.map((f) => f.answer)))) {
+    const before = textOf(was, id), text = textOf(l, id); if (before === text || (before && text && plain(before) === plain(text))) continue;
+    let f = l.fixes.find((x) => x.answer === id); const people = f ? f.people : [], item = was.answers.find((a) => a.id === id) || was.notes.find((n) => n.id === id);
+    const told = before == null ? [] : was.staff.filter((s) => s.status === "sent" && !s.managers && (s.answer ? rootOf(was, s.answer) === id : score(s.q, item) >= GOOD)).map((s) => ({ who: s.who, where: s.where, channel: s.channel, q: s.q, asked: s.asked, at: s.sentAt || s.asked }))
+      .concat(was.asks.filter((k) => k.found && rootOf(was, k.found) === id && !(R.has(id) && k.role === "viewer")).map((k) => ({ who: k.who, where: "page", q: k.q, asked: k.at, at: k.at })))
+      .filter((p) => !(o.by && same(p.who, o.by)) && (!o.since || after(p.at, o.since)) && (isExample(l) || Date.now() - new Date(p.at) < 90 * 864e5));
+    for (const p of told) {
+      const old = people.find((x) => same(x.who, p.who) && x.where === p.where);
+      if (!old) people.push(Object.assign(p, { heard: before })); else if (after(p.at, old.sentAt || old.at)) Object.assign(old, p, { heard: before });
+    }
+    const left = people.filter((p) => text == null || plain(p.heard) !== plain(text));
+    l.fixes = l.fixes.filter((x) => x !== f); if (!left.length) continue;
+    for (const p of left) { p.status = "waiting"; delete p.sentAt; delete p.askedAt; }
+    f = { id: "x-" + id, answer: id, q: item ? item.q : f.q, old: left[0].heard, now: text, at: now(), people: left, paths: [...new Set(pathsOf(item).concat(f ? f.paths : []))] };
+    if (o.by) f.by = o.by; if (R.has(id)) f.managers = true;
+    l.fixes.push(f);
+  }
+  l.fixes = l.fixes.slice(-MAX.fixes); drafts(l);
+}
+// The message each correction would send. A managers-only answer is never in one, whatever was typed before.
+function drafts(l) {
+  const R = managersOnly(l);
+  for (const f of l.fixes) {
+    if (textOf(l, f.answer) != null) { if (R.has(f.answer)) f.managers = true; else delete f.managers; }
+    const hide = f.managers || f.paths.some((p) => privatePath(l, p));
+    if (hide || !f.edited) { delete f.edited; f.draft = line(hide ? `The answer you got to \u201c${f.q}\u201d has changed. ${forManagers(l)}` : f.now == null ? `The answer you got to \u201c${f.q}\u201d was wrong. Ask ${ownerName(l)} before you go by it.` : `The answer you got to \u201c${f.q}\u201d has changed. It is now: ${f.now}`, 1100); }
+  }
 }
 
 // ── Managers only. A file or folder in private, or an answer or team answer marked managers, is for managers. ──
@@ -662,6 +714,8 @@ export function staffView(full) {
     v.flags = v.flags.filter((f) => !R.has(f.target));
   }
   for (const sh of l.sites) { sh.links = sh.links.filter((p) => !priv(p)); sh.rules = sh.rules.filter((id) => !R.has(id)); }
+  // Of the corrections, staff see only the ones for people who asked on the page, and never an old or drafted text.
+  l.fixes = l.fixes.filter((f) => !f.managers && !R.has(f.answer) && !f.paths.some(priv)).map((f) => ({ id: f.id, answer: f.answer, q: f.q, now: f.now, at: f.at, people: f.people.filter((p) => p.where === "page").map((p) => ({ who: p.who, where: p.where, at: p.at, status: p.status })) })).filter((f) => f.people.length);
   l.private = []; l.view = "staff";
   return l;
 }
@@ -1082,6 +1136,7 @@ export function cli(argv) {
     if (l.asked.length) out("TOPICS " + [...new Set(l.asked.map((a) => a.topic))].join(", "));
     out(`${c.answers} saved answers, ${c.notes} owner's notes, ${c.waiting} staff questions waiting, ${c.open} open in Couldn't answer, ${c.sources} sources.`);
     const asked = l.staff.filter((s) => s.status === "asked"); if (asked.length) out("APPROVED_TO_SEND " + asked.map((s) => s.id).join(" "));
+    for (const f of l.fixes) for (const p of f.people) if (p.status === "asked") out(`CORRECTIONS_TO_SEND ${f.id} to ${p.who} by ${p.where}${p.channel ? " (" + p.channel + ")" : ""}, who asked "${p.q}" on ${String(p.asked).slice(0, 10)}. The message: ${f.draft}`);
     if (c.changes) out(`OPEN_CHANGES ${c.changes} (node brain/brain.mjs changes)`);
     const redo = l.answers.filter((a) => a.redo); if (redo.length) out("REDO " + redo.map((a) => a.id).join(" ") + " (the owner moved these onto a newer rule and they could not be reworded: answer each again from the new quote and put it with the same id. node brain/brain.mjs changes shows the quote)");
     const un = unread(l); if (un.length) { out(`UNREAD ${un.length} file${un.length === 1 ? "" : "s"} in this cabinet arrived or changed since the last read. Read each one, then list its folder in sources:`); for (const u of un.slice(0, 25)) out(`  ${u.path} (${u.why})`); if (un.length > 25) out(`  and ${un.length - 25} more`); }
