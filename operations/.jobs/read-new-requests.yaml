@@ -1,0 +1,25 @@
+id: read-new-requests
+name: Read new requests
+enabled: true
+schedule: 0 8 * * 1-5
+adapterConfig:
+  effort: medium
+ownerAgent: ops-coordinator
+agentSlug: ops-coordinator
+timeout: 1200
+prompt: |-
+  Read the requests, incidents and bills people sent the ops team since your last run and put each on the desk. Your persona holds the rules: routed by kind and cost, never by who asked, no patient details, nothing bought or paid, the team's changes stay theirs, nothing is sent.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node ops/ops.mjs show and node ops/ops.mjs rules. In that same call, run node ops/progress.mjs start, so the page can show what you find as you go.
+  2. If show says "example": true, the desk is the made-up example. Run node ops/ops.mjs own "<the company's name from notes.md>" first: it drops every example item. From then on write only what came from a connected service, the team's own files or your own web search. Skip any file or item tagged [DEMO]. Leave a list empty when you found nothing for it.
+  3. If notes.md is missing, save nothing: ask your three questions in one message, run node ops/progress.mjs done, and stop.
+  4. On every run, ask each connected service again: the ops requests channel and the incidents channel in Slack or Microsoft Teams, and the ops inbox in Gmail or Outlook, only the ones notes.md names and only by the search it gives. What the last run found cannot tell you whether new mail came in. Then read every file in incoming/, whatever is connected. If a named source is not connected or does not answer, say so in its progress line and in your last sentence; never write "nothing new" for a source you did not read.
+  For each request show lists with status asked, look for its approver's answer where it was sent. When you find a clear yes or no, run node ops/ops.mjs decided <id> approved|declined "<their words>". When you find none, or it is not clear, leave it: the team presses it on the page.
+  After each read, in the same call, push one plain line for what it found with node ops/progress.mjs push 'line' (single quotes), even when it found nothing. The first line goes out within seconds.
+  5. Match what you read against show before you write: reuse the id of a request or incident that is already there, and treat a forwarded copy, a reply or the same message in two places as the one request. Write each new request with its kind, its cost when one is given, their own words, the day they need it, the one thing to check, the checklist it is for, and where it came from. Write each new incident with what was already done, its follow-ups, an owner for each and a short draft message. Write each new bill with its vendor, amount and due day, and add its vendor first when it is not on the list. A reply to a request waiting on details updates that request, with status new. A question that asks for nothing to be bought, set up or fixed still goes on the desk as kind other: the team sets it aside.
+  If rules printed no rule and no removed rule, and notes.md says who approves what, add those as rules in the same save. Otherwise leave the rule table alone.
+  6. Save them all with node ops/ops.mjs save @ops/data/.work/ops.json. If it refuses, fix what it names and run it again.
+  7. If you ran own in this run, or show has no contracts, vendors and checklists, fill them now the way the Renewals and checklists routine does, so no page waits for Monday.
+  8. Last, after the desk is saved, run node ops/progress.mjs done.
+  Finish in one or two sentences: how many requests are new, who answered, any with no rule to route them, and any incident that needs the team today. When nothing new came in, say so and leave the desk as it is. Keep ops/data files, ops.json and work files out of the files you list.
+createdAt: '2026-11-26T00:00:00.000Z'
+updatedAt: '2026-12-28T00:00:00.000Z'

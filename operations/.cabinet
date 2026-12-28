@@ -1,0 +1,39 @@
+schemaVersion: 1
+id: operations-root
+name: Operations
+kind: root
+version: 0.2.0
+description: See every open ops job as a block, send requests to the right approver, and catch contract notice dates, checklist steps and bills in time.
+entry: index.md
+domain: Operations
+app: ops
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: requests, contracts and lists can be dropped in as files.
+connectors:
+  - anyOf: [slack, microsoft-teams]
+    need: better-with
+    access: [read, post]
+    why: Reads the ops requests and incidents channels, and posts only after you OK it.
+    usedBy: [jobs/read-new-requests, agents/ops-coordinator]
+  - anyOf: [gmail, outlook]
+    need: better-with
+    access: [read, draft, send]
+    why: Reads requests and bills sent to the ops inbox, and sends only after you OK it.
+    usedBy: [jobs/read-new-requests, agents/ops-coordinator]
+  - anyOf: [google-drive, sharepoint]
+    need: better-with
+    access: [read]
+    why: Reads the contracts, vendor list and checklists you name. Read-only, it changes nothing.
+    usedBy: [jobs/renewals-and-checklists, agents/ops-coordinator]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: Read the new requests and route each one to its approver
+    connector: slack
+  - text: Which contracts have a notice date in the next 45 days?
+    connector: google-drive
+  - text: What is still open for the office opening?
+  - text: Write this week's ops pulse for Monday's meeting
+  - text: Which incidents still have an open follow-up, and who owns each?
+  - text: Draft a note on whether to keep, renegotiate or cancel our phone contract
