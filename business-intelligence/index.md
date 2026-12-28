@@ -1,7 +1,7 @@
 ---
 title: Business Intelligence
 created: '2026-11-26T00:00:00Z'
-modified: '2026-12-07T00:00:00Z'
+modified: '2026-12-28T00:00:00Z'
 tags: [numbers, kpi, revenue, dashboard, reporting, weekly digest]
 order: 1
 ---
@@ -9,14 +9,18 @@ order: 1
 
 Open [your numbers](numbers/) to see how the business is doing and why.
 
-**Start here:** drop a CSV export (Stripe charges, your store till, Meta Ads, or your books) into this cabinet and press **Update now**. Until then the page shows a made-up shop as an example.
+**Start here:** press **Add my own numbers** on the page and drop in an export: Stripe charges, your store till, Google Ads, Meta Ads or your books. CSV and Excel both work. Until then the page shows a made-up shop as an example.
 
-- **Home**: the number that moved most this week, your key numbers against last week, goals for the month, the Monday digest, and where each number comes from (with any place your payments and your books disagree).
-- **Explore**: pick a number and a period to see its value against the period before, how it splits by channel, product, store or campaign when your files have them, and the export lines behind the change. Press a line to see it as it is in the file.
+- **This week**: what moved revenue, one column for each cause, by channel, product or store. Press a column to see what is behind it.
+- **Numbers**: seven numbers for any dates, any channel, product or store.
+- **Orders**: every order, with its line in your export.
+- **Goals**: drag the goal line, and see how many orders a day it would take.
+- **Decisions**: what waits for a yes from you, what you said yes to, and what came after. The Monday email is here too.
+- **Files**: your exports, your payments against your books day by day, and what is connected.
 
 ## Good to know
 
-- The Numbers Analyst reads Google Ads and the exports you drop in or keep in Drive each weekday morning and explains what moved.
-- To correct a number, fix the export or your books and press Update now. The page never edits your files.
-- Goals and the digest's decision are yours to set on the page.
+- The Numbers Analyst reads your files each weekday morning, explains what moved and suggests what to decide.
+- To correct a number, fix the export and add it again. The page never edits your files.
+- Your goals, your answers and your words in the email stay yours.
 - Nothing is emailed without your OK.
