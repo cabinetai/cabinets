@@ -2,10 +2,12 @@
 // has allowed it, and the page reaches it at /api/app-server/run/<cabinet>/health/~/<route>.
 //   GET  /ping
 //   POST /start                                   leave the sample: an empty week of your own
-//   POST /refresh                                 count the days again (a new day moves the habit ticks)
 //   POST /export   { upload, part, parts, name, size, data, tz }   an export file in parts (base64); the last part reads it
-//   POST /settings { units: "mi" | "km" }
-//   POST /workout-add { kind, day, time?, dur?, dist?, unit, sets? }   /workout-remove { id }   (only ones logged here)
+//   POST /settings { units?: "mi" | "km", times?: { breakfast, lunch, train, dinner, bed } }
+//   POST /plan-new { kind, race?, level, days }   /plan-life { why: "busy" | "week" | "ill" }   /plan-undo   /plan-end   /plan-asked { cancel? }
+//   POST /session { id, act: "done" | "skip" | "undo" | "felt" | "soften" | "move", felt?, day? }
+//   POST /goal-add { text }   /goal-tick { id, on }   /goal-remove { id }   /check { key, value }
+//   POST /workout-add { kind, day, time?, dur?, dist?, unit, sets?, session? }   /workout-remove { id }   (only ones logged here)
 //   POST /habit-add { name }   /habit-remove { id }   /habit-tick { id, day, on }
 //   POST /checkup-add { what, when?, with? }   /checkup-edit { id, when?, what?, with? }   /checkup-done { id, undo? }
 //   POST /checkup-remove { id }   /checkup-asked { id, cancel? }   a visit handed to the chat to go on the calendar
@@ -28,7 +30,7 @@ const { FOOD_ROUTES } = Food;
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
 const LIMIT = 64 * 1024, PART_LIMIT = 4 * 1024 * 1024, MAX_FILE = 2 * 1024 * 1024 * 1024;
-const ROUTES = ["start", "refresh", "settings", "workout-add", "workout-remove", "habit-add", "habit-remove", "habit-tick", "checkup-add", "checkup-edit", "checkup-done", "checkup-remove", "checkup-asked", "question-add", "question-done", "question-remove"].concat(FOOD_ROUTES);
+const ROUTES = ["start", "settings", "workout-add", "workout-remove", "habit-add", "habit-remove", "habit-tick", "checkup-add", "checkup-edit", "checkup-done", "checkup-remove", "checkup-asked", "question-add", "question-done", "question-remove"].concat(FOOD_ROUTES, L.TRAIN);
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 function who(req) {
@@ -94,9 +96,10 @@ async function handle(req, res) {
   if (route === "food-photo") { const [code, out] = Food.photoPart(b); return json(res, code, out); }
   if (route === "food-lookup") { const [code, out] = await Food.lookup(String(b.code || "")); return json(res, code, out); }
   try {
-    if (route === "start" && L.hasList()) return json(res, 200, { ok: true, latest: L.build(L.current()).l });
+    if (route === "start" && L.hasList() && !L.isExample(L.current())) return json(res, 200, { ok: true, latest: L.build(L.current()).l });
+    if (route !== "start" && route !== "plan-new") L.keepExample();
     const r = L.apply(route, b, person.name);
-    if (r.message && route !== "refresh") changed(r.message);
+    if (r.message) changed(r.message);
     return json(res, 200, { ok: true, latest: r.latest, note: r.note, id: r.id });
   } catch (e) { if (e.status) return json(res, e.status, { error: e.message }); throw e; }
 }

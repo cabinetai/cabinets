@@ -35,6 +35,13 @@
     --cabinet-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
     --cabinet-focus-ring: 0 0 0 3px rgba(92,38,3,.35);
   }
+  /* Cabinet's example film (window.cabinet.film) in this page's colors. While it shows,
+     its heading says Example, so the page's own example banner says nothing. */
+  :root { --cabinet-film-bg: var(--cabinet-surface-muted); --cabinet-film-window: var(--cabinet-bg);
+    --cabinet-film-text: var(--cabinet-ink); --cabinet-film-meta: var(--cabinet-ink-muted); --cabinet-film-line: var(--cabinet-border);
+    --cabinet-film-accent: var(--cabinet-wood); --cabinet-film-font: var(--cabinet-font-sans); }
+  html.cabinet-film-on .banner--example { display: none !important; }
+  html.cabinet-film-on .wrap { padding-top: 32px; padding-bottom: 32px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 32px 20px; background: var(--cabinet-bg); color: var(--cabinet-ink);
@@ -93,6 +100,18 @@
   .src a { color: var(--cabinet-wood); text-decoration-thickness: 1px; }
   .src a:hover { color: var(--cabinet-wood-deep); }
   .foot { margin-top: 18px; font-size: 13px; color: var(--cabinet-ink-muted); }
+  /* One chip per person or thing the dates are about: a press shows only theirs. */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+  .chip {
+    font: 500 12.5px var(--cabinet-font-sans); padding: 3px 11px; border-radius: 999px;
+    background: transparent; color: var(--cabinet-ink-muted);
+    border: 1px solid var(--cabinet-border); cursor: pointer;
+  }
+  .chip.on {
+    background: rgba(131, 74, 43, 0.10); color: var(--cabinet-wood);
+    border-color: rgba(131, 74, 43, 0.20);
+  }
+  .group[hidden], .row[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -158,6 +177,20 @@
               esc(human(next.d)) + '</div></div>';
     }
 
+    /* The chips: everyone the dates name, in the board's own order. One name needs none. */
+    var names = [];
+    items.forEach(function (it) {
+      var w = String(it.meta.who || '').trim();
+      if (w && names.indexOf(w) === -1) names.push(w);
+    });
+    if (names.length > 1) {
+      html += '<div class="chips"><button type="button" class="chip on" data-who="" aria-pressed="true">All</button>';
+      names.forEach(function (w) {
+        html += '<button type="button" class="chip" data-who="' + esc(w) + '" aria-pressed="false">' + esc(w) + '</button>';
+      });
+      html += '</div>';
+    }
+
     var overdue = [], week = [], month = [], later = [], undated = [];
     items.forEach(function (it) {
       if (!it.d) { undated.push(it); return; }
@@ -175,7 +208,69 @@
     if (undated.length) html += group('No date yet', undated, '');
 
     root.innerHTML = html + foot();
+    paintFilm(items);
   }
+
+  /* ---- the example film -------------------------------------------------------------
+     While the made-up dates are the only ones, Cabinet plays them as its example film
+     (docs/apps/EXAMPLE_FILM.md in Cabinet). The first real date stops it. The end's
+     press runs the Sunday routine, which reads the papers drawer and writes the dates. */
+  var JOB_ID = 'sunday-paper-check';
+  /* True once the folders list a file that is not an example, read or not. */
+  var listedReal = false;
+  function paintFilm(items) {
+    var cab = window.cabinet, film = cab && cab.film;
+    if (!film) return;
+    var onlyExample = items.length > 0 && items.every(function (it) { return /^EXAMPLE/i.test(it.name); });
+    /* A real file that is listed but could not be read is still a real one. */
+    if (!onlyExample || listedReal) { film.stop(); return; }
+    film.play({
+      frame: '.wrap',
+      shots: [
+        { rest: 400, find: function () { return chips()[1]; } },
+        { rest: 900, find: function () { return chips()[2]; } },
+        { rest: 900, find: function () { return chips()[0]; } }
+      ],
+      onReplay: function () { showWho(''); },
+      press: cab.jobs ? function () { return cab.jobs.run(JOB_ID); } : undefined,
+      words: {
+        title: 'This is how your family board looks in Cabinet',
+        made: 'Made-up dates',
+        endTitle: 'Now, your own family board',
+        line: 'Put a letter, a bill or a warranty in the papers folder. Then press below, and the clerk puts its dates here.',
+        button: 'Read my papers now'
+      }
+    });
+  }
+
+  /* ---- the chips ----------------------------------------------------------------------
+     A press on a chip keeps the rows about that one name; a group left with no row goes
+     too, and each group's count follows. "All" puts the whole board back. */
+  function chips() { return root.querySelectorAll('.chip'); }
+
+  function showWho(who) {
+    Array.prototype.forEach.call(chips(), function (chip) {
+      var on = chip.getAttribute('data-who') === who;
+      if (on) chip.classList.add('on'); else chip.classList.remove('on');
+      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('.group'), function (group) {
+      var shown = 0;
+      Array.prototype.forEach.call(group.querySelectorAll('.row'), function (row) {
+        var hide = !!who && row.getAttribute('data-who') !== who;
+        row.hidden = hide;
+        if (!hide) shown++;
+      });
+      group.hidden = !shown;
+      var count = group.querySelector('.group-count');
+      if (count) count.textContent = shown;
+    });
+  }
+
+  root.addEventListener('click', function (e) {
+    var chip = e.target && e.target.closest ? e.target.closest('.chip') : null;
+    if (chip) showWho(chip.getAttribute('data-who') || '');
+  });
 
   function inWords(d) {
     if (d < -1) return (-d) + ' days ago';
@@ -189,13 +284,13 @@
   }
 
   function group(title, list, headCls) {
-    var h = '<h2 class="group-head ' + headCls + '">' + esc(title) +
+    var h = '<div class="group"><h2 class="group-head ' + headCls + '">' + esc(title) +
             ' <span class="group-count">' + list.length + '</span></h2>' +
             '<div class="card group-card">';
     list.forEach(function (it) {
       var m = it.meta, d = it.d ? daysUntil(it.d) : null;
       var inCls = d === null ? '' : d < 0 ? ' in--late' : d <= 7 ? ' in--soon' : '';
-      h += '<div class="row"><div class="row-top">' +
+      h += '<div class="row" data-who="' + esc(String(m.who || '').trim()) + '"><div class="row-top">' +
            '<span class="what">' + esc(m.what || it.name.replace(/\.md$/i, '')) + '</span>' +
            (m.who ? '<span class="who">' + esc(m.who) + '</span>' : '') +
            (d !== null ? '<span class="in' + inCls + '">' + esc(inWords(d)) + '</span>' : '') +
@@ -211,7 +306,7 @@
       }
       h += '</div>';
     });
-    return h + '</div>';
+    return h + '</div></div>';
   }
 
   function foot() {
@@ -375,6 +470,7 @@
 
       /* Fetch every item; one unreadable file dims to a count, it never blanks the page. */
       var failed = 0;
+      listedReal = wanted.some(function (w) { return !/^EXAMPLE/i.test(w.name); });
       Promise.all(wanted.map(function (w) {
         return fetch('../' + w.dir + '/' + encodeURIComponent(w.name), { cache: 'no-store' })
           .then(function (r) {

@@ -1,7 +1,7 @@
 // Health & Fitness's helper. One file holds one person's week (health/data/latest.json): what their Apple Health and
 // Strava exports say (steps, sleep, resting heart rate, workouts), the workouts they log by hand, their habits, their
 // checkups and the questions they keep for their doctor, and their food (food.mjs: what they eat, the energy they burned,
-// the week's meal plan). Both doors write it through here: the page's server
+// the week's meal plan), their training plan with its goals and the daily check-in. numbers.mjs works the numbers out. Both doors write it through here: the page's server
 // (main.mjs) for what the person does by hand, and the Training Partner's CLI (health.mjs). The rules it enforces:
 //   - the numbers come from the exports: the week, the averages and every personal record are worked out here,
 //     and a note can only use numbers this week's facts hold, and claim a record only when one was set;
@@ -14,65 +14,76 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readExport } from "./parse.mjs";
 import * as Food from "./food.mjs";
+import { isDay, today, addDays, between, line, clone, slug, KINDS, isExample, fmt, records, derive, TYPES, PLANS, CAN, LIFE, isRun, makePlan, bendPlan, parseGoal, freshExample } from "./numbers.mjs";
+export { isDay, today, addDays, isExample, records, KINDS };
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const abs = (v) => (v && path.isAbsolute(v) ? v : null);
 export const appDir = abs(process.env.CABINET_APP_DIR) || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FILE = path.join(appDir, "data", "latest.json");
 export const EXPORTS = path.join(appDir, "exports");
 
-export const KINDS = { run: "Run", walk: "Walk", ride: "Ride", swim: "Swim", hike: "Hike", strength: "Strength", yoga: "Yoga", other: "Workout" };
-const MOVING = ["run", "walk", "ride", "swim", "hike"];
 const ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
-const DAYRE = /^\d{4}-\d\d-\d\d$/;
 const DASH = /[\u2013\u2014]|\s-\s/;
 const MI = 1609.344, LB = 0.45359237;
-const MAX = { habits: 6, checkups: 30, questions: 40, sets: 8 };
+const MAX = { habits: 6, checkups: 30, questions: 40, sets: 8, goals: 12, sessions: 260 };
 
-export const isDay = (d) => DAYRE.test(d || "") && new Date(d + "T12:00:00Z").toISOString().slice(0, 10) === d;
-export const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-export const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-const between = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
-const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
 const validTz = (z) => { try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return typeof z === "string" && z.length < 60; } catch { return false; } };
-const clone = (o) => JSON.parse(JSON.stringify(o));
 const newId = (p) => p + "-" + crypto.randomBytes(4).toString("hex");
-const slug = (s) => line(s, 60).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
-/** The example week: the demo's person carries [DEMO]. An item the real person added by hand on it carries mine. */
-export const isExample = (l) => /\[DEMO\]/.test((l && l.person) || "");
 const isMine = (x) => !!(x && x.mine === true);
-function blank() { return { v: 1, person: null, settings: { units: "mi" }, goal: null, exports: [], days: {}, workouts: [], habits: [], checkups: [], questions: [], note: null, food: Food.blankFood() }; }
+function blank() { return { v: 1, person: null, settings: { units: "mi" }, goal: null, plan: null, goals: [], checks: {}, exports: [], days: {}, workouts: [], habits: [], checkups: [], questions: [], note: null, food: Food.blankFood() }; }
 export function hasList() { return fs.existsSync(FILE); }
+const no = (status, message) => Object.assign(new Error(message), { status });
+
+/* ── One save at a time ──
+   The page's server and the Training Partner write the same file. A save reads the week, changes it and writes it back,
+   and holds the lock for all three, so neither writes over what the other just saved. The lock holds its owner's mark:
+   only the owner removes it, and commit() checks the mark right before it writes. */
+const LOCK = FILE + ".lock", TAKEOVER = LOCK + ".takeover", MARK = `${process.pid}-${crypto.randomUUID()}`;
+const BUSY = "Something else is saving your week right now. Nothing was changed. Try again in a moment.";
+const claim = (file) => { try { fs.writeFileSync(file, MARK, { flag: "wx" }); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; } };
+const old = (file, ms = 10000) => { try { return Date.now() - fs.statSync(file).mtimeMs > ms; } catch (e) { if (e.code === "ENOENT") return false; throw e; } };
+// A lock is left over only when its process is gone, so one that is slow or paused keeps it. The number of a process that
+// is gone can be given to another one, so after ten minutes it counts as left over in any case. A save takes far less.
+const running = (file) => {
+  let pid = 0; try { pid = parseInt(fs.readFileSync(file, "utf8"), 10) || 0; } catch (e) { if (e.code !== "ENOENT") throw e; }
+  if (!pid || pid === process.pid) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
+};
+const left = (file) => old(file) && (!running(file) || old(file, 600000));
+const held = () => { try { return fs.readFileSync(LOCK, "utf8") === MARK; } catch (e) { if (e.code === "ENOENT") return false; throw e; } };
+let deep = 0;
+function locked(work) {
+  if (deep) return work();
+  fs.mkdirSync(path.dirname(FILE), { recursive: true });
+  for (const until = Date.now() + 15000; !claim(LOCK);) {
+    if (left(LOCK) && claim(TAKEOVER)) { try { if (left(LOCK)) fs.rmSync(LOCK, { force: true }); } finally { fs.rmSync(TAKEOVER, { force: true }); } continue; }
+    if (left(TAKEOVER)) fs.rmSync(TAKEOVER, { force: true });
+    if (Date.now() > until) throw no(409, BUSY);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+  }
+  deep = 1; try { return work(); } finally { deep = 0; if (held()) fs.rmSync(LOCK, { force: true }); }
+}
+const example = () => JSON.parse(fs.readFileSync(path.join(HERE, "example.json"), "utf8"));
+/** The first change made on the shipped example stores it as the week ([DEMO] stays on its person), so the change
+    lands on what the page shows and goes with the example when own runs. An existing week is never replaced. */
+export function keepExample() { locked(() => { if (!hasList()) commit(freshExample({}, example(), today(), new Date().getHours())); }); }
 export function current() {
   let l;
   try { l = JSON.parse(fs.readFileSync(FILE, "utf8")); }
   catch (error) {
     if (error.code === "ENOENT") return blank();
-    throw Object.assign(new Error("Can't read the saved week. Restore a readable copy before saving changes."), { status: 409 });
+    throw no(409, "Can't read the saved week. Restore a readable copy before saving changes.");
   }
   if (!l || !Array.isArray(l.workouts) || !l.days || typeof l.days !== "object" || Array.isArray(l.days)
-      || ["exports", "habits", "checkups", "questions"].some(key => l[key] != null && !Array.isArray(l[key]))) {
-    throw Object.assign(new Error("The saved week has an invalid format. Restore a valid copy before saving changes."), { status: 409 });
+      || ["exports", "habits", "checkups", "questions", "goals"].some((key) => l[key] != null && !Array.isArray(l[key])) || (l.plan && !Array.isArray(l.plan.sessions))) {
+    throw no(409, "The saved week has an invalid format. Restore a valid copy before saving changes.");
   }
+  // The example is written again for each new day, with what the person added to it.
+  if (isExample(l) && l.asOf !== today()) l = freshExample(l, example(), today(), new Date().getHours());
   return Object.assign(blank(), l);
-}
-
-/* ── How things read: the same words on the page, in the facts and in the CLI ── */
-const fmt = {
-  dist: (m, u) => (u === "km" ? +(m / 1000).toFixed(1) + " km" : +(m / MI).toFixed(1) + " mi"),
-  dur: (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60, p = (n) => String(n).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; },
-  pace: (spm, u) => { const s = Math.round(spm * (u === "km" ? 1000 : MI)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} a ${u === "km" ? "km" : "mile"}`; },
-  sleep: (min) => `${Math.floor(min / 60)} h ${Math.round(min % 60)} m`,
-  mins: (min) => (min >= 60 ? fmt.sleep(min) : `${min} minute${min === 1 ? "" : "s"}`),
-  steps: (n) => Math.round(n).toLocaleString("en-US"),
-  weight: (kg, u) => (u === "km" ? `${Math.round(kg)} kg` : `${Math.round(kg / LB)} lb`),
-  day: (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" }),
-  wday: (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }),
-};
-function workoutTitle(w, u) {
-  const k = KINDS[w.kind] || "Workout";
-  if (w.kind === "strength" && w.sets && w.sets.length) return `${k}, ${w.sets.length} exercise${w.sets.length === 1 ? "" : "s"}`;
-  return w.dist ? `${k}, ${fmt.dist(w.dist, u)}` : k;
 }
 
 /* ── Agent words: no medical advice, no dashes, no record that the numbers do not show ── */
@@ -119,6 +130,34 @@ function noteProblems(text, l) {
   return p;
 }
 
+/* ── The plan as it is kept ── */
+const CHECK = { legs: ["fresh", "ok", "sore"], sleep: ["good", "ok", "poor"], stress: ["low", "some", "high"] };
+const TIMES = ["breakfast", "lunch", "train", "dinner", "bed"], HM = /^([01]\d|2[0-3]):[0-5]\d$/, FELT = ["easy", "right", "hard"];
+const meters = (v) => (Number.isFinite(v) && v > 0 && v < 200000 ? Math.round(v) : 0);
+function cleanSessions(list) {
+  const seen = new Set(), out = [];
+  for (const s of (list || []).slice(0, MAX.sessions)) {
+    if (!s || !ID.test(s.id || "") || seen.has(s.id) || !isDay(s.day) || !TYPES[s.type] || s.type === "rest" || (isRun(s.type) && !meters(s.dist))) continue;
+    seen.add(s.id);
+    const o = { id: s.id, day: s.day, type: s.type };
+    if (isRun(s.type)) o.dist = meters(s.dist);
+    if (["done", "skip", "no"].includes(s.st)) o.st = s.st;
+    if (FELT.includes(s.felt)) o.felt = s.felt;
+    if (s.was && TYPES[s.was.type]) o.was = { type: s.was.type, ...(meters(s.was.dist) ? { dist: meters(s.was.dist) } : {}) };
+    if (s.booked && isDay(s.booked)) o.booked = s.booked;
+    out.push(o);
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+function cleanPlan(p) {
+  if (!p || !PLANS[p.kind] || !isDay(p.start) || !Array.isArray(p.sessions)) return null;
+  const o = { kind: p.kind, what: PLANS[p.kind].what, race: isDay(p.race) ? p.race : null, start: p.start, weeks: Math.max(1, Math.min(40, p.weeks | 0)), level: Math.max(0, Math.min(3, p.level | 0)), days: Math.max(3, Math.min(6, p.days | 0)), next: Math.max(1, p.next | 0), sessions: cleanSessions(p.sessions) };
+  if (p.note && line(p.note.text, 160) && isDay(p.note.on)) o.note = { text: line(p.note.text, 160), on: p.note.on };
+  if (p.prev && Array.isArray(p.prev.sessions)) { o.prev = { sessions: cleanSessions(p.prev.sessions) }; if (p.prev.note && isDay(p.prev.note.on)) o.prev.note = { text: line(p.prev.note.text, 160), on: p.prev.note.on }; }
+  if (p.asked && p.asked.on) o.asked = { on: p.asked.on, by: line(p.asked.by, 60) };
+  return o;
+}
+
 /* ── Putting a list in order: every field checked, nothing kept that the page does not use ── */
 function clean(g) {
   const problems = [], l = blank(), src = g || {};
@@ -126,6 +165,7 @@ function clean(g) {
   const s = src.settings || {};
   l.settings.units = s.units === "km" ? "km" : "mi";
   if (s.tz && validTz(s.tz)) l.settings.tz = s.tz;
+  if (s.times && typeof s.times === "object") { const t = {}; for (const k of TIMES) if (HM.test(s.times[k] || "")) t[k] = s.times[k]; if (Object.keys(t).length) l.settings.times = t; }
   if (src.goal && src.goal.what) {
     const goal = { what: line(src.goal.what, 40), day: src.goal.day };
     if (!isDay(goal.day)) problems.push("The goal needs a day written YYYY-MM-DD");
@@ -156,7 +196,11 @@ function clean(g) {
     if (Number.isFinite(w.kcal) && w.kcal > 0 && w.kcal < 10000) o.kcal = Math.round(w.kcal);
     if (w.name) o.name = line(w.name, 80);
     if (w.also) o.also = [...new Set(w.also)].filter((x) => x === "apple" || x === "strava");
+    if (Array.isArray(w.from)) o.from = [...new Set(w.from)].filter((x) => /^w-(apple|strava)-\d{12}$/.test(x)).slice(0, 4);
     if (Array.isArray(w.sets) && w.sets.length) o.sets = w.sets.slice(0, MAX.sets).map((x) => ({ ex: line(x.ex, 40), sets: x.sets | 0, reps: x.reps | 0, kg: +(+x.kg || 0).toFixed(3) })).filter((x) => x.ex);
+    if (Number.isFinite(w.hr) && w.hr >= 40 && w.hr <= 240) o.hr = Math.round(w.hr);
+    const sp = w.splits; if (sp && Array.isArray(sp.mi) && Array.isArray(sp.km)) { const f = (x) => x.filter((v) => Number.isFinite(v) && v > 0 && v < 14400).map(Math.round).slice(0, 110); if (sp.mi.length) o.splits = { mi: f(sp.mi), km: f(sp.km) }; }
+    if (w.plan && ID.test(w.plan)) o.plan = w.plan;
     if (w.by) o.by = line(w.by, 60);
     if (w.mine === true) o.mine = true;
     l.workouts.push(o);
@@ -190,116 +234,24 @@ function clean(g) {
     if (q.mine === true) o.mine = true;
     l.questions.push(o);
   }
+  l.plan = cleanPlan(src.plan);
+  for (const g of (src.goals || []).slice(0, MAX.goals * 2)) {
+    if (!g || !ID.test(g.id || "") || !line(g.text, 60)) continue;
+    const o = { id: g.id, text: line(g.text, 60), kind: ["time", "far", "lift"].includes(g.kind) ? g.kind : "own" };
+    if (o.kind === "time" || o.kind === "far") { if (!(g.dist > 0)) continue; o.dist = g.dist; if (o.kind === "time") { if (!(g.sec > 0)) continue; o.sec = g.sec; } }
+    if (o.kind === "lift") { if (!(g.kg > 0) || !line(g.ex, 40)) continue; Object.assign(o, { ex: line(g.ex, 40), kg: g.kg, reps: g.reps | 0 || 1 }); }
+    if (isDay(g.tick)) o.tick = g.tick;
+    if (g.mine === true) o.mine = true;
+    l.goals.push(o);
+  }
+  for (const [d, c] of Object.entries(src.checks || {})) {
+    if (!isDay(d) || !c) continue; const o = {};
+    for (const [k, words] of Object.entries(CHECK)) if (words.includes(c[k])) o[k] = c[k];
+    if (Object.keys(o).length) { if (c.mine === true) o.mine = true; l.checks[d] = o; }
+  }
   if (src.note && src.note.text && isDay(src.note.week)) l.note = { text: line(src.note.text, 280), week: src.note.week, by: line(src.note.by, 60), at: src.note.at };
   l.food = Food.cleanFood(src.food);
   return { l, problems };
-}
-
-/* ── The numbers: the week, four weeks of sleep and steps, the records, the facts ── */
-function avg(list) { const v = list.filter((x) => Number.isFinite(x)); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; }
-function catsOf(w) {
-  const out = [];
-  if (w.kind === "run" && w.dist >= 1000) out.push({ key: "run-far", label: "Longest run", v: w.dist });
-  if (w.kind === "run" && w.dist >= 5000 && w.dur) out.push({ key: "run-pace", label: "Best pace, 5K or longer", v: -w.dur / w.dist });
-  if (w.kind === "ride" && w.dist >= 1000) out.push({ key: "ride-far", label: "Longest ride", v: w.dist });
-  if (w.kind === "swim" && w.dist >= 100) out.push({ key: "swim-far", label: "Longest swim", v: w.dist });
-  if (w.kind === "walk" && w.dist >= 1000) out.push({ key: "walk-far", label: "Longest walk", v: w.dist });
-  for (const x of w.sets || []) if (x.kg > 0) out.push({ key: "lift-" + slug(x.ex), label: "Heaviest " + x.ex.toLowerCase(), v: x.kg, ex: x });
-  return out;
-}
-function recordValue(r, u) {
-  if (r.key === "run-pace") return fmt.pace(-r.v, u);
-  if (r.ex) return `${fmt.weight(r.v, u)} for ${r.ex.reps}`;
-  return fmt.dist(r.v, u);
-}
-/** Personal records, from the workouts alone. A workout marks a record only when it beats an earlier best. */
-export function records(workouts, u) {
-  const best = {}, set = {};
-  const order = workouts.slice().sort((a, b) => String(a.start || a.day).localeCompare(String(b.start || b.day)));
-  for (const w of order) for (const c of catsOf(w)) {
-    const b = best[c.key];
-    if (!b) best[c.key] = Object.assign({}, c, { w });
-    else if (c.v - b.v > Math.abs(b.v) * 1e-9) { best[c.key] = Object.assign({}, c, { w, beat: b.v }); (set[w.id] = set[w.id] || []).push(c.label); }
-  }
-  const list = Object.values(best).map((r) => ({ key: r.key, label: r.label, value: recordValue(r, u), day: r.w.day, workout: r.w.id, set: r.beat != null }));
-  return { list, marks: set };
-}
-function derive(given, day = today()) {
-  const l = clone(given), u = l.settings.units;
-  const rec = records(l.workouts, u);
-  for (const w of l.workouts) { w.title = workoutTitle(w, u); if (rec.marks[w.id]) w.pr = rec.marks[w.id]; else delete w.pr; }
-  l.records = rec.list;
-  const seen = Object.keys(l.days).concat(l.workouts.map((w) => w.day)).filter((d) => d <= day).sort();
-  const end = seen.length ? seen[seen.length - 1] : null;
-  l.week = null; l.month = null; l.facts = [];
-  if (end) {
-    const span = (from, n) => Array.from({ length: n }, (_, i) => addDays(from, i));
-    const cur = span(addDays(end, -6), 7), prev = span(addDays(end, -13), 7);
-    const on = (d) => l.workouts.filter((w) => w.day === d);
-    const sum = (days) => {
-      const ws = days.flatMap(on), moved = ws.filter((w) => MOVING.includes(w.kind) && w.dist);
-      return { trained: days.filter((d) => on(d).length).length, workouts: ws.length, data: days.some((d) => l.days[d] || on(d).length),
-        sleep: avg(days.map((d) => l.days[d] && l.days[d].sleep)), steps: avg(days.map((d) => l.days[d] && l.days[d].steps)), rhr: avg(days.map((d) => l.days[d] && l.days[d].rhr)),
-        dist: moved.reduce((a, w) => a + w.dist, 0) };
-    };
-    const a = sum(cur), b = sum(prev), recent = between(end, day) <= 2;
-    const weekIds = new Set(cur.flatMap(on).map((w) => w.id));
-    l.week = Object.assign(a, { from: cur[0], to: end, recent, prev: b,
-      days: cur.map((d) => ({ day: d, steps: l.days[d] ? l.days[d].steps : undefined, sleep: l.days[d] ? l.days[d].sleep : undefined, workouts: on(d).map((w) => ({ id: w.id, kind: w.kind, title: w.title })) })),
-      records: Object.entries(rec.marks).filter(([id]) => weekIds.has(id)).flatMap(([id, labels]) => labels.map((x) => ({ label: x, workout: id }))) });
-    l.week.headline = headline(l.week);
-    l.week.summary = summary(l.week, u);
-    const m = span(addDays(end, -27), 28);
-    l.month = { from: m[0], to: end, days: m.map((d) => ({ day: d, steps: l.days[d] ? l.days[d].steps : undefined, sleep: l.days[d] ? l.days[d].sleep : undefined })),
-      weeks: [0, 1, 2, 3].map((i) => { const ds = m.slice(i * 7, i * 7 + 7); return { from: ds[0], to: ds[6], sleep: avg(ds.map((d) => l.days[d] && l.days[d].sleep)), steps: avg(ds.map((d) => l.days[d] && l.days[d].steps)) }; }) };
-    l.facts = facts(l, u);
-  }
-  if (l.note && (!l.week || l.note.week !== l.week.to)) l.note.stale = true; else if (l.note) delete l.note.stale;
-  for (const c of l.checkups) c.in = c.when ? between(day, c.when) : null;
-  l.checkups.sort((x, y) => (!!x.done - !!y.done) || (x.done && y.done ? y.done.on.localeCompare(x.done.on) : (x.when || "9999").localeCompare(y.when || "9999")));
-  const grid = Array.from({ length: 7 }, (_, i) => addDays(day, i - 6));
-  for (const h of l.habits) { const d = new Set(h.done); h.grid = grid.map((x) => d.has(x)); h.count = h.grid.filter(Boolean).length; }
-  if (l.goal) l.goal.weeks = Math.max(0, Math.round(between(day, l.goal.day) / 7));
-  l.asOf = day; l.generatedAt = new Date().toISOString();
-  Food.deriveFood(l, day);
-  return l;
-}
-function headline(w) {
-  // The week's dates sit just above the headline (the chip and Your 7 days), so an older week says no date here.
-  const than = w.recent ? "last week" : "the week before", none = w.recent ? "No workouts this week" : "No workouts in the week to " + fmt.day(w.to);
-  if (!w.trained) return w.prev.trained ? `${none}, ${w.prev.trained} ${w.prev.trained === 1 ? "day" : "days"} ${than}` : none;
-  const base = `You trained ${w.trained} ${w.trained === 1 ? "day" : "days"}${w.recent ? " this week" : ""}`, d = w.trained - w.prev.trained;
-  if (!w.prev.data) return base;
-  return base + ", " + (d > 0 ? `${d} more than ${than}` : d < 0 ? `${-d} fewer than ${than}` : `the same as ${than}`);
-}
-function summary(w, u) {
-  const than = w.recent ? "than last week" : "than the week before", same = w.recent ? "the same as last week" : "the same as the week before";
-  if (w.sleep != null) {
-    if (w.prev.sleep == null) return `Sleep averaged ${fmt.sleep(w.sleep)}.`;
-    const d = w.sleep - w.prev.sleep;
-    return `Sleep averaged ${fmt.sleep(w.sleep)}, ` + (d ? `${fmt.mins(Math.abs(d))} ${d < 0 ? "less" : "more"} ${than}.` : same + ".");
-  }
-  if (w.steps != null) {
-    if (w.prev.steps == null) return `Steps averaged ${fmt.steps(w.steps)} a day.`;
-    const d = w.steps - w.prev.steps;
-    return `Steps averaged ${fmt.steps(w.steps)} a day, ` + (d ? `${fmt.steps(Math.abs(d))} ${d < 0 ? "fewer" : "more"} ${than}.` : same + ".");
-  }
-  return w.dist ? `You covered ${fmt.dist(w.dist, u)}.` : null;
-}
-function facts(l, u) {
-  const w = l.week, p = w.prev, f = [];
-  f.push(`Week ${fmt.day(w.from)} to ${fmt.day(w.to)}`);
-  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
-  f.push(`Trained ${n(w.trained, "day", "days")}, ${n(w.workouts, "workout", "workouts")}; the week before ${n(p.trained, "day", "days")}, ${n(p.workouts, "workout", "workouts")}, a change of ${n(Math.abs(w.trained - p.trained), "day", "days")}`);
-  for (const d of w.days) for (const x of d.workouts) { const o = l.workouts.find((y) => y.id === x.id); f.push(`${fmt.wday(d.day)}: ${o.title}${o.dur ? " in " + fmt.dur(o.dur) : ""}${o.dist && o.dur && MOVING.includes(o.kind) ? ", " + fmt.pace(o.dur / o.dist, u) : ""}${(o.sets || []).map((s) => `, ${s.ex} ${s.sets} sets of ${s.reps} at ${fmt.weight(s.kg, u)}`).join("")}`); }
-  if (w.dist || p.dist) f.push(`Distance ${fmt.dist(w.dist, u)}, the week before ${fmt.dist(p.dist, u)}`);
-  if (w.sleep != null) f.push(`Sleep averaged ${fmt.sleep(w.sleep)}` + (p.sleep != null ? `, the week before ${fmt.sleep(p.sleep)}, a change of ${fmt.mins(Math.abs(w.sleep - p.sleep))}` : ""));
-  if (w.steps != null) f.push(`Steps averaged ${fmt.steps(w.steps)} a day` + (p.steps != null ? `, the week before ${fmt.steps(p.steps)}, a change of ${fmt.steps(Math.abs(w.steps - p.steps))}` : ""));
-  if (w.rhr != null) f.push(`Resting heart rate averaged ${w.rhr} a minute` + (p.rhr != null ? `, the week before ${p.rhr}, a change of ${Math.abs(w.rhr - p.rhr)}` : ""));
-  for (const r of w.records) { const x = l.records.find((y) => y.label === r.label); f.push(`New personal record this week: ${r.label}, ${x ? x.value : ""}`); }
-  for (const r of l.records) f.push(`Record: ${r.label}, ${r.value}, on ${fmt.day(r.day)}`);
-  if (l.goal) f.push(`Goal: ${l.goal.what} on ${fmt.day(l.goal.day)}, ${Math.max(0, Math.round(between(w.to, l.goal.day) / 7))} weeks away`);
-  return f;
 }
 
 /** Checks, puts in order and works out a list; writes nothing. */
@@ -307,21 +259,28 @@ export function build(given, day = today()) {
   const { l, problems } = clean(given);
   return { l: derive(l, day), problems };
 }
-/** Writes the list. Only what the person and the exports said is kept; the numbers are worked out again on read. */
+/** Writes the list: what the person and the exports said, and nothing worked out from it. Returns it worked out. */
 function commit(l) {
-  const keep = clean(l).l, out = derive(keep);
+  const keep = clean(l).l, day = today();
+  if (isExample(keep)) keep.asOf = day;
+  keep.updated = new Date().toISOString();
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   const tmp = FILE + ".tmp-" + process.pid;
-  fs.writeFileSync(tmp, JSON.stringify(out, null, 1) + "\n");
+  fs.writeFileSync(tmp, JSON.stringify(keep, null, 1) + "\n");
+  if (!held()) { fs.rmSync(tmp, { force: true }); throw no(409, BUSY); }
   fs.renameSync(tmp, FILE);
-  return out;
+  return derive(keep, day);
 }
-/** Works everything out again and writes it, as after a date change. */
-export function save(l) { const b = build(l); if (!b.problems.length) b.l = commit(b.l); return b; }
+/** Writes a list as given, when it has no problems. */
+export const save = (l) => locked(() => { const b = build(l); if (!b.problems.length) b.l = commit(b.l); return b; });
 
 /* ── An export, added: its days and workouts laid over what is there ── */
 // A workout seen in both apps (Strava sends its runs to the Health app too) is kept once: same kind, within 15 minutes.
 const near = (a, b) => a.kind === b.kind && a.start && b.start && Math.abs(Date.parse(a.start + "Z") - Date.parse(b.start + "Z")) <= 15 * 60000;
+const alike = (a, b) => a > 0 && b > 0 && Math.abs(a - b) / b < .15;
+// "from" holds the ids of the other app's workouts an entry stands for. So the next export finds it again, and a second
+// workout from that app, close in time, is kept as its own.
+const took = (y, source) => (y.from || []).some((f) => f.startsWith(`w-${source}-`));
 function mergeExport(cur, x, meta) {
   const l = clone(cur);
   if (l.exports.some((e) => e.hash === x.hash)) return { l, note: "already", added: { days: 0, workouts: 0 } };
@@ -329,13 +288,17 @@ function mergeExport(cur, x, meta) {
   for (const [d, v] of Object.entries(x.days)) { l.days[d] = Object.assign({}, l.days[d], v); days++; }
   for (const w of x.workouts) {
     const id = `w-${w.source}-${w.start.replace(/\D/g, "")}`;
-    const same = l.workouts.find((y) => y.id === id) || l.workouts.find((y) => y.source !== "hand" && y.source !== w.source && near(y, w));
+    // One the person logged by hand that the file has too (the same kind, day and about the same length) stays theirs.
+    const known = l.workouts.find((y) => y.id === id || (y.from || []).includes(id));
+    const hand = known ? (known.source === "hand" ? known : null) : l.workouts.find((y) => y.source === "hand" && y.kind === w.kind && y.day === w.day && !took(y, w.source) && (w.kind === "strength" || alike(y.dist, w.dist) || alike(y.dur, w.dur)));
+    if (hand) { hand.also = [...new Set((hand.also || []).concat(w.source))]; hand.from = [...new Set((hand.from || []).concat(id))]; for (const k of ["dur", "dist", "kcal", "hr", "splits"]) if (hand[k] == null && w[k] != null) hand[k] = w[k]; continue; }
+    const same = known || l.workouts.find((y) => y.source !== "hand" && y.source !== w.source && !took(y, w.source) && near(y, w));
     if (same) {
-      if (same.id !== id) { same.also = [...new Set((same.also || []).concat(w.source))]; if (!same.dist && w.dist) same.dist = w.dist; if (!same.name && w.name) same.name = w.name; if (!same.kcal && w.kcal) same.kcal = w.kcal; }
-      else Object.assign(same, { kind: w.kind, day: w.day, dur: w.dur, dist: w.dist, name: w.name || same.name, kcal: w.kcal || same.kcal });
+      if (same.id !== id) { same.also = [...new Set((same.also || []).concat(w.source))]; same.from = [...new Set((same.from || []).concat(id))]; if (!same.dist && w.dist) same.dist = w.dist; if (!same.name && w.name) same.name = w.name; for (const k of ["kcal", "hr", "splits"]) if (!same[k] && w[k]) same[k] = w[k]; }
+      else Object.assign(same, { kind: w.kind, day: w.day, dur: w.dur, dist: w.dist, name: w.name || same.name, kcal: w.kcal || same.kcal, hr: w.hr || same.hr, splits: w.splits || same.splits });
       continue;
     }
-    l.workouts.push({ id, source: w.source, kind: w.kind, day: w.day, start: w.start, dur: w.dur, dist: w.dist, name: w.name, kcal: w.kcal });
+    l.workouts.push({ id, source: w.source, kind: w.kind, day: w.day, start: w.start, dur: w.dur, dist: w.dist, name: w.name, kcal: w.kcal, hr: w.hr, splits: w.splits });
     added++;
   }
   l.exports.push(Object.assign({ id: newId("x"), kind: x.kind, hash: x.hash, first: x.first, last: x.last, days, workouts: x.workouts.length }, meta));
@@ -347,6 +310,7 @@ export async function addExport(file, name, opts = {}) {
   const tz = current().settings.tz || (opts.tz && validTz(opts.tz) ? opts.tz : undefined);
   const x = await readExport(file, { tz });
   // Read again after parsing: another import or a habit tick may have finished in the meantime.
+  return locked(() => {
   const was = current(), real = isExample(was) && !/\[DEMO\]/.test(name), cur = real ? ownOf(was) : was;
   if (tz && !cur.settings.tz) cur.settings.tz = tz;
   if (real && was.exports.some((e) => e.hash === x.hash)) return { latest: derive(clean(was).l), note: "already", kind: x.kind };
@@ -363,7 +327,11 @@ export async function addExport(file, name, opts = {}) {
   const dest = path.join(EXPORTS, keepName);
   if (path.resolve(file) !== path.resolve(dest)) { if (opts.move) fs.renameSync(file, dest); else fs.copyFileSync(file, dest); }
   return { latest: commit(b.l), kind: x.kind, added: m.added, first: x.first, last: x.last };
+  });
 }
+
+/** A workout logged for a session of the old plan is not one of the new plan's, whose ids start again at s-1. */
+const unlink = (l) => { for (const w of l.workouts) delete w.plan; return l; };
 
 /** The week without the example: every example item goes (its exports, days, workouts, habits, checkups, questions,
     goal and note); what the person added by hand on it (mine) stays. Their own week is returned as it is. */
@@ -376,12 +344,13 @@ function ownOf(l, person) {
   const keep = (list) => (list || []).filter(isMine).map((x) => { const o = clone(x); delete o.mine; return o; });
   out.workouts = keep((l.workouts || []).filter((w) => w.source === "hand"));
   out.habits = keep(l.habits); out.checkups = keep(l.checkups); out.questions = keep(l.questions);
+  out.goals = keep(l.goals); if (l.settings && l.settings.times) out.settings.times = l.settings.times;
+  for (const [d, c] of Object.entries(l.checks || {})) if (c.mine) { const { mine, ...x } = c; out.checks[d] = x; }
   out.food = Food.ownFood(l.food);
-  return out;
+  return unlink(out);
 }
 
 /* ── What the person does by hand. Each returns { latest, message, note? } or throws { status, message } ── */
-const no = (status, message) => Object.assign(new Error(message), { status });
 const find = (list, id, what) => { const x = list.find((y) => y.id === id); if (!x) throw no(404, `That ${what} is not here any more. Reload and try again.`); return x; };
 function parseDur(v) {
   if (Number.isFinite(v)) return Math.round(v);
@@ -389,17 +358,22 @@ function parseDur(v) {
   if (!m) return NaN;
   return m.length === 2 ? +m[1] * 60 : (+(m[1] || 0)) * 3600 + +m[2] * 60 + +m[3];
 }
-export function apply(route, b, by, day = today()) {
-  const l = current(), who = line(by || "you", 60);
+export const apply = (route, b, by) => locked(() => change(route, b, by));
+function change(route, b, by) {
+  let l = current(); const who = line(by || "you", 60), day = today();
   // On the example, what a real person adds is theirs (mine): it stays when the example goes.
   const theirs = isExample(l) && !/\[DEMO\]/.test(who), pool = (list) => (theirs ? list.filter(isMine) : list);
   let message, note, item, drop;
-  if (route === "start") message = "Started your own week";
-  else if (route === "refresh") message = "Counted the days again";
+  if (route === "start") { l = ownOf(l); message = "Started your own week"; }
   else if (route === "settings") {
-    if (b.units !== "mi" && b.units !== "km") throw no(400, "Distances are in miles or kilometers.");
-    l.settings.units = b.units; message = b.units === "km" ? "Showing kilometers" : "Showing miles";
-  } else if (route === "workout-add") {
+    if ("units" in b) { if (b.units !== "mi" && b.units !== "km") throw no(400, "Distances are in miles or kilometers."); l.settings.units = b.units; }
+    if ("times" in b) {
+      const t = {}; for (const k of TIMES) { if (!HM.test((b.times || {})[k] || "")) throw no(400, "Give each part of the day a time."); t[k] = b.times[k]; }
+      if (t.breakfast >= t.lunch || t.lunch >= t.dinner || (t.bed <= t.dinner && t.bed >= "05:00")) throw no(400, "Breakfast comes first, then lunch, dinner and bed.");
+      l.settings.times = t;
+    }
+    message = `${who} changed the settings`;
+  } else if (TRAIN.includes(route)) { const r = train(route, b, l, who, day, theirs); l = r.l || l; message = r.message; note = r.note; item = r.item; } else if (route === "workout-add") {
     const kind = String(b.kind || "");
     if (!KINDS[kind]) throw no(400, "Pick what kind of workout it was.");
     if (!isDay(b.day)) throw no(400, "Pick the day of the workout.");
@@ -426,6 +400,7 @@ export function apply(route, b, by, day = today()) {
       });
     } else if (!w.dur && !w.dist) throw no(400, "Add the time or the distance.");
     if (theirs) w.mine = true;
+    if (b.session && l.plan) { const s = find(l.plan.sessions, b.session, "session"); if ((s.type === "strength") !== (kind === "strength")) throw no(400, "That session is a different kind of workout."); w.plan = s.id; delete s.st; }
     l.workouts.push(w); item = w; message = `${who} logged a workout`;
   } else if (route === "workout-remove") {
     const w = find(l.workouts, b.id, "workout");
@@ -502,8 +477,64 @@ export function apply(route, b, by, day = today()) {
   return { latest, message, note, id: item && item.id };
 }
 
+/* ── The plan, the goals and the check-in, by hand ── */
+export const TRAIN = ["plan-new", "plan-undo", "plan-life", "plan-end", "plan-asked", "session", "goal-add", "goal-remove", "goal-tick", "check"];
+function train(route, b, l, who, day, theirs) {
+  let note;
+  if (route === "plan-new") {
+    // The person's own plan is the start of their own page: the example goes, what they added on it stays.
+    const own = ownOf(l), recent = own.workouts.filter((w) => w.kind === "run" && w.dist && w.day >= addDays(day, -28)).map((w) => w.dist);
+    const r = makePlan({ kind: b.kind, race: b.race, level: b.level, days: b.days, longest: Math.max(0, ...recent) }, own.settings.units, day);
+    if (r.problem) throw no(400, r.problem);
+    unlink(own).plan = r.plan; own.goal = r.plan.race ? { what: r.plan.what, day: r.plan.race } : null;
+    return { l: own, message: `${who} started a training plan` };
+  }
+  if (route === "goal-add") {
+    const text = line(b.text, 80);
+    if (!text) throw no(400, "Write the goal first.");
+    if (text.length > 60) throw no(400, "Keep a goal to 60 characters.");
+    if (l.goals.filter((g) => !theirs || g.mine).length >= MAX.goals) throw no(409, `Keep it to ${MAX.goals} goals. Remove one first.`);
+    const g = { id: newId("g"), text, ...parseGoal(text, l.settings.units) }; if (theirs) g.mine = true;
+    l.goals.push(g); return { item: g, note: g.kind, message: `${who} added a goal` };
+  }
+  if (route === "goal-remove") { const g = find(l.goals, b.id, "goal"); l.goals = l.goals.filter((x) => x !== g); return { message: `${who} removed a goal` }; }
+  if (route === "goal-tick") { const g = find(l.goals, b.id, "goal"); if (b.on) g.tick = day; else delete g.tick; return { message: `${who} ${b.on ? "ticked" : "unticked"} a goal` }; }
+  if (route === "check") {
+    if (!CHECK[b.key] || (b.value !== null && !CHECK[b.key].includes(b.value))) throw no(400, "Pick one of the three.");
+    const c = l.checks[day] || (l.checks[day] = {}); if (b.value === null) delete c[b.key]; else c[b.key] = b.value;
+    if (theirs) c.mine = true; return { message: `${who} checked in` };
+  }
+  const p = l.plan; if (!p) throw no(409, "There is no plan yet.");
+  if (route === "plan-end") { unlink(l).plan = null; l.goal = null; return { message: `${who} ended the plan` }; }
+  if (route === "plan-asked") { if (b.cancel) delete p.asked; else p.asked = { on: new Date().toISOString(), by: who }; return { message: `${who} ${b.cancel ? "took back" : "asked for"} the plan on the calendar` }; }
+  if (route === "plan-undo") { if (!p.prev) throw no(409, "There is nothing to take back."); p.sessions = p.prev.sessions; if (p.prev.note) p.note = p.prev.note; else delete p.note; delete p.prev; return { message: `${who} put the plan back` }; }
+  if (route === "plan-life") { if (!LIFE[b.why]) throw no(400, "Say what happened."); l.plan = bendPlan(derive(clean(l).l, day).plan, b.why, l.settings.units, day); return { message: `${who} changed the plan after missed days` }; }
+  // One session: done, skip, put back, how it felt, an easy one instead, another day.
+  const s = find(p.sessions, b.id, "session"), act = b.act;
+  if (["done", "skip", "felt"].includes(act) && s.day > day) throw no(409, "That day is still to come.");
+  if (act === "done") s.st = "done";
+  else if (act === "skip") { s.st = "skip"; delete s.felt; }
+  else if (act === "undo") {
+    // A run the file has stays in the file; undoing it only takes the tick off the plan.
+    const w = derive(clean(l).l, day).plan.sessions.find((x) => x.id === s.id); delete s.felt;
+    if (w.st === "skip" || w.st === "no" || !w.workout) delete s.st; else s.st = "no";
+    if (s.was && !s.st) { s.type = s.was.type; if (s.was.dist) s.dist = s.was.dist; delete s.was; }
+    l.workouts = l.workouts.map((x) => { if (x.plan !== s.id) return x; const { plan, ...y } = x; return y; });
+  } else if (act === "felt") { if (!FELT.includes(b.felt)) throw no(400, "Easy, right or hard."); if (s.felt === b.felt) delete s.felt; else s.felt = b.felt; }
+  else if (act === "soften") { if (!isRun(s.type) || s.type === "race" || s.type === "easy") throw no(409, "That one is easy already."); const U = l.settings.units === "km" ? 1000 : MI; s.was = { type: s.type, dist: s.dist }; s.type = "easy"; s.dist = Math.round(Math.min(s.dist, (l.settings.units === "km" ? 3 : 2) * U)); }
+  else if (act === "move") {
+    if (!isDay(b.day) || b.day < day || Math.abs(between(b.day, s.day)) > 7) throw no(400, "Pick a day from today, in the same week.");
+    if (s.type === "race") throw no(409, "Race day stays where it is.");
+    const other = p.sessions.find((x) => x !== s && x.day === b.day);
+    if (other && (other.type === "race" || other.st || derive(clean(l).l, day).plan.sessions.find((x) => x.id === other.id).state === "done")) throw no(409, "That day is taken. Pick another one.");
+    if (other) other.day = s.day; s.day = b.day; p.sessions.sort((x, y) => x.day.localeCompare(y.day));
+    if (s.booked || (other && other.booked)) note = "booked";
+  } else throw no(400, "Pick what to do with it.");
+  return { message: `${who} changed a session`, note, item: s };
+}
+
 /* ── The Training Partner's write: checkups, the goal and the name. Everything else is the person's ── */
-const THEIRS = { habits: "habits and their ticks", questions: "the questions for the doctor", workouts: "workouts (exports come in through read; the person logs the rest)", days: "steps, sleep and energy (they come from the exports)", exports: "the exports list", note: "the note (it goes through note)", settings: "the settings", food: "food (estimates go through estimate, the meal plan through plan)" };
+const THEIRS = { habits: "habits and their ticks", questions: "the questions for the doctor", workouts: "workouts (exports come in through read; the person logs the rest)", days: "steps, sleep and energy (they come from the exports)", exports: "the exports list", note: "the note (it goes through note)", settings: "the settings", plan: "the training plan (it goes through training-new and training-change)", goals: "the goals (goal-add)", checks: "how they said they felt", updated: "the save time", food: "food (estimates go through estimate, the meal plan through plan)" };
 function merge(cur, inc) {
   const out = clone(cur), kept = [], refused = [];
   for (const k of Object.keys(inc || {})) if (THEIRS[k]) kept.push(`${THEIRS[k]}: left as they are`);
@@ -541,7 +572,7 @@ function merge(cur, inc) {
 const readArg = (v) => (v && v.startsWith("@") ? fs.readFileSync(path.resolve(v.slice(1)), "utf8") : v);
 const out = (o) => console.log(JSON.stringify(o, null, 1));
 const fail = (msg, more) => { out(Object.assign({ ok: false, error: msg }, more || {})); process.exitCode = 1; };
-const USAGE = 'Commands: show, own ["Name"], facts, read <file>, note "<words>" | note @note.txt, check-text "<words>", save @plan.json, goal "<what>" YYYY-MM-DD | goal --clear, booked <checkup-id>, refresh, food, estimate <id> @foods.json | estimate <id> --unclear "<question>", plan @meals.json';
+const USAGE = 'Commands: show, own ["Name"], facts, read <file>, note "<words>" | note @note.txt, check-text "<words>", save @plan.json, goal "<what>" YYYY-MM-DD | goal --clear, booked <checkup-id>, food, training, training-new, training-change @changes.json, training-booked <session ids>, goal-add "<goal>", estimate <id> @foods.json | estimate <id> --unclear "<question>", plan @meals.json';
 //   show                        the week, records, habits with this week's ticks, checkups, questions; what is the person's
 //   own ["Name"]                the first real run, while show says "example": true: every example item goes, the person's own stay
 //   facts                       the numbers a note may use, as written
@@ -551,18 +582,28 @@ const USAGE = 'Commands: show, own ["Name"], facts, read <file>, note "<words>" 
 //   save @plan.json             { checkups: [{ id?, what, when, with, note }], goal, person }: add or update checkups
 //   goal "<what>" YYYY-MM-DD    a race or goal day; goal --clear takes it off
 //   booked <id>                 after the person OK'd it in the chat and the event is on their calendar
-//   refresh                     work the numbers out again for today
+//   training                    the training plan: every session with its id, what was done, the goals, today's check-in
+//   training-new <kind> <race day or none> <can 0-3> <days a week 3-6>
+//                               a new plan, when they asked for one and there is none (add --replace after their OK)
+//   training-change @changes.json   sessions still to come: [{ "id", "day", "type", "distance" }], after their OK in the chat
+//   training-booked <ids>       after they OK'd the sessions in the chat and the events are on their calendar
+//   goal-add "5K under 28:00"   a goal; a time, a distance or a lift ticks itself when a workout beats it
 //   food                        the last week of food and energy, descriptions waiting for an estimate (words, a photo's
 //                               file, a link, a barcode), the number, the tastes, the plan
 //   estimate <id> @foods.json   a waiting description, estimated: [{ name, portion, kcal (rounded to 10), p, c, f, fb, source }]
 //                               source: label, product, recipe or estimate; needed on a photo, a link or a barcode
 //   estimate <id> --unclear "<question>"   it could not be estimated: one short question the page shows the person
 //   plan @meals.json            the week's meals and shopping list: { week, headline, meals: [...], shop: [...] }
+const READS = ["show", "facts", "food", "check-text", "check", "training"];
 export async function cli(argv) {
+  // An export is read before the lock is taken (it can take a minute); every other write holds it from the start.
+  try { let run; if (READS.includes(argv[0]) || argv[0] === "read" || !argv[0]) run = command(argv); else locked(() => { run = command(argv); }); await run; } catch (e) { if (!e.status) throw e; fail(e.message); }
+}
+async function command(argv) {
   const [cmd, ...rest] = argv;
   const cur = derive(clean(current()).l);
   if (cmd === "show") {
-    return out({ ok: true, today: cur.asOf, example: isExample(cur), person: cur.person, goal: cur.goal, units: cur.settings.units, week: cur.week, records: cur.records,
+    return out({ ok: true, today: cur.asOf, example: isExample(cur), person: cur.person, goal: cur.goal, training: cur.plan && { week: cur.plan.now.week + 1, of: cur.plan.weeks, race: cur.plan.race }, units: cur.settings.units, week: cur.week, records: cur.records,
       workouts: cur.workouts.filter((w) => cur.week && w.day >= addDays(cur.week.to, -27)).map((w) => ({ id: w.id, day: w.day, kind: w.kind, title: w.title, source: w.source, dur: w.dur && fmt.dur(w.dur), pr: w.pr })),
       habits: cur.habits.map((h) => ({ id: h.id, name: h.name, lastSevenDays: h.count })),
       checkups: cur.checkups.map((c) => ({ id: c.id, what: c.what, when: c.when, in: c.in, with: c.with, by: c.by, hand: c.hand, asked: !!c.asked, booked: !!c.booked, done: c.done && c.done.on })),
@@ -574,7 +615,7 @@ export async function cli(argv) {
   if (cmd === "own") {
     const was = current();
     if (!isExample(was)) return out({ ok: true, saved: false, note: "The week is already the person's own. Nothing was dropped." });
-    const next = ownOf(was, rest.join(" ")), kept = next.workouts.length + next.habits.length + next.checkups.length + next.questions.length;
+    const next = ownOf(was, rest.join(" ")), kept = next.workouts.length + next.goals.length + next.habits.length + next.checkups.length + next.questions.length;
     commit(next);
     return out({ ok: true, saved: true, example: false, kept, note: "Every example item is gone" + (kept ? "; what the person added by hand stays" : "") + ". Add only what came from their own exports or their Drive folder." });
   }
@@ -636,6 +677,53 @@ export async function cli(argv) {
     delete c.asked; c.booked = { on: today() }; commit(next);
     return out({ ok: true, saved: true, checkup: c.id });
   }
-  if (cmd === "refresh") { commit(current()); return out({ ok: true, saved: true }); }
+  if (cmd === "training") {
+    const p = cur.plan, u = cur.settings.units;
+    return out({ ok: true, today: cur.asOf, example: isExample(cur), units: u, plan: p && { for: PLANS[p.kind].name, race: p.race, week: p.now.week + 1, of: p.weeks, daysAWeek: p.days, note: p.note && p.note.text, askedForCalendar: !!p.asked,
+      weeks: p.now.weeks.map((w, i) => ({ week: i + 1, from: w.from, name: w.name, planned: fmt.dist(w.planned, u), ran: fmt.dist(w.ran, u) })),
+      sessions: p.sessions.map((s) => ({ id: s.id, day: s.day, type: s.type, distance: s.dist && fmt.dist(s.dist, u), minutes: s.min, state: s.state || "planned", felt: s.felt, onCalendar: !!s.booked })) },
+      kinds: Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [k, v.name])), can: CAN,
+      goals: cur.goals.map((g) => ({ text: g.text, done: g.now.done, now: g.now.say })), today_check: cur.checks[cur.asOf] || null,
+      estimate: cur.train.est && { race: cur.train.est.what, from: fmt.dur(cur.train.est.t), to: fmt.dur(cur.train.est.hi) }, streakWeeks: cur.train.streak, load: cur.train.load.map((x) => x.v), usualLoad: cur.train.usual,
+      theirs: "What they ticked, skipped, moved or said they felt is theirs. Change only sessions still to come, and only after they OK it." });
+  }
+  if (cmd === "training-new") {
+    const now = current(), [kind, race, can, days] = rest;
+    if (now.plan && !isExample(now) && !rest.includes("--replace")) return fail("They have a plan already. Replace it only after they OK it, with --replace.");
+    const own = ownOf(now), r = makePlan({ kind, race: race === "none" ? null : race, level: +can, days: +days, longest: Math.max(0, ...own.workouts.filter((w) => w.kind === "run" && w.day >= addDays(today(), -28)).map((w) => w.dist || 0)) }, own.settings.units, today());
+    if (r.problem) return fail(r.problem, { kinds: Object.keys(PLANS), can: CAN });
+    unlink(own).plan = r.plan; own.goal = r.plan.race ? { what: r.plan.what, day: r.plan.race } : null; commit(own);
+    return out({ ok: true, saved: true, weeks: r.plan.weeks, sessions: r.plan.sessions.length });
+  }
+  if (cmd === "training-change") {
+    let list; try { list = JSON.parse(readArg(rest[0] || "")); if (!Array.isArray(list) || !list.length) throw 0; } catch { return fail('Give the changes as JSON: [{ "id", "day", "type", "distance" }]'); }
+    const now = current(), p = now.plan, u = now.settings.units, U = u === "km" ? 1000 : MI, bad = [];
+    if (!p || isExample(now)) return fail("There is no plan of their own yet.");
+    const prev = clone(p.sessions), seen = derive(clean(now).l).plan, top = Math.max(seen.now.top, ...now.workouts.filter((w) => w.kind === "run" && w.day >= addDays(today(), -28)).map((w) => w.dist || 0)) * 1.1;
+    for (const c of list) {
+      const s = p.sessions.find((x) => x.id === (c && c.id)), v = seen.sessions.find((x) => x.id === (c && c.id));
+      if (!s) { bad.push(`${c && c.id}: no session has that id`); continue; }
+      if (s.day < today() || v.state === "done" || s.st) { bad.push(`${s.id}: it is over or done, so it stays`); continue; }
+      if (s.type === "race") { bad.push(`${s.id}: race day stays where it is`); continue; }
+      if (c.type != null) { if (!TYPES[c.type] || ["race", "rest"].includes(c.type) || (c.type === "strength") !== (s.type === "strength")) bad.push(`${s.id}: "type" is easy, tempo, intervals or long, and strength stays strength`); else s.type = c.type; }
+      if (c.distance != null) { const d = Math.round(+c.distance * U); if (!(d >= 400) || d > top) bad.push(`${s.id}: a distance in ${u}, up to ${fmt.dist(top, u)}. Runs build up slowly`); else if (isRun(s.type)) s.dist = d; }
+      if (c.day != null) { if (!isDay(c.day) || c.day < today() || (p.race && c.day >= p.race) || p.sessions.some((x) => x !== s && x.day === c.day && !list.some((y) => y.id === x.id && y.day))) bad.push(`${s.id}: a free day from today, before race day`); else s.day = c.day; }
+    }
+    if (new Set(p.sessions.map((s) => s.day)).size !== p.sessions.length) bad.push("Two sessions would be on the same day");
+    if (bad.length) return fail("Nothing was saved.", { problems: [...new Set(bad)] });
+    p.prev = { sessions: prev, note: p.note }; p.note = { text: "Changed with your Training Partner.", on: today() }; commit(now);
+    return out({ ok: true, saved: true, changed: list.length });
+  }
+  if (cmd === "training-booked") {
+    const now = current(), p = now.plan; if (!p) return fail("There is no plan yet.");
+    if (!p.asked) return fail("Only sessions the person sent from the page, and OK'd in the chat, are marked on the calendar.");
+    const ids = rest.flatMap((x) => x.split(",")).filter(Boolean), hit = p.sessions.filter((s) => ids.includes(s.id)); if (!hit.length) return fail("Name the sessions you added: training-booked s-3 s-4");
+    for (const s of hit) s.booked = today(); delete p.asked; commit(now); return out({ ok: true, saved: true, booked: hit.length });
+  }
+  if (cmd === "goal-add") {
+    const now = current(), text = line(rest.join(" "), 60); if (isExample(now)) return fail("This is the made-up example. Run own first."); if (!text) return fail("Say the goal: goal-add \"5K under 28:00\""); const bad = textProblems(text, "The goal"); if (bad.length) return fail("Nothing was saved.", { problems: bad });
+    if (now.goals.length >= MAX.goals) return fail(`Keep it to ${MAX.goals} goals.`);
+    now.goals.push({ id: newId("g"), text, ...parseGoal(text, now.settings.units) }); commit(now); return out({ ok: true, saved: true });
+  }
   fail(USAGE);
 }

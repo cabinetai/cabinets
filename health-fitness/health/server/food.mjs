@@ -14,23 +14,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { appDir, isDay, addDays, today, medicalProblem, isExample, current } from "./lib.mjs";
+import { fileURLToPath } from "node:url";
+import { appDir, medicalProblem, current } from "./lib.mjs";
+import { isDay, addDays, today, isExample, monday, line, clone, MEALS, blankFood, deriveFood } from "./numbers.mjs";
+export { MEALS, blankFood, deriveFood };
 
-export const MEALS = ["breakfast", "lunch", "dinner", "snacks"];
 const MEAL_NAMES = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks" };
-export const DIETS = { any: "Anything", vegetarian: "Vegetarian", vegan: "Vegan", pescatarian: "Pescatarian", keto: "Keto", "low-carb": "Low carb", mediterranean: "Mediterranean", "gluten-free": "Gluten free", "dairy-free": "Dairy free" };
-export const AISLES = ["Produce", "Meat and fish", "Dairy and eggs", "Bakery", "Pantry", "Frozen", "Other"];
+const DIETS = { any: "Anything", vegetarian: "Vegetarian", vegan: "Vegan", pescatarian: "Pescatarian", keto: "Keto", "low-carb": "Low carb", mediterranean: "Mediterranean", "gluten-free": "Gluten free", "dairy-free": "Dairy free" };
+const AISLES = ["Produce", "Meat and fish", "Dairy and eggs", "Bakery", "Pantry", "Frozen", "Other"];
 const MAXF = { entries: 4000, waiting: 20, liked: 40, past: 4, meals: 28, shop: 80, ingredients: 25, steps: 15, items: 12 };
 const ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
 const DASH = /[–—]|\s-\s/;
-const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
 const newId = (p) => p + "-" + crypto.randomBytes(4).toString("hex");
-const clone = (o) => JSON.parse(JSON.stringify(o));
 const num = (v) => (v === "" || v == null ? NaN : Number(String(v).replace(",", ".")));
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const wd = (d) => new Date(d + "T12:00:00Z").getUTCDay();
-/** The Monday of the week a day is in. */
-const monday = (d) => addDays(d, -((wd(d) + 6) % 7));
 
 /* ── Photos, links and barcodes on a description ── */
 // The folder is worked out when first used: lib.mjs (appDir) loads after this file.
@@ -138,11 +136,11 @@ export async function lookup(code) {
   } catch { return [502, { error: "Open Food Facts did not answer. Try again, or send it for an estimate." }]; }
 }
 
-/* ── The starter list: common foods, one serving each (health/foods.json, read by the page too) ── */
+/* ── The starter list: common foods, one serving each (server/foods.json; the page carries the same list) ── */
 let FOODS = null;
 export function foods() {
   if (FOODS) return FOODS;
-  try { FOODS = JSON.parse(fs.readFileSync(path.join(appDir, "foods.json"), "utf8")).foods.filter((f) => f && f.key && f.name && Number.isFinite(f.kcal)); }
+  try { FOODS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "foods.json"), "utf8")).foods.filter((f) => f && f.key && f.name && Number.isFinite(f.kcal)); }
   catch { FOODS = []; }
   return FOODS;
 }
@@ -159,7 +157,6 @@ export function foodWordProblems(text, where) {
 }
 
 /* ── Putting food in order: every field checked, nothing kept the page does not use ── */
-export function blankFood() { return { goal: null, quiet: false, entries: [], waiting: [], prefs: null, plan: null, past: [], liked: [], planAsk: null }; }
 function per(v) {
   const o = {}, g = (x) => Math.max(0, Math.min(500, Math.round(+x || 0)));
   o.kcal = Math.max(0, Math.min(5000, Math.round(+(v && v.kcal) || 0)));
@@ -239,56 +236,6 @@ export function cleanFood(src) {
   for (const x of (s.past || []).slice(-MAXF.past)) if (x && isDay(x.week) && Array.isArray(x.names)) f.past.push({ week: x.week, names: x.names.map((n) => line(n, 80)).filter(Boolean).slice(0, MAXF.meals) });
   f.liked = [...new Set((s.liked || []).map((n) => line(n, 80)).filter(Boolean))].slice(-MAXF.liked);
   if (s.planAsk && s.planAsk.on) f.planAsk = { on: s.planAsk.on, by: line(s.planAsk.by, 60) };
-  return f;
-}
-
-/* ── The numbers: each day's food, each day's energy, recent and frequent foods, whether a plan is due ── */
-const totalOf = (e) => { const t = {}; for (const k of ["kcal", "p", "c", "f", "fb"]) if (e.per[k] != null) t[k] = Math.round(e.per[k] * e.amount); return t; };
-/** A day's energy from the exports: active and resting energy from Apple Health, and the energy each workout burned
-    (Strava's calories, or the Health app's). Exercise, for "left", is the active energy, else the workouts'. */
-function energyOf(l, d) {
-  const v = (l.days || {})[d] || {}, ws = (l.workouts || []).filter((w) => w.day === d && w.kcal > 0), o = {};
-  if (Number.isFinite(v.active)) o.active = v.active;
-  if (Number.isFinite(v.rest)) o.rest = v.rest;
-  if (ws.length) o.workouts = ws.reduce((a, w) => a + w.kcal, 0);
-  const ex = o.active != null ? o.active : o.workouts;
-  if (ex != null) o.exercise = ex;
-  if (o.active != null && o.rest != null) o.total = o.active + o.rest;
-  return Object.keys(o).length ? o : null;
-}
-export function deriveFood(l, day = today()) {
-  const f = l.food || blankFood();
-  for (const e of f.entries) e.total = totalOf(e);
-  const byDay = {};
-  for (const e of f.entries) {
-    const d = (byDay[e.day] = byDay[e.day] || { kcal: 0, p: 0, c: 0, f: 0, fb: 0, n: 0, meals: {} });
-    for (const k of ["kcal", "p", "c", "f", "fb"]) d[k] += e.total[k] || 0;
-    d.n++; d.meals[e.meal] = (d.meals[e.meal] || 0) + (e.total.kcal || 0);
-  }
-  f.byDay = byDay;
-  // On the example the story has its own today: the last day with food in it.
-  const days = Object.keys(byDay).sort();
-  f.day0 = isExample(l) && days.length ? days[days.length - 1] : day;
-  const burn = {}, from = addDays(f.day0, -120);
-  for (const d of Object.keys(l.days || {}).concat((l.workouts || []).map((w) => w.day))) if (d >= from && !burn[d]) { const e = energyOf(l, d); if (e) burn[d] = e; }
-  f.burn = burn;
-  // Recent foods: each name and serving once, newest first; frequent: the ones logged most, from the last 60 days.
-  const seen = new Map();
-  for (const e of f.entries.filter((x) => x.day >= addDays(f.day0, -60)).reverse()) {
-    const k = e.name.toLowerCase() + "|" + e.per.kcal + "|" + (e.unit || "");
-    const s = seen.get(k); if (s) { s.count++; continue; }
-    seen.set(k, { name: e.name, unit: e.unit || "", per: e.per, key: e.key, code: e.code, src: e.src === "off" ? "off" : undefined, meal: e.meal, last: e.day, count: 1 });
-  }
-  const all = [...seen.values()];
-  f.recent = all.slice(0, 12);
-  f.frequent = all.filter((x) => x.count > 1).sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)).slice(0, 8);
-  // A plan is due when none covers the week two days from now (so on Saturday it is next week's), or the person asked.
-  const want = monday(addDays(day, 2));
-  f.planWeek = want;
-  f.planDue = !!f.planAsk || !f.plan || f.plan.week < want;
-  if (f.plan) { const liked = new Set(f.liked.map((n) => n.toLowerCase())); for (const m of f.plan.meals) m.liked = liked.has(m.name.toLowerCase()); }
-  for (const w of f.waiting) w.minutes = w.on ? Math.max(0, Math.round((Date.now() - Date.parse(w.on)) / 60000)) : null;
-  l.food = f;
   return f;
 }
 

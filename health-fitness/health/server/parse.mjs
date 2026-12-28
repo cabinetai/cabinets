@@ -2,6 +2,7 @@
 //   - Apple Health: export.zip from the Health app (Export All Health Data), with apple_health_export/export.xml
 //     inside, or that export.xml on its own. Steps, sleep, resting heart rate, active and resting energy, and workouts.
 //   - Strava: activities.csv from the account archive, on its own or inside the archive's zip, with each activity's calories.
+// A whole archive also holds the recording of each run (GPX or FIT): from it come the times mile by mile.
 // It only reads. A file that is not one of these, or is damaged or cut off, is refused in plain words: it never
 // throws anything else at the page. Nothing here reaches the network.
 import fs from "node:fs";
@@ -51,8 +52,8 @@ export async function readExport(file, { tz } = {}) {
     if (head.readUInt32LE(0) === 0x04034b50) out = await fromZip(fd, file, st.size, tz);
     else {
       const t = head.toString("utf8").replace(/^﻿/, "");
-      if (/<HealthData\b|<!DOCTYPE HealthData/.test(t)) out = await apple(fs.createReadStream(file));
-      else if (/^[^\n]*Activity Date/.test(t)) { if (st.size > 200 * 1024 * 1024) no("That activities file is too big to read."); out = strava(fs.readFileSync(file, "utf8"), tz); }
+      if (/<HealthData\b|<!DOCTYPE HealthData/.test(t)) { out = await apple(fs.createReadStream(file)); for (const w of out.workouts) delete w.route; }
+      else if (/^[^\n]*Activity Date/.test(t)) { if (st.size > 200 * 1024 * 1024) no("That activities file is too big to read."); out = strava(fs.readFileSync(file, "utf8"), tz); for (const w of out.workouts) delete w.route; }
       else no(NOT_EXPORT);
     }
     out.hash = await hashOf(file);
@@ -68,8 +69,9 @@ function fromZip(fd, file, size, tz) {
   const entries = zipEntries(fd, size);
   const pick = (re) => entries.filter((e) => re.test(e.name)).sort((a, b) => a.name.split("/").length - b.name.split("/").length)[0];
   const xml = pick(/(^|\/)export\.xml$/i), csv = pick(/(^|\/)activities\.csv$/i);
-  if (xml) return apple(entryStream(fd, file, size, xml));
-  if (csv) return readAll(entryStream(fd, file, size, csv)).then((t) => strava(t, tz));
+  const open = (e) => entryStream(fd, file, size, e), byName = new Map(entries.map((e) => [e.name.split("/").slice(-2).join("/").toLowerCase(), e]));
+  if (xml) return apple(open(xml)).then((x) => miles(x, byName, open));
+  if (csv) return readAll(open(csv)).then((t) => miles(strava(t, tz), byName, open));
   no("This zip has no Apple Health or Strava export inside. Pick the export from the Health app, or your Strava archive.");
 }
 function zipEntries(fd, size) {
@@ -118,6 +120,61 @@ function entryStream(fd, file, size, e) {
   raw.on("error", (x) => inflate.destroy(x));
   return raw.pipe(inflate);
 }
+/* ── Mile by mile: the recording of each run, a GPX or FIT file beside the list of workouts ── */
+const RECENT = 200, ONE = 40 * 1024 * 1024;
+async function miles(x, byName, open) {
+  for (const w of x.workouts) {
+    const key = String(w.route || "").split("/").slice(-2).join("/").toLowerCase(), e = byName.get(key); delete w.route;
+    if (!e || w.kind !== "run" || !w.dist || Date.parse(x.last) - Date.parse(w.day) > RECENT * 864e5 || e.usize > ONE) continue;
+    // A recording that cannot be read costs the run its miles, never the export.
+    try {
+      let b = await bytes(open(e), ONE); if (/\.gz$/.test(key)) b = zlib.gunzipSync(b, { maxOutputLength: ONE });
+      const s = splitsOf(/\.fit(\.gz)?$/.test(key) ? fitPoints(b) : gpxPoints(b.toString("utf8")), w.dist, w.dur); if (s) w.splits = s;
+    } catch { /* no miles for this one */ }
+  }
+  return x;
+}
+async function bytes(stream, max) { const parts = []; let n = 0; for await (const c of stream) { n += c.length; if (n > max) throw new Error("too big"); parts.push(c); } return Buffer.concat(parts); }
+/** The points of a GPX track: seconds, and meters from the start. */
+function gpxPoints(text) {
+  const out = [], rad = Math.PI / 180, re = /<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g; let m, last = null, d = 0;
+  while ((m = re.exec(text))) {
+    const a = attrs(m[1]), lat = +a.lat * rad, lon = +a.lon * rad, t = Date.parse((/<time>([^<]+)<\/time>/.exec(m[2]) || [])[1]) / 1000;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(t)) continue;
+    if (last) d += 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(Math.sin((lat - last[0]) / 2) ** 2 + Math.cos(lat) * Math.cos(last[0]) * Math.sin((lon - last[1]) / 2) ** 2)));
+    last = [lat, lon]; out.push([t, d]);
+  }
+  return out;
+}
+/** The points of a FIT file (a watch's own format): its record messages' time and distance. */
+function fitPoints(b) {
+  const size = b[0], end = size + b.readUInt32LE(4), defs = {}, out = []; if (b.toString("latin1", 8, 12) !== ".FIT") return out;
+  let p = size, clock = 0;
+  while (p < end) {
+    const h = b[p++], packed = h & 0x80, id = packed ? (h >> 5) & 3 : h & 15;
+    if (!packed && h & 0x40) {
+      const big = b[p + 1] === 1, num = big ? b.readUInt16BE(p + 2) : b.readUInt16LE(p + 2), n = b[p + 4]; p += 5; const f = [];
+      for (let i = 0; i < n; i++, p += 3) f.push([b[p], b[p + 1]]);
+      if (h & 0x20) { const k = b[p++]; for (let i = 0; i < k; i++, p += 3) f.push([-1, b[p + 1]]); }
+      defs[id] = { big, num, f }; continue;
+    }
+    const def = defs[id]; if (!def) return out;
+    let t = null, d = null;
+    for (const [n, len] of def.f) { if (len === 4 && (n === 253 || (n === 5 && def.num === 20))) { const v = def.big ? b.readUInt32BE(p) : b.readUInt32LE(p); if (v !== 0xffffffff) { if (n === 253) t = v; else d = v / 100; } } p += len; }
+    if (t != null) clock = t; else if (packed) { const o = h & 31; t = clock = clock + ((o - (clock & 31)) & 31); }
+    if (def.num === 20 && t != null && d != null) out.push([t, d]);
+  }
+  return out;
+}
+/** Seconds for each mile and each kilometer, the last one part of one. Time standing still is left out. */
+function splitsOf(pts, dist, dur) {
+  if (pts.length < 20) return null;
+  const way = [[0, 0]]; let t = 0;
+  for (let i = 1; i < pts.length; i++) { const dt = pts[i][0] - pts[i - 1][0], dd = pts[i][1] - pts[i - 1][1]; if (dt <= 0 || dd < 0) continue; if (!(dt > 8 && dd / dt < .4)) t += dt; way.push([t, way[way.length - 1][1] + dd]); }
+  const all = way[way.length - 1], kd = dist / all[1], kt = dur / all[0]; if (!(kd > .85 && kd < 1.15) || !(kt > .7 && kt < 1.3)) return null;
+  const cut = (U) => { const out = []; let i = 1, from = 0; for (let k = 1; ; k++) { const at = Math.min(k * U, dist) / kd; while (i < way.length - 1 && way[i][1] < at) i++; const [t0, d0] = way[i - 1], [t1, d1] = way[i], tt = (d1 > d0 ? t0 + (t1 - t0) * Math.min(1, (at - d0) / (d1 - d0)) : t1) * kt; out.push(Math.round(tt - from)); from = tt; if (k * U >= dist - U * .05) return out; } };
+  return { mi: cut(1609.344), km: cut(1000) };
+}
 async function readAll(stream) {
   const parts = []; let n = 0;
   try { for await (const c of stream) { n += c.length; if (n > 200 * 1024 * 1024) no("That activities file is too big to read."); parts.push(c); } }
@@ -140,7 +197,7 @@ function appleTime(s) {
   return { day: m[1], local: `${m[1]}T${m[2]}:${m[3]}`, at, night };
 }
 async function apple(stream) {
-  const TAG = /<(\/?)(HealthData|Record|Workout|WorkoutStatistics)\b([^>]*)>/g;
+  const TAG = /<(\/?)(HealthData|Record|WorkoutStatistics|Workout|FileReference)\b([^>]*)>/g;
   const steps = {}, rhr = {}, nights = {}, workouts = [], energy = { active: {}, rest: {} };
   let buf = "", root = false, end = false, w = null, seen = 0, bad = 0;
   const dec = new StringDecoder("utf8");
@@ -148,6 +205,7 @@ async function apple(stream) {
     if (name === "HealthData") { if (close) end = true; else root = true; return; }
     if (name === "Workout" && close) { if (w) { finish(w); w = null; } return; }
     const x = attrs(a);
+    if (name === "FileReference") { if (w && /\.gpx$/i.test(x.path || "")) w.route = x.path; return; }
     if (name === "Record") {
       seen++;
       const t = x.type || "";
@@ -184,6 +242,7 @@ async function apple(stream) {
       return;
     }
     if (name === "WorkoutStatistics" && w && /Distance/.test(x.type || "") && x.sum && METERS[x.unit]) w.dist = Number(x.sum) * METERS[x.unit];
+    if (name === "WorkoutStatistics" && w && x.type === "HKQuantityTypeIdentifierHeartRate" && Number(x.average) > 30) w.hr = Math.round(Number(x.average));
     if (name === "WorkoutStatistics" && w && x.type === "HKQuantityTypeIdentifierActiveEnergyBurned" && x.sum && KCAL[x.unit]) w.kcal = Number(x.sum) * KCAL[x.unit];
   };
   const finish = (x) => {
@@ -254,7 +313,7 @@ function strava(text, tz) {
   if (iDate < 0 || iType < 0) no(NOT_EXPORT);
   // The archive has two Distance and two Elapsed Time columns: the first in km and seconds, the later ones in meters
   // and seconds with decimals. Moving time is what Strava uses for pace.
-  const dists = head.map((h, i) => (h === "Distance" ? i : -1)).filter((i) => i >= 0), iMove = col("Moving Time"), iElapsed = col("Elapsed Time"), iCal = col("Calories");
+  const dists = head.map((h, i) => (h === "Distance" ? i : -1)).filter((i) => i >= 0), iMove = col("Moving Time"), iElapsed = col("Elapsed Time"), iCal = col("Calories"), iFile = col("Filename"), iHr = col("Average Heart Rate");
   const workouts = []; let bad = 0;
   for (const r of rows.slice(1)) {
     if (r.length < Math.max(iDate, iType) + 1) { bad++; continue; }
@@ -266,6 +325,8 @@ function strava(text, tz) {
     if (meters > 0) w.dist = Math.round(meters);
     const kcal = iCal >= 0 ? Number(String(r[iCal] || "").replace(/,/g, "")) : NaN;
     if (kcal > 0 && kcal < 10000) w.kcal = Math.round(kcal);
+    if (iHr >= 0 && Number(r[iHr]) > 30) w.hr = Math.round(Number(r[iHr]));
+    if (iFile >= 0 && /\.(gpx|fit)(\.gz)?$/i.test(r[iFile] || "")) w.route = r[iFile];
     if (iName >= 0 && r[iName]) w.name = String(r[iName]).replace(/\s+/g, " ").trim().slice(0, 80);
     workouts.push(w);
   }
