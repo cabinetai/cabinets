@@ -58,7 +58,7 @@ export const METRICS = [
   { id: "spend", name: "Ad spend", unit: "money", good: "", splits: ["channel", "campaign"],
     def: "What the ad reports say each campaign cost, for the days every ad report covers." },
   { id: "return", name: "Sales per ad dollar", unit: "ratio", good: "up", splits: ["channel"],
-    def: "Online sales tagged Google or Meta, divided by what those ads cost, for the days every ad report covers. A tag does not prove the ad made the sale, and what the goods cost is not in it." },
+    def: "Online sales tagged Google or Meta, divided by what those ads cost, for the days every ad report and the payments file cover. A tag does not prove the ad made the sale, and what the goods cost is not in it." },
   { id: "refunds", name: "Refunds", unit: "money", good: "down", splits: ["product", "channel", "store"],
     def: "Money sent back, online and in store, on the day it was sent back." },
 ];
@@ -266,6 +266,7 @@ export function cleanMap(m, head) {
 function mapped(c, m) {
   const o = m.kind === "stripe" ? { Status: "Paid" } : m.kind === "quickbooks" ? { "Transaction Type": "Sales Receipt", Name: "Online" } : {};
   for (const [k, col] of Object.entries(COLUMN[m.kind])) if (m[k]) o[col] = c[m[k]];
+  if (m.kind === "google" || m.kind === "meta") for (const h of Object.keys(c)) if (SLICE.test(h) && o[h] == null) o[h] = c[h];
   if (m.each === "total") o._total = true;
   return o;
 }
@@ -316,28 +317,61 @@ const label = (file) => String(file).replace(/\.xlsx#/i, ", ").replace(SHEET, ""
 
 /* ── From rows to facts: one fact per sale, ad day, refund and first purchase, each pointing at its line ── */
 const TAG = { google: "google", adwords: "google", googleads: "google", "google ads": "google", meta: "meta", facebook: "meta", fb: "meta", instagram: "meta", ig: "meta", email: "email", newsletter: "email", "e-mail": "email", "": "direct", direct: "direct", "(direct)": "direct" };
+/** The columns that cut one ad day into parts. Names and states are not here: they change from one export to the next. */
+const SLICE = /^(device|network|network \(with search partners\)|platform|device platform|impression device|placement|age|gender|country|region|ad group id|ad set id|ad id)$/i;
 const PAID = /cpc|ppc|cpm|paid|\bads?\b|display|shopping|retarget/i;
 /** Where a payment came from: only what its tag says. A Google or Meta tag that names an unpaid medium is not an ad. */
 function channelOf(c) {
   const ch = TAG[String(c["utm_source (metadata)"] || "").trim().toLowerCase()] || "other", medium = String(c["utm_medium (metadata)"] || "").trim();
   return (ch === "google" || ch === "meta") && medium && !PAID.test(medium) ? "other" : ch;
 }
+/** Store files with no receipt numbers: the days of a file that another export of the same sales holds too. Two files are
+    the same sales when at least half of the days they share are equal, line for line; two stalls that took different
+    amounts are not. A day that differs counts from the newer file, and both are named. Gives "file|store|day" to leave out. */
+function repeats(files, placeOf, flags, spot) {
+  const list = [], out = new Set();
+  files.forEach((f, i) => {
+    if (f.kind !== "store") return;
+    const days = new Map(), dmy = dayFirstIn(f);
+    for (const r of f.rows) { const d = dayOf(r.c.Date, dmy), v = amountOf(r.c["Net Sales"]); if (r.c["Transaction ID"] || !d || v == null) continue; const k = slug(placeOf(r.c)) + "|" + d, x = days.get(k) || { l: [], r }; x.l.push([v, r.c.Category || "", minuteOf(r.c.Time || r.c.Date)].join("|")); days.set(k, x); }
+    for (const x of days.values()) x.l = x.l.sort().join("\n");
+    if (days.size) list.push({ i, f, days, at: f.at || 0, set: null });
+  });
+  for (const [n, a] of list.entries()) {
+    const same = list.slice(0, n).filter((b) => { let both = 0, equal = 0; for (const [k, x] of a.days) { const y = b.days.get(k); if (y) { both++; if (y.l === x.l) equal++; } } return equal > 0 && equal * 2 >= both; });
+    const all = new Set([a]); for (const b of same) for (const y of b.set) all.add(y); for (const y of all) y.set = all;
+  }
+  for (const set of new Set(list.map((x) => x.set))) {
+    const l = [...set].sort((a, b) => a.i - b.i); if (l.length < 2) continue;
+    for (const k of new Set(l.flatMap((x) => [...x.days.keys()]))) {
+      const have = l.filter((x) => x.days.has(k)), newest = have.reduce((a, x) => (x.at > a.at ? x : a)), text = newest.days.get(k).l, one = have.find((x) => x.days.get(k).l === text), odd = have.find((x) => x.days.get(k).l !== text);
+      for (const x of have) if (x !== one) out.add(x.i + "|" + k);
+      if (odd) flags.conflicts.push({ what: "the sales of " + k.split("|").pop(), a: spot(odd.f, odd.days.get(k).r), b: spot(one.f, one.days.get(k).r), used: one.f.file });
+    }
+  }
+  return out;
+}
 function facts(files) {
-  let sales = []; const ads = [], refunds = [], books = [], seen = new Set(), paidBy = new Map(), orders = new Set(), tills = new Map(), rows = {}, flags = { conflicts: [], undated: [], early: [], disputed: [] };
+  let sales = [], refunds = []; const ads = [], books = [], seen = new Set(), paidBy = new Map(), tills = new Map(), rows = {}, flags = { conflicts: [], undated: [], early: [], disputed: [] };
   const keep = (f, r, show, part = "") => { const id = f.kind[0] + part + ":" + f.file + ":" + r.n; rows[id] = Object.assign({ f: f.file, src: f.kind, n: r.n, raw: r.raw }, show); return id; };
   const spot = (f, r) => `line ${r.n} of ${f.file}`;
   // The business's currency: the one most payments are in, or the one the other files name.
   const tally = (kinds) => { const n = {}; for (const f of files) if (kinds.includes(f.kind)) for (const r of f.rows) { const c = currencyOf(f.kind, r.c); if (c && c !== "$") n[c] = (n[c] || 0) + 1; } return Object.keys(n).sort((a, b) => n[b] - n[a])[0]; };
   const currency = tally(["stripe"]) || tally(["store", "quickbooks", "google", "meta"]) || "usd";
   // Two ad reports, or two exports of the books, that cover the same day: the one that runs longer counts for that day,
-  // because a report saved before the day was over holds only part of it.
-  const holds = {}, dayKey = (f, r, d) => f.kind + ":" + d + ":" + (f.kind === "google" ? r.c.Campaign : f.kind === "meta" ? r.c["Campaign name"] : "");
+  // because a report saved before the day was over holds only part of it. Reports split the same way (one for mobile, one
+  // for desktop) are parts of one day, so a part the longer report does not have counts as well.
+  const holds = {}, slices = {}, dayKey = (f, r, d) => f.kind + ":" + d + ":" + (f.kind === "google" ? r.c.Campaign : f.kind === "meta" ? r.c["Campaign name"] : "");
+  const cutOf = (f) => (f.cut = f.cut || (f.kind === "quickbooks" ? [] : f.head.filter((h) => SLICE.test(h)).sort())), partKey = (f, r, k) => k + "|" + cutOf(f).map((h) => h + "=" + (r.c[h] || "")).join("|").toLowerCase();
+  const holder = (f, i, r, d) => { const k = dayKey(f, r, d); return cutOf(files[holds[k].i]).join("|") === cutOf(f).join("|") && slices[partKey(f, r, k)].i === i; };
   files.forEach((f, i) => {
     if (!["google", "meta", "quickbooks"].includes(f.kind)) return;
     const dmy = dayFirstIn(f), ds = f.rows.map((r) => [r, dayOf(r.c[DATE_COL[f.kind]], dmy)]).filter((x) => x[1]), end = ds.reduce((a, x) => (a > x[1] ? a : x[1]), "");
-    for (const [r, d] of ds) { const k = dayKey(f, r, d); if (!holds[k] || end >= holds[k].end) holds[k] = { i, end }; }
+    for (const [r, d] of ds) { const k = dayKey(f, r, d); for (const [m, y] of [[holds, k], [slices, partKey(f, r, k)]]) if (!m[y] || end >= m[y].end) m[y] = { i, end }; }
   });
   const future = addDays(today(), 1);
+  const placeOf = (c) => { const p = line(c.Location, 120) || "Store"; return slug(p) === "online" ? "Online (till)" : p; };
+  const again = repeats(files, placeOf, flags, spot);
   for (const f of files) {
     // Every line is either counted or left out for a reason the page and the Analyst can say. Nothing goes missing quietly.
     f.counted = 0; f.left = {}; f.first = {}; f.days = [];
@@ -353,7 +387,7 @@ function facts(files) {
       return v;
     };
     // A store receipt is known by its store, day and number. Lines that share one are the items on it.
-    const placeOf = (c) => { const p = line(c.Location, 120) || "Store"; return slug(p) === "online" ? "Online (till)" : p; }, receipts = new Map();
+    const receipts = new Map();
     const receiptOf = (c, day) => (c["Transaction ID"] ? "t:" + slug(placeOf(c)) + "|" + c["Transaction ID"] + "|" + day : "");
     if (f.kind === "store") { const raws = new Set(); for (const r of f.rows) { const day = dayOf(r.c.Date, dmy), k = day && receiptOf(r.c, day), v = amountOf(r.c["Net Sales"]); if (!k || v == null || raws.has(r.raw)) continue; raws.add(r.raw); const x = receipts.get(k) || { sum: 0, up: false }; x.sum = round2(x.sum + v); if (v > 0) x.up = true; receipts.set(k, x); } }
     for (const r of f.rows) {
@@ -379,27 +413,27 @@ function facts(files) {
         const said = (String(c.Description || "").match(/#\s*([A-Za-z0-9][\w-]{0,39})|\b([A-Z]{2,6}-\d+)\b/) || []).slice(1).find(Boolean), order = said || c.id || "Line " + r.n;
         const email = String(c["Customer Email"] || "").trim().toLowerCase(), g = said ? "o:" + said + "|" + email : "l:" + f.file + ":" + r.n;
         const id = keep(f, r, { day, t: "Order " + order, d: [CHANNEL[channel], product], v });
-        // k: whether this line starts an order. A deposit and the rest of it are two payments for one order.
-        const sale = { day, min: minuteOf(written), no: order, channel, product: slug(product), productName: product, store: "online", storeName: "Online", revenue: v, row: id, email, g, k: !orders.has(g), disputed: status === "disputed", sent: sent.amount > 0 ? [sent] : [], at, f, r };
-        orders.add(g); sales.push(sale); if (c.id) paidBy.set(c.id, sale);
+        const sale = { day, min: minuteOf(written), no: order, channel, product: slug(product), productName: product, store: "online", storeName: "Online", revenue: v, row: id, email, g, k: true, disputed: status === "disputed", sent: sent.amount > 0 ? [sent] : [], at, f, r };
+        sales.push(sale); if (c.id) paidBy.set(c.id, sale);
         if (sale.disputed) flags.disputed.push(v);
         f.counted++;
       } else if (f.kind === "store") {
         if (!day) { skip("date", r, written); continue; }
+        if (!c["Transaction ID"] && again.has(i + "|" + slug(placeOf(c)) + "|" + day)) { skip("twice", r); continue; }
         const v = sound(r, day, written); if (v == null) continue;
         const k = receiptOf(c, day), had = k && tills.get(k), mine = k && receipts.get(k);
         if (k && twice("t:" + f.file + "|" + r.raw)) { skip("twice", r); continue; }
         if (had && had.i !== i) {
           if (Math.abs(had.sum - mine.sum) < 0.005 || at <= had.at) { if (Math.abs(had.sum - mine.sum) >= 0.005 && !had.told) { had.told = true; flags.conflicts.push({ what: "receipt " + c["Transaction ID"], a: had.spot, b: spot(f, r), used: had.file }); } skip("twice", r); continue; }
           flags.conflicts.push({ what: "receipt " + c["Transaction ID"], a: had.spot, b: spot(f, r), used: f.file });
-          sales = sales.filter((x) => x.g !== k);
+          sales = sales.filter((x) => x.g !== k); refunds = refunds.filter((x) => x.g !== k);
         }
         if (k && (!had || had.i !== i)) tills.set(k, { i, sum: mine.sum, at, spot: spot(f, r), file: f.file });
         if (v === 0) { skip("minus", r); continue; }
         const product = line(c.Category, 120) || "Other", store = placeOf(c), no = c["Transaction ID"] || "Line " + r.n;
         const fact = { day, min: minuteOf(c.Time || written), no, channel: "store", product: slug(product), productName: product, store: slug(store), storeName: store };
         // A minus on a receipt that also sold something is a discount or an exchange on it. A minus alone is money sent back.
-        if (v < 0 && !(mine && mine.up)) refunds.push(Object.assign(fact, { amount: -v, bought: "", row: keep(f, r, { day, t: "Return " + no, d: [store, product], v: -v }, "r") }));
+        if (v < 0 && !(mine && mine.up)) refunds.push(Object.assign(fact, { amount: -v, bought: "", g: k, row: keep(f, r, { day, t: "Return " + no, d: [store, product], v: -v }, "r") }));
         else sales.push(Object.assign(fact, { revenue: v, row: keep(f, r, { day, t: (c._total ? "Takings " : "Sale ") + no, d: [store, product], v }), email: "", g: k || "l:" + f.file + ":" + r.n, k: !c._total, total: !!c._total, sent: [] }));
         f.counted++;
       } else if (f.kind === "google" || f.kind === "meta") {
@@ -407,7 +441,7 @@ function facts(files) {
         const ends = c["Reporting ends"] && dayOf(c["Reporting ends"], dmy); if (f.kind === "meta" && ends && ends !== day) { f.days.pop(); skip("range", r, day + " to " + ends); continue; }
         // The same line twice is the same report saved twice. Two lines for one campaign and day that differ (a report
         // split by device or network) are both spend, and both count.
-        if (holds[dayKey(f, r, day)].i !== i || twice(f.kind + ":" + r.raw)) { skip("twice", r); continue; }
+        if (!holder(f, i, r, day) || twice(f.kind + ":" + r.raw)) { skip("twice", r); continue; }
         const spend = sound(r, day, written); if (spend == null) continue;
         const camp = line(f.kind === "google" ? c.Campaign : c["Campaign name"], 60) || "All ads";
         const clicks = Math.round(money(f.kind === "google" ? c.Clicks : c["Link clicks"]));
@@ -417,7 +451,7 @@ function facts(files) {
       } else if (f.kind === "quickbooks") {
         if (!day) { skip(/total/i.test(String(written)) || !String(written).trim() ? "total" : "date", r, written); continue; }
         if (!/sales receipt/i.test(c["Transaction Type"]) || !/stripe|online/i.test(c.Name + " " + c.Account)) { skip("other", r); continue; }
-        if (holds[dayKey(f, r, day)].i !== i || twice("q:" + r.raw)) { skip("twice", r); continue; }
+        if (!holder(f, i, r, day) || twice("q:" + r.raw)) { skip("twice", r); continue; }
         const v = sound(r, day, written); if (v == null) continue;
         const id = keep(f, r, { day, t: (c["Transaction Type"] + " " + (c.Num || "")).trim(), d: [line(c.Account, 40) || "Online sales"], v });
         books.push({ day, amount: v, row: id });
@@ -425,6 +459,10 @@ function facts(files) {
       }
     }
   }
+  // k: whether a line starts an order. A deposit and the rest of it are two payments for one order, and the order is
+  // counted on the day of the first one, in whatever order the export lists them.
+  const inTime = (a, b) => a.day.localeCompare(b.day) || a.min - b.min || a.row.localeCompare(b.row), begun = new Set();
+  for (const x of sales.filter((y) => y.store === "online").sort(inTime)) { x.k = !begun.has(x.g); begun.add(x.g); }
   // Refunds. An export says how much of a payment came back so far, and when. Seen twice, 20 and later 50, it is 20 on the
   // first day and 30 on the second. An amount with no day that can be read is in no week, and is said.
   for (const s of sales) {
@@ -442,7 +480,7 @@ function facts(files) {
   }
   // A first purchase: the earliest paid order from an address in the payments file.
   const firsts = []; const met = new Set();
-  for (const s of sales.filter((x) => x.email).sort((a, b) => a.day.localeCompare(b.day) || a.row.localeCompare(b.row))) if (!met.has(s.email)) { met.add(s.email); firsts.push(s); s.first = true; }
+  for (const s of sales.filter((x) => x.email).sort(inTime)) if (!met.has(s.email)) { met.add(s.email); firsts.push(s); s.first = true; }
   // With no online payment tagged with where the buyer came from, "No source" is simply every online sale.
   const tagged = sales.some((x) => x.channel !== "store" && x.channel !== "direct");
   if (!tagged) for (const x of sales.concat(refunds)) if (x.channel === "direct") x.channelName = "Online";
@@ -485,18 +523,23 @@ function kindsFor(F, metric, split, seg) {
 /** A number over a window against the one before, over the days its files cover. until: the ad reports end inside the
     window, so both sides stop at that day. short: the files that do not reach. prev is null when the files do not go back. */
 function pair(F, metric, w, b, split = null, seg = null) {
-  const wide = ADS.includes(metric) ? kindsFor(F, metric, null, null) : kindsFor(F, metric, split, seg), ref = lastDay(F) || w[1];
-  if (!wide.length) return { cur: null, prev: null, w, b, until: null, short: [] };
+  const none = { cur: null, prev: null, w, b, until: null, short: [], begins: null }, ref = lastDay(F) || w[1], wide = ADS.includes(metric) ? kindsFor(F, metric, null, null) : kindsFor(F, metric, split, seg);
+  if (!wide.length) return none;
+  // Sales per ad dollar is made of two files: without the payments for these days there is nothing to divide.
+  if (metric === "return") { if (!F.cover.stripe || gapDays(F.cover.stripe.to, ref) >= GONE) return none; wide.push("stripe"); }
   const live = wide.filter((k) => gapDays(F.cover[k].to, ref) < GONE), short = live.filter((k) => gapDays(F.cover[k].to, w[1]) > F.cover[k].quiet), starts = (x) => wide.every((k) => gapDays(x[0], F.cover[k].from) <= F.cover[k].quiet);
   let until = null;
   const own = kindsFor(F, metric, split, seg);
-  if (ADS.includes(metric) && own.length && own.every((k) => F.cover[k].from > w[1])) return { cur: null, prev: null, w, b, until: null, short: [] };
+  // begins: the files start after these days began. When they start after the last of them, there is no number, not zero.
+  const late = (l) => { const x = l.map((k) => F.cover[k].from).sort()[0]; return x && l.every((k) => gapDays(w[0], F.cover[k].from) > F.cover[k].quiet) ? x : null; };
+  const begins = [late(own), metric === "return" ? late(["stripe"]) : null].filter(Boolean).sort().pop() || null;
+  if (begins && begins > w[1]) return Object.assign(none, { begins });
   if (ADS.includes(metric) && short.length) {
     const end = short.map((k) => F.cover[k].to).sort()[0], n = gapDays(w[0], end) + 1;
-    if (n < 1) return { cur: null, prev: null, w, b, until: end, short };
+    if (n < 1) return Object.assign(none, { until: end, short });
     until = end; w = [w[0], end]; b = [b[0], addDays(b[0], n - 1)];
   }
-  return { cur: value(F, metric, w, split, seg), prev: starts(b) ? value(F, metric, b, split, seg) : null, w, b, until, short };
+  return { cur: value(F, metric, w, split, seg), prev: starts(b) ? value(F, metric, b, split, seg) : null, w, b, until, short, begins };
 }
 
 /* ── Windows: the newest day in the files is "as of"; a period is the days up to it, compared with the same days before ── */
@@ -567,7 +610,7 @@ let memo = null;
 const EXAMPLE_FILE = /\[DEMO\]/;
 function read(own, maps) {
   const all = exportsList(), list = all.read.filter((f) => !own || !EXAMPLE_FILE.test(f));
-  const sig = JSON.stringify([maps]) + JSON.stringify(list.map((f) => { const st = fs.statSync(path.join(EXPORTS, f)); return [f, st.size, st.mtimeMs]; }));
+  const sig = JSON.stringify([today(), maps]) + JSON.stringify(list.map((f) => { const st = fs.statSync(path.join(EXPORTS, f)); return [f, st.size, st.mtimeMs]; }));
   if (!memo || memo.sig !== sig) { const files = readExports(list, maps); memo = { sig, files, F: facts(files) }; }
   return { files: memo.files, other: all.other, F: Object.assign({}, memo.F, { rows: Object.assign({}, memo.F.rows) }) };
 }
@@ -752,7 +795,7 @@ export function digestView(F, dg, company = "", files = null, decisions = []) {
   // A decision is said as its question. One the owner answered since is not asked again, unless the words are their own.
   const d = decisions.find((x) => x.id === (dg.decisionId || dg.decision)), decision = d && (!dg.hand || dg.decision === d.id) ? (d.st === "open" || d.st === "list" ? d.q : "") : dg.decision;
   const all = pair(F, "revenue", w, b), back2 = pair(F, "refunds", w, b);
-  const v = Object.assign({}, dg, { changes, decision, weekEnd: w[1], before: b, company, sign: signOf(F.currency), total: { cur: all.cur, prev: all.prev, net: round2(all.cur - (back2.cur || 0)), netPrev: all.prev == null ? null : round2(all.prev - (back2.prev || 0)), short: all.short } });
+  const v = Object.assign({}, dg, { changes, decision, weekEnd: w[1], before: b, company, sign: signOf(F.currency), total: { cur: all.cur, prev: all.prev, net: all.cur == null ? null : round2(all.cur - (back2.cur || 0)), netPrev: all.prev == null ? null : round2(all.prev - (back2.prev || 0)), short: all.short } });
   // The email names only the exports that were read: no Meta Ads line for a business with no Meta Ads report.
   if (files) {
     // One short sentence: services only through their connection, files by kind and where they came from.
@@ -768,13 +811,13 @@ export function digestView(F, dg, company = "", files = null, decisions = []) {
   return v;
 }
 const listed = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "");
-const fmt = (unit, n, sign = "$") => unit === "each" ? sign + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : unit === "money" ? sign + Math.round(n).toLocaleString("en-US") : unit === "ratio" ? sign + n.toFixed(2) : Math.round(n).toLocaleString("en-US");
+const fmt = (unit, n, sign = "$") => n < 0 ? "−" + fmt(unit, -n, sign) : unit === "each" ? sign + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : unit === "money" ? sign + Math.round(n).toLocaleString("en-US") : unit === "ratio" ? sign + n.toFixed(2) : Math.round(n).toLocaleString("en-US");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const human = (d) => MON[+d.slice(5, 7) - 1] + " " + +d.slice(8, 10);
 export function digestText(v) {
   const name = String(v.company || "").replace(/\s*\[DEMO\]\s*/g, " ").trim(), days = (a, b) => a === b ? human(a) : `${human(a)} to ${a.slice(0, 7) === b.slice(0, 7) ? +b.slice(8) : human(b)}`, t = v.total, f = (u, n) => fmt(u, n, v.sign);
   const lines = [`Subject: ${name ? name + ", " : ""}${days(v.week, v.weekEnd)}`, "", `Monday to Sunday, ${t.prev == null ? "with no full week before it in the files" : "against " + days(...v.before)}.`, "",
-    `Revenue in all: ${f("money", t.cur)}${t.prev == null ? "" : ", from " + f("money", t.prev)}. After refunds: ${f("money", t.net)}${t.netPrev == null ? "" : ", from " + f("money", t.netPrev)}.${t.short.length ? " Not complete: a sales file stops before the week ends." : ""}`, ""];
+    t.cur == null ? "No sales file covers this week." : `Revenue in all: ${f("money", t.cur)}${t.prev == null ? "" : ", from " + f("money", t.prev)}. After refunds: ${f("money", t.net)}${t.netPrev == null ? "" : ", from " + f("money", t.netPrev)}.${t.short.length ? " Not complete: a sales file stops before the week ends." : ""}`, ""];
   v.changes.forEach((c, i) => { const u = c.metric === "average" ? "each" : METRIC[c.metric].unit, same = c.cur === c.prev; lines.push(`${i + 1}. ${c.title}${same ? " at" : c.prev == null ? "" : " to"} ${f(u, c.cur)}${same || c.prev == null ? "" : ", from " + f(u, c.prev)}${c.until ? `, for ${days(c.from, c.until)} only` : ""}.${c.note ? " " + c.note : ""}`, ""); });
   if (v.decision) lines.push("To decide: " + v.decision, "");
   lines.push(v.from && v.from.length ? "Every number comes from " + listed(v.from) + "." : "Every number comes from your exports.");
@@ -900,6 +943,7 @@ export function merge(cur, inc) {
     if (!d || !ID.test(d.id || "")) { refused.push(`${where}: the id is lower case letters, numbers and hyphens`); continue; }
     const i = out.decisions.findIndex((x) => x.id === d.id), e = out.decisions[i];
     if (e && (e.st !== "open" || e.own)) { kept.push(`${d.id}: the owner already answered it, left as it is`); continue; }
+    if (e && (e.draftBy || e.doer || e.cost || e.expect)) { kept.push(`${d.id}: the owner wrote in it, left as it is`); continue; }
     if (d.drop) { if (e) out.decisions.splice(i, 1); continue; }
     // A day the books do not show the money for has no line to cite: the difference itself is what it rests on.
     const books = d.metric === "books"; if (books && !((build(state(JSON.parse(JSON.stringify(out)))).l.recon || {}).off || []).length) { refused.push(`${where}: the online payments and the books are equal, so there is nothing to ask about them`); continue; }
@@ -932,7 +976,8 @@ export function merge(cur, inc) {
     if (isDay(d.week) && N) {
       const w = [d.week, addDays(d.week, 6)], b = back(w, 7), all = pair(N.F, "revenue", w, b);
       if (!asOf || asOf < w[1] || all.short.length) refused.push(`${where}: the sales files do not reach ${human(w[1])} yet, so the week is not complete. Draft nothing and say which file is behind`);
-      ch.forEach((c, i) => { if (c && METRIC[c.metric] && pair(N.F, c.metric, w, b, c.split || null, c.seg || null).short.length) refused.push(`${where}: change ${i + 1}: the file behind ${METRIC[c.metric].name.toLowerCase()} stops before the week ends. Pick another change`); });
+      if (all.begins) refused.push(`${where}: the sales files start on ${human(all.begins)}, after the week began, so the week is not complete. Draft nothing and say so`);
+      ch.forEach((c, i) => { const x = c && METRIC[c.metric] && pair(N.F, c.metric, w, b, c.split || null, c.seg || null); if (x && !all.begins && x.begins) refused.push(`${where}: change ${i + 1}: the file behind ${METRIC[c.metric].name.toLowerCase()} starts after the week began. Pick another change`); if (x && x.short.length) refused.push(`${where}: change ${i + 1}: the file behind ${METRIC[c.metric].name.toLowerCase()} stops before the week ends. Pick another change`); });
     }
     ch.forEach((c, i) => {
       if (!c || !METRIC[c.metric]) return refused.push(`${where}: change ${i + 1} needs "metric"`);
@@ -1041,6 +1086,7 @@ export const peekKept = (rel, map) => { const n = here(rel); textOf(n); return l
 
 /* ── What the owner does by hand. Each returns { latest, message } or throws { status, message } ── */
 export const REASONS = ["Not entered yet", "Refunds already taken off", "Bank was a day late", "Something else"];
+const MINE = [["doer", 80, "who does a decision"], ["cost", 80, "what a decision costs"], ["expect", 240, "what a decision should bring"]];
 const CHANGE = {
   build: (cur, b, who) => `${who} read the exports again`,
   goal(cur, b, who) {
@@ -1071,18 +1117,19 @@ const CHANGE = {
       const q = line(b.add, 200); if (!q) throw no(400, "Write the decision first."); if (q.length > 120) throw no(400, "Keep it to 120 characters.");
       if (cur.decisions.length > 400) throw no(400, "That is a lot of decisions. Remove some first.");
       const id = ID.test(b.id || "") && !cur.decisions.some((x) => x.id === b.id) ? b.id : "own-" + randomUUID().slice(0, 8);
-      cur.decisions.push({ id, q, own: true, st: "list", by: who, at: new Date().toISOString() }); return `${who} added a decision`;
+      const more = isDay(b.due) ? { due: b.due } : {}; for (const [k, max] of MINE) if (line(b[k], max)) more[k] = line(b[k], max);
+      cur.decisions.push(Object.assign({ id, q, own: true, st: "list", by: who, at: new Date().toISOString() }, more)); return `${who} added a decision`;
     }
     const i = cur.decisions.findIndex((x) => x.id === b.id), d = cur.decisions[i]; if (!d) throw no(404, "That decision is not here any more. Reload and try again.");
     if (b.remove) { if (!d.own) throw no(409, "Answer it with Not now instead."); cur.decisions.splice(i, 1); return `${who} removed a decision`; }
     if (b.draft != null) { const t = String(b.draft).trim(); if (t.length > 4000) throw no(400, "Keep the draft to 4,000 characters."); if (t === d.draft) return null; d.draft = t; d.draftBy = who; return `${who} edited a draft`; }
-    if (b.due != null) { if (b.due && !isDay(b.due)) throw no(400, "Pick a day."); if (b.due) d.due = b.due; else delete d.due; return `${who} set a day for a decision`; }
+    if (b.due != null && b.st == null) { if (b.due && !isDay(b.due)) throw no(400, "Pick a day."); if (b.due) d.due = b.due; else delete d.due; return `${who} set a day for a decision`; }
     if (b.did != null) { if (d.st !== "done") throw no(409, "Mark it as done first."); const t = line(b.did, 400); if (t) d.did = t; else delete d.did; return `${who} wrote what was done`; }
-    for (const [k, max, say] of [["doer", 80, "who does a decision"], ["cost", 80, "what a decision costs"], ["expect", 240, "what a decision should bring"]]) if (b[k] != null) { const t = line(b[k], max); if (t === (d[k] || "")) return null; if (t) d[k] = t; else delete d[k]; return `${who} wrote ${say}`; }
+    for (const [k, max, say] of MINE) if (b[k] != null) { const t = line(b[k], max); if (t === (d[k] || "")) return null; if (t) d[k] = t; else delete d[k]; return `${who} wrote ${say}`; }
     if (!DSTATES.includes(b.st)) throw no(400, "A decision is open, on the list, done or not now.");
     if (d.own && (b.st === "open" || b.st === "no")) throw no(409, "Your own decision is on the list or done.");
     if (d.st === b.st) return null;
-    d.st = b.st; d.answeredBy = who; if (b.st !== "list") delete d.due; if (b.st === "done") d.doneOn = today(); else delete d.doneOn;
+    d.st = b.st; d.answeredBy = who; if (b.st !== "list") delete d.due; if (b.st === "list" && isDay(b.due)) d.due = b.due; if (b.st === "done") d.doneOn = today(); else delete d.doneOn;
     return `${who} ${{ open: "opened a decision again", list: "put a decision on the list", done: "marked a decision done", no: "said not now to a decision" }[b.st]}`;
   },
   digest(cur, b, who) {
@@ -1197,9 +1244,9 @@ function run(argv) {
   // One Monday-to-Sunday week against the week before: the same days the digest is about, whatever the newest day is.
   if (cmd === "week") {
     const mon = rest[0]; if (!isDay(mon) || weekday(mon) !== 0) return fail("Give the Monday the week starts, written YYYY-MM-DD.");
-    const w = [mon, addDays(mon, 6)], before = back(w, 7), F = b.facts, one = (m, sp, seg) => { const x = pair(F, m, w, before, sp, seg); return Object.assign({ cur: x.cur, prev: x.prev }, x.until || x.short.length ? { complete: false, upto: x.until } : {}); };
+    const w = [mon, addDays(mon, 6)], before = back(w, 7), F = b.facts, one = (m, sp, seg) => { const x = pair(F, m, w, before, sp, seg); return Object.assign({ cur: x.cur, prev: x.prev }, x.until || x.short.length || x.begins ? Object.assign({ complete: false, upto: x.until }, x.begins ? { begins: x.begins } : {}) : {}); };
     const moved = (m, sp) => segments(F, m, sp).map(([id]) => Object.assign({ id }, one(m, sp, id))).filter((x) => x.cur !== x.prev).sort((x, y) => Math.abs(y.cur - y.prev) - Math.abs(x.cur - x.prev)).slice(0, 3);
-    return out({ ok: true, week: w, before, complete: !!l.asOf && l.asOf >= w[1], asOf: l.asOf, numbers: Object.fromEntries(METRICS.map((m) => [m.id, Object.assign(one(m.id, null, null), { moved: Object.fromEntries(m.splits.map((sp) => [sp, moved(m.id, sp)])) })])) });
+    return out({ ok: true, week: w, before, complete: !!l.asOf && l.asOf >= w[1] && !pair(F, "revenue", w, before).begins, asOf: l.asOf, numbers: Object.fromEntries(METRICS.map((m) => [m.id, Object.assign(one(m.id, null, null), { moved: Object.fromEntries(m.splits.map((sp) => [sp, moved(m.id, sp)])) })])) });
   }
   if (cmd === "why") {
     const said = (ids) => ids.map((id) => ({ file: l.rows[id].f, n: l.rows[id].n, raw: l.rows[id].raw }));

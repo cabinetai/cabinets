@@ -319,3 +319,62 @@ test("a file's own text cannot become page code, or ask for endless empty cells"
   const e = shop({}), s = await server(e), big = workbook({ A: [["Date", "Net Sales"], ["2026-03-10", "25.00"]] }, (x) => x.replace('<row r="2">', '<row r="900000000">')), r = await s("peek?name=big.xlsx", big, true);
   assert.equal(r.status, 400);
 });
+
+/* ── From the review of Dec 29 ── */
+const PAY_HEAD = "id,Created date (UTC),Amount,Amount Refunded,Currency,Status,Description,Customer Email,Refunded date (UTC),utm_source (metadata),product_type (metadata)", TILL_HEAD = "Date,Time,Location,Transaction ID,Category,Net Sales,Payment", ADS_HEAD = "Day,Campaign,Device,Clicks,Cost";
+const csv = (head, ...l) => [head, ...l].join("\n") + "\n", thisWeek = (d) => { const n = saved(d.run(["show"])).numbers; return Object.fromEntries(Object.entries(n).map(([k, x]) => [k, x.week.cur])); };
+const filler = "ch_0,2026-02-20 09:00:00,10.00,0,usd,Paid,Order #Z-0,z@example.com,,,Mugs";
+/** Gives a file a time, so which of two came later is not left to the disk. */
+const aged = (d, n, day) => fs.utimesSync(d.export(n), new Date(day), new Date(day));
+
+test("an order paid in two parts counts on the day of the first, in whatever order the export lists them", () => {
+  const a = "ch_1,2026-03-02 09:00:00,40.00,0,usd,Paid,Order #A-1,a@example.com,,,Mugs", b = "ch_2,2026-03-09 09:00:00,60.00,0,usd,Paid,Order #A-1,a@example.com,,,Mugs";
+  for (const l of [[a, b], [b, a]]) assert.equal(thisWeek(shop({ "s.csv": csv(PAY_HEAD, filler, ...l) })).orders, 0);
+  assert.equal(thisWeek(shop({ "1.csv": csv(PAY_HEAD, filler, b), "2.csv": csv(PAY_HEAD, a) })).orders, 0, "across two files too");
+});
+
+test("the first purchase goes by the time of day", () => {
+  const d = shop({ "s.csv": csv(PAY_HEAD, filler, "ch_2,2026-03-09 12:00:00,60.00,0,usd,Paid,Order #A-2,a@example.com,,meta,Mugs", "ch_1,2026-03-09 09:00:00,40.00,0,usd,Paid,Order #A-1,a@example.com,,google,Mugs") });
+  assert.equal(d.run(["why", "new", "week", "channel", "google"]).cur, 1);
+});
+
+test("the same day totals under two file names count once, and two stalls count both", () => {
+  const map = { kind: "store", date: "Day", amount: "Money", each: "total" };
+  const put = async (files) => { const d = shop({}), s = await server(d); for (const [n, t] of Object.entries(files)) assert.equal((await s(`file?name=${n}&map=${encodeURIComponent(JSON.stringify(map))}`, t, true)).status, 200); return d; };
+  const one = csv("Day,Money", "2026-03-08,50.00", "2026-03-09,70.00", "2026-03-09,70.00");
+  return (async () => {
+    const twin = await put({ "a.csv": one, "b.csv": one }); assert.equal(thisWeek(twin).revenue, 190); assert.match(JSON.stringify(twin.read().sources), /3 counted once already/);
+    assert.equal(thisWeek(await put({ "a.csv": one, "b.csv": csv("Day,Money", "2026-03-08,20.00", "2026-03-09,30.00") })).revenue, 240);
+    const longer = await put({ "a.csv": one, "b.csv": csv("Day,Money", "2026-03-08,50.00", "2026-03-09,90.00", "2026-03-10,10.00") });
+    assert.equal(thisWeek(longer).revenue, 150, "a longer export of the same sales: the day that differs counts from the newer one"); assert.match(JSON.stringify(longer.read().problems), /disagree on the sales of 2026-03-09/);
+  })();
+});
+
+test("a corrected return replaces the first one", () => {
+  const sale = "2026-03-08,10:00,Shop,1,Mugs,100.00,Card", d = shop({ "a.csv": csv(TILL_HEAD, sale, "2026-03-09,10:00,Shop,2,Mugs,-20.00,Card"), "b.csv": csv(TILL_HEAD, "2026-03-09,10:00,Shop,2,Mugs,-30.00,Card") });
+  aged(d, "a.csv", "2026-03-10"); aged(d, "b.csv", "2026-03-11"); assert.equal(thisWeek(d).refunds, 30);
+});
+
+test("ad reports for parts of one day add up, and a newer report of the same part replaces it", () => {
+  const pay = { "s.csv": csv(PAY_HEAD, filler, "ch_1,2026-03-09 09:00:00,40.00,0,usd,Paid,Order #A-1,a@example.com,,google,Mugs") }, ads = (...l) => csv(ADS_HEAD, ...l);
+  assert.equal(thisWeek(shop({ ...pay, "m.csv": ads("2026-03-09,Brand,Mobile,1,20.00"), "d.csv": ads("2026-03-09,Brand,Desktop,1,30.00") })).spend, 50);
+  assert.equal(thisWeek(shop({ ...pay, "m.csv": ads("2026-03-09,Brand,Mobile,1,12.00"), "n.csv": ads("2026-03-09,Brand,Mobile,1,20.00", "2026-03-09,Brand,Desktop,1,30.00") })).spend, 50);
+  assert.equal(thisWeek(shop({ ...pay, "all.csv": "Day,Campaign,Clicks,Cost\n2026-03-09,Brand,2,50.00\n", "m.csv": ads("2026-03-09,Brand,Mobile,1,20.00", "2026-03-09,Brand,Desktop,1,30.00") })).spend, 50, "a whole and its parts are one day");
+});
+
+test("sales per ad dollar stops where the payments file stops, and a week before the files is no zero", () => {
+  const till = (d, n) => `2026-03-${d},10:00,Shop,${n},Mugs,10.00,Card`, days = [...Array(16)].map((x, i) => String(i + 1).padStart(2, "0"));
+  const d = shop({ "s.csv": csv(PAY_HEAD, "ch_1,2026-03-02 09:00:00,40.00,0,usd,Paid,Order #A-1,a@example.com,,google,Mugs", "ch_2,2026-03-11 09:00:00,40.00,0,usd,Paid,Order #A-2,b@example.com,,google,Mugs"), "t.csv": csv(TILL_HEAD, ...days.map(till)), "g.csv": csv("Day,Campaign,Clicks,Cost", ...days.map((x) => `2026-03-${x},Brand,1,10.00`)) });
+  const w = d.run(["week", "2026-03-09"]); assert.match(JSON.stringify(w), /2026-03-11/);
+  const none = shop({ "g.csv": "Day,Campaign,Clicks,Cost\n2026-03-09,Brand,1,10.00\n", "t.csv": csv(TILL_HEAD, till("09", 1)) }); assert.equal(thisWeek(none).return, null, "with no payments file there is nothing to divide");
+  const late = shop({ "s.csv": csv(PAY_HEAD, "ch_1,2026-03-20 09:00:00,40.00,0,usd,Paid,Order #A-1,a@example.com,,google,Mugs") });
+  refused(late.run(["save"], { digest: { week: "2026-03-02", changes: [{ metric: "orders", note: "" }] } }), /start on Mar 20, after the week began/);
+});
+
+test("undo gives a decision its day back, and the assistant leaves what the owner wrote", async () => {
+  const d = shop(); saved(d.run(["save"], { decisions: [{ ...DECISION, draft: "Agent draft" }] })); const s = await server(d), get = () => d.read().decisions[0];
+  await s("decide", { id: "meta", st: "list" }); await s("decide", { id: "meta", due: "2026-03-20" }); await s("decide", { id: "meta", draft: "Owner draft" }); await s("decide", { id: "meta", st: "done" });
+  assert.equal(get().due, undefined); await s("decide", { id: "meta", st: "list", due: "2026-03-20" }); assert.equal(get().due, "2026-03-20");
+  await s("decide", { id: "meta", st: "open" }); const r = saved(d.run(["save"], { decisions: [{ ...DECISION, draft: "Agent draft" }] }));
+  assert.equal(get().draft, "Owner draft"); assert.match(JSON.stringify(r), /owner wrote in it/);
+});
