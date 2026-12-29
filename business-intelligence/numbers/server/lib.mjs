@@ -26,8 +26,12 @@ const DAY = /^\d{4}-\d\d-\d\d$/;
 const ID = /^[a-z0-9][a-z0-9-]{2,79}$/;
 const DASH = /[\u2013\u2014]|\s-\s/;
 // The Analyst writes words. Amounts and percentages come from the files, through this helper.
-const FIGURE = /\$\s?\d|\d\s?%|\bper ?cent\b|\b\d[\d,]*\.\d\d\b/i;
+const FIGURE = /[$€£₪¥]\s?\d|\d\s?%|\bper ?cent\b|\b\d[\d,]*\.\d\d\b/i;
 const MONEY = /\b(?:refunds? (?:you|them)|we(?:'ll| will) (?:pay|refund)|guarantee\w*|money.back)\b/i;
+// A count in words or digits, and a cause: the lines show what happened, the helper counts it, and nobody knows why.
+const COUNT = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozens?|hundreds?|thousands?|half|twice|double[ds]?|triple[ds]?|majority)\b/i;
+const CAUSE = /\b(?:because|caus(?:e|es|ed|ing)|due to|thanks to|owing to|as a result|result(?:s|ed) (?:in|from)|led to|drove|driven by|explains why)\b/i;
+const DATES = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}(?:st|nd|rd|th)?(?:(?: to | and |, )\d{1,2})*(?:, \d{4})?\b|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi;
 const JUDGE = /^(score|scores|rank|ranking|rating|ratings|grade|performance)$/i;
 
 export const isDay = (d) => { if (!DAY.test(d || "")) return false; const t = new Date(d + "T12:00:00Z"); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === d; };
@@ -44,26 +48,36 @@ const no = (status, message) => Object.assign(new Error(message), { status });
 /* ── The numbers: what each one means, where it comes from, which way is good, and how it splits ── */
 export const METRICS = [
   { id: "revenue", name: "Revenue", unit: "money", good: "up", splits: ["channel", "product", "store"],
-    def: "Every paid online order plus every store sale, before refunds.", from: "From your payments and till exports" },
+    def: "What buyers paid online plus what the till took, before refunds. Tax, shipping, tips and gift cards are inside when the export has them inside." },
   { id: "orders", name: "Orders", unit: "count", good: "up", splits: ["channel", "product", "store"],
-    def: "Paid online orders plus store sales, one per receipt. Failed payments are left out.", from: "From your payments and till exports" },
+    def: "Paid online orders plus store receipts. Items on one receipt, and payments for one order, count once. Failed payments and day totals are left out." },
   { id: "average", name: "Average order", unit: "money", good: "up", splits: ["channel", "store"],
-    def: "Revenue divided by orders.", from: "From your payments and till exports" },
-  { id: "new", name: "New customers", unit: "count", good: "up", splits: ["channel"],
-    def: "Email addresses paying online for the first time in your payments export.", from: "From your payments export" },
-  { id: "spend", name: "Ad spend", unit: "money", good: "down", splits: ["channel", "campaign"],
-    def: "What your ad accounts charged for the days in the period.", from: "From your ads exports" },
+    def: "Revenue divided by orders, without takings that come as one total for the day." },
+  { id: "new", name: "New online buyers", unit: "count", good: "up", splits: ["channel"],
+    def: "Email addresses paying online for the first time in the payments export. An older buyer from before the export starts counts as new. Store buyers are not in it." },
+  { id: "spend", name: "Ad spend", unit: "money", good: "", splits: ["channel", "campaign"],
+    def: "What the ad reports say each campaign cost, for the days every ad report covers." },
   { id: "return", name: "Sales per ad dollar", unit: "ratio", good: "up", splits: ["channel"],
-    def: "Online revenue from orders that came from an ad, divided by ad spend.", from: "From your payments and ads exports" },
-  { id: "refunds", name: "Refunds", unit: "money", good: "down", splits: ["product"],
-    def: "Money paid back on online orders, on the day it was paid back.", from: "From your payments export" },
+    def: "Online sales tagged Google or Meta, divided by what those ads cost, for the days every ad report covers. A tag does not prove the ad made the sale, and what the goods cost is not in it." },
+  { id: "refunds", name: "Refunds", unit: "money", good: "down", splits: ["product", "channel", "store"],
+    def: "Money sent back, online and in store, on the day it was sent back." },
 ];
 export const METRIC = Object.fromEntries(METRICS.map((m) => [m.id, m]));
 export const SPLITS = { channel: "Channel", product: "Product", store: "Store", campaign: "Campaign" };
-const CHANNEL = { store: "In store", google: "Google ads", meta: "Meta ads", email: "Email", direct: "Direct and other" };
-const SAID = { store: "your stores", email: "email", direct: "direct orders" };
+const CHANNEL = { store: "In store", google: "Google", meta: "Meta", email: "Email", direct: "No source", other: "Other sources" };
+const SAID = { store: "your stores", email: "email", direct: "orders with no source", other: "other sources" };
 const SOURCE = { stripe: "Stripe", store: "store sales", quickbooks: "QuickBooks", google: "Google Ads", meta: "Meta Ads" };
-export const PERIODS = { week: 7, month: 28 };
+export const PERIODS = ["week", "month"];
+/* ── One currency. The business's own is the one most payments are in; a line in another is left out and said so ── */
+const SIGN = { usd: "$", eur: "€", gbp: "£", ils: "₪", jpy: "¥", cad: "CA$", aud: "A$", nzd: "NZ$", chf: "CHF ", sek: "SEK ", nok: "NOK ", dkk: "DKK ", pln: "PLN ", inr: "₹", brl: "R$", mxn: "MX$", zar: "R ", sgd: "S$", hkd: "HK$" };
+export const signOf = (c) => SIGN[c] || (c ? c.toUpperCase() + " " : "$");
+/** The currency written on a line, or "" when it does not say. A bare $ says only that it is some dollar. */
+function currencyOf(kind, c) {
+  if (kind === "stripe" && c.Currency) return String(c.Currency).trim().toLowerCase();
+  const v = String(c[COLUMN[kind].amount] || ""), code = (v.match(/\b([A-Z]{3})\b/) || [])[1];
+  return c._cur || (code ? code.toLowerCase() : /€/.test(v) ? "eur" : /£/.test(v) ? "gbp" : /₪/.test(v) ? "ils" : /\$/.test(v) ? "$" : "");
+}
+const sameMoney = (c, base) => !c || c === base || (c === "$" && /\$/.test(signOf(base)));
 
 /* ── Reading the exports. A file is known by its header row, so any name works and a dropped file is read as it is ── */
 function cells(l, sep = ",") {
@@ -91,6 +105,8 @@ function linesOf(text) {
 // An amount as an export writes it: 1,250.00, $1,250.00, US$ 12.50, -$42.00, ($42.00), 42.00 USD.
 // A comma before one or two last digits is a decimal comma (12,50); before three it parts thousands (1,250).
 const money = (v) => { let t = String(v || "").trim(); if (/^[^,]*\d,\d{1,2}\D*$/.test(t)) t = t.replace(/\./g, "").replace(",", "."); const neg = /^\(.*\)$/.test(t) || /^[^\d.]*-/.test(t); const n = parseFloat(t.replace(/[^\d.]/g, "")); return Number.isFinite(n) ? (neg ? -n : n) : 0; };
+/** The same, or null when the cell holds no amount ("n/a", empty): such a line is left out and said, never counted as zero. */
+const amountOf = (v) => (/\d/.test(String(v || "")) ? money(v) : null);
 // A day as an export writes it: 2026-11-05, 2026-11-05 14:02:11, 11/5/2026, 11/05/26 (a spreadsheet's short year), with or
 // without a time after it. In a file where some first number is above 12, the day comes first (25/11/2026).
 const SLASHED = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})(?!\d)/;
@@ -109,15 +125,29 @@ function minuteOf(v) {
   return h < 24 && +m[2] < 60 ? h * 60 + +m[2] : -1;
 }
 const DATE_COL = { stripe: "Created date (UTC)", store: "Date", quickbooks: "Date", google: "Day", meta: "Reporting starts" };
-const dayFirstIn = (f) => f.rows.some((r) => { const m = String(r.c[DATE_COL[f.kind]] || "").match(SLASHED); return !!m && +m[1] > 12 && +m[2] <= 12; });
+/** How a file writes 05/12/2026. A number above 12 settles it, and so does a reading that would put days in the future.
+    When nothing does, the owner is asked (f.dateAsk), and until then the month comes first. */
+function dayFirstIn(f) {
+  if (f.dayFirst != null) return f.dayFirst;
+  f.dateAsk = false;
+  const all = f.rows.map((r) => String(r.c[DATE_COL[f.kind]] || "")), m = all.map((v) => v.match(SLASHED)).filter(Boolean);
+  if (!m.length) return (f.dayFirst = false);
+  if (m.some((x) => +x[1] > 12 && +x[2] <= 12)) return (f.dayFirst = true);
+  if (m.some((x) => +x[2] > 12) || m.every((x) => +x[1] === +x[2])) return (f.dayFirst = false);
+  if (f.order) return (f.dayFirst = f.order === "dmy");
+  const last = addDays(today(), 1), future = (dmy) => all.some((v) => { const d = dayOf(v, dmy); return d && d > last; });
+  if (future(false) !== future(true)) return (f.dayFirst = future(false));
+  f.dateAsk = true; return (f.dayFirst = false);
+}
 // A payment counts once the money was taken: paid, and also refunded later (the refund is counted on its own day).
 const TAKEN = /^(paid|succeeded|refunded|partially refunded|partial refund|disputed)$/, NOT_TAKEN = /^(failed|canceled|cancelled|uncaptured|pending|processing|incomplete|blocked|expired|requires_\w+)$/;
+const SPENT = /^Amount spent \(([A-Z]{3})\)$/;
 const KINDS = [
   ["stripe", (h) => h.includes("id") && h.includes("Created date (UTC)") && h.includes("Amount")],
   ["store", (h) => h.includes("Location") && h.includes("Net Sales") && h.includes("Transaction ID")],
   ["quickbooks", (h) => h.includes("Transaction Type") && h.includes("Amount") && h.includes("Date")],
   ["google", (h) => h.includes("Day") && h.includes("Campaign") && h.includes("Cost")],
-  ["meta", (h) => h.includes("Reporting starts") && h.includes("Amount spent (USD)")],
+  ["meta", (h) => h.includes("Reporting starts") && h.some((x) => SPENT.test(x))],
 ];
 const SHEET = /\.(csv|xlsx)$/i;
 /** Every file under exports/: the CSV files and Excel workbooks it can read, and (other) what else is lying there. */
@@ -146,7 +176,15 @@ function unzip(buf) {
   return files;
 }
 const csvCell = (v) => { const t = String(v).replace(/\r?\n/g, " "); return /[",]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-export function workbookText(buf) {
+/** The sheets of a workbook that hold anything, in the order Excel shows them. */
+function sheetList(z, get) {
+  const files = Object.keys(z).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]);
+  const rel = {}; for (const m of get("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)) { const id = (m[0].match(/\bId="([^"]+)"/) || [])[1], t = (m[0].match(/\bTarget="([^"]+)"/) || [])[1]; if (id && t) rel[id] = t.startsWith("/") ? t.slice(1) : "xl/" + t; }
+  const named = [...get("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/g)].map((m) => ({ name: xml((m[0].match(/\bname="([^"]*)"/) || [])[1] || ""), file: rel[(m[0].match(/\br:id="([^"]+)"/) || [])[1]] })).filter((x) => files.includes(x.file));
+  const list = named.length ? named : files.map((file, i) => ({ name: "Sheet " + (i + 1), file })), full = list.filter((x) => /<v\b|<is\b/.test(get(x.file)));
+  return full.length ? full : list;
+}
+export function workbookText(buf, names = []) {
   const z = unzip(buf), get = (n) => (z[n] ? z[n]() : "");
   const strings = (get("xl/sharedStrings.xml").match(/<si\b[\s\S]*?<\/si>/g) || []).map((si) => xml((si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join("")));
   // Which cell styles are dates: Excel's own date formats, or a custom one made of d, m, y, h or s.
@@ -154,8 +192,9 @@ export function workbookText(buf) {
   for (const m of styles.matchAll(/<numFmt\b[^>]*numFmtId="(\d+)"[^>]*formatCode="([^"]*)"/g)) custom[m[1]] = xml(m[2]);
   const xfs = ((styles.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/) || [""])[0].match(/<xf\b[^>]*>/g) || []).map((x) => (x.match(/numFmtId="(\d+)"/) || [])[1] || "0");
   const isDate = (s) => { const id = +xfs[+s || 0]; if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47)) return true; const c = custom[id]; return !!c && /[dmyhs]/i.test(c.replace(/"[^"]*"|\[[^\]]*\]|\\./g, "")); };
-  const name = Object.keys(z).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0])[0];
+  const list = sheetList(z, get), name = list.length ? list[0].file : "";
   if (!name) throw new Error("no sheet");
+  names.push(...list.map((x) => x.name));
   const lines = [];
   for (const row of get(name).matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
     const n = +((row[1].match(/\br="(\d+)"/) || [])[1] || lines.length + 1), out = [];
@@ -181,13 +220,14 @@ export function workbookText(buf) {
 }
 /** A file's text as lines of CSV. A workbook is read once per change (its name, size and time). */
 const sheets = new Map();
+const tabsOf = (rel) => (sheets.get(rel) || { tabs: [] }).tabs;
 function textOf(rel) {
   const p = path.join(EXPORTS, rel);
   if (!/\.xlsx$/i.test(rel)) return fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "");
   const st = fs.statSync(p), key = [st.size, st.mtimeMs].join(":"), had = sheets.get(rel);
   if (had && had.key === key) return had.text;
-  let text = ""; try { text = workbookText(fs.readFileSync(p)); } catch { text = ""; }
-  sheets.set(rel, { key, text }); return text;
+  let text = ""; const tabs = []; try { text = workbookText(fs.readFileSync(p), tabs); } catch { text = ""; }
+  sheets.set(rel, { key, text, tabs }); return text;
 }
 /* A file in a layout the helper does not know: the owner says on the page what it is and which column is which. The
    answer is kept by the file's header, so next month's export in the same layout is read without asking again. */
@@ -197,6 +237,7 @@ const COLUMN = {
   google: { date: "Day", amount: "Cost", name: "Campaign" }, meta: { date: "Reporting starts", amount: "Amount spent (USD)", name: "Campaign name" },
   quickbooks: { date: "Date", amount: "Amount" },
 };
+const DATES_KEY = (head) => "dates|" + headKey(head);
 export const headKey = (head) => head.map((h) => h.toLowerCase()).join("|").slice(0, 600);
 /** The owner's column choices, checked against the file's own header; throws what to fix. */
 export function cleanMap(m, head) {
@@ -204,11 +245,13 @@ export function cleanMap(m, head) {
   const o = { kind: m.kind };
   for (const k of Object.keys(COLUMN[m.kind])) if (m[k]) { if (!head.includes(m[k])) throw no(400, `This file has no column called "${line(m[k], 40)}".`); o[k] = m[k]; }
   if (!o.date || !o.amount) throw no(400, "Pick the columns with the date and the amount.");
+  if (m.kind === "store" && !o.id) { if (m.each !== "sale" && m.each !== "total") throw no(400, "Say what one line is: one sale, or everything taken that day."); o.each = m.each; }
   return o;
 }
 function mapped(c, m) {
   const o = m.kind === "stripe" ? { Status: "Paid" } : m.kind === "quickbooks" ? { "Transaction Type": "Sales Receipt", Name: "Online" } : {};
   for (const [k, col] of Object.entries(COLUMN[m.kind])) if (m[k]) o[col] = c[m[k]];
+  if (m.each === "total") o._total = true;
   return o;
 }
 /** One file's lines: its kind, its header and each data line with its line number and exact text. */
@@ -220,17 +263,21 @@ export function readText(file, text, maps = {}) {
     at = lines.findIndex((l) => cells(l, sep).filter(Boolean).length > 1); if (at < 0) return { file, kind: null, head: [], rows: [] };
     head = cells(lines[at], sep); map = maps[headKey(head)] || null; if (map) kind = map.kind;
   }
-  const rows = [];
+  const rows = [], spent = kind === "meta" && !map ? head.find((x) => SPENT.test(x)) : "";
   for (let i = at + 1; i < lines.length; i++) {
     if (!lines[i].trim()) continue;
     const c = cells(lines[i], sep); if (c.every((x) => !x)) continue;
     const o = Object.fromEntries(head.map((h, j) => [h, c[j] == null ? "" : c[j]]));
+    if (spent && spent !== COLUMN.meta.amount) o[COLUMN.meta.amount] = o[spent];
+    if (spent) o._cur = spent.match(SPENT)[1].toLowerCase();
     rows.push({ n: i + 1, raw: lines[i], c: map ? mapped(o, map) : o });
   }
-  return { file, kind, head, rows, map: !!map };
+  return { file, kind, head, rows, map: !!map, order: (maps[DATES_KEY(head)] || {}).dates || "" };
 }
 /** Every export file, read: its kind, its header and each data line with its line number and exact text. */
-export const readExports = (list = exportFiles(), maps = {}) => list.map((rel) => readText(rel, textOf(rel), maps));
+export const readExports = (list = exportFiles(), maps = {}) => list.map((rel) => Object.assign(readText(rel, textOf(rel), maps), { at: ageOf(rel), tabs: tabsOf(rel) }));
+/** When a file came here, so of two versions of one payment the later file's counts. */
+const ageOf = (rel) => { try { return fs.statSync(path.join(EXPORTS, rel)).mtimeMs; } catch { return 0; } };
 /** The exact text of line n of an export, or null. */
 export function lineOf(file, n) {
   const rel = String(file || "").replace(/^\/+/, "");
@@ -240,7 +287,8 @@ export function lineOf(file, n) {
 /** Why lines of a file are not in the numbers, in words. */
 export function leftWords(left) {
   const W = { date: ["with a date it cannot read", "with a date it cannot read"], status: ["with a status it does not know", "with a status it does not know"], twice: ["counted once already", "counted once already"], unpaid: ["failed payment", "failed payments"],
-    minus: ["return or zero sale", "returns or zero sales"], total: ["total line", "total lines"], other: ["line that is not an online sales receipt", "lines that are not online sales receipts"] };
+    amount: ["with no amount it can read", "with no amount it can read"], currency: ["in another currency", "in another currency"], future: ["dated in the future", "dated in the future"], range: ["that covers several days", "that cover several days"],
+    minus: ["zero sale", "zero sales"], total: ["total line", "total lines"], other: ["line that is not an online sales receipt", "lines that are not online sales receipts"] };
   return Object.keys(W).filter((k) => left && left[k]).map((k) => `${left[k].toLocaleString("en-US")} ${W[k][left[k] === 1 ? 0 : 1]}`).join(", ");
 }
 /** Where an export came from, by where it sits under exports/: connected/ holds what the Numbers Analyst exported
@@ -251,18 +299,20 @@ const SERVICE = { google: "Google Ads" };
 const label = (file) => String(file).replace(SHEET, "").replace(/\s*\[DEMO\]\s*/g, " ").replace(/\s+/g, " ").trim();
 
 /* ── From rows to facts: one fact per sale, ad day, refund and first purchase, each pointing at its line ── */
+const TAG = { google: "google", adwords: "google", googleads: "google", "google ads": "google", meta: "meta", facebook: "meta", fb: "meta", instagram: "meta", ig: "meta", email: "email", newsletter: "email", "e-mail": "email", "": "direct", direct: "direct", "(direct)": "direct" };
+const PAID = /cpc|ppc|cpm|paid|\bads?\b|display|shopping|retarget/i;
+/** Where a payment came from: only what its tag says. A Google or Meta tag that names an unpaid medium is not an ad. */
+function channelOf(c) {
+  const ch = TAG[String(c["utm_source (metadata)"] || "").trim().toLowerCase()] || "other", medium = String(c["utm_medium (metadata)"] || "").trim();
+  return (ch === "google" || ch === "meta") && medium && !PAID.test(medium) ? "other" : ch;
+}
 function facts(files) {
-  const sales = [], ads = [], refunds = [], books = [], seen = new Set(), paidBy = new Map(), rows = {};
+  let sales = []; const ads = [], refunds = [], books = [], seen = new Set(), paidBy = new Map(), orders = new Set(), tills = new Map(), rows = {}, flags = { conflicts: [], undated: [], early: [], disputed: [] };
   const keep = (f, r, show, part = "") => { const id = f.kind[0] + part + ":" + f.file + ":" + r.n; rows[id] = Object.assign({ f: f.file, src: f.kind, n: r.n, raw: r.raw }, show); return id; };
-  // A payment sent back, on its own day. A later export of the same payment can say more came back than the first did.
-  const sentBack = (sale, f, r, dmy) => {
-    const day = dayOf(r.c["Refunded date (UTC)"], dmy), amount = money(r.c["Amount Refunded"]);
-    if (!day || !(amount > (sale.back || 0))) return;
-    const row = keep(f, r, { day, t: "Refund on order " + sale.no, d: [sale.productName, "ordered " + sale.day], v: amount }, "r");
-    const was = refunds.findIndex((x) => x.sale === sale.row); if (was >= 0) refunds.splice(was, 1);
-    sale.back = amount; sale.backOn = day;
-    refunds.push({ day, channel: sale.channel, store: "online", no: sale.no, bought: sale.day, product: sale.product, productName: sale.productName, amount, row, sale: sale.row });
-  };
+  const spot = (f, r) => `line ${r.n} of ${f.file}`;
+  // The business's currency: the one most payments are in, or the one the other files name.
+  const tally = (kinds) => { const n = {}; for (const f of files) if (kinds.includes(f.kind)) for (const r of f.rows) { const c = currencyOf(f.kind, r.c); if (c && c !== "$") n[c] = (n[c] || 0) + 1; } return Object.keys(n).sort((a, b) => n[b] - n[a])[0]; };
+  const currency = tally(["stripe"]) || tally(["store", "quickbooks", "google", "meta"]) || "usd";
   // Two ad reports, or two exports of the books, that cover the same day: the one that runs longer counts for that day,
   // because a report saved before the day was over holds only part of it.
   const holds = {}, dayKey = (f, r, d) => f.kind + ":" + d + ":" + (f.kind === "google" ? r.c.Campaign : f.kind === "meta" ? r.c["Campaign name"] : "");
@@ -271,46 +321,79 @@ function facts(files) {
     const dmy = dayFirstIn(f), ds = f.rows.map((r) => [r, dayOf(r.c[DATE_COL[f.kind]], dmy)]).filter((x) => x[1]), end = ds.reduce((a, x) => (a > x[1] ? a : x[1]), "");
     for (const [r, d] of ds) { const k = dayKey(f, r, d); if (!holds[k] || end >= holds[k].end) holds[k] = { i, end }; }
   });
+  const future = addDays(today(), 1);
   for (const f of files) {
     // Every line is either counted or left out for a reason the page and the Analyst can say. Nothing goes missing quietly.
     f.counted = 0; f.left = {}; f.first = {}; f.days = [];
     if (!f.kind) continue;
-    const dmy = dayFirstIn(f), i = files.indexOf(f);
+    const dmy = dayFirstIn(f), i = files.indexOf(f), at = f.at || 0;
     const skip = (why, r, what) => { f.left[why] = (f.left[why] || 0) + 1; if (!f.first[why]) f.first[why] = { n: r.n, what: line(what, 40) }; };
     const twice = (k) => { if (seen.has(k)) return true; seen.add(k); return false; };
+    /** What every kind of line needs: a day that can be, an amount, and the business's own currency. */
+    const amountCol = COLUMN[f.kind].amount, sound = (r, day, written) => {
+      if (day > future) { skip("future", r, written); return null; }
+      const v = amountOf(r.c[amountCol]); if (v == null) { skip("amount", r, r.c[amountCol] || "nothing"); return null; }
+      const cur = currencyOf(f.kind, r.c); if (!sameMoney(cur, currency)) { skip("currency", r, cur.toUpperCase()); return null; }
+      return v;
+    };
+    // A store receipt is known by its store, day and number. Lines that share one are the items on it.
+    const placeOf = (c) => { const p = line(c.Location, 120) || "Store"; return slug(p) === "online" ? "Online (till)" : p; }, receipts = new Map();
+    const receiptOf = (c, day) => (c["Transaction ID"] ? "t:" + slug(placeOf(c)) + "|" + c["Transaction ID"] + "|" + day : "");
+    if (f.kind === "store") { const raws = new Set(); for (const r of f.rows) { const day = dayOf(r.c.Date, dmy), k = day && receiptOf(r.c, day), v = amountOf(r.c["Net Sales"]); if (!k || v == null || raws.has(r.raw)) continue; raws.add(r.raw); const x = receipts.get(k) || { sum: 0, up: false }; x.sum = round2(x.sum + v); if (v > 0) x.up = true; receipts.set(k, x); } }
     for (const r of f.rows) {
       const c = r.c, written = c[DATE_COL[f.kind]], day = dayOf(written, dmy);
-      if (day) f.days.push(day);
+      if (day && day <= future) f.days.push(day);
       if (f.kind === "stripe") {
         if (!day) { skip("date", r, written); continue; }
-        if (c.id && paidBy.has(c.id)) { sentBack(paidBy.get(c.id), f, r, dmy); skip("twice", r); continue; }
-        const status = String(c.Status).trim().toLowerCase(), paid = TAKEN.test(status) || (status === "" && /true/i.test(c.Captured));
-        if (!paid) { skip(status === "" || NOT_TAKEN.test(status) ? "unpaid" : "status", r, c.Status); continue; }
-        const channel = ["google", "meta", "email"].includes(String(c["utm_source (metadata)"]).toLowerCase()) ? String(c["utm_source (metadata)"]).toLowerCase() : "direct";
-        const product = line(c["product_type (metadata)"], 120) || "Other";
-        const order = (String(c.Description || "").match(/#\s*([A-Za-z0-9][\w-]{0,39})|\b([A-Z]{2,6}-\d+)\b/) || []).slice(1).find(Boolean) || c.id;
-        const id = keep(f, r, { day, t: "Order " + order, d: [CHANNEL[channel], product], v: money(c.Amount) });
-        const sale = { day, min: minuteOf(written), no: order || "Line " + r.n, channel, product: slug(product), productName: product, store: "online", storeName: "Online", revenue: money(c.Amount), row: id, email: String(c["Customer Email"] || "").toLowerCase() };
-        sales.push(sale); if (c.id) paidBy.set(c.id, sale);
+        const status = String(c.Status).trim().toLowerCase(), paid = TAKEN.test(status) || (status === "" && /true/i.test(c.Captured)), had = c.id && paidBy.get(c.id);
+        if (!paid && !had) { skip(status === "" || NOT_TAKEN.test(status) ? "unpaid" : "status", r, c.Status); continue; }
+        const v = sound(r, day, written); if (v == null) continue;
+        const sent = { amount: money(c["Amount Refunded"]), written: c["Refunded date (UTC)"], day: dayOf(c["Refunded date (UTC)"], dmy), min: minuteOf(c["Refunded date (UTC)"]), f, r };
+        if (sent.day > future) sent.day = null;
+        if (had) {
+          // The same payment again. When the two disagree on the amount, the later file is the correction, and both are named.
+          if (paid && Math.abs(had.revenue - v) >= 0.005) {
+            const wins = at > had.at; flags.conflicts.push({ what: "payment " + had.no, a: spot(had.f, had.r), b: spot(f, r), used: wins ? f.file : had.f.file });
+            if (wins) { had.revenue = v; had.at = at; had.row = keep(f, r, { day: had.day, t: "Order " + had.no, d: [CHANNEL[had.channel], had.productName], v }); had.f = f; had.r = r; }
+          }
+          if (sent.amount > 0) had.sent.push(sent);
+          skip("twice", r); continue;
+        }
+        const channel = channelOf(c), product = line(c["product_type (metadata)"], 120) || "Other";
+        const said = (String(c.Description || "").match(/#\s*([A-Za-z0-9][\w-]{0,39})|\b([A-Z]{2,6}-\d+)\b/) || []).slice(1).find(Boolean), order = said || c.id || "Line " + r.n;
+        const email = String(c["Customer Email"] || "").trim().toLowerCase(), g = said ? "o:" + said + "|" + email : "l:" + f.file + ":" + r.n;
+        const id = keep(f, r, { day, t: "Order " + order, d: [CHANNEL[channel], product], v });
+        // k: whether this line starts an order. A deposit and the rest of it are two payments for one order.
+        const sale = { day, min: minuteOf(written), no: order, channel, product: slug(product), productName: product, store: "online", storeName: "Online", revenue: v, row: id, email, g, k: !orders.has(g), disputed: status === "disputed", sent: sent.amount > 0 ? [sent] : [], at, f, r };
+        orders.add(g); sales.push(sale); if (c.id) paidBy.set(c.id, sale);
+        if (sale.disputed) flags.disputed.push(v);
         f.counted++;
-        sentBack(sale, f, r, dmy);
       } else if (f.kind === "store") {
         if (!day) { skip("date", r, written); continue; }
-        if (c["Transaction ID"] && twice("t:" + c["Transaction ID"])) { skip("twice", r); continue; }
-        const v = money(c["Net Sales"]); if (v <= 0) { skip("minus", r); continue; }
-        const product = line(c.Category, 120) || "Other", at = line(c.Location, 120) || "Store";
-        // "Online" is the web shop's own name here: a till that is called that stays a till.
-        const store = slug(at) === "online" ? "Online (till)" : at;
-        const id = keep(f, r, { day, t: "Sale " + (c["Transaction ID"] || r.n), d: [store, product], v });
-        sales.push({ day, min: minuteOf(c.Time || written), no: c["Transaction ID"] || "Line " + r.n, channel: "store", product: slug(product), productName: product, store: slug(store), storeName: store, revenue: v, row: id, email: "" });
+        const v = sound(r, day, written); if (v == null) continue;
+        const k = receiptOf(c, day), had = k && tills.get(k), mine = k && receipts.get(k);
+        if (k && twice("t:" + f.file + "|" + r.raw)) { skip("twice", r); continue; }
+        if (had && had.i !== i) {
+          if (Math.abs(had.sum - mine.sum) < 0.005 || at <= had.at) { if (Math.abs(had.sum - mine.sum) >= 0.005 && !had.told) { had.told = true; flags.conflicts.push({ what: "receipt " + c["Transaction ID"], a: had.spot, b: spot(f, r), used: had.file }); } skip("twice", r); continue; }
+          flags.conflicts.push({ what: "receipt " + c["Transaction ID"], a: had.spot, b: spot(f, r), used: f.file });
+          sales = sales.filter((x) => x.g !== k);
+        }
+        if (k && (!had || had.i !== i)) tills.set(k, { i, sum: mine.sum, at, spot: spot(f, r), file: f.file });
+        if (v === 0) { skip("minus", r); continue; }
+        const product = line(c.Category, 120) || "Other", store = placeOf(c), no = c["Transaction ID"] || "Line " + r.n;
+        const fact = { day, min: minuteOf(c.Time || written), no, channel: "store", product: slug(product), productName: product, store: slug(store), storeName: store };
+        // A minus on a receipt that also sold something is a discount or an exchange on it. A minus alone is money sent back.
+        if (v < 0 && !(mine && mine.up)) refunds.push(Object.assign(fact, { amount: -v, bought: "", row: keep(f, r, { day, t: "Return " + no, d: [store, product], v: -v }, "r") }));
+        else sales.push(Object.assign(fact, { revenue: v, row: keep(f, r, { day, t: (c._total ? "Takings " : "Sale ") + no, d: [store, product], v }), email: "", g: k || "l:" + f.file + ":" + r.n, k: !c._total, total: !!c._total, sent: [] }));
         f.counted++;
       } else if (f.kind === "google" || f.kind === "meta") {
         if (!day) { skip(/^\s*(total|grand total)\b/i.test(String(written)) || !String(written).trim() ? "total" : "date", r, written); continue; }
+        const ends = c["Reporting ends"] && dayOf(c["Reporting ends"], dmy); if (f.kind === "meta" && ends && ends !== day) { f.days.pop(); skip("range", r, day + " to " + ends); continue; }
         // The same line twice is the same report saved twice. Two lines for one campaign and day that differ (a report
         // split by device or network) are both spend, and both count.
         if (holds[dayKey(f, r, day)].i !== i || twice(f.kind + ":" + r.raw)) { skip("twice", r); continue; }
+        const spend = sound(r, day, written); if (spend == null) continue;
         const camp = line(f.kind === "google" ? c.Campaign : c["Campaign name"], 60) || "All ads";
-        const spend = money(f.kind === "google" ? c.Cost : c["Amount spent (USD)"]);
         const clicks = Math.round(money(f.kind === "google" ? c.Clicks : c["Link clicks"]));
         const id = keep(f, r, { day, t: camp, d: [CHANNEL[f.kind], clicks.toLocaleString("en-US") + " clicks"], v: spend });
         ads.push({ day, channel: f.kind, campaign: f.kind + "-" + slug(camp), campaignName: camp, spend, clicks, row: id });
@@ -319,25 +402,95 @@ function facts(files) {
         if (!day) { skip(/total/i.test(String(written)) || !String(written).trim() ? "total" : "date", r, written); continue; }
         if (!/sales receipt/i.test(c["Transaction Type"]) || !/stripe|online/i.test(c.Name + " " + c.Account)) { skip("other", r); continue; }
         if (holds[dayKey(f, r, day)].i !== i || twice("q:" + r.raw)) { skip("twice", r); continue; }
-        const id = keep(f, r, { day, t: (c["Transaction Type"] + " " + (c.Num || "")).trim(), d: [line(c.Account, 40) || "Online sales"], v: money(c.Amount) });
-        books.push({ day, amount: money(c.Amount), row: id });
+        const v = sound(r, day, written); if (v == null) continue;
+        const id = keep(f, r, { day, t: (c["Transaction Type"] + " " + (c.Num || "")).trim(), d: [line(c.Account, 40) || "Online sales"], v });
+        books.push({ day, amount: v, row: id });
         f.counted++;
       }
     }
   }
-  // A first purchase: the earliest paid order from an address in the Stripe file.
+  // Refunds. An export says how much of a payment came back so far, and when. Seen twice, 20 and later 50, it is 20 on the
+  // first day and 30 on the second. An amount with no day that can be read is in no week, and is said.
+  for (const s of sales) {
+    let done = 0, last = null;
+    for (const b of s.sent.filter((x) => x.day).sort((x, y) => x.amount - y.amount || x.day.localeCompare(y.day))) {
+      const more = round2(b.amount - done); if (more < 0.005) continue; done = b.amount;
+      const row = keep(b.f, b.r, { day: b.day, t: "Refund on order " + s.no, d: [s.productName, "ordered " + s.day], v: more }, "r");
+      if (b.day < s.day || (b.day === s.day && b.min >= 0 && s.min >= 0 && b.min < s.min)) flags.early.push(spot(b.f, b.r));
+      if (last && last.day === b.day) { last.amount = round2(last.amount + more); last.row = row; continue; }
+      refunds.push(last = { day: b.day, channel: s.channel, store: "online", storeName: "Online", no: s.no, bought: s.day, product: s.product, productName: s.productName, amount: more, row, sale: s.row });
+    }
+    if (last) { s.back = done; s.backOn = last.day; }
+    const open = s.sent.filter((x) => !x.day).sort((x, y) => y.amount - x.amount)[0];
+    if (open && open.amount - done >= 0.005) flags.undated.push({ v: round2(open.amount - done), at: spot(open.f, open.r) });
+  }
+  // A first purchase: the earliest paid order from an address in the payments file.
   const firsts = []; const met = new Set();
   for (const s of sales.filter((x) => x.email).sort((a, b) => a.day.localeCompare(b.day) || a.row.localeCompare(b.row))) if (!met.has(s.email)) { met.add(s.email); firsts.push(s); s.first = true; }
-  // With no online payment tagged with where the buyer came from, "Direct and other" is simply every online sale.
-  const tagged = sales.some((x) => x.channel === "google" || x.channel === "meta" || x.channel === "email");
-  if (!tagged) for (const x of sales) if (x.channel === "direct") x.channelName = "Online";
-  return { sales, ads, refunds, books, firsts, rows };
+  // With no online payment tagged with where the buyer came from, "No source" is simply every online sale.
+  const tagged = sales.some((x) => x.channel !== "store" && x.channel !== "direct");
+  if (!tagged) for (const x of sales.concat(refunds)) if (x.channel === "direct") x.channelName = "Online";
+  return { sales, ads, refunds, books, firsts, rows, flags, currency, cover: coverOf(files) };
+}
+
+/* ── What the files cover. A file that ends early makes a week look bad, and a week with ads missing look good, so a
+   number is only compared over days its files hold ── */
+const gapDays = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
+/** For each kind: its first and last day, and how many quiet days in a row are usual in it (a shop closed on Sundays). */
+function coverOf(files) {
+  const days = {}, o = {};
+  for (const f of files) if (f.kind && f.counted) (days[f.kind] = days[f.kind] || new Set()), f.days.forEach((d) => days[f.kind].add(d));
+  for (const [k, set] of Object.entries(days)) {
+    const l = [...set].sort(), gaps = l.slice(1).map((d, i) => gapDays(l[i], d) - 1).sort((a, b) => a - b);
+    o[k] = { from: l[0], to: l[l.length - 1], quiet: gaps.length < 10 ? 2 : Math.min(6, gaps[Math.floor(gaps.length * 0.95)]) };
+  }
+  return o;
+}
+const GONE = 43; // a file this many days behind belongs to something the shop no longer uses
+/** The newest day every sales file reaches: the week ends there. A file more than a week behind does not hold the others
+    back, it is said instead; and a day that is not over yet is not counted as a day. */
+function lastDay(F) {
+  const days = F.sales.concat(F.refunds).map((x) => x.day).sort(); if (!F.sales.length) return null;
+  let end = days[days.length - 1];
+  const ends = ["stripe", "store"].map((k) => F.cover[k]).filter(Boolean), near = ends.filter((c) => gapDays(c.to, end) > c.quiet && gapDays(c.to, end) <= 6).map((c) => c.to).sort()[0];
+  if (near && F.sales.some((x) => x.day <= near)) end = near;
+  if (end >= today() && F.sales.some((x) => x.day < today())) end = addDays(today(), -1) < end ? addDays(today(), -1) : end;
+  return end;
+}
+const ADS = ["spend", "return"];
+/** The kinds of file a number is read from, among the ones that are here. */
+function kindsFor(F, metric, split, seg) {
+  const have = (l) => l.filter((k) => F.cover[k]);
+  if (ADS.includes(metric)) return have(split === "channel" ? [seg] : split === "campaign" ? [String(seg).split("-")[0]] : ["google", "meta"]);
+  if (metric === "new") return have(["stripe"]);
+  const till = split === "channel" ? seg === "store" : split === "store" ? seg !== "online" : null;
+  return have(till == null ? ["stripe", "store"] : till ? ["store"] : ["stripe"]);
+}
+/** A number over a window against the one before, over the days its files cover. until: the ad reports end inside the
+    window, so both sides stop at that day. short: the files that do not reach. prev is null when the files do not go back. */
+function pair(F, metric, w, b, split = null, seg = null) {
+  const wide = ADS.includes(metric) ? kindsFor(F, metric, null, null) : kindsFor(F, metric, split, seg), ref = lastDay(F) || w[1];
+  if (!wide.length) return { cur: null, prev: null, w, b, until: null, short: [] };
+  const live = wide.filter((k) => gapDays(F.cover[k].to, ref) < GONE), short = live.filter((k) => gapDays(F.cover[k].to, w[1]) > F.cover[k].quiet), starts = (x) => wide.every((k) => gapDays(x[0], F.cover[k].from) <= F.cover[k].quiet);
+  let until = null;
+  if (ADS.includes(metric) && short.length) {
+    const end = short.map((k) => F.cover[k].to).sort()[0], n = gapDays(w[0], end) + 1;
+    if (n < 1) return { cur: null, prev: null, w, b, until: end, short };
+    until = end; w = [w[0], end]; b = [b[0], addDays(b[0], n - 1)];
+  }
+  return { cur: value(F, metric, w, split, seg), prev: starts(b) ? value(F, metric, b, split, seg) : null, w, b, until, short };
 }
 
 /* ── Windows: the newest day in the files is "as of"; a period is the days up to it, compared with the same days before ── */
 const inW = (d, w) => d >= w[0] && d <= w[1];
 const win = (end, days) => [addDays(end, -days + 1), end];
 const back = (w, days) => [addDays(w[0], -days), addDays(w[1], -days)];
+/** The week up to the newest day against the one before; and the month so far against the same days of the month before. */
+function periodOf(p, asOf) {
+  if (p === "week") return [win(asOf, 7), back(win(asOf, 7), 7)];
+  const from = asOf.slice(0, 8) + "01", last = addDays(from, -1), was = last.slice(0, 8) + "01", end = addDays(was, gapDays(from, asOf));
+  return [[from, asOf], [was, end > last ? last : end]];
+}
 
 function segOf(metric, split, x) {
   if (split === "channel") return [x.channel, x.channelName || CHANNEL[x.channel]];
@@ -350,16 +503,17 @@ function segOf(metric, split, x) {
 function value(F, metric, w, split, seg) {
   const has = (x) => inW(x.day, w) && (!split || segOf(metric, split, x)[0] === seg);
   if (metric === "revenue") return round2(F.sales.filter(has).reduce((a, x) => a + x.revenue, 0));
-  if (metric === "orders") return F.sales.filter(has).length;
-  if (metric === "average") { const s = F.sales.filter(has); return s.length ? round2(s.reduce((a, x) => a + x.revenue, 0) / s.length) : 0; }
+  if (metric === "orders") return new Set(F.sales.filter((x) => x.k && has(x)).map((x) => x.g)).size;
+  if (metric === "average") { const s = F.sales.filter((x) => !x.total && has(x)), n = new Set(s.filter((x) => x.k).map((x) => x.g)).size; return n ? round2(s.reduce((a, x) => a + x.revenue, 0) / n) : null; }
   if (metric === "new") return F.firsts.filter(has).length;
+  if (ADS.includes(metric) && !F.ads.length) return null;
   if (metric === "spend") return round2(F.ads.filter(has).reduce((a, x) => a + x.spend, 0));
   if (metric === "refunds") return round2(F.refunds.filter(has).reduce((a, x) => a + x.amount, 0));
   if (metric === "return") {
     const chans = split === "channel" ? [seg] : ["google", "meta"];
     const rev = F.sales.filter((x) => inW(x.day, w) && chans.includes(x.channel)).reduce((a, x) => a + x.revenue, 0);
     const sp = F.ads.filter((x) => inW(x.day, w) && chans.includes(x.channel)).reduce((a, x) => a + x.spend, 0);
-    return sp ? round2(rev / sp) : 0;
+    return sp ? round2(rev / sp) : null;
   }
   return 0;
 }
@@ -373,7 +527,7 @@ function segments(F, metric, split) {
   if (metric === "new" && split === "channel") list.delete("store");
   return [...list.entries()];
 }
-export const pct = (cur, prev) => (prev ? Math.round(((cur - prev) / Math.abs(prev)) * 100) : null);
+export const pct = (cur, prev) => (cur != null && prev ? Math.round(((cur - prev) / Math.abs(prev)) * 100) : null);
 const ROWS = 12;
 function rowsFor(F, metric, split, seg, cur, prev) {
   const src = source(F, metric).filter((x) => segOf(metric, split, x)[0] === seg);
@@ -402,7 +556,7 @@ function read(own, maps) {
 
 /** The online payments less the books on one day, and whether the owner's explanation was given for that difference. */
 const gapOn = (F, day) => round2(F.sales.filter((x) => x.day === day && x.store === "online").reduce((a, x) => a + x.revenue, 0) - F.books.filter((x) => x.day === day).reduce((a, x) => a + x.amount, 0));
-const stands = (c, gap) => !!c && (c.gap == null || Math.abs(c.gap - gap) < 0.5);
+const stands = (c, gap) => !!c && (c.gap == null || Math.abs(c.gap - gap) < 0.005);
 
 /* ── Build: every number, from the files, with what people and the Analyst added laid back on ── */
 /** The numbers file is there but cannot be read (damaged, or half written). Nothing may save over it. */
@@ -423,19 +577,25 @@ const state = (l) => ({ company: line(l.company, 80), goals: arr(l.goals), notes
 /* ── What the page opens: every order, refund and ad day of the 12 weeks up to the newest day, each with its file and
    line. Kept apart from latest.json, in parts under 1.5 MB, because Cabinet hands a page at most 2 MB at a time. ── */
 export const DAYS = 84;
-function pack(F, asOf, files) {
+function pack(F, asOf) {
   const from = addDays(asOf, -DAYS + 1), at = (d) => Math.round((Date.parse(d + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000), cent = (n) => Math.round(n * 100), inside = (x) => x.day >= from && x.day <= asOf;
   const lists = { files: [], products: [], stores: [], campaigns: [] }, seen = {}, idx = (list, id, item) => { const k = list + ":" + id; if (seen[k] == null) { seen[k] = lists[list].length; lists[list].push(item); } return seen[k]; };
   const line0 = (row) => [idx("files", F.rows[row].f, F.rows[row].f), F.rows[row].n], P = (x) => idx("products", x.product, [x.product, x.productName]), first = F.sales.reduce((a, x) => (a && a < x.day ? a : x.day), "");
-  // day, minute, channel, product, store, cents, order number, file, line, first order, cents sent back, day sent back
-  const orders = F.sales.filter(inside).sort((a, b) => a.day.localeCompare(b.day) || a.min - b.min).map((x) => [at(x.day), x.min, x.channel, P(x), idx("stores", x.store, [x.store, x.storeName]), cent(x.revenue), x.no, ...line0(x.row), x.first ? 1 : 0, ...(x.back ? [cent(x.back), at(x.backOn)] : [])]);
-  const refunds = F.refunds.filter(inside).map((x) => [at(x.day), x.channel, P(x), cent(x.amount), x.no, x.bought, ...line0(x.row)]);
+  // Lines that make one receipt, or one order paid in parts, share a number (g). kind: 1 starts an order, 0 is a later
+  // payment for one, 2 is a day's takings in one line. The last four are written only when a line needs them.
+  const size = {}, gs = {}; for (const x of F.sales) size[x.g] = (size[x.g] || 0) + 1; let gn = 0;
+  // day, minute, channel, product, store, cents, order number, file, line, first order, cents sent back, day sent back, g, kind, disputed
+  const orders = F.sales.filter(inside).sort((a, b) => a.day.localeCompare(b.day) || a.min - b.min || (a.g < b.g ? -1 : a.g > b.g ? 1 : 0)).map((x) => {
+    const g = size[x.g] > 1 ? gs[x.g] || (gs[x.g] = ++gn) : 0, kind = x.total ? 2 : x.k ? 1 : 0, more = g || kind !== 1 || x.disputed;
+    return [at(x.day), x.min, x.channel, P(x), idx("stores", x.store, [x.store, x.storeName]), cent(x.revenue), x.no, ...line0(x.row), x.first ? 1 : 0, ...(x.back || more ? [cent(x.back || 0), x.back ? at(x.backOn) : -1] : []), ...(more ? [g, kind, x.disputed ? 1 : 0] : [])];
+  });
+  const refunds = F.refunds.filter(inside).map((x) => [at(x.day), x.channel, P(x), cent(x.amount), x.no, x.bought, ...line0(x.row), idx("stores", x.store, [x.store, x.storeName])]);
   const ads = F.ads.filter(inside).map((x) => [at(x.day), idx("campaigns", x.campaign, [x.campaign, x.channel, x.campaignName]), cent(x.spend)]);
   const books = {}; for (const b of F.books) if (inside(b)) books[at(b.day)] = round2((books[at(b.day)] || 0) + b.amount);
-  const booksFrom = F.books.reduce((a, x) => (a && a < x.day ? a : x.day), ""), upto = {};
-  for (const f of files) if (f.kind && f.counted) { const d = f.days.reduce((a, x) => (a > x ? a : x), ""); if (!upto[f.kind] || upto[f.kind] < d) upto[f.kind] = d; }
+  const booksFrom = F.books.reduce((a, x) => (a && a < x.day ? a : x.day), ""), cover = {};
+  for (const [k, c] of Object.entries(F.cover)) cover[k] = [at(c.from), at(c.to), c.quiet];
   const untagged = F.sales.some((x) => x.channelName === "Online");
-  return { from, asOf, first: first && first > from ? at(first) : 0, untagged, upto, books, booksFrom: booksFrom ? at(booksFrom) : null, lists, orders, refunds, ads };
+  return { from, asOf, first: first && first > from ? at(first) : 0, untagged, cover, sign: signOf(F.currency), books, booksFrom: booksFrom ? at(booksFrom) : null, lists, orders, refunds, ads };
 }
 /** The parts on disk. The first carries everything but the orders that do not fit in it. */
 function writeOrders(p, stamp) {
@@ -452,13 +612,11 @@ function writeOrders(p, stamp) {
 export function build(given = current(), light = false) {
   const st = state(given), problems = [];
   const { files, other, F } = read(!isExample(st), st.maps);
-  // A refund paid back after the newest sale is still news: its day counts as the newest too.
-  const days = [...F.sales, ...F.ads, ...F.refunds].map((x) => x.day).sort();
-  const asOf = days.length ? days[days.length - 1] : null;
+  const asOf = lastDay(F);
   const out = Object.assign({ updated: new Date().toISOString(), asOf, sources: [] }, st);
   out.sources = files.map((f) => {
     const ds = (f.days || []).slice().sort();
-    return { file: f.file, name: label(f.file), kind: f.kind, via: viaOf(f.file), service: viaOf(f.file) === "connected" ? SERVICE[f.kind] || null : null, rows: f.rows.length, counted: f.counted || 0, left: f.left || {}, leftText: leftWords(f.left), from: ds[0] || null, to: ds[ds.length - 1] || null };
+    return { file: f.file, name: label(f.file), kind: f.kind, via: viaOf(f.file), service: viaOf(f.file) === "connected" ? SERVICE[f.kind] || null : null, rows: f.rows.length, counted: f.counted || 0, left: f.left || {}, leftText: leftWords(f.left), dates: f.dateAsk ? "ask" : "", from: ds[0] || null, to: ds[ds.length - 1] || null };
   });
   for (const f of files) {
     if (!f.kind) { problems.push(`${f.file}: not a Stripe, store sales, QuickBooks, Google Ads or Meta Ads export. It is left out`); continue; }
@@ -466,33 +624,43 @@ export function build(given = current(), light = false) {
     if (f.left.date) problems.push(`${f.file}: ${f.left.date} ${f.left.date === 1 ? "line has" : "lines have"} a date the helper cannot read (line ${f.first.date.n} says "${f.first.date.what}"). Left out of every number. Write dates as 2026-11-05 or 11/05/2026`);
     if (f.left.status) problems.push(`${f.file}: ${f.left.status} ${f.left.status === 1 ? "payment has" : "payments have"} a status the helper does not know (line ${f.first.status.n} says "${f.first.status.what}"). Left out of every number`);
   }
+  for (const f of files) if (f.kind) {
+    const many = (k, one, more) => `${f.file}: ${f.left[k]} ${f.left[k] === 1 ? one : more} (line ${f.first[k].n} says "${f.first[k].what}"). Left out of every number`;
+    if (f.left.amount) problems.push(many("amount", "line has no amount it can read", "lines have no amount it can read"));
+    if (f.left.future) problems.push(many("future", "line is dated in the future", "lines are dated in the future"));
+    if (f.left.currency) problems.push(many("currency", `line is in another currency than ${F.currency.toUpperCase()}`, `lines are in another currency than ${F.currency.toUpperCase()}`));
+    if (f.left.range) problems.push(many("range", "line covers several days at once", "lines cover several days at once") + ". Export the ad report again with one line for each day");
+    if (f.dateAsk) problems.push(`${f.file}: its dates can be read two ways, month first or day first. They are read as month first until the owner says`);
+    if (f.tabs && f.tabs.length > 1) problems.push(`${f.file}: only its first sheet, ${f.tabs[0]}, is counted. ${f.tabs.length === 2 ? "Sheet " + f.tabs[1] + " is" : "Its other " + (f.tabs.length - 1) + " sheets are"} left out. Save each as a file of its own to count it`);
+  }
+  const cash = (n) => signOf(F.currency) + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), few = (l) => l.slice(0, 3).join(", ") + (l.length > 3 ? ` and ${l.length - 3} more` : "");
+  for (const c of F.flags.conflicts.slice(0, 5)) problems.push(`Two files disagree on ${c.what}: ${c.a} and ${c.b}. The one in ${c.used} is counted, as the newer file. Remove the wrong file if that is not right`);
+  if (F.flags.conflicts.length > 5) problems.push(`${F.flags.conflicts.length - 5} more payments or receipts differ between two files`);
+  if (F.flags.undated.length) problems.push(`${F.flags.undated.length} ${F.flags.undated.length === 1 ? "refund has" : "refunds have"} no day (${few(F.flags.undated.map((x) => x.at))}), ${cash(F.flags.undated.reduce((a, x) => a + x.v, 0))} in all. Not in Refunds until an export has the refund date`);
+  if (F.flags.early.length) problems.push(`${F.flags.early.length} ${F.flags.early.length === 1 ? "refund is" : "refunds are"} dated before the order (${few(F.flags.early)}). Counted, but check the times`);
+  if (F.flags.disputed.length) problems.push(`${F.flags.disputed.length} ${F.flags.disputed.length === 1 ? "payment is" : "payments are"} disputed, ${cash(F.flags.disputed.reduce((a, x) => a + x, 0))} in all. Counted as sales until the dispute is decided`);
   for (const f of other) problems.push(`${f}: not a CSV file or an Excel workbook (.xlsx). It is left out. Save it as CSV and drop it in again`);
   out.problems = problems;
-  if (!asOf) { out.metrics = {}; out.rows = {}; out.hero = null; out.recon = null; out.goalsView = []; out.notesView = []; out.digestsView = []; return { l: out, problems, facts: F }; }
-  out.pack = pack(F, asOf, files);
+  if (!asOf) { out.currency = F.currency; out.metrics = {}; out.rows = {}; out.hero = null; out.recon = null; out.goalsView = []; out.notesView = []; out.digestsView = []; return { l: out, problems, facts: F }; }
+  out.currency = F.currency; out.pack = pack(F, asOf);
   // A note whose lines say something else now is out of date, and the page leaves it out.
   out.notesView = st.notes.map((n) => Object.assign({}, n, { state: (n.rows || []).every((r) => lineOf(r.file, r.n) === r.raw) ? "ok" : "gone" }));
   if (light) return { l: out, problems, facts: F };
 
   const used = new Set(), metrics = {};
   for (const m of METRICS) {
-    const o = { id: m.id, periods: {}, weeks: [], segWeeks: {} };
-    for (let k = 11; k >= 0; k--) o.weeks.push(value(F, m.id, win(addDays(asOf, -7 * k), 7), null, null));
-    for (const [p, n] of Object.entries(PERIODS)) {
-      const cur = win(asOf, n), prev = back(cur, n), P = { cur: value(F, m.id, cur, null, null), prev: value(F, m.id, prev, null, null), window: cur, before: prev, split: {} };
-      P.change = round2(P.cur - P.prev); P.pct = pct(P.cur, P.prev);
+    const o = { id: m.id, periods: {} };
+    for (const p of PERIODS) {
+      const [w0, b0] = periodOf(p, asOf), all = pair(F, m.id, w0, b0), P = { cur: all.cur, prev: all.prev, window: all.w, before: all.b, until: all.until, short: all.short, split: {} };
+      P.change = all.cur == null || all.prev == null ? null : round2(P.cur - P.prev); P.pct = pct(P.cur, P.prev);
       for (const sp of m.splits) {
         P.split[sp] = segments(F, m.id, sp).map(([id, name]) => {
-          const c = value(F, m.id, cur, sp, id), b = value(F, m.id, prev, sp, id), r = rowsFor(F, m.id, sp, id, cur, prev);
-          r.ids.concat(r.idsBefore).forEach((x) => used.add(x));
-          return { id, name, cur: c, prev: b, change: round2(c - b), pct: pct(c, b), rows: r.ids, rowsBefore: r.idsBefore, count: r.count, countBefore: r.before };
+          const x = pair(F, m.id, w0, b0, sp, id), r = rowsFor(F, m.id, sp, id, x.w, x.b);
+          r.ids.concat(r.idsBefore).forEach((y) => used.add(y));
+          return { id, name, cur: x.cur, prev: x.prev, change: round2((x.cur || 0) - (x.prev || 0)), pct: pct(x.cur, x.prev), rows: r.ids, rowsBefore: r.idsBefore, count: r.count, countBefore: r.before };
         }).filter((s) => s.cur || s.prev).sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || a.name.localeCompare(b.name));
       }
       o.periods[p] = P;
-    }
-    for (const sp of m.splits) {
-      o.segWeeks[sp] = {};
-      for (const s of o.periods.month.split[sp].concat(o.periods.week.split[sp])) if (!o.segWeeks[sp][s.id]) { const ws = []; for (let k = 11; k >= 0; k--) ws.push(value(F, m.id, win(addDays(asOf, -7 * k), 7), sp, s.id)); o.segWeeks[sp][s.id] = ws; }
     }
     metrics[m.id] = o;
   }
@@ -505,7 +673,7 @@ export function build(given = current(), light = false) {
   let driver = null;
   // The channel is the most telling split (it names where the orders came from); product and store only when it can't say.
   // Only a split with two groups or more can say what moved it: one channel "moving it most" is the whole number again.
-  for (const sp of ["channel", "product", "store"]) { if (W.split[sp].length < 2) continue; const s = W.split[sp].find((x) => Math.sign(x.change) === Math.sign(W.change)); if (s && W.change) { driver = { split: sp, id: s.id, name: s.name, change: s.change, cur: s.cur, prev: s.prev }; break; } }
+  for (const sp of ["channel", "product", "store"]) { if (W.split[sp].length < 2 || W.prev == null) continue; const s = W.split[sp].find((x) => Math.sign(x.change) === Math.sign(W.change)); if (s && W.change) { driver = { split: sp, id: s.id, name: s.name, change: s.change, cur: s.cur, prev: s.prev }; break; } }
   out.hero = { metric: "revenue", cur: W.cur, prev: W.prev, change: W.change, pct: W.pct, window: W.window, before: W.before, days: daysCur, daysBefore: daysPrev, driver };
 
   // Stripe against the books (an accounting export such as QuickBooks): the online sales each says came in, day by day, the last two weeks.
@@ -517,53 +685,56 @@ export function build(given = current(), light = false) {
       const s = F.sales.filter((x) => x.day === d && x.store === "online"), b = F.books.filter((x) => x.day === d);
       const stripe = round2(s.reduce((a, x) => a + x.revenue, 0)), books = round2(b.reduce((a, x) => a + x.amount, 0));
       const diff = round2(stripe - books);
-      const refundRows = F.refunds.filter((x) => x.day === d);
-      const top = Math.abs(diff) >= 0.5 ? s.slice().sort((a, z) => F.rows[z.row].v - F.rows[a.row].v).slice(0, 6).map((x) => x.row) : [];
-      if (Math.abs(diff) >= 0.5) { b.forEach((x) => used.add(x.row)); top.forEach((x) => used.add(x)); refundRows.forEach((x) => used.add(x.row)); }
-      rdays.push({ day: d, stripe, stripeCount: s.length, books, bookRows: Math.abs(diff) >= 0.5 ? b.map((x) => x.row) : [], diff, stripeRows: top,
-        refunded: round2(refundRows.reduce((a, x) => a + x.amount, 0)), refundRows: Math.abs(diff) >= 0.5 ? refundRows.map((x) => x.row) : [] });
+      const refundRows = F.refunds.filter((x) => x.day === d && x.store === "online");
+      const top = Math.abs(diff) >= 0.005 ? s.slice().sort((a, z) => F.rows[z.row].v - F.rows[a.row].v).slice(0, 6).map((x) => x.row) : [];
+      if (Math.abs(diff) >= 0.005) { b.forEach((x) => used.add(x.row)); top.forEach((x) => used.add(x)); refundRows.forEach((x) => used.add(x.row)); }
+      rdays.push({ day: d, stripe, stripeCount: s.length, books: b.length ? books : null, bookRows: Math.abs(diff) >= 0.005 ? b.map((x) => x.row) : [], diff, stripeRows: top,
+        refunded: round2(refundRows.reduce((a, x) => a + x.amount, 0)), refundRows: Math.abs(diff) >= 0.005 ? refundRows.map((x) => x.row) : [] });
       // What the rows show: no entry that day, an entry net of that day's refunds, or a gap the rows do not explain.
       const last = rdays[rdays.length - 1];
-      last.why = Math.abs(diff) < 0.5 ? "same" : !b.length ? "missing" : Math.abs(diff - last.refunded) < 0.5 ? "refunds" : "other";
+      last.why = Math.abs(diff) < 0.005 ? "same" : !b.length ? "missing" : Math.abs(diff - last.refunded) < 0.005 ? "refunds" : "other";
     }
     const stripe = round2(rdays.reduce((a, x) => a + x.stripe, 0)), books = round2(rdays.reduce((a, x) => a + x.books, 0));
-    const off = rdays.filter((x) => Math.abs(x.diff) >= 0.5).map((x) => x.day);
-    out.recon = { window: two, stripe, books, diff: round2(stripe - books), days: rdays, off, explained: off.filter((d) => stands(st.checks[d], rdays.find((x) => x.day === d).diff)) };
+    const off = rdays.filter((x) => Math.abs(x.diff) >= 0.005).map((x) => x.day);
+    out.recon = { window: two, apart: round2(rdays.reduce((a, x) => a + Math.abs(x.diff), 0)), stripe, books, diff: round2(stripe - books), days: rdays, off, explained: off.filter((d) => stands(st.checks[d], rdays.find((x) => x.day === d).diff)) };
   } else out.recon = null;
 
   // Goals: this month so far against the goal, at the pace the month has run.
   const m0 = asOf.slice(0, 8) + "01", dim = new Date(Date.UTC(+asOf.slice(0, 4), +asOf.slice(5, 7), 0)).getUTCDate(), ran = +asOf.slice(8, 10);
   // Every number's month so far, so a goal added later on the example the page showed has its number too.
-  out.month = { from: m0, to: asOf, days: dim, ran, actual: Object.fromEntries(METRICS.map((m) => [m.id, value(F, m.id, [m0, asOf], null, null)])) };
+  out.month = { from: m0, to: asOf, days: dim, ran, actual: Object.fromEntries(METRICS.map((m) => [m.id, pair(F, m.id, [m0, asOf], [m0, asOf])])) };
   out.goalsView = goalsView(st.goals, out.month);
 
   // The weekly digest: the numbers worked out for its week, the Analyst's words, and the decision.
-  out.digestsView = st.digests.map((dg) => digestView(F, dg, st.company, files)).sort((a, b) => b.week.localeCompare(a.week));
+  out.digestsView = st.digests.map((dg) => digestView(F, dg, st.company, files, st.decisions)).sort((a, b) => b.week.localeCompare(a.week));
   out.rows = {}; for (const id of used) if (F.rows[id]) out.rows[id] = F.rows[id];
   return { l: out, problems, facts: F };
 }
 
 function goalsView(goals, month) {
   return goals.filter((g) => METRIC[g.metric]).map((g) => {
-    const actual = month.actual[g.metric] || 0, ratio = METRIC[g.metric].unit === "ratio" || g.metric === "average";
-    const pace = ratio ? g.target : round2(g.target * month.ran / month.days), good = METRIC[g.metric].good === "up" ? actual >= pace : actual <= pace;
-    return { id: g.id, metric: g.metric, target: g.target, actual, pace, status: good ? "on track" : "behind", share: g.target ? Math.round(actual / g.target * 100) : 0, by: g.by, on: g.on, hand: !!g.hand };
+    const x = month.actual[g.metric], actual = x.cur, ratio = METRIC[g.metric].unit === "ratio" || g.metric === "average", low = g.metric === "spend" || g.metric === "refunds";
+    const pace = ratio ? g.target : round2(g.target * month.ran / month.days);
+    return { id: g.id, metric: g.metric, target: g.target, actual, pace, status: actual == null ? "no file" : x.short.length ? "not complete" : (low ? actual <= pace : actual >= pace) ? "on track" : low ? "over" : "behind", by: g.by, on: g.on, hand: !!g.hand };
   });
 }
 
 /** A digest's week runs Monday to Sunday. Each change is a number (and maybe one segment of it), that week against the week before. */
-export function digestView(F, dg, company = "", files = null) {
+export function digestView(F, dg, company = "", files = null, decisions = []) {
   const w = [dg.week, addDays(dg.week, 6)], b = back(w, 7);
   const changes = (dg.changes || []).map((c) => {
     const m = METRIC[c.metric]; if (!m) return null;
-    const cur = value(F, c.metric, w, c.split || null, c.seg || null), prev = value(F, c.metric, b, c.split || null, c.seg || null);
+    const x = pair(F, c.metric, w, b, c.split || null, c.seg || null), cur = x.cur, prev = x.prev; if (cur == null) return null;
     const segName = c.split ? (segments(F, c.metric, c.split).find(([id]) => id === c.seg) || [])[1] || c.seg : "";
-    const dir = cur > prev ? "rose" : cur < prev ? "fell" : "held";
+    const dir = prev == null ? "was" : cur > prev ? "rose" : cur < prev ? "fell" : "held";
     const who = c.split === "channel" ? SAID[c.seg] || segName : segName;
     const title = (segName ? (c.metric === "revenue" ? (c.split === "product" ? "Sales of " : "Revenue from ") + who : m.name + ", " + segName) : m.name) + " " + dir;
-    return { metric: c.metric, split: c.split || null, seg: c.seg || null, segName, title, cur, prev, pct: pct(cur, prev), note: c.note || "" };
+    return { metric: c.metric, split: c.split || null, seg: c.seg || null, segName, title, cur, prev, until: x.until, from: x.w[0], pct: pct(cur, prev), note: c.note || "" };
   }).filter(Boolean);
-  const v = Object.assign({}, dg, { changes, weekEnd: w[1], company });
+  // A decision is said as its question. One the owner answered since is not asked again, unless the words are their own.
+  const d = decisions.find((x) => x.id === (dg.decisionId || dg.decision)), decision = d && (!dg.hand || dg.decision === d.id) ? (d.st === "open" || d.st === "list" ? d.q : "") : dg.decision;
+  const all = pair(F, "revenue", w, b), back2 = pair(F, "refunds", w, b);
+  const v = Object.assign({}, dg, { changes, decision, weekEnd: w[1], before: b, company, sign: signOf(F.currency), total: { cur: all.cur, prev: all.prev, net: round2(all.cur - (back2.cur || 0)), netPrev: all.prev == null ? null : round2(all.prev - (back2.prev || 0)), short: all.short } });
   // The email names only the exports that were read: no Meta Ads line for a business with no Meta Ads report.
   if (files) {
     // One short sentence: services only through their connection, files by kind and where they came from.
@@ -579,13 +750,14 @@ export function digestView(F, dg, company = "", files = null) {
   return v;
 }
 const listed = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "");
-const fmt = (unit, n) => unit === "each" ? "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : unit === "money" ? "$" + Math.round(n).toLocaleString("en-US") : unit === "ratio" ? "$" + n.toFixed(2) + " for each ad dollar" : Math.round(n).toLocaleString("en-US");
+const fmt = (unit, n, sign = "$") => unit === "each" ? sign + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : unit === "money" ? sign + Math.round(n).toLocaleString("en-US") : unit === "ratio" ? sign + n.toFixed(2) : Math.round(n).toLocaleString("en-US");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const human = (d) => MON[+d.slice(5, 7) - 1] + " " + +d.slice(8, 10);
 export function digestText(v) {
-  const name = String(v.company || "").replace(/\s*\[DEMO\]\s*/g, " ").trim(), days = `${human(v.week)} to ${v.week.slice(0, 7) === v.weekEnd.slice(0, 7) ? +v.weekEnd.slice(8) : human(v.weekEnd)}`;
-  const lines = [`Subject: ${name ? name + ", " : ""}${days}`, ""];
-  v.changes.forEach((c, i) => { const u = c.metric === "average" ? "each" : METRIC[c.metric].unit; lines.push(`${i + 1}. ${c.title}${c.cur === c.prev ? " at" : " to"} ${fmt(u, c.cur)}${c.cur === c.prev ? "" : ", from " + fmt(u, c.prev)}.${c.note ? " " + c.note : ""}`, ""); });
+  const name = String(v.company || "").replace(/\s*\[DEMO\]\s*/g, " ").trim(), days = (a, b) => a === b ? human(a) : `${human(a)} to ${a.slice(0, 7) === b.slice(0, 7) ? +b.slice(8) : human(b)}`, t = v.total, f = (u, n) => fmt(u, n, v.sign);
+  const lines = [`Subject: ${name ? name + ", " : ""}${days(v.week, v.weekEnd)}`, "", `Monday to Sunday, ${t.prev == null ? "with no full week before it in the files" : "against " + days(...v.before)}.`, "",
+    `Revenue in all: ${f("money", t.cur)}${t.prev == null ? "" : ", from " + f("money", t.prev)}. After refunds: ${f("money", t.net)}${t.netPrev == null ? "" : ", from " + f("money", t.netPrev)}.${t.short.length ? " Not complete: a sales file stops before the week ends." : ""}`, ""];
+  v.changes.forEach((c, i) => { const u = c.metric === "average" ? "each" : METRIC[c.metric].unit, same = c.cur === c.prev; lines.push(`${i + 1}. ${c.title}${same ? " at" : c.prev == null ? "" : " to"} ${f(u, c.cur)}${same || c.prev == null ? "" : ", from " + f(u, c.prev)}${c.until ? `, for ${days(c.from, c.until)} only` : ""}.${c.note ? " " + c.note : ""}`, ""); });
   if (v.decision) lines.push("To decide: " + v.decision, "");
   lines.push(v.from && v.from.length ? "Every number comes from " + listed(v.from) + "." : "Every number comes from your exports.");
   return lines.join("\n");
@@ -618,7 +790,7 @@ export function locked(work) {
 }
 /** What the page reads: the owner's and the Analyst's additions, the files, and how many parts the orders come in. */
 function pageFile(b) {
-  const l = b.l, o = Object.assign({ updated: l.updated, asOf: l.asOf }, state(l), { sources: l.sources, problems: b.problems });
+  const l = b.l, o = Object.assign({ updated: l.updated, asOf: l.asOf }, state(l), { sources: l.sources, problems: b.problems, currency: l.currency });
   o.notes = l.asOf ? l.notesView : o.notes;
   if (l.pack) { o.stamp = createHash("sha1").update(JSON.stringify(l.pack)).digest("hex").slice(0, 12); o.parts = 1; }
   return o;
@@ -638,12 +810,15 @@ export function save(st) {
 }
 
 /* ── Checking an agent's words and rows ── */
-function wordsProblem(where, t, max = 300) {
+function wordsProblem(where, t, max = 300, names = []) {
   const s = String(t == null ? "" : t);
   if (!s.trim()) return `${where}: needs words`;
   if (s.length > max) return `${where}: at most ${max} characters`;
   if (DASH.test(s)) return `${where}: uses a dash as a break. Write two sentences instead`;
   if (FIGURE.test(s)) return `${where}: carries an amount or a percentage. The numbers come from the files: write the words, the helper adds the numbers`;
+  let rest = s.replace(DATES, " ").replace(/\b[A-Z]{1,6}-\d+\b/g, " "); for (const n of names) rest = rest.split(n).join(" ");
+  if (COUNT.test(rest)) return `${where}: carries a count ("${rest.match(COUNT)[0]}"). The page counts the lines and shows them beside your words. Write it without the number`;
+  if (CAUSE.test(s)) return `${where}: states a cause ("${s.match(CAUSE)[0]}"). The lines show what happened, not why. Say what they show, or "Your files do not say why"`;
   if (MONEY.test(s)) return `${where}: promises money. Leave that to the owner`;
   return null;
 }
@@ -659,31 +834,46 @@ export function rowProblem(r) {
 /* ── An agent's write laid over what is on disk now ──
    Notes, open decisions and the digest are the Analyst's; goals set by hand, a day of the books marked explained, an
    answered decision, an email edited by hand and one waiting for an OK in the chat are the owner's, and stay. */
+const ZERO = ["spend", "refunds"]; // a goal of none is a goal here
 export const DSTATES = ["open", "list", "done", "no"];
-const newest = (st) => { const l = build(st, true).l; return l.asOf; };
+/** Why a line does not belong to the number it is cited for, or null. The line must be counted, from the week or month told
+    or the one before, and from the same channel, product, store or campaign. */
+function strayRow(F, asOf, x, r) {
+  const at = (l) => l.filter((y) => { const z = F.rows[y.row]; return z && z.f === r.file && z.n === +r.n; });
+  const sale = at(F.sales), ad = at(F.ads), back1 = at(F.refunds), book = at(F.books), first = sale.filter((y) => y.first), any = [...sale, ...ad, ...back1, ...book], here = `line ${r.n} of "${r.file}"`;
+  if (!any.length) return `${here} is not counted in any number, so it shows nothing`;
+  const fit = x.metric === "spend" ? ad : x.metric === "return" ? ad.concat(sale) : x.metric === "refunds" ? back1.concat(sale) : x.metric === "new" ? first : sale.concat(ad, book);
+  if (!fit.length) return `${here} is not about ${METRIC[x.metric].name.toLowerCase()}`;
+  const [w, b] = periodOf(x.period === "month" ? "month" : "week", asOf);
+  if (!fit.some((y) => y.day >= b[0] && y.day <= addDays(w[1], 6))) return `${here} is from outside ${human(b[0])} to ${human(w[1])}`;
+  if (x.split && x.seg && !fit.some((y) => { const id = segOf(x.metric, x.split, y)[0]; return id == null || id === x.seg; })) return `${here} is not from ${x.seg}`;
+  return null;
+}
+const newest = (st) => { const b = build(st, true), F = b.facts; return { asOf: b.l.asOf, F, names: [...new Set([...F.sales.flatMap((x) => [x.productName, x.storeName]), ...F.ads.map((x) => x.campaignName)])].filter(Boolean).sort((a, z) => z.length - a.length) }; };
 export function merge(cur, inc) {
   const out = state(JSON.parse(JSON.stringify(cur))), kept = [], refused = [];
   inc = inc || {};
   for (const k of Object.keys(inc)) if (JUDGE.test(k)) refused.push(`"${k}" is not kept. Nobody is scored or ranked here`);
   for (const k of ["checks", "maps", "metrics", "rows", "hero", "recon", "sources"]) if (inc[k] !== undefined) refused.push(`"${k}" is not written by hand: ${k === "checks" ? "only the owner marks a day of the books explained" : k === "maps" ? "the owner says on the page what a file is" : "the helper works it out from the exports"}`);
   if (inc.company && (!out.company || isExample(out))) out.company = line(inc.company, 80); // a name the owner typed stays
-  const asOf = (inc.notes || []).length || (inc.decisions || []).length ? newest(out) : null;
+  const N = (inc.notes || []).length || (inc.decisions || []).length || inc.digest ? newest(out) : null, asOf = N && N.asOf, names = N ? N.names : [];
   /** The lines something rests on, copied word for word. */
-  const rowsOf = (where, list) => {
+  const rowsOf = (where, list, about) => {
     if (!Array.isArray(list) || !list.length) { refused.push(`${where}: it rests on at least one export line: rows [{ file, n }]`); return []; }
     const rows = [];
-    for (const r of list) { const p = !isExample(out) && r && EXAMPLE_FILE.test(String(r.file)) ? `"${r.file}" is the example's, not the person's` : rowProblem(r); if (p) refused.push(`${where}: ${p}`); else rows.push({ file: r.file, n: r.n, raw: lineOf(r.file, r.n) }); }
+    for (const r of list) { const p = !isExample(out) && r && EXAMPLE_FILE.test(String(r.file)) ? `"${r.file}" is the example's, not the person's` : rowProblem(r) || (N && asOf && METRIC[about.metric] ? strayRow(N.F, asOf, about, r) : null); if (p) refused.push(`${where}: ${p}`); else rows.push({ file: r.file, n: r.n, raw: lineOf(r.file, r.n) }); }
     return rows;
   };
   for (const n of inc.notes || []) {
     const where = `Note ${n && n.id ? n.id : "(no id)"}`;
     if (!n || !ID.test(n.id || "")) { refused.push(`${where}: the id is lower case letters, numbers and hyphens`); continue; }
+    if (n.drop) { out.notes = out.notes.filter((x) => x.id !== n.id); continue; }
     if (!METRIC[n.metric]) { refused.push(`${where}: "metric" is one of ${METRICS.map((m) => m.id).join(", ")}`); continue; }
-    if (n.period && !PERIODS[n.period]) refused.push(`${where}: "period" is week or month`);
+    if (n.period && !PERIODS.includes(n.period)) refused.push(`${where}: "period" is week or month`);
     if (n.split && !METRIC[n.metric].splits.includes(n.split)) refused.push(`${where}: ${METRIC[n.metric].name} splits by ${METRIC[n.metric].splits.join(", ")}`);
     for (const k of Object.keys(n)) if (JUDGE.test(k)) refused.push(`${where}: "${k}" is not kept`);
-    const bad = wordsProblem(where, n.text, 400); if (bad) refused.push(bad);
-    const rows = rowsOf(where, n.rows);
+    const bad = wordsProblem(where, n.text, 400, names); if (bad) refused.push(bad);
+    const rows = rowsOf(where, n.rows, n);
     const o = { id: n.id, metric: n.metric, period: n.period || "week", split: n.split || null, seg: n.seg || null, text: line(n.text, 400), rows, by: "Numbers Analyst", at: new Date().toISOString(), asOf };
     const i = out.notes.findIndex((x) => x.id === n.id); if (i >= 0) out.notes[i] = o; else out.notes.push(o);
   }
@@ -693,19 +883,22 @@ export function merge(cur, inc) {
     const i = out.decisions.findIndex((x) => x.id === d.id), e = out.decisions[i];
     if (e && (e.st !== "open" || e.own)) { kept.push(`${d.id}: the owner already answered it, left as it is`); continue; }
     if (d.drop) { if (e) out.decisions.splice(i, 1); continue; }
-    if (!METRIC[d.metric]) { refused.push(`${where}: "metric" is one of ${METRICS.map((m) => m.id).join(", ")}`); continue; }
+    // A day the books do not show the money for has no line to cite: the difference itself is what it rests on.
+    const books = d.metric === "books"; if (books && !((build(state(JSON.parse(JSON.stringify(out)))).l.recon || {}).off || []).length) { refused.push(`${where}: the online payments and the books are equal, so there is nothing to ask about them`); continue; }
+    if (!books && !METRIC[d.metric]) { refused.push(`${where}: "metric" is one of ${METRICS.map((m) => m.id).join(", ")}, or books for a day that differs`); continue; }
+    if (books) { delete d.split; delete d.seg; }
     if (d.split && !METRIC[d.metric].splits.includes(d.split)) refused.push(`${where}: ${METRIC[d.metric].name} splits by ${METRIC[d.metric].splits.join(", ")}`);
     if (d.split && !d.seg) refused.push(`${where}: "split" needs "seg", the segment's id from why`);
     for (const k of Object.keys(d)) if (JUDGE.test(k)) refused.push(`${where}: "${k}" is not kept`);
-    for (const bad of [wordsProblem(where + " q", d.q, 90), wordsProblem(where + " text", d.text, 320), d.draft ? wordsProblem(where + " draft", d.draft, 1500) : null]) if (bad) refused.push(bad);
+    for (const bad of [wordsProblem(where + " q", d.q, 90, names), wordsProblem(where + " text", d.text, 320, names), d.draft ? wordsProblem(where + " draft", d.draft, 1500, names) : null]) if (bad) refused.push(bad);
     if (d.q && !/\?$/.test(String(d.q).trim())) refused.push(`${where}: "q" is a question the owner answers with yes or not now`);
-    const o = { id: d.id, q: line(d.q, 90), text: line(d.text, 320), metric: d.metric, split: d.split || null, seg: d.seg || null, rows: rowsOf(where, d.rows), draft: d.draft ? String(d.draft).trim().slice(0, 1500) : "", st: "open", by: "Numbers Analyst", at: e ? e.at : new Date().toISOString(), asOf: e ? e.asOf : asOf };
+    const o = { id: d.id, q: line(d.q, 90), text: line(d.text, 320), metric: d.metric, split: d.split || null, seg: d.seg || null, rows: books && !(d.rows || []).length ? [] : rowsOf(where, d.rows, { metric: d.metric, split: d.split, seg: d.seg, period: "month" }), draft: d.draft ? String(d.draft).trim().slice(0, 1500) : "", st: "open", by: "Numbers Analyst", at: e ? e.at : new Date().toISOString(), asOf: e ? e.asOf : asOf };
     if (i >= 0) out.decisions[i] = o; else out.decisions.push(o);
   }
   if ((inc.decisions || []).length && out.decisions.filter((x) => x.st === "open").length > 3) refused.push("At most three decisions wait for the owner at once. Drop one with { id, drop: true }");
   for (const g of inc.goals || []) {
     if (!g || !METRIC[g.metric]) { refused.push(`a goal needs "metric", one of ${METRICS.map((m) => m.id).join(", ")}`); continue; }
-    if (!(typeof g.target === "number" && g.target > 0)) { refused.push(`Goal ${g.metric}: "target" is a number above zero`); continue; }
+    if (!(typeof g.target === "number" && (g.target > 0 || (g.target === 0 && ZERO.includes(g.metric))))) { refused.push(`Goal ${g.metric}: "target" is a number above zero`); continue; }
     const e = out.goals.find((x) => x.metric === g.metric);
     if (e && e.hand) { if (e.target !== g.target) kept.push(`goal ${g.metric}: kept ${e.target}, set by ${e.by}`); continue; }
     if (e) { e.target = g.target; continue; }
@@ -716,18 +909,27 @@ export function merge(cur, inc) {
     if (!isDay(d.week) || weekday(d.week) !== 0) refused.push(`${where}: "week" is the Monday it starts, written YYYY-MM-DD`);
     else if (addDays(d.week, 6) >= today()) refused.push(`${where}: the week of ${d.week} has not ended yet`);
     const ch = Array.isArray(d.changes) ? d.changes : [];
-    if (ch.length !== 3) refused.push(`${where}: three changes, no more and no fewer`);
+    if (ch.length < 1 || ch.length > 3) refused.push(`${where}: one to three changes, only the ones that matter`);
+    // A week is told only when every sales file reaches its end, and a number only when its own files do.
+    if (isDay(d.week) && N) {
+      const w = [d.week, addDays(d.week, 6)], b = back(w, 7), all = pair(N.F, "revenue", w, b);
+      if (!asOf || asOf < w[1] || all.short.length) refused.push(`${where}: the sales files do not reach ${human(w[1])} yet, so the week is not complete. Draft nothing and say which file is behind`);
+      ch.forEach((c, i) => { if (c && METRIC[c.metric] && pair(N.F, c.metric, w, b, c.split || null, c.seg || null).short.length) refused.push(`${where}: change ${i + 1}: the file behind ${METRIC[c.metric].name.toLowerCase()} stops before the week ends. Pick another change`); });
+    }
     ch.forEach((c, i) => {
       if (!c || !METRIC[c.metric]) return refused.push(`${where}: change ${i + 1} needs "metric"`);
       if (c.split && !METRIC[c.metric].splits.includes(c.split)) refused.push(`${where}: change ${i + 1}: ${METRIC[c.metric].name} splits by ${METRIC[c.metric].splits.join(", ")}`);
-      if (c.note != null && c.note !== "") { const b = wordsProblem(`${where}: change ${i + 1}`, c.note, 200); if (b) refused.push(b); }
+      if (c.note != null && c.note !== "") { const b = wordsProblem(`${where}: change ${i + 1}`, c.note, 200, names); if (b) refused.push(b); }
     });
-    const bd = wordsProblem(`${where}: the decision`, d.decision, 240); if (bd) refused.push(bd);
+    // The decision is one of the open ones, by its id or its question, or a question of its own, or none.
+    const dq = String(d.decision || "").trim(), dd = out.decisions.find((x) => x.id === dq || x.q === dq);
+    if (dd && dd.st !== "open" && dd.st !== "list") refused.push(`${where}: the owner already answered "${dd.q}". Pick another decision, or none`);
+    if (dq && !dd) { const bd = wordsProblem(`${where}: the decision`, dq, 240, names) || (/\?$/.test(dq) ? null : `${where}: "decision" is a question, or the id of an open decision`); if (bd) refused.push(bd); }
     const id = "digest-" + d.week, e = out.digests.find((x) => x.id === id);
-    const o = { id, week: d.week, changes: ch.map((c) => ({ metric: c.metric, split: c.split || null, seg: c.seg || null, note: line(c.note, 200) })), decision: line(d.decision, 240), drafted: new Date().toISOString(), status: "drafted" };
+    const o = { id, week: d.week, changes: ch.map((c) => ({ metric: c.metric, split: c.split || null, seg: c.seg || null, note: line(c.note, 200) })), decision: line(dd ? dd.q : dq, 240), decisionId: dd ? dd.id : null, drafted: new Date().toISOString(), status: "drafted" };
     if (e && (e.status === "asked" || e.status === "sent")) kept.push(`${id}: ${e.status === "sent" ? "already emailed" : "waiting for an OK in the chat"}, left as it is`);
     else if (e && e.hand) kept.push(`${id}: the owner edited it, left as it is`);
-    else if (e) { if (e.decisionBy) { o.decision = e.decision; o.decisionBy = e.decisionBy; kept.push(`${id}: kept the decision ${e.decisionBy} wrote`); } Object.assign(e, o); }
+    else if (e) { if (e.decisionBy) { o.decision = e.decision; o.decisionId = null; o.decisionBy = e.decisionBy; kept.push(`${id}: kept the decision ${e.decisionBy} wrote`); } Object.assign(e, o); }
     else out.digests.push(o);
   }
   return { given: out, kept, refused };
@@ -758,19 +960,22 @@ function textFrom(name, buf) {
 /** What a file would bring, before it is kept: what it is, the lines counted, and why the others are left out. */
 export function peek(name, buf, map) {
   const n = cleanName(name); if (!n) throw no(400, "Add a CSV file or an Excel workbook (.xlsx).");
-  return look(n, textFrom(n, buf), map);
+  const tabs = [], text = /\.xlsx$/i.test(n) ? (textFrom(n, buf), workbookText(buf, tabs)) : textFrom(n, buf);
+  return look(n, text, map, tabs);
 }
-function look(n, text, map) {
+function look(n, text, map, tabs = []) {
   const st = state(current()), own = !isExample(st), f0 = readText(n, text, own ? st.maps : {});
   if (f0.head.length < 2) throw no(400, "That file has no columns to read. Save it as CSV or .xlsx with a header line.");
   const known = !!f0.kind && !f0.map, g = map || (f0.map ? st.maps[headKey(f0.head)] : guess(f0.head, f0.rows));
-  let f = f0, problem = "";
-  if (!known) { try { f = readText(n, text, { [headKey(f0.head)]: cleanMap(g, f0.head) }); } catch (e) { problem = e.message; f = Object.assign({}, f0, { kind: null }); } }
+  let f = f0, problem = ""; if (map && map.dates && known) f0.order = map.dates;
+  if (!known) { try { f = readText(n, text, { [headKey(f0.head)]: cleanMap(g, f0.head) }); f.order = (map && map.dates) || f0.order; } catch (e) { problem = e.message; f = Object.assign({}, f0, { kind: null }); } }
   // Counted next to the files already here, so a line that is in one of them says so.
-  const before = own ? read(true, st.maps).files.filter((x) => x.file !== n).map((x) => Object.assign({}, x)) : [], F = f.kind ? facts(before.concat(f)) : null, ds = (f.days || []).slice().sort();
-  const sum = F ? [...F.sales.map((x) => [x.row, x.revenue]), ...F.ads.map((x) => [x.row, x.spend]), ...F.books.map((x) => [x.row, x.amount])].filter(([id]) => F.rows[id].f === n).reduce((a, x) => a + x[1], 0) : 0;
-  return { name: n, known, kind: f.kind, head: f0.head, map: known ? null : g, problem, lines: f0.rows.length, counted: f.counted || 0, sum: round2(sum), from: ds[0] || null, to: ds[ds.length - 1] || null, left: leftWords(f.left), exists: exportFiles().includes(n) };
+  const before = own ? read(true, st.maps).files.filter((x) => x.file !== n).map((x) => Object.assign({}, x)) : [], F = f.kind ? facts(before.concat(Object.assign(f, { at: Infinity }))) : null, ds = (f.days || []).slice().sort();
+  const sum = F ? [...F.sales.map((x) => [x.row, x.revenue]), ...F.refunds.filter((x) => !x.sale).map((x) => [x.row, -x.amount]), ...F.ads.map((x) => [x.row, x.spend]), ...F.books.map((x) => [x.row, x.amount])].filter(([id]) => F.rows[id].f === n).reduce((a, x) => a + x[1], 0) : 0;
+  return { name: n, known, kind: f.kind, head: f0.head, map: known ? null : g, problem, lines: f0.rows.length, counted: f.counted || 0, sum: round2(sum), from: ds[0] || null, to: ds[ds.length - 1] || null, left: leftWords(f.left), exists: exportFiles().includes(n), dates: f.dateAsk ? "ask" : f.order || "", tabs, sign: F ? signOf(F.currency) : "$",
+    disagree: F ? F.flags.conflicts.filter((x) => (x.a + x.b).includes(" of " + n)).length : 0, undated: F ? F.flags.undated.filter((x) => x.at.endsWith(" of " + n)).length : 0 };
 }
+const keepMap = (st, head, m, dates) => { if (m) st.maps[headKey(head)] = cleanMap(m, head); if (dates === "dmy" || dates === "mdy") st.maps[DATES_KEY(head)] = { dates }; };
 const BIN = path.join(EXPORTS, ".removed");
 const added = (rel) => { const n = String(rel || ""); if (n.includes("..") || n.startsWith("/") || n.startsWith(".") || !SHEET.test(n) || viaOf(n) !== "added") throw no(400, "Only a file you added can be changed here."); return n; };
 const move = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(from, to); };
@@ -778,9 +983,10 @@ const move = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true })
     aside, not lost. */
 export function addFile(name, buf, map, by) {
   const p = peek(name, buf, map); if (!p.kind) throw no(400, p.problem || "Say what this file is, and which columns hold the date and the amount.");
+  if (p.dates === "ask") throw no(400, "Say how the dates are written, month first or day first.");
   if (!p.counted && !p.left) throw no(400, "That file has no lines to count.");
   let st = state(current()); if (isExample(st)) st = EMPTY("");
-  if (!p.known) st.maps[headKey(p.head)] = cleanMap(p.map, p.head);
+  keepMap(st, p.head, p.known ? null : p.map, map && map.dates);
   const file = path.join(EXPORTS, p.name); if (fs.existsSync(file)) move(file, path.join(BIN, p.name));
   fs.mkdirSync(EXPORTS, { recursive: true }); fs.writeFileSync(file, buf);
   return { latest: save(st).l, message: `${line(by || "you", 60)} added a file`, file: p.name };
@@ -793,7 +999,7 @@ export function lines(rel, q, at) {
   const hit = w ? f.rows.filter((r) => r.raw.toLowerCase().includes(w)) : f.rows.slice().reverse();
   return { head: f.head, total: f.rows.length, found: w ? hit.length : f.rows.length, lines: hit.slice(0, 80).map((r) => [r.n, r.raw]) };
 }
-export const peekKept = (rel, map) => { const n = added(rel); if (!exportFiles().includes(n)) throw no(404, "That file is not here any more."); return look(n, textOf(n), map); };
+export const peekKept = (rel, map) => { const n = added(rel); if (!exportFiles().includes(n)) throw no(404, "That file is not here any more."); return look(n, textOf(n), map, tabsOf(n)); };
 
 /* ── What the owner does by hand. Each returns { latest, message } or throws { status, message } ── */
 export const REASONS = ["Not entered yet", "Refunds already taken off", "Bank was a day late", "Something else"];
@@ -804,7 +1010,7 @@ const CHANGE = {
     const i = cur.goals.findIndex((g) => g.metric === b.metric);
     if (b.remove) { if (i < 0) throw no(404, "That goal is not here any more."); cur.goals.splice(i, 1); return `${who} removed a goal`; }
     const t = Number(b.target);
-    if (!Number.isFinite(t) || t <= 0) throw no(400, "A goal is a number above zero.");
+    if (b.target == null || b.target === "" || !Number.isFinite(t) || t < 0 || (t === 0 && !ZERO.includes(m.id))) throw no(400, "A goal is a number above zero.");
     if (t > 1e9) throw no(400, "That goal is too big to be right.");
     const g = { id: "goal-" + m.id, metric: m.id, target: m.unit === "count" ? Math.max(1, Math.round(t)) : round2(t), by: who, on: today(), hand: true };
     if (i >= 0) cur.goals[i] = g; else cur.goals.push(g);
@@ -818,7 +1024,8 @@ const CHANGE = {
     if (!isDay(b.day)) throw no(400, "Pick the day.");
     if (!b.reason) { if (!cur.checks[b.day]) return null; delete cur.checks[b.day]; return `${who} opened a difference in the books again`; }
     if (!REASONS.includes(b.reason)) throw no(400, "Pick one of the reasons.");
-    cur.checks[b.day] = { by: who, on: new Date().toISOString(), note: b.reason, gap: gapOn(read(!isExample(cur), cur.maps).F, b.day) };
+    const words = line(b.words, 200); if (b.reason === "Something else" && !words) throw no(400, "Write what it was, so you know it later.");
+    cur.checks[b.day] = { by: who, on: new Date().toISOString(), note: b.reason === "Something else" ? words : b.reason, gap: gapOn(read(!isExample(cur), cur.maps).F, b.day) };
     return `${who} explained a difference between the payments and the books`;
   },
   decide(cur, b, who) {
@@ -832,10 +1039,11 @@ const CHANGE = {
     if (b.remove) { if (!d.own) throw no(409, "Answer it with Not now instead."); cur.decisions.splice(i, 1); return `${who} removed a decision`; }
     if (b.draft != null) { const t = String(b.draft).trim(); if (t.length > 4000) throw no(400, "Keep the draft to 4,000 characters."); if (t === d.draft) return null; d.draft = t; d.draftBy = who; return `${who} edited a draft`; }
     if (b.due != null) { if (b.due && !isDay(b.due)) throw no(400, "Pick a day."); if (b.due) d.due = b.due; else delete d.due; return `${who} set a day for a decision`; }
+    if (b.did != null) { if (d.st !== "done") throw no(409, "Mark it as done first."); const t = line(b.did, 400); if (t) d.did = t; else delete d.did; return `${who} wrote what was done`; }
     if (!DSTATES.includes(b.st)) throw no(400, "A decision is open, on the list, done or not now.");
     if (d.own && (b.st === "open" || b.st === "no")) throw no(409, "Your own decision is on the list or done.");
     if (d.st === b.st) return null;
-    d.st = b.st; d.answeredBy = who; if (b.st === "done") d.doneOn = today(); else delete d.doneOn;
+    d.st = b.st; d.answeredBy = who; if (b.st !== "list") delete d.due; if (b.st === "done") d.doneOn = today(); else delete d.doneOn;
     return `${who} ${{ open: "opened a decision again", list: "put a decision on the list", done: "marked a decision done", no: "said not now to a decision" }[b.st]}`;
   },
   digest(cur, b, who) {
@@ -847,16 +1055,16 @@ const CHANGE = {
     if (b.changes) {
       if (!Array.isArray(b.changes) || b.changes.length > 3) throw no(400, "Pick up to three changes.");
       const changes = b.changes.map((c) => { if (!c || !METRIC[c.metric] || (c.split && !METRIC[c.metric].splits.includes(c.split))) throw no(400, "Pick one of the changes in the list."); return { metric: c.metric, split: c.split || null, seg: c.split ? line(c.seg, 120) : null, note: line(c.note, 200) }; });
-      const decision = line(b.decision, 240);
+      const dd = cur.decisions.find((x) => x.id === b.decision), decision = dd ? dd.q : line(b.decision, 240);
       if (!d) cur.digests.push(d = { id, week: b.week, status: "drafted", drafted: new Date().toISOString() });
-      Object.assign(d, { changes, decision, hand: true, by: who });
+      Object.assign(d, { changes, decision, hand: true, by: who }); delete d.decisionId;
     }
     if (b.action === "asked") { if (!d || !d.changes.length) throw no(400, "Pick at least one change first."); d.status = "asked"; d.askedOn = new Date().toISOString(); d.askedBy = who; return `${who} asked for the email`; }
     return `${who} edited the Monday email`;
   },
   map(cur, b, who) {
-    const n = added(b.file), f = readText(n, textOf(n), {}); if (f.kind) throw no(409, "That file is read already.");
-    cur.maps[headKey(f.head)] = cleanMap(b.map, f.head); return `${who} said what a file is`;
+    const n = added(b.file), f = readText(n, textOf(n), {}), dates = b.map && b.map.dates; if (f.kind && !dates) throw no(409, "That file is read already.");
+    keepMap(cur, f.head, f.kind ? null : b.map, dates); return `${who} said what a file is`;
   },
   remove(cur, b, who) { const n = added(b.file); if (!exportFiles().includes(n)) throw no(404, "That file is not here any more."); move(path.join(EXPORTS, n), path.join(BIN, n)); return `${who} removed a file`; },
   restore(cur, b, who) { const n = added(b.file), from = path.join(BIN, n); if (!fs.existsSync(from) || fs.existsSync(path.join(EXPORTS, n))) throw no(409, "That file cannot be put back. Add it again."); move(from, path.join(EXPORTS, n)); return `${who} put a file back`; },
@@ -879,8 +1087,18 @@ const USAGE = "Commands: build, show, own [\"Company name\"], numbers, week <mon
 /** The short form an agent reads: each number this period and last, and what moved it. */
 function brief(l) {
   const o = {};
-  for (const m of METRICS) { const x = l.metrics[m.id]; if (!x) continue; const w = x.periods.week; o[m.id] = { name: m.name, week: [w.cur, w.prev, w.pct], month: [x.periods.month.cur, x.periods.month.prev, x.periods.month.pct], moved: Object.fromEntries(Object.entries(w.split).map(([sp, s]) => [sp, s.slice(0, 2).map((z) => `${z.id}: ${z.cur} against ${z.prev}`)])) }; }
+  for (const m of METRICS) {
+    const x = l.metrics[m.id]; if (!x) continue;
+    const said = (P) => Object.assign({ days: P.window, against: P.before, cur: P.cur, prev: P.prev, pct: P.pct }, P.cur == null ? { says: "no file covers these days. Say so, never call it zero" } : P.until ? { says: `the ${P.short.map((k) => SOURCE[k]).join(" and ")} file stops on ${P.until}, so this covers only the days up to then` } : P.short.length ? { says: `not complete: the ${P.short.map((k) => SOURCE[k]).join(" and ")} file stops early` } : P.prev == null ? { says: "the files do not go back far enough to compare" } : {});
+    o[m.id] = { name: m.name, means: m.def, week: said(x.periods.week), month: said(x.periods.month), moved: Object.fromEntries(Object.entries(x.periods.week.split).map(([sp, s]) => [sp, s.slice(0, 2).map((z) => `${z.id}: ${z.cur} against ${z.prev == null ? "no earlier week" : z.prev}`)])) };
+  }
   return o;
+}
+/** Where the Monday email goes: the address in notes.md. A made-up one is not an address. */
+export function mailTo() {
+  let t = ""; try { t = fs.readFileSync(path.join(cabinetDir, "notes.md"), "utf8"); } catch { t = ""; }
+  const at = (l) => l.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || [], L = t.split(/\r?\n/), all = at(L.filter((l) => /digest|e-?mail|goes to|send/i.test(l)).join(" ")).concat(at(t)), real = all.find((a) => !/@(?:[\w-]+\.)*(?:example\.\w+|[\w-]+\.(?:test|invalid|example))$/i.test(a));
+  return real ? { to: real } : { to: null, toProblem: all.length ? `notes.md has only a made-up address (${all[0]}). Ask the owner for their own before proposing the email` : "notes.md has no address. Ask the owner for theirs before proposing the email" };
 }
 //   own ["Company name"]            the first real run: drops every example item (goals, notes, digests, checks and
 //                                   the [DEMO] files' numbers), keeps the person's own exports
@@ -902,8 +1120,8 @@ function run(argv) {
   if (cmd === "build") { const b = locked(() => save(current())); return out({ ok: true, saved: true, asOf: b.l.asOf, sources: b.l.sources.map((s) => s.kind ? `${s.name}: ${s.kind}, ${s.counted} of ${s.rows} rows counted, ${s.from || ""} to ${s.to || ""}${leftWords(s.left) ? ". Left out: " + leftWords(s.left) : ""}` : `${s.name}: not read`), problems: b.problems }); }
   const b = build(current()), l = b.l;
   if (cmd === "show") {
-    return out({ ok: true, today: today(), example: isExample(l), asOf: l.asOf, company: l.company, hero: l.hero && { revenue: [l.hero.cur, l.hero.prev, l.hero.pct], driver: l.hero.driver }, numbers: brief(l),
-      books: l.recon && { window: l.recon.window, days: l.recon.days.filter((x) => l.recon.off.includes(x.day)).map((x) => ({ day: x.day, payments: x.stripe, books: x.books, why: x.why, explained: stands(l.checks[x.day], x.diff) ? l.checks[x.day].note : null })) }, goals: l.goalsView, notes: l.notesView.map((n) => ({ id: n.id, metric: n.metric, seg: n.seg, state: n.state, asOf: n.asOf, text: n.text })),
+    return out({ ok: true, today: today(), example: isExample(l), asOf: l.asOf, company: l.company, currency: l.currency, week: l.hero && l.hero.window, hero: l.hero && { revenue: [l.hero.cur, l.hero.prev, l.hero.pct], driver: l.hero.driver }, numbers: brief(l),
+      books: l.recon && { says: "Online receipts against the books only. Store sales, card fees and bank payouts are not checked", window: l.recon.window, off: l.recon.apart, days: l.recon.days.filter((x) => l.recon.off.includes(x.day)).map((x) => ({ day: x.day, payments: x.stripe, books: x.books, why: x.why, explained: stands(l.checks[x.day], x.diff) ? l.checks[x.day].note : null })) }, goals: l.goalsView, notes: l.notesView.map((n) => ({ id: n.id, metric: n.metric, seg: n.seg, state: n.state, asOf: n.asOf, text: n.text })),
       decisions: l.decisions.map((d) => ({ id: d.id, q: d.q, st: d.st, by: d.by, doneOn: d.doneOn })), digests: l.digestsView.map((d) => ({ id: d.id, week: d.week, status: d.status, edited: !!d.hand })), problems: b.problems,
       note: (isExample(l) ? "These numbers are the made-up example. Run own first: it drops every example item, then build from the person's own exports only. " : "") + "Goals set by hand, days of the books marked explained, answered decisions, an email the owner edited and one waiting in the chat are the owner's. The helper keeps them." });
   }
@@ -923,9 +1141,9 @@ function run(argv) {
   // One Monday-to-Sunday week against the week before: the same days the digest is about, whatever the newest day is.
   if (cmd === "week") {
     const mon = rest[0]; if (!isDay(mon) || weekday(mon) !== 0) return fail("Give the Monday the week starts, written YYYY-MM-DD.");
-    const w = [mon, addDays(mon, 6)], before = back(w, 7), F = b.facts;
-    const moved = (m, sp) => segments(F, m, sp).map(([id]) => ({ id, cur: value(F, m, w, sp, id), prev: value(F, m, before, sp, id) })).filter((x) => x.cur !== x.prev).sort((x, y) => Math.abs(y.cur - y.prev) - Math.abs(x.cur - x.prev)).slice(0, 3);
-    return out({ ok: true, week: w, before, numbers: Object.fromEntries(METRICS.map((m) => [m.id, { cur: value(F, m.id, w, null, null), prev: value(F, m.id, before, null, null), moved: Object.fromEntries(m.splits.map((sp) => [sp, moved(m.id, sp)])) }])) });
+    const w = [mon, addDays(mon, 6)], before = back(w, 7), F = b.facts, one = (m, sp, seg) => { const x = pair(F, m, w, before, sp, seg); return Object.assign({ cur: x.cur, prev: x.prev }, x.until || x.short.length ? { complete: false, upto: x.until } : {}); };
+    const moved = (m, sp) => segments(F, m, sp).map(([id]) => Object.assign({ id }, one(m, sp, id))).filter((x) => x.cur !== x.prev).sort((x, y) => Math.abs(y.cur - y.prev) - Math.abs(x.cur - x.prev)).slice(0, 3);
+    return out({ ok: true, week: w, before, complete: !!l.asOf && l.asOf >= w[1], asOf: l.asOf, numbers: Object.fromEntries(METRICS.map((m) => [m.id, Object.assign(one(m.id, null, null), { moved: Object.fromEntries(m.splits.map((sp) => [sp, moved(m.id, sp)])) })])) });
   }
   if (cmd === "why") {
     const said = (ids) => ids.map((id) => ({ file: l.rows[id].f, n: l.rows[id].n, raw: l.rows[id].raw }));
@@ -944,7 +1162,7 @@ function run(argv) {
   }
   if (cmd === "digest") {
     const d = rest[0] ? l.digestsView.find((x) => x.week === rest[0] || x.id === rest[0]) : l.digestsView[0];
-    return d ? out({ ok: true, id: d.id, status: d.status, text: d.body }) : fail("No digest yet. Draft one with save @digest.json.");
+    return d ? out(Object.assign({ ok: true, id: d.id, status: d.status, text: d.body }, mailTo())) : fail("No digest yet. Draft one with save @digest.json.");
   }
   if (cmd === "asked" || cmd === "emailed") {
     return locked(() => {

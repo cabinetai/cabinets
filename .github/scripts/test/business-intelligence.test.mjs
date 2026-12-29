@@ -21,7 +21,7 @@ const STRIPE = [
   "ch_3,2026-03-10 18:30:00,1060.50,0.00,usd,Paid,Order #A-3,b@example.com,,,Lamps",
 ].join("\n");
 const BOOKS = "Date,Transaction Type,Num,Name,Account,Amount\n03/02/2026,Sales Receipt,1,Stripe,Online sales,100.00\n03/09/2026,Sales Receipt,2,Stripe,Online sales,0.00\n03/10/2026,Sales Receipt,3,Stripe,Online sales,1060.50\n";
-const FAIR = "Day;Thing;Money in\n2026-03-10;Fair;120,50\n2026-03-11;Fair;80,00\n", FAIR_MAP = { kind: "store", date: "Day", amount: "Money in", name: "Thing" };
+const FAIR = "Day;Thing;Money in\n2026-03-10;Fair;120,50\n2026-03-11;Fair;80,00\n", FAIR_MAP = { kind: "store", date: "Day", amount: "Money in", name: "Thing", each: "sale" };
 const DECISION = { id: "meta", q: "Restart the Meta campaign?", text: "The rows stop on the ninth.", metric: "revenue", split: "channel", seg: "meta", rows: [{ file: "stripe.csv", n: 3 }] };
 
 function shop(files = { "stripe.csv": STRIPE, "books.csv": BOOKS }) {
@@ -44,8 +44,8 @@ async function server(d, role = "owner") {
 
 test("counts each payment once, leaves failed ones out and dates a refund on its own day", () => {
   const s = saved(shop().run(["show"])), n = s.numbers;
-  assert.deepEqual(n.revenue.week.slice(0, 2), [1100.5, 100]); // Mar 4 to 10 against the week before
-  assert.equal(n.refunds.week[0], 40);
+  assert.deepEqual([n.revenue.week.cur, n.revenue.week.prev], [1100.5, null]); // Mar 4 to 10; the file starts inside the week before, so there is nothing fair to compare with
+  assert.equal(n.refunds.week.cur, 40);
   assert.equal(s.asOf, "2026-03-10");
 });
 
@@ -154,6 +154,88 @@ test("an explained difference is open again when the difference changes", async 
   const d = shop(), post = await server(d), show = () => d.run(["show"]).books.days.find((x) => x.day === "2026-03-09").explained;
   await post("check", { day: "2026-03-09", reason: "Refunds already taken off" }); assert.equal(show(), "Refunds already taken off");
   fs.writeFileSync(d.export("books.csv"), BOOKS.replace("0.00\n03/10", "25.00\n03/10")); saved(d.run(["build"])); assert.equal(show(), null);
+});
+
+/* ── What an owner would lose money on: the business review of Dec 29, 2026 ── */
+const [HEAD] = STRIPE.split("\n"), TILL = "Date,Time,Location,Transaction ID,Category,Net Sales,Payment\n", ADS = "Day,Campaign,Clicks,Cost\n";
+const pay = (o = {}) => { const x = { id: "ch_1", day: "2026-03-10 10:00", amount: "100", back: "0", cur: "usd", st: "Paid", no: "101", mail: "a@a.com", backOn: "", src: "google", ...o }; return `${x.id},${x.day},${x.amount},${x.back},${x.cur},${x.st},Order #${x.no},${x.mail},${x.backOn},${x.src},Kit`; };
+const stripe = (...l) => [HEAD, ...l.map(pay)].join("\n"), week = (d) => { const n = saved(d.run(["show"])).numbers; return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v.week.cur])); };
+const problems = (d) => d.run(["show"]).problems.join("\n");
+
+test("a receipt with several items is one order, a store's number is its own, and a return is a refund", () => {
+  const n = week(shop({ "t.csv": TILL + "03/13/2026,12:00,A,1,Cup,30,Card\n03/13/2026,12:00,A,1,Plate,50,Card\n03/13/2026,12:00,B,1,Kit,60,Card\n03/13/2026,13:00,A,2,Cup,-10,Card\n" }));
+  assert.deepEqual([n.revenue, n.orders, n.average, n.refunds], [140, 2, 70, 10]);
+});
+test("one currency is counted, another is left out and said", () => {
+  const d = shop({ "s.csv": stripe({}, { id: "ch_2", no: "102" }, { id: "ch_3", no: "103", cur: "eur" }) });
+  assert.equal(week(d).revenue, 200); assert.match(problems(d), /another currency than USD/);
+});
+test("a refund seen growing is counted on each of its days, and one with no day is said", () => {
+  const d = shop({ "a.csv": stripe({ back: "20", backOn: "2026-03-11" }), "b.csv": stripe({ back: "50", backOn: "2026-03-18" }, { id: "ch_2", no: "102", back: "25" }, { id: "ch_0", no: "100", day: "2026-03-01" }) }), n = saved(d.run(["show"])).numbers.refunds.week;
+  assert.deepEqual([n.cur, n.prev], [30, 20]); assert.match(problems(d), /1 refund has no day.*\$25\.00/);
+});
+test("two payments for one order are one order, and a corrected amount replaces the old one", () => {
+  const two = shop({ "s.csv": stripe({}, { id: "ch_2", amount: "40" }) }); assert.deepEqual([week(two).revenue, week(two).orders], [140, 1]);
+  const d = shop({ "z.csv": stripe({}) }); fs.utimesSync(d.export("z.csv"), 1, 1); fs.writeFileSync(d.export("a.csv"), stripe({ amount: "80" }));
+  assert.equal(week(d).revenue, 80); assert.match(problems(d), /disagree on payment 101.*a\.csv is counted/);
+});
+test("no amount, a future day and a report for several days are left out and said", () => {
+  const d = shop({ "s.csv": stripe({}, { id: "ch_2", no: "2", amount: "n/a" }, { id: "ch_3", no: "3", day: "2099-01-01" }), "m.csv": "Reporting starts,Reporting ends,Campaign name,Amount spent (USD)\n2026-03-01,2026-03-10,All,270\n" }), n = week(d);
+  assert.equal(n.orders, 1); assert.equal(n.new, 1); assert.equal(n.spend, null); assert.match(problems(d), /no amount/); assert.match(problems(d), /future/); assert.match(problems(d), /several days/);
+});
+test("dates that can be read two ways are asked about before the file is added", async () => {
+  const d = shop(), post = await server(d), text = stripe({ day: "05/12/2025" }), q = (r, m) => `${r}?name=s.csv${m ? "&map=" + encodeURIComponent(JSON.stringify(m)) : ""}`;
+  assert.equal((await post(q("peek"), text, true)).dates, "ask"); assert.equal((await post(q("file"), text, true)).status, 400);
+  assert.equal((await post(q("peek", { dates: "dmy" }), text, true)).from, "2025-12-05"); assert.equal((await post(q("file", { dates: "dmy" }), text, true)).status, 200);
+  assert.equal(d.read().sources.find((x) => x.file === "s.csv").to, "2025-12-05");
+});
+test("a day's takings count as revenue and never as an order", async () => {
+  const d = shop(), post = await server(d), q = (m) => `file?name=fair.csv&map=${encodeURIComponent(JSON.stringify(m))}`, was = week(d);
+  assert.equal((await post(q({ ...FAIR_MAP, each: undefined }), FAIR, true)).status, 400);
+  assert.equal((await post(q({ ...FAIR_MAP, each: "total" }), FAIR, true)).status, 200);
+  const n = week(d); assert.equal(n.orders, 2); assert.equal(n.average, was.average);
+});
+test("ads that stop early are compared over the days they cover, and no ad file is not zero", () => {
+  const days = Array.from({ length: 14 }, (_, i) => `2026-03-${String(i + 1).padStart(2, "0")}`), pays = days.map((day, i) => ({ id: "ch_" + i, no: "" + (i + 1), day }));
+  const d = shop({ "s.csv": stripe(...pays), "g.csv": ADS + days.slice(0, 10).map((x) => `${x},Brand,5,${x < "2026-03-08" ? 20 : 50}`).join("\n") }), n = saved(d.run(["show"])).numbers;
+  assert.deepEqual([n.return.week.cur, n.return.week.prev, n.spend.week.cur], [2, 5, 150]); assert.match(n.return.week.says, /stops on 2026-03-10/);
+  assert.equal(week(shop({ "s.csv": stripe({}) })).return, null);
+});
+test("a newer ad day does not move the week past the last sale", () => {
+  const d = shop({ "s.csv": stripe({}), "g.csv": ADS + "2026-03-20,Brand,1,5\n" }); assert.equal(d.run(["show"]).asOf, "2026-03-10"); assert.equal(week(d).revenue, 100);
+});
+test("a missing day in the books is missing, not zero", () => {
+  const d = shop({ "s.csv": stripe({}, { id: "ch_2", no: "2", day: "2026-03-09" }, { id: "ch_3", no: "3", day: "2026-03-11" }), "books.csv": BOOKS.split("\n")[0] + "\n03/09/2026,Sales Receipt,1,Stripe,Online,100.00\n03/11/2026,Sales Receipt,2,Stripe,Online,99.99\n" });
+  assert.deepEqual(d.run(["show"]).books.days.map((x) => [x.day, x.books, x.why]), [["2026-03-10", null, "missing"], ["2026-03-11", 99.99, "other"]]);
+});
+test("something else needs words", async () => {
+  const d = shop(), post = await server(d); assert.equal((await post("check", { day: "2026-03-09", reason: "Something else" })).status, 400);
+  await post("check", { day: "2026-03-09", reason: "Something else", words: "Paid in cash" }); assert.equal(d.read().checks["2026-03-09"].note, "Paid in cash");
+});
+test("the assistant cannot state a count, a cause, or cite a line about something else", () => {
+  const d = shop({ "stripe.csv": STRIPE, "g.csv": ADS + "2026-03-09,Brand 2,1,5\n" }), note = (o) => d.run(["check"], { notes: [{ id: "note-a", metric: "refunds", period: "week", split: "product", seg: "mugs", text: "The Mugs order was refunded on March 10.", rows: [{ file: "stripe.csv", n: 3 }], ...o }] });
+  saved(note({})); refused(note({ text: "999 orders were cancelled." }), /count/); refused(note({ text: "Ten orders were refunded." }), /count/); refused(note({ text: "Refunds rose because the streets flooded." }), /cause/);
+  refused(note({ rows: [{ file: "g.csv", n: 2 }] }), /not about refunds/); refused(note({ seg: "lamps" }), /not from lamps/);
+  saved(note({ metric: "spend", split: "campaign", seg: "google-brand-2", text: "Brand 2 has one ad day.", rows: [{ file: "g.csv", n: 2 }] }));
+});
+test("the Monday email says the whole week, the question itself, and never asks what was answered", async () => {
+  const days = Array.from({ length: 14 }, (_, i) => `2026-03-${String(i + 2).padStart(2, "0")}`), d = shop({ "stripe.csv": stripe(...days.map((day, i) => ({ id: "ch_" + i, no: "" + (i + 1), day }))) }), post = await server(d);
+  const digest = (o = {}) => ({ digest: { week: "2026-03-09", changes: [{ metric: "orders", note: "" }], decision: "", ...o } }), q = "Check the Google campaign?";
+  saved(d.run(["save"], { decisions: [{ id: "check-google", q, text: "The rows are here.", metric: "revenue", split: "channel", seg: "google", rows: [{ file: "stripe.csv", n: 9 }] }] }));
+  refused(d.run(["save"], digest({ week: "2026-03-16" })), /not complete/); refused(d.run(["save"], digest({ decision: "some-old-id" })), /question/);
+  saved(d.run(["save"], digest({ decision: "check-google" }))); const text = () => d.run(["digest", "2026-03-09"]).text;
+  assert.match(text(), /Revenue in all: \$700, from \$700\. After refunds/); assert.match(text(), /To decide: Check the Google campaign\?/);
+  await post("decide", { id: "check-google", st: "no" }); assert.doesNotMatch(text(), /To decide/); refused(d.run(["save"], digest({ decision: q })), /already answered/);
+});
+test("a day the books miss can be asked about without a line, and only while it differs", () => {
+  const ask = { decisions: [{ id: "books-day", q: "Enter March 11 in the books?", text: "Buyers paid online that day and the books have no entry.", metric: "books" }] }, B = "Date,Transaction Type,Num,Name,Account,Amount\n", line = (d) => `3/${d}/2026,Sales Receipt,${d},Stripe,Online sales,100.00\n`, s = stripe(...[10, 11, 12].map((n) => ({ id: "ch_" + n, no: "" + n, day: "2026-03-" + n })));
+  saved(shop({ "stripe.csv": s, "books.csv": B + line(10) + line(12) }).run(["check"], ask));
+  refused(shop({ "stripe.csv": s, "books.csv": B + line(10) + line(11) + line(12) }).run(["check"], ask), /equal/);
+});
+test("the email goes to a real address or to nobody", () => {
+  const d = shop(), to = (t) => { fs.writeFileSync(path.join(d.root, "notes.md"), t); return d.run(["digest", "2026-03-02"]); };
+  saved(d.run(["save"], { digest: { week: "2026-03-02", changes: [{ metric: "orders", note: "" }] } }));
+  assert.match(to("The digest goes to you@example.com.").toProblem, /made-up/); assert.equal(to("The digest goes to ada@ferryflats.shop.").to, "ada@ferryflats.shop");
 });
 
 test("a damaged file is never written over", async () => {
