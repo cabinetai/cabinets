@@ -111,6 +111,8 @@ function cleanSearch(g, cvIds, problems) {
   o.log = (src.log || []).filter(isDay).slice(-120);
   return o;
 }
+/** They open a match's listing from the page, so its link has to be that listing and not the site's front page or a search. */
+function notOneListing(link) { try { const u = new URL(link); return (u.pathname === "/" && !u.search && !u.hash) || /\/(search|search-results|results)\/?$/i.test(u.pathname); } catch { return false; } }
 /** How many more matches this week may bring, under the number they chose. */
 export function room(l, day = today()) { const s = l.search || blankSearch(), from = addDays(day, -6); return Math.max(0, ((s.prefs && s.prefs.perWeek) || 10) - s.log.filter((d) => d >= from).length); }
 export function current() {
@@ -764,6 +766,7 @@ function run(argv) {
     // Checked on the way in only, so a match saved before these rules never blocks a later save.
     const words = (inc.matches || []).flatMap((m) => [/\b[cn]\d{1,3}\b/.test(String((m && m.why) || "")) ? `Match ${m.id}: "why" is read by them: say what their CV shows in words, never line ids like c4 (those go in "lines")` : null, String((m && m.city) || "").length > 60 ? `Match ${m.id}: "city" is the place in a few words, like "Tel Aviv" or "Remote"` : null]).filter(Boolean);
     for (const m of inc.matches || []) if (cur.cv.lines.length && !(m && Array.isArray(m.asks) && m.asks.length)) words.push(`Match ${m && m.id}: give "asks", what the post asks for, each { text, from: [the CV line ids that show it, or none] }. The map is drawn from it`);
+    for (const m of inc.matches || []) if (m && notOneListing(m.link)) words.push(`Match ${m.id}: "link" opens a homepage or a search, not this job. Give the address of its own listing`);
     if (words.length) return fail("Nothing was saved.", { problems: words });
     let left = room(cur), added = 0; const passed = [];
     for (const m of inc.matches || []) {

@@ -46,6 +46,7 @@ test("openings need what they ask for, are found once, and carry it over when sa
   const m = { id: "m-beta", company: "Beta", title: "Bookkeeper", city: "Remote", link: "https://beta.example/j?utm_source=x", source: "web", why: "Asks for payroll, which your CV shows.", pay };
   assert.equal(h.cli(["matches"], { matches: [m] }).ok, false);
   m.asks = [{ text: "Payroll", from: ["c1"] }, { text: "German", from: [] }]; assert.equal(h.cli(["matches"], { matches: [m] }).added, 1);
+  for (const link of ["https://www.beta.example/", "https://beta.example/jobs/search?q=bookkeeper", "https://beta.example/search/"]) assert.equal(h.cli(["matches"], { matches: [{ ...m, id: "m-beta3", link }] }).ok, false, link);
   assert.equal(h.cli(["matches"], { matches: [{ ...m, id: "m-beta2", link: "https://www.beta.example/j/" }] }).added, 0);
   assert.equal(h.page("match-save", { id: "m-beta", job: "listing-1" }).ok, true);
   const j = h.data().jobs[0]; assert.equal(j.pay.min, 14000); assert.equal(j.asks.length, 2); assert.equal(j.pending, true);
