@@ -34,10 +34,8 @@ to what it knows, open Settings, or tell it in a chat.
 no number of yours to connect. The top of the chat says Cabinet, and the bot goes by the name you
 gave it. If you texted Cabi on that number before, your bot answers you there from now on.
 
-**On your own computer** the bot needs a WhatsApp number of its own. Get a SIM or an eSIM, open
-WhatsApp Business with it (the phone you have is fine), use it for a day, then connect it. The bot
-connects the way WhatsApp Web does. This is not an official WhatsApp connection, so WhatsApp can
-block that number. Open WhatsApp on it at least every two weeks, or the connection ends.
+**On your own computer** you can set the bot up and keep the customer list, but it does not answer
+in WhatsApp: Cabinet's number reaches a workspace in Cabinet Cloud only.
 
 ## Good to know
 
