@@ -77,7 +77,7 @@ const DAILY = ["home", "prices", "offers", "careers"]; // the pages the daily ch
 const EXTRA = ["prices", "offers", "careers", "reviews"];
 export const KINDS = { price: "Price", offer: "Offer", product: "Product", jobs: "Hiring", growth: "Growth", funding: "Funding", message: "Message", hours: "Hours", news: "News", other: "Other" };
 // where and range are from before version 0.2.0: kept when they are there, never asked.
-export const INTAKE = { name: "What is your company called?", site: "Your website", sell: "What do you sell?", buyers: "Who buys it?", known: "Who do you lose deals to?", where: "Where do you sell?", range: "What do your prices run, low to high?" };
+export const INTAKE = { name: "What is your company called?", site: "Your website", sell: "What do you sell?", buyers: "Who buys it?", known: "Who do buyers choose instead of you?", where: "Where do you sell?", range: "What do your prices run, low to high?" };
 /** What some companies publish about themselves. Shown on that company's own sheet, only when it was found. */
 export const NUMBERS = { customers: "Customers", people: "Employees", jobs: "Open jobs" };
 export const THREATS = { active: "Active threat", watch: "Monitoring", low: "Low priority" };
