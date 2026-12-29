@@ -18,7 +18,8 @@
     SAMPLE = JSON.parse(text);
     SAMPLE.generatedAt = new Date(n.getFullYear(), n.getMonth(), n.getDate(), 6, 10).toISOString();
   })();
-  var wantOwn = false; try { wantOwn = localStorage.getItem("online-store.own") === "1"; } catch (e) { }
+  // Kept for this cabinet only: another shop in the same browser starts with its own example.
+  var OWN = "online-store.own:" + location.pathname, wantOwn = false; try { wantOwn = localStorage.getItem(OWN) === "1"; } catch (e) { }
   if (location.hash === "#sample") wantOwn = false;
 
   // On disk every demo name starts with "[DEMO] ". On screen the EXAMPLE ribbon says it instead.
@@ -61,11 +62,12 @@
   var OUTCOME = { refund: "Refund", exchange: "Exchange", credit: "Store credit" };
   function orderName(o) { return o.channel === "Etsy" ? "Etsy order " + o.id : o.id; }
   function hasAny() { return !!(orders().length || stock().length || emails().length); }
-  // The example can be changed too, unless it is only shown over the person's own shop.
-  function peeking() { return S.sample && (previewingSample || location.hash === "#sample"); }
+  // The example can be changed too, unless it plays as a film or is only shown over the person's own shop.
+  function peeking() { return S.sample && (previewingSample || location.hash === "#sample" || filming()); }
   function canEdit() { return !!cab && !peeking() && ROLE !== "viewer"; }
   function whyNot() {
     if (!cab) say(S.sample ? "This is the sample. Open this in Cabinet and press Update now to work on your shop." : "Open this in Cabinet to change your shop's page.");
+    else if (filming()) say("This is the example, so nothing here is saved.");
     else if (peeking()) say("This is the sample. Go back to your own shop to change it.");
     else say("Only the owner and editors can change this.");
   }
@@ -73,7 +75,7 @@
   function noAsk() { return S.sample || (S.d && S.d.example) ? "These work once your own shop is here." : !cab ? "Open this in Cabinet to ask Shop Assistant." : ROLE === "viewer" ? "Only the owner and editors can ask Shop Assistant." : ""; }
 
   /* ── Reading and writing ──────────────────────────────────────────────── */
-  var snapshotVersion = 0, hadSnapshot = false, previewingSample = false;
+  var snapshotVersion = 0, hadSnapshot = false, previewingSample = false, loaded = false;
   function readProblem(failed) {
     $("read-problem").hidden = !failed;
     document.documentElement.toggleAttribute("data-read-unavailable", failed && !hadSnapshot);
@@ -98,6 +100,7 @@
       if (d !== undefined && (!d || !Array.isArray(d.orders) ||
           ["orders", "stock", "emails"].some(function (key) { return d[key] !== undefined && !validRows(d[key]); }))) throw new Error("Invalid shop records");
       if (d) hadSnapshot = true;
+      loaded = true;
       readProblem(false);
       var has = d && (d.orders.length || (d.stock || []).length || (d.emails || []).length);
       if (location.hash === "#sample") { S.d = SAMPLE; S.sample = true; }
@@ -417,7 +420,7 @@
     B.paint();
     // On a narrow phone the open page's name is slid into sight.
     var bar = $("pages"), on = bar.querySelector("[aria-current]"); if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
-    var a = document.activeElement, v = $("view"), inside = a && v.contains(a), html = (previewingSample && S.sample ? '<div class="row" style="padding-top:8px">' + btn("own", "Back to my shop", { c: "q sm", view: 1 }) + "</div>" : "") + undemo(hasAny() ? VIEWS[S.page]() : emptyView());
+    var a = document.activeElement, v = $("view"), inside = a && v.contains(a), html = (previewingSample && S.sample && !filming() ? '<div class="row" style="padding-top:8px">' + btn("own", "Back to my shop", { c: "q sm", view: 1 }) + "</div>" : "") + undemo(hasAny() ? VIEWS[S.page]() : emptyView());
     // Words being typed are never drawn over.
     if (html !== drawn && (force || !(inside && a.matches("textarea, input")))) {
       var act = inside && a.getAttribute("data-act"), id = inside && a.getAttribute("data-id"), own = inside && a.id;
@@ -426,16 +429,60 @@
       else if (own && $(own)) $(own).focus({ preventScroll: true });
     }
     if (S.sheet && S.sheet !== "return") paintSheet();
-    if ($("q").value) paintSugg();
+    if ($("q").value && document.activeElement === $("q")) paintSugg();
+    paintFilm();
   }
   function show(page) {
     if (!VIEWS[page]) page = "today";
     var moved = S.page !== page, from = document.activeElement, bar = from && $("pages").contains(from);
     if (moved) { S.shown = 20; S.page = page; }
-    if (location.hash !== "#sample") try { history.replaceState(null, "", "#" + page); } catch (e) { }
-    render(true); window.scrollTo(0, 0);
+    if (location.hash !== "#sample" && !filming()) try { history.replaceState(null, "", "#" + page); } catch (e) { }
+    render(true); toTop();
     // The button that was pressed went with its page, so reading goes on from the new page's heading.
     var h = $("view").querySelector("h1"); if (moved && !bar && h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
+
+  function toTop() { window.scrollTo(0, 0); $("page").scrollTop = 0; }
+
+  /* ── The example film: Cabinet plays the made-up shop, then offers the person's own ──
+     The player is Cabinet's (window.cabinet.film). Only the clicks and the words are here. Without it the page shows the
+     example as before, with its own Example label. */
+  var filmOn = false;
+  /** The made-up shop plays as a film once the page knows there is no shop of the person's own to show, and no first read is on its way. */
+  function filming() { return !!(cab && cab.film && loaded && S.sample && $("read-problem").hidden && !B.firstRead()); }
+  /** The order to open first: one still to pack whose customer wrote and has a reply ready. */
+  function filmRow() {
+    var o = toShip().slice(0, 8).filter(function (x) { var e = emailAbout(x.id); return e && e.draft; })[0];
+    return o && document.querySelector('.topk [data-act="order"][data-id="' + cssq(o.id) + '"]');
+  }
+  var FILM = {
+    frame: "#frame", fit: "fill", start: "film", lang: "en",
+    shots: [
+      { rest: 900, find: filmRow },
+      { rest: 1500, find: '#sheet:not([hidden]) [data-act="order-email"]' },
+      { rest: 1500, find: '#pages [data-page="sent"]' },
+      { rest: 1200 }
+    ],
+    onReplay: atStart
+  };
+  /** The page as it first was: Today from its top, nothing open, ticked, picked or typed. */
+  function atStart() {
+    closeSheet(); hush(); closeSugg();
+    S.page = "today"; S.view = S.sentView = S.stockView = "all"; S.shown = 20; S.tick = {}; S.promo = {}; S.off = ""; S.order = S.item = null;
+    drawn = null; render(true); toTop();
+  }
+  function paintFilm() {
+    var film = cab && cab.film; if (!film) return;
+    if (!filming()) { if (filmOn) { filmOn = false; film.stop(); atStart(); } return; }
+    if (!filmOn) { filmOn = true; atStart(); return; }
+    var mine = ROLE !== "viewer";
+    film.play(Object.assign(FILM, {
+      press: mine ? ACTS.own : null,
+      words: {
+        title: "This is how your shop looks in Cabinet", made: "A made-up shop", endTitle: "Now, your own shop", button: "Start with my shop",
+        line: mine ? "Bring in your order files from Shopify or Etsy, and this page fills with your own orders." : "The owner of this cabinet can bring in the shop\u2019s orders."
+      }
+    }));
   }
 
   /* ── Panels: an order, an item, the pick list ─────────────────────────── */
@@ -729,11 +776,12 @@
     find: function () { ask("Set up Online Store with my own shop. Look in my Drive and my mail for my latest Shopify orders export, Etsy order items export and stock export (CSV files). Copy each into exports/ with its own name and run node shop/shop.mjs sync. Tell me which you found. If none, tell me in one sentence how to download them.", "Shop Assistant is looking in the chat. Your orders show up here when an export is in."); },
     own: function () {
       if (!cab) return tell("Open this in Cabinet to use your own shop.");
-      previewingSample = false; wantOwn = true; try { localStorage.setItem("online-store.own", "1"); } catch (er) { }
+      previewingSample = false; wantOwn = true; B.goOwn(); try { localStorage.setItem(OWN, "1"); } catch (er) { }
       if (location.hash === "#sample") history.replaceState(null, "", location.pathname + location.search);
-      load().then(function () { if ($("read-problem").hidden && ROLE !== "viewer") post("sync", {}, true); });
+      return load().then(function () { if ($("read-problem").hidden && ROLE !== "viewer") post("sync", {}, true); });
     },
-    sample: function () { previewingSample = true; S.d = SAMPLE; S.sample = true; show("today"); }
+    // Asked for again, the example plays from its start.
+    sample: function () { previewingSample = true; S.d = SAMPLE; S.sample = true; show("today"); if (filming()) cab.film.replay(); }
   };
   // These write, so only the owner and editors reach them.
   var WRITES = {
