@@ -129,14 +129,14 @@ function facts(l, u) {
   f.push(`Week ${fmt.day(w.from)} to ${fmt.day(w.to)}`);
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   f.push(`Trained ${n(w.trained, "day", "days")}, ${n(w.workouts, "workout", "workouts")}; the week before ${n(p.trained, "day", "days")}, ${n(p.workouts, "workout", "workouts")}, a change of ${n(Math.abs(w.trained - p.trained), "day", "days")}`);
-  for (const d of w.days) for (const x of d.workouts) { const o = l.workouts.find((y) => y.id === x.id); f.push(`${fmt.wday(d.day)}: ${o.title}${o.dur ? " in " + fmt.dur(o.dur) : ""}${o.dist && o.dur && MOVING.includes(o.kind) ? ", " + fmt.pace(o.dur / o.dist, u) : ""}${(o.sets || []).map((s) => `, ${s.ex} ${s.sets} sets of ${s.reps} at ${fmt.weight(s.kg, u)}`).join("")}`); }
+  for (const d of w.days) for (const x of d.workouts) { const o = l.workouts.find((y) => y.id === x.id); f.push(`${fmt.wday(d.day)}: ${o.title}${o.dur ? " in " + fmt.dur(o.dur) : ""}${o.dist && o.dur && ["run", "walk", "hike"].includes(o.kind) ? ", " + fmt.pace(o.dur / o.dist, u) : ""}${(o.sets || []).map((s) => `, ${s.ex} ${s.sets} sets of ${s.reps} at ${fmt.weight(s.kg, u)}`).join("")}`); }
   if (w.dist || p.dist) f.push(`Distance ${fmt.dist(w.dist, u)}, the week before ${fmt.dist(p.dist, u)}`);
   if (w.sleep != null) f.push(`Sleep averaged ${fmt.sleep(w.sleep)}` + (p.sleep != null ? `, the week before ${fmt.sleep(p.sleep)}, a change of ${fmt.mins(Math.abs(w.sleep - p.sleep))}` : ""));
   if (w.steps != null) f.push(`Steps averaged ${fmt.steps(w.steps)} a day` + (p.steps != null ? `, the week before ${fmt.steps(p.steps)}, a change of ${fmt.steps(Math.abs(w.steps - p.steps))}` : ""));
   if (w.rhr != null) f.push(`Resting heart rate averaged ${w.rhr} a minute` + (p.rhr != null ? `, the week before ${p.rhr}, a change of ${Math.abs(w.rhr - p.rhr)}` : ""));
   for (const r of w.records) { const x = l.records.find((y) => y.label === r.label); f.push(`New personal record this week: ${r.label}, ${x ? x.value : ""}`); }
   for (const r of l.records) f.push(`Record: ${r.label}, ${r.value}, on ${fmt.day(r.day)}`);
-  if (l.plan && !l.plan.now.over) { const n = l.plan.now, k = n.weeks[n.week]; f.push(`Plan: week ${n.week + 1} of ${l.plan.weeks}${l.plan.what ? ` to the ${l.plan.what}` : ""}. This week ${fmt.dist(k.ran, u)} of ${fmt.dist(k.planned, u)} so far, ${k.done} of ${k.of} sessions done`); }
+  if (l.plan && !l.plan.now.over) { const n = l.plan.now, k = n.weeks[n.week]; f.push(`Plan: week ${n.week + 1} of ${l.plan.weeks}${l.plan.what ? ` to the ${l.plan.what}` : ""}. This week ${n.mix ? "" : `${fmt.dist(k.ran, u)} of ${fmt.dist(k.planned, u)} so far, `}${k.done} of ${k.of} sessions done`); }
   if (l.train.est) f.push(`${l.train.est.what} estimate ${fmt.dur(l.train.est.t)} to ${fmt.dur(l.train.est.hi)}, from the run on ${fmt.day(l.train.est.day)}`);
   if (l.train.streak > 1) f.push(`Trained at least 2 days a week for ${l.train.streak} weeks in a row`);
   if (l.goal) f.push(`Goal: ${l.goal.what} on ${fmt.day(l.goal.day)}, ${Math.max(0, Math.round(between(w.to, l.goal.day) / 7))} weeks away`);
@@ -194,22 +194,26 @@ export function deriveFood(l, day = today()) {
 }
 
 /* ── The training plan ──
-   Four questions make it (what for, when, how far now, days a week). It grows slowly, has an easier week every fourth
-   week and eases off before race day. Miles inside, meters on disk. The same rules bend it after missed days. */
-export const TYPES = { easy: "Easy run", tempo: "Tempo run", intervals: "Intervals", long: "Long run", strength: "Strength", race: "Race day", rest: "Rest" };
+   Up to four questions make it (the goal, a race day, where they are now, days a week). It grows slowly, has an easier
+   week every fourth week and eases off before race day. A running plan counts miles (meters on disk). A mixed plan
+   (get in shape, get stronger) is strength and any cardio, and counts minutes. The same rules bend both. */
+export const TYPES = { easy: "Easy run", tempo: "Tempo run", intervals: "Intervals", long: "Long run", cardio: "Cardio", strength: "Strength", race: "Race day", rest: "Rest" };
 export const PLANS = {
-  "first-10k": { name: "A first 10K", what: "10K", dist: 10000, peak: 6 },
-  "fast-10k": { name: "A faster 10K", what: "10K", dist: 10000, peak: 8 },
-  "first-5k": { name: "A first 5K", what: "5K", dist: 5000, peak: 3.5 },
-  fit: { name: "Just staying fit", what: "", dist: 0, peak: 0 },
+  shape: { name: "Get in shape", what: "", dist: 0, peak: 0, mix: { 3: "s-c-s", 4: "sc-sc", 5: "sc-scc", 6: "sccscc" } },
+  strong: { name: "Get stronger", what: "", dist: 0, peak: 0, mix: { 3: "s-s-s", 4: "s-s-sc", 5: "scs-sc", 6: "scscsc" } },
+  run: { name: "Run more", what: "", dist: 0, peak: 0 },
+  "5k": { name: "Run a 5K", what: "5K", dist: 5000, peak: 3.5 },
+  "10k": { name: "Run a 10K", what: "10K", dist: 10000, peak: 6 },
 };
 export const CAN = ["A few minutes", "10 minutes", "2 miles", "3 miles or more"];
-export const LIFE = { busy: "The rest of your plan stays as it is.", week: "Shorter runs first, then it builds up again.", ill: "Easy runs only, until next week is done." };
+export const ACTIVE = ["Just starting out", "A little active", "Active most weeks", "Very active"];
+export const LIFE = { busy: "The rest of your plan stays as it is.", week: "Shorter workouts first, then it builds up again.", ill: "Easy workouts only, until next week is done." };
+const CARDIO = [15, 20, 30, 35], LIFT = [25, 30, 40, 45], five = (m) => Math.max(10, Math.round(m / 5) * 5);
 const LONGEST = [1, 1.5, 2.5, 4], SHAPE = {
   3: [[1, "q"], [3, "easy"], [6, "long"]], 4: [[1, "q"], [3, "easy"], [4, "strength"], [6, "long"]],
   5: [[1, "easy"], [2, "q"], [4, "easy2"], [5, "strength"], [6, "long"]], 6: [[0, "strength"], [1, "easy"], [2, "q"], [4, "easy2"], [5, "strength"], [6, "long"]],
 };
-const RUNS = ["easy", "tempo", "intervals", "long", "race"], EFFORT = { easy: 3, tempo: 6, intervals: 7, long: 4, strength: 5, race: 9 }, FELT = { easy: 3, right: 5, hard: 8 };
+const RUNS = ["easy", "tempo", "intervals", "long", "race"], EFFORT = { cardio: 3, easy: 3, tempo: 6, intervals: 7, long: 4, strength: 5, race: 9 }, FELT = { easy: 3, right: 5, hard: 8 };
 export const isRun = (t) => RUNS.includes(t);
 const wday = (d) => (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7;
 /** The Monday of the week a day is in. */
@@ -226,8 +230,19 @@ function longs(n, start, peak, race) {
   }
   return out;
 }
-function weeksOf({ kind, race, level, days, u, from, n, start, gentle, first }) {
-  const P = PLANS[kind], peak = P.peak ? Math.max(P.peak, Math.min(start, P.peak * 1.3)) : start * 1.6, L = longs(race ? n - 1 : n, start, peak, !!race), out = [];
+/** A mixed plan's weeks: full-body strength, and cardio that gets five minutes longer every other week. */
+function mixOf({ kind, level, days, from, n, share = 1, gentle }) {
+  const out = [];
+  for (let w = 0; w < n; w++) [...PLANS[kind].mix[days]].forEach((k, d) => {
+    const day = addDays(from, w * 7 + d), ease = (w % 4 === 3 ? .75 : 1) * (w < 2 ? share : 1);
+    if (k === "c") out.push({ day, type: "cardio", min: five((CARDIO[level] + 5 * Math.min(4, w >> 1)) * ease) });
+    if (k === "s" && !(gentle && w === 0)) out.push({ day, type: "strength", min: five(LIFT[level] * ease) });
+  });
+  return out;
+}
+function weeksOf(o) {
+  if (PLANS[o.kind].mix) return mixOf(o);
+  const { kind, race, level, days, u, from, n, start, gentle, first } = o, P = PLANS[kind], top = P.peak && level === 3 && P.dist > 5000 ? P.peak + 2 : P.peak, peak = P.peak ? Math.max(top, Math.min(start, top * 1.3)) : start * 1.6, L = longs(race ? n - 1 : n, start, peak, !!race), out = [];
   L.forEach((long, w) => {
     for (const [d, k] of SHAPE[days]) {
       const day = addDays(from, w * 7 + d), quick = level >= 2 && !(level === 2 && w + (first || 0) < 2) && !(gentle && w === 0);
@@ -246,8 +261,8 @@ function weeksOf({ kind, race, level, days, u, from, n, start, gentle, first }) 
 /** Makes a plan, or says in plain words why it can't: { plan } or { problem }. */
 export function makePlan({ kind, race, level, days, longest }, u, day) {
   const P = PLANS[kind];
-  if (!P) return { problem: "Pick what you are training for." };
-  if (![0, 1, 2, 3].includes(level)) return { problem: "Say how far you can run today." };
+  if (!P) return { problem: "Pick your main goal." };
+  if (![0, 1, 2, 3].includes(level)) return { problem: P.mix ? "Say how active you are now." : "Say how far you can run today." };
   if (!SHAPE[days]) return { problem: "Pick 3 to 6 days a week." };
   const from = monday(day);
   if (P.dist) {
@@ -268,9 +283,9 @@ export function bendPlan(p, why, u, day) {
   let rest = out.sessions.filter((s) => s.day >= day);
   if (why !== "busy") {
     const soft = why === "ill" ? .5 : .7, done = past.filter((s) => s.type === "long" && s.state === "done" && s.day >= addDays(day, -28)).map((s) => s.dist), start = Math.max(1, (done.length ? Math.max(...done) : LONGEST[p.level] * MI) / MI * (why === "ill" ? .6 : .75));
-    const now = rest.filter((s) => s.day < next).flatMap((s) => (s.st || s.type === "race" || s.state === "done" ? [s] : s.type === "strength" ? (why === "ill" ? [] : [s]) : [{ ...s, type: s.type === "long" && why === "week" ? "long" : "easy", dist: half(s.dist / MI * soft, u) }]));
+    const now = rest.filter((s) => s.day < next).flatMap((s) => (s.st || s.type === "race" || s.state === "done" ? [s] : s.type === "cardio" ? [{ ...s, min: five(s.min * soft) }] : s.type === "strength" ? (why === "ill" ? [] : [s]) : [{ ...s, type: s.type === "long" && why === "week" ? "long" : "easy", dist: half(s.dist / MI * soft, u) }]));
     const n = Math.round(between(next, monday(end)) / 7) + 1;
-    const later = n > 1 || (n === 1 && !p.race) ? weeksOf({ kind: p.kind, race: p.race, level: p.level, days: p.days, u, from: next, n, start, gentle: why === "ill", first: 2 }) : rest.filter((s) => s.day >= next);
+    const later = n > 1 || (n === 1 && !p.race) ? weeksOf({ kind: p.kind, race: p.race, level: p.level, days: p.days, u, from: next, n, start, share: soft, gentle: why === "ill", first: 2 }) : rest.filter((s) => s.day >= next);
     rest = now.concat(later.map((s) => (s.id ? s : { id: "s-" + out.next++, ...s })));
   }
   out.sessions = past.concat(rest).sort((a, b) => a.day.localeCompare(b.day)); out.note = { text: LIFE[why], on: day };
@@ -278,7 +293,8 @@ export function bendPlan(p, why, u, day) {
 }
 
 /* ── What the runs say: times, estimates, load, streak ── */
-const kindOf = (t) => (t === "strength" ? "strength" : "run");
+/** Does a workout count for a session? Cardio takes anything that moves them, once it is more than half as long. */
+const counts = (s, w) => (s.type === "strength" ? w.kind === "strength" : s.type === "cardio" ? (MOVING.includes(w.kind) || w.kind === "other") && (!w.dur || w.dur / 60 >= s.min * .6) : w.kind === "run");
 /** A run's time over a distance: its own time when it was that far (GPS is never exact), at its pace when it was longer. */
 function timeOver(w, D) {
   if (w.kind !== "run" || !w.dur || !w.dist || w.dist < D * .985 || w.dist > D * 1.6) return null;
@@ -328,28 +344,28 @@ function deriveGoals(l, day) {
     Race day counts only for a run of its own day and length. */
 function derivePlan(l, day) {
   const p = l.plan, u = l.settings.units; if (!p) return;
-  const by = new Map(l.workouts.map((w) => [w.id, w])), used = new Set(), ran = l.workouts.filter((w) => w.kind === "run" || w.kind === "strength");
+  const by = new Map(l.workouts.map((w) => [w.id, w])), used = new Set(), ran = l.workouts;
   for (const s of p.sessions) { delete s.workout; delete s.state; if (s.st === "skip" || s.st === "no") continue; const w = ran.find((x) => x.plan === s.id && !used.has(x.id)); if (w) { s.workout = w.id; used.add(w.id); } }
   for (const span of [0, 1]) for (const s of p.sessions) {
     if (s.workout || s.st === "skip" || s.st === "no" || s.day > day) continue;
-    const w = ran.find((x) => !used.has(x.id) && !x.plan && x.kind === kindOf(s.type) && Math.abs(between(x.day, s.day)) <= (s.type === "race" ? 0 : span) && x.day <= day && (s.type !== "race" || x.dist >= s.dist * .9)); if (w) { s.workout = w.id; used.add(w.id); }
+    const w = ran.find((x) => !used.has(x.id) && !x.plan && counts(s, x) && Math.abs(between(x.day, s.day)) <= (s.type === "race" ? 0 : span) && x.day <= day && (s.type !== "race" || x.dist >= s.dist * .9)); if (w) { s.workout = w.id; used.add(w.id); }
   }
   const pace = paceOf(l, day), P = PLANS[p.kind];
   for (const s of p.sessions) {
     s.state = s.st === "skip" ? "skip" : s.st === "done" || s.workout ? "done" : s.day < day ? "open" : "";
     const w = by.get(s.workout); s.ran = s.state === "done" ? (w && w.dist) || s.dist || 0 : 0;
-    s.min = s.type === "strength" ? 40 : Math.round(s.dist * pace * ({ tempo: .94, intervals: .96, long: 1.03, race: .92 }[s.type] || 1) / 60);
+    s.min = !isRun(s.type) ? s.min || 40 : Math.round(s.dist * pace * ({ tempo: .94, intervals: .96, long: 1.03, race: .92 }[s.type] || 1) / 60);
   }
   const at = Math.floor(between(p.start, day) / 7), weeks = [];
   for (let i = 0; i < p.weeks; i++) {
     const from = addDays(p.start, i * 7), to = addDays(from, 6), ss = p.sessions.filter((s) => s.day >= from && s.day <= to), runs = ss.filter((s) => isRun(s.type));
     const extra = l.workouts.filter((w) => w.kind === "run" && w.day >= from && w.day <= to && !used.has(w.id)).reduce((a, w) => a + (w.dist || 0), 0);
-    weeks.push({ from, to, planned: runs.reduce((a, s) => a + s.dist, 0), ran: ss.reduce((a, s) => a + (isRun(s.type) ? s.ran : 0), 0) + extra, long: Math.max(0, ...runs.map((s) => s.dist)), done: ss.filter((s) => s.state === "done").length, of: ss.length });
+    weeks.push({ from, to, planned: runs.reduce((a, s) => a + s.dist, 0), ran: ss.reduce((a, s) => a + (isRun(s.type) ? s.ran : 0), 0) + extra, long: P.mix ? ss.reduce((a, s) => a + s.min, 0) : Math.max(0, ...runs.map((s) => s.dist)), done: ss.filter((s) => s.state === "done").length, of: ss.length });
   }
   const top = Math.max(...weeks.slice(0, p.race ? -1 : undefined).map((w) => w.long), 0); let high = 0, big = false;
-  weeks.forEach((w, i) => { w.name = p.race && i === weeks.length - 1 ? "Race week" : p.race && i === weeks.length - 2 && i ? "Easing off" : !i ? "Getting going" : w.long < high ? "Easier week" : w.long === top && !big ? (big = true, "Biggest week") : w.long > high && i % 2 === 0 ? "Longest run yet" : "Building"; high = Math.max(high, w.long); });
+  weeks.forEach((w, i) => { w.name = p.race && i === weeks.length - 1 ? "Race week" : p.race && i === weeks.length - 2 && i ? "Easing off" : !i ? "Getting going" : w.long < high ? "Easier week" : w.long === top && !big ? (big = true, "Biggest week") : w.long > high && i % 2 === 0 ? (P.mix ? "A bit more" : "Longest run yet") : "Building"; high = Math.max(high, w.long); });
   const last = p.race || addDays(p.start, p.weeks * 7 - 1);
-  p.now = { week: Math.max(0, Math.min(p.weeks - 1, at)), weeks, left: Math.max(0, between(day, last)), over: day > last || (p.race === day && p.sessions.some((s) => s.type === "race" && s.state === "done")), planned: weeks.reduce((a, w) => a + w.planned, 0), ran: weeks.reduce((a, w) => a + w.ran, 0), top, reach: P.peak ? top >= P.peak * MI * .95 : true };
+  p.now = { mix: !!P.mix, done: weeks.reduce((a, w) => a + w.done, 0), of: weeks.reduce((a, w) => a + w.of, 0), week: Math.max(0, Math.min(p.weeks - 1, at)), weeks, left: Math.max(0, between(day, last)), over: day > last || (p.race === day && p.sessions.some((s) => s.type === "race" && s.state === "done")), planned: weeks.reduce((a, w) => a + w.planned, 0), ran: weeks.reduce((a, w) => a + w.ran, 0), top, reach: P.peak ? top >= P.peak * MI * .95 : true };
 }
 /** Seconds a meter on an ordinary run: the middle pace of the last eight weeks, or a gentle guess for the level. */
 function paceOf(l, day) {
@@ -378,7 +394,7 @@ function deriveTraining(l, day) {
 }
 
 /* ── The example ──
-   One made-up runner's three weeks, written around one week of their plan. It is moved by whole weeks to the week of
+   One made-up person's three weeks, written around one week of their plan. It is moved by whole weeks to the week of
    today and cut off at today, so its Wednesday is always a Wednesday and nothing in it has a stale date. */
 const SHIFT = /^(\d{4}-\d\d-\d\d)(T.*)?$/;
 export function exampleFor(raw, day, hour = 12) {

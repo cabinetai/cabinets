@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readExport } from "./parse.mjs";
 import * as Food from "./food.mjs";
-import { isDay, today, addDays, between, line, clone, slug, KINDS, isExample, fmt, records, derive, TYPES, PLANS, CAN, LIFE, isRun, makePlan, bendPlan, parseGoal, freshExample } from "./numbers.mjs";
+import { isDay, today, addDays, between, line, clone, slug, KINDS, isExample, fmt, records, derive, TYPES, PLANS, CAN, ACTIVE, LIFE, isRun, makePlan, bendPlan, parseGoal, freshExample } from "./numbers.mjs";
 export { isDay, today, addDays, isExample, records, KINDS };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -140,7 +140,7 @@ function cleanSessions(list) {
     if (!s || !ID.test(s.id || "") || seen.has(s.id) || !isDay(s.day) || !TYPES[s.type] || s.type === "rest" || (isRun(s.type) && !meters(s.dist))) continue;
     seen.add(s.id);
     const o = { id: s.id, day: s.day, type: s.type };
-    if (isRun(s.type)) o.dist = meters(s.dist);
+    if (isRun(s.type)) o.dist = meters(s.dist); else o.min = Number.isFinite(s.min) && s.min >= 5 && s.min <= 180 ? Math.round(s.min) : 40;
     if (["done", "skip", "no"].includes(s.st)) o.st = s.st;
     if (FELT.includes(s.felt)) o.felt = s.felt;
     if (s.was && TYPES[s.was.type]) o.was = { type: s.was.type, ...(meters(s.was.dist) ? { dist: meters(s.was.dist) } : {}) };
@@ -585,7 +585,7 @@ const USAGE = 'Commands: show, own ["Name"], facts, read <file>, note "<words>" 
 //   training                    the training plan: every session with its id, what was done, the goals, today's check-in
 //   training-new <kind> <race day or none> <can 0-3> <days a week 3-6>
 //                               a new plan, when they asked for one and there is none (add --replace after their OK)
-//   training-change @changes.json   sessions still to come: [{ "id", "day", "type", "distance" }], after their OK in the chat
+//   training-change @changes.json   sessions still to come: [{ "id", "day", "type", "distance" or "minutes" }], after their OK in the chat
 //   training-booked <ids>       after they OK'd the sessions in the chat and the events are on their calendar
 //   goal-add "5K under 28:00"   a goal; a time, a distance or a lift ticks itself when a workout beats it
 //   food                        the last week of food and energy, descriptions waiting for an estimate (words, a photo's
@@ -680,9 +680,9 @@ async function command(argv) {
   if (cmd === "training") {
     const p = cur.plan, u = cur.settings.units;
     return out({ ok: true, today: cur.asOf, example: isExample(cur), units: u, plan: p && { for: PLANS[p.kind].name, race: p.race, week: p.now.week + 1, of: p.weeks, daysAWeek: p.days, note: p.note && p.note.text, askedForCalendar: !!p.asked,
-      weeks: p.now.weeks.map((w, i) => ({ week: i + 1, from: w.from, name: w.name, planned: fmt.dist(w.planned, u), ran: fmt.dist(w.ran, u) })),
+      weeks: p.now.weeks.map((w, i) => ({ week: i + 1, from: w.from, name: w.name, ...(p.now.mix ? {} : { planned: fmt.dist(w.planned, u), ran: fmt.dist(w.ran, u) }), done: w.done, of: w.of })),
       sessions: p.sessions.map((s) => ({ id: s.id, day: s.day, type: s.type, distance: s.dist && fmt.dist(s.dist, u), minutes: s.min, state: s.state || "planned", felt: s.felt, onCalendar: !!s.booked })) },
-      kinds: Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [k, v.name])), can: CAN,
+      kinds: Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [k, v.name])), can: CAN, active: ACTIVE,
       goals: cur.goals.map((g) => ({ text: g.text, done: g.now.done, now: g.now.say })), today_check: cur.checks[cur.asOf] || null,
       estimate: cur.train.est && { race: cur.train.est.what, from: fmt.dur(cur.train.est.t), to: fmt.dur(cur.train.est.hi) }, streakWeeks: cur.train.streak, load: cur.train.load.map((x) => x.v), usualLoad: cur.train.usual,
       theirs: "What they ticked, skipped, moved or said they felt is theirs. Change only sessions still to come, and only after they OK it." });
@@ -691,12 +691,12 @@ async function command(argv) {
     const now = current(), [kind, race, can, days] = rest;
     if (now.plan && !isExample(now) && !rest.includes("--replace")) return fail("They have a plan already. Replace it only after they OK it, with --replace.");
     const own = ownOf(now), r = makePlan({ kind, race: race === "none" ? null : race, level: +can, days: +days, longest: Math.max(0, ...own.workouts.filter((w) => w.kind === "run" && w.day >= addDays(today(), -28)).map((w) => w.dist || 0)) }, own.settings.units, today());
-    if (r.problem) return fail(r.problem, { kinds: Object.keys(PLANS), can: CAN });
+    if (r.problem) return fail(r.problem, { kinds: Object.keys(PLANS), can: CAN, active: ACTIVE });
     unlink(own).plan = r.plan; own.goal = r.plan.race ? { what: r.plan.what, day: r.plan.race } : null; commit(own);
     return out({ ok: true, saved: true, weeks: r.plan.weeks, sessions: r.plan.sessions.length });
   }
   if (cmd === "training-change") {
-    let list; try { list = JSON.parse(readArg(rest[0] || "")); if (!Array.isArray(list) || !list.length) throw 0; } catch { return fail('Give the changes as JSON: [{ "id", "day", "type", "distance" }]'); }
+    let list; try { list = JSON.parse(readArg(rest[0] || "")); if (!Array.isArray(list) || !list.length) throw 0; } catch { return fail('Give the changes as JSON: [{ "id", "day", "type", "distance" or "minutes" }]'); }
     const now = current(), p = now.plan, u = now.settings.units, U = u === "km" ? 1000 : MI, bad = [];
     if (!p || isExample(now)) return fail("There is no plan of their own yet.");
     const prev = clone(p.sessions), seen = derive(clean(now).l).plan, top = Math.max(seen.now.top, ...now.workouts.filter((w) => w.kind === "run" && w.day >= addDays(today(), -28)).map((w) => w.dist || 0)) * 1.1;
@@ -705,8 +705,9 @@ async function command(argv) {
       if (!s) { bad.push(`${c && c.id}: no session has that id`); continue; }
       if (s.day < today() || v.state === "done" || s.st) { bad.push(`${s.id}: it is over or done, so it stays`); continue; }
       if (s.type === "race") { bad.push(`${s.id}: race day stays where it is`); continue; }
-      if (c.type != null) { if (!TYPES[c.type] || ["race", "rest"].includes(c.type) || (c.type === "strength") !== (s.type === "strength")) bad.push(`${s.id}: "type" is easy, tempo, intervals or long, and strength stays strength`); else s.type = c.type; }
+      if (c.type != null) { if (!TYPES[c.type] || ["race", "rest"].includes(c.type) || (c.type !== s.type && !(isRun(c.type) && isRun(s.type)))) bad.push(`${s.id}: "type" is easy, tempo, intervals or long for a run. Strength and cardio stay what they are`); else s.type = c.type; }
       if (c.distance != null) { const d = Math.round(+c.distance * U); if (!(d >= 400) || d > top) bad.push(`${s.id}: a distance in ${u}, up to ${fmt.dist(top, u)}. Runs build up slowly`); else if (isRun(s.type)) s.dist = d; }
+      if (c.minutes != null) { const m = Math.round(+c.minutes), cap = Math.round(Math.max(...seen.sessions.filter((x) => x.type === s.type).map((x) => x.min)) * 1.25); if (isRun(s.type)) bad.push(`${s.id}: a run takes "distance"`); else if (!(m >= 10) || m > cap) bad.push(`${s.id}: minutes, from 10 to ${cap}. It builds up slowly`); else s.min = m; }
       if (c.day != null) { if (!isDay(c.day) || c.day < today() || (p.race && c.day >= p.race) || p.sessions.some((x) => x !== s && x.day === c.day && !list.some((y) => y.id === x.id && y.day))) bad.push(`${s.id}: a free day from today, before race day`); else s.day = c.day; }
     }
     if (new Set(p.sessions.map((s) => s.day)).size !== p.sessions.length) bad.push("Two sessions would be on the same day");
