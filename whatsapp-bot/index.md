@@ -16,7 +16,8 @@ The cabinet opens on the bot: **Customers** and **Bot**.
 
 ## Set it up
 
-1. **Pick your business.** The customer list starts with the right steps for it.
+1. **Say what the business does.** When Cabinet already knows, it only asks you to confirm.
+   The customer list starts with the right steps for it.
 2. **Name the bot** and choose how it talks.
 3. **Pick its number** and scan a code. Then add who may text the bot. Start with your own
    phone.

@@ -8,9 +8,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Lora:wght@500&display=swap">
 <style>
 :root {
-  --desk: #f1e8dc; --bg: #faf6f1; --card: #ffffff; --ink: #3b2f2f; --muted: #705f57; --soft: #f3ede4;
+  --desk: #efe4d1; --bg: #faf6f1; --card: #ffffff; --ink: #3b2f2f; --muted: #705f57; --soft: #f3ede4;
   --second: #f5e6d3; --primary: #8b5e3c; --on-primary: #ffffff; --line: #e8ddd0; --late: #a8371f;
-  --wall: #efe7de; --mine: #d9fdd3; --theirs: #ffffff; --bubble-ink: #111b21; --bubble-dim: #54656f;
+  --paper: #fbf7f0; --chip: #e5d8c3; --chip-on: #dccdb4; --wall: #efe7de; --mine: #d9fdd3; --theirs: #ffffff; --bubble-ink: #111b21; --bubble-dim: #54656f;
   --shadow: 0 1px 2px rgba(59, 47, 47, .06), 0 8px 24px -14px rgba(59, 47, 47, .25);
   --sans: "Inter", "Heebo", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --head: "Lora", "Heebo", Georgia, serif;
@@ -19,7 +19,7 @@
 html[data-theme="dark"] {
   --desk: #171311; --bg: #1f1a17; --card: #2a2320; --ink: #f1e8df; --muted: #b9a99d; --soft: #2f2723;
   --second: #3d3029; --primary: #d3a27c; --on-primary: #241a14; --line: #40352f; --late: #f0987f;
-  --wall: #0b141a; --mine: #005c4b; --theirs: #202c33; --bubble-ink: #e9edef; --bubble-dim: #9fb0b9;
+  --paper: #2c2420; --chip: #352a24; --chip-on: #44362e; --wall: #0b141a; --mine: #005c4b; --theirs: #202c33; --bubble-ink: #e9edef; --bubble-dim: #9fb0b9;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -14px rgba(0, 0, 0, .7);
   color-scheme: dark;
 }
@@ -48,41 +48,60 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .field::placeholder { color: var(--muted); opacity: .85; }
 .face { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--primary); color: var(--on-primary); font: 500 18px/1 var(--head); }
 
-/* Setting up */
-.setup { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 44%); }
-.ask { display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 48px clamp(24px, 6vw, 88px); max-width: 720px; width: 100%; margin-inline-start: auto; }
-.ask h1 { font-size: clamp(28px, 3.4vw, 38px); }
-.ask .lead { margin-top: 10px; font-size: 15px; color: var(--muted); max-width: 48ch; }
-.show { background: var(--desk); display: grid; place-items: center; padding: 40px 28px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
-.tile { display: grid; gap: 14px; padding: 16px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); font-weight: 500; transition: transform .15s, background .15s; }
-.tile .i { width: 22px; height: 22px; color: var(--primary); stroke-width: 1.75; }
-.tile:hover { transform: translateY(-2px); }
-.tile[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
-.tile[aria-pressed="true"] .i { color: inherit; }
-.label { display: block; font-weight: 500; margin-bottom: 8px; }
+/* Setting up: the talk with Cabi */
+.chat { --pad: max(136px, calc((100vw - 780px) / 2)); position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--desk); }
+.bar { position: absolute; inset: 0 0 auto; height: 3px; }
+.bar i { display: block; height: 100%; background: var(--primary); opacity: .75; transform: scaleX(0); transform-origin: 0 0; transition: transform .5s ease-out; }
+[dir="rtl"] .bar i { transform-origin: 100% 0; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; -webkit-mask-image: linear-gradient(transparent 0, #000 40px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(transparent 0, #000 40px, #000 calc(100% - 12px), transparent); }
+.talk-in { position: relative; }
+.col-talk { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: clamp(28px, 5vh, 64px) var(--pad) 24px; }
+.cabi { position: absolute; inset-inline-start: calc(var(--pad) - 118px); width: 88px; transition: top .5s cubic-bezier(.32, .72, 0, 1); }
+.line, .title { font-family: var(--head); font-weight: 500; }
+.line { font-size: 19px; line-height: 1.4; }
+.title { font-size: clamp(28px, 4.6vw, 44px); line-height: 1.14; letter-spacing: -.01em; text-wrap: balance; }
+.title.long { font-size: clamp(23px, 3.2vw, 31px); line-height: 1.28; text-wrap: pretty; }
+.word { display: inline-block; white-space: pre; animation: word .42s cubic-bezier(.23, 1, .32, 1) both; }
+@keyframes word { from { opacity: 0; transform: translateY(.3em); filter: blur(4px); } }
+.in { animation: in .34s cubic-bezier(.23, 1, .32, 1) both; }
+@keyframes in { from { opacity: 0; transform: translateY(8px); } }
+.mine { align-self: flex-end; max-width: 80%; margin-block: 14px; padding: 9px 20px; border-radius: 22px; background: var(--paper); font: 500 18px/1.4 var(--head); overflow-wrap: anywhere; transition: background .15s; }
+.mine:hover { background: var(--card); }
+.offer { display: grid; gap: 10px; width: 100%; margin-top: 14px; }
+.opt { display: grid; gap: 6px; padding: 16px 20px; border-radius: 20px; background: var(--paper); transition: background .15s, transform .15s; }
+.opt:hover { background: var(--card); transform: translateY(-1px); }
+.opt:active { transform: scale(.99); }
+.opt b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-weight: 600; font-size: 16px; }
+.opt b i { font: 500 13px/1.5 var(--sans); color: var(--primary); }
+.opt span { font-size: 15px; }
+.opt .quote { justify-self: start; padding: 8px 13px; border-radius: 4px 12px 12px; background: var(--theirs); }
+.how { margin: 0; padding-inline-start: 22px; display: grid; gap: 8px; font-size: 17px; }
+.how li::marker { color: var(--primary); font-weight: 600; }
+.fine { font-size: 14px; color: var(--muted); max-width: 62ch; }
+.foot { padding: 6px var(--pad) clamp(16px, 4vh, 40px); }
+.foot-in { display: grid; gap: 12px; }
+.chat-head { display: flex; justify-content: flex-end; flex: none; min-height: 52px; padding: 8px 12px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ans { min-height: 44px; padding: 10px 20px; border-radius: 999px; background: var(--chip); font-weight: 500; font-size: 15px; transition: background .15s, transform .1s; }
+.ans:hover { background: var(--chip-on); }
+.ans:active { transform: scale(.97); }
+.ans.main { background: var(--primary); color: var(--on-primary); }
+.ans.main:hover { filter: brightness(1.06); }
+.ans.bare { background: none; color: var(--muted); }
+.ans.bare:hover { color: var(--ink); }
+.say-box { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); }
+.say-box:focus-within { background: var(--card); }
+.say-field { flex: 1; min-width: 0; min-height: 44px; padding: 0 16px; border: 0; background: none; font: 500 18px/1.4 var(--head); }
+.say-field:focus { outline: none; }
+.say-field::placeholder { color: var(--muted); opacity: .8; }
+.say-box button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
 .tones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tone { padding: 12px 14px; border-radius: 12px; background: var(--soft); }
 .tone b { display: block; font-weight: 500; }
 .tone span { font-size: 13px; color: var(--muted); }
 .tone[aria-pressed="true"] { background: var(--second); box-shadow: inset 0 0 0 2px var(--primary); }
+.label { display: block; font-weight: 500; margin-bottom: 8px; }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.go .btn.main { min-height: 44px; padding-inline: 22px; }
-
-.count { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
-.btn.flush { padding-inline: 0; }
-.btn.flush:hover { background: none; }
-.nums { display: grid; gap: 10px; }
-.num { display: flex; align-items: flex-start; gap: 14px; padding: 16px 18px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
-.num .i { width: 22px; height: 22px; margin-top: 1px; color: var(--primary); stroke-width: 1.75; }
-.num b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-weight: 600; font-size: 15px; }
-.num b i { font: 500 13px/1.5 var(--sans); color: var(--primary); }
-.num[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
-.how { display: grid; gap: 12px; margin-top: -8px; }
-.how ol { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
-.how li::marker { color: var(--primary); font-weight: 600; }
-.how p { font-size: 13px; }
-.warn { padding: 12px 14px; border-radius: 12px; background: var(--second); font-weight: 500; }
 
 /* The phone */
 .phone { width: min(340px, 100%); border-radius: 34px; padding: 9px; background: #2b2321; box-shadow: 0 30px 60px -30px rgba(59, 47, 47, .55); }
@@ -94,12 +113,7 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .talk { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 16px 12px; }
 .say { max-width: 84%; padding: 7px 10px 6px; border-radius: 10px; font-size: 14px; line-height: 1.4; color: var(--bubble-ink); background: var(--theirs); box-shadow: 0 1px 1px rgba(0, 0, 0, .1); align-self: flex-start; white-space: pre-line; border-start-start-radius: 2px; }
 .say.me { align-self: flex-end; background: var(--mine); border-start-start-radius: 10px; border-start-end-radius: 2px; }
-.say time { float: inline-end; margin: 6px 0 0 8px; font-size: 11px; color: var(--bubble-dim); }
 .say + .say.me { margin-top: 10px; }
-.sheet { width: min(380px, 100%); display: grid; gap: 18px; }
-.sheet h2 { font-size: 20px; }
-.lane h3 { font: 500 13px/1.4 var(--sans); letter-spacing: 0; color: var(--muted); margin-bottom: 6px; }
-.lane.empty h3 { margin: 0; opacity: .8; }
 .pop { animation: pop .22s ease-out both; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
 
@@ -195,16 +209,19 @@ button.card:hover { transform: translateY(-1px); }
 .toast { position: fixed; inset-inline: 16px; bottom: 20px; margin: 0 auto; width: fit-content; max-width: calc(100% - 32px); padding: 11px 18px; border-radius: 12px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); animation: pop .2s; z-index: 9; }
 
 @media (max-width: 860px) {
-  .setup { grid-template-columns: 1fr; align-content: start; }
-  .ask { padding: 32px 20px 24px; margin: 0; max-width: none; gap: 22px; justify-content: start; }
-  .show { padding: 28px 20px 36px; }
+  .chat { --pad: 18px; }
+  .cabi { inset-inline-start: 18px; width: 56px; margin-top: -68px; }
+  .line.now, .title.now { margin-top: 68px; }
+  .col-talk { padding-top: 8px; }
+  .line, .mine, .say-field { font-size: 17px; }
+  .chips { gap: 6px; }
+  .ans { padding-inline: 16px; }
   .demo { grid-template-columns: 1fr; gap: 20px; padding: 18px 16px; }
   .demo .phone { width: 100%; }
   .demo .screen { height: 390px; }
   .demo h1 { display: none; }
   .demo .col { min-height: 0; }
   .demo .col h2 { display: flex; }
-  .tiles { grid-template-columns: 1fr 1fr; }
   .tones { grid-template-columns: 1fr; }
   .screen { min-height: 320px; }
   .page { padding: 16px 16px 40px; }
@@ -228,14 +245,6 @@ button.card:hover { transform: translateY(-1px); }
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="i-car" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></symbol>
-<symbol id="i-hammer" viewBox="0 0 24 24"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></symbol>
-<symbol id="i-stethoscope" viewBox="0 0 24 24"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></symbol>
-<symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol>
-<symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
-<symbol id="i-shopping-bag" viewBox="0 0 24 24"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></symbol>
-<symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></symbol>
-<symbol id="i-store" viewBox="0 0 24 24"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
@@ -243,57 +252,122 @@ button.card:hover { transform: translateY(-1px); }
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
 <symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
-<symbol id="i-smartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
-<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
 <symbol id="i-send-horizontal" viewBox="0 0 24 24"><path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.842 7.627a.498.498 0 0 0 .682.627l18-8.5a.5.5 0 0 0 0-.904z"/><path d="M6 12h16"/></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
 </svg>
+<template id="cabi"><svg class="cabinet-face block h-auto w-full overflow-visible" data-mood="speaking" data-preview="true" data-still="false" viewBox="0 0 240 262" role="img" aria-hidden="true"><style>
+.cabinet-face [data-p]{transform-box:view-box}
+.cabinet-face [data-p="body"]{transform-origin:120px 240px;animation:cf-breathe 4.8s ease-in-out infinite}
+.cabinet-face [data-p="eye"]{transform-origin:120px 80px;animation:cf-blink 6.4s linear infinite}
+.cabinet-face [data-p="pupil"]{transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.cabinet-face [data-p="open"],.cabinet-face [data-p="lid"]{display:none}
+.cabinet-face [data-p="paper"]{transform:translateY(16px);transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.cabinet-face [data-p="drawer"]{transform-origin:120px 152px;transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.cabinet-face [data-p="ring"]{transform-origin:120px 130px;opacity:0}
+.cabinet-face[data-mood="listening"] [data-p="ring"]{animation:cf-ring 2.4s ease-out infinite}
+.cabinet-face[data-mood="listening"] [data-p="ring"]+[data-p="ring"]{animation-delay:1.2s}
+.cabinet-face[data-mood="listening"] [data-p="body"]{animation:cf-lean 3.2s ease-in-out infinite}
+.cabinet-face[data-mood="connecting"] [data-p="pupil"],.cabinet-face[data-mood="reconnecting"] [data-p="pupil"]{animation:cf-look 2.6s ease-in-out infinite}
+.cabinet-face[data-mood="thinking"] [data-p="pupil"]{transform:translate(-4px,-5px)}
+.cabinet-face[data-mood="thinking"] [data-p="drawer"]{transform:translateY(5px) scale(1.05)}
+.cabinet-face[data-mood="thinking"] [data-p="paper"]{transform:translateY(0);animation:cf-riffle 1s ease-in-out .5s infinite}
+.cabinet-face[data-mood="speaking"] [data-p="open"]{display:inline}
+.cabinet-face[data-mood="speaking"] [data-p="smile"]{display:none}
+.cabinet-face[data-mood="speaking"] [data-p="body"]{animation:cf-nod 2.8s ease-in-out infinite}
+.cabinet-face[data-mood="blocked"] [data-p="lid"],.cabinet-face[data-mood="paused"] [data-p="lid"]{display:inline}
+.cabinet-face[data-mood="blocked"] [data-p="pupil"]{transform:translate(0,4px)}
+.cabinet-face[data-mood="blocked"] [data-p="smile"]{transform-origin:120px 106px;transform:translateY(3px) scaleY(-1)}
+.cabinet-face[data-preview="true"][data-mood="speaking"] [data-p="open"]{transform-origin:120px 106px;animation:cf-talk 1.1s ease-in-out infinite}
+@keyframes cf-talk{0%,100%{transform:scale(1,.65)}18%{transform:scale(.82,3.6)}36%{transform:scale(1.08,1.4)}58%{transform:scale(.9,4.2)}78%{transform:scale(1,.9)}}
+@keyframes cf-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.006,.988)}}
+@keyframes cf-blink{0%,44%,47%,100%{transform:scaleY(1)}45.5%{transform:scaleY(.08)}}
+@keyframes cf-ring{0%{transform:scale(.86);opacity:.5}100%{transform:scale(calc(1.12 + var(--cf-level,0) * .25));opacity:0}}
+@keyframes cf-lean{0%,100%{transform:rotate(0)}50%{transform:rotate(-1.6deg)}}
+@keyframes cf-look{0%,100%{transform:translate(-4px,0)}50%{transform:translate(4px,0)}}
+@keyframes cf-riffle{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes cf-nod{0%,100%{transform:rotate(0)}30%{transform:rotate(1.2deg)}65%{transform:rotate(-.8deg)}}
+@media (prefers-reduced-motion:reduce){.cabinet-face [data-p]{animation:none!important;transition:none!important}}
+
+.cabinet-face [data-p="eye"]{transform-origin:120px 76px}
+.cabinet-face [data-p="right-eye"]{transform-origin:148px 76px}
+.cabinet-face [data-p="wink"],.cabinet-face [data-p="sleep-eyes"],.cabinet-face [data-p="snore-mouth"],.cabinet-face [data-p="snore"]{display:none}
+.cabinet-face[data-mood="idle"],.cabinet-face[data-mood="listening"]{--wink-time:17s}
+.cabinet-face[data-mood="speaking"]{--wink-time:23s}
+.cabinet-face:is([data-mood="idle"],[data-mood="listening"],[data-mood="speaking"]) [data-p="right-eye"]{animation:cabi-wink-eye var(--wink-time) linear infinite}
+.cabinet-face:is([data-mood="idle"],[data-mood="listening"],[data-mood="speaking"]) [data-p="wink"]{display:inline;opacity:0;animation:cabi-wink-line var(--wink-time) linear infinite}
+.cabinet-face[data-mood="paused"] [data-p="eye"],.cabinet-face[data-mood="paused"] [data-p="lid"],.cabinet-face[data-mood="paused"] [data-p="smile"]{display:none}
+.cabinet-face[data-mood="paused"] [data-p="sleep-eyes"],.cabinet-face[data-mood="paused"] [data-p="snore-mouth"],.cabinet-face[data-mood="paused"] [data-p="snore"]{display:inline}
+.cabinet-face[data-mood="paused"] [data-p="body"]{animation:cabi-sleep 4.4s ease-in-out infinite}
+.cabinet-face[data-mood="paused"] [data-p="snore-mouth"]{transform-origin:120px 106px;animation:cabi-snore-mouth 4.4s ease-in-out infinite}
+.cabinet-face [data-p="snore-z"]{opacity:0;animation:cabi-snore 4.4s ease-out infinite}
+.cabinet-face [data-p="snore-z"]:nth-child(2){animation-delay:.6s}
+.cabinet-face [data-p="snore-z"]:nth-child(3){animation-delay:1.2s}
+.cabinet-face[data-mood="ended"] [data-p="body"],.cabinet-face[data-mood="ended"] [data-p="eye"]{animation:none}
+@keyframes cabi-wink-eye{0%,70%,74%,100%{transform:scaleY(1);opacity:1}71%,73%{transform:scaleY(.07);opacity:0}}
+@keyframes cabi-wink-line{0%,70.5%,73.5%,100%{opacity:0}71%,73%{opacity:1}}
+@keyframes cabi-sleep{0%,100%{transform:rotate(-2deg) scaleY(.99)}50%{transform:rotate(-3deg) scaleY(1.018)}}
+@keyframes cabi-snore-mouth{0%,100%{transform:scale(.85,.75)}45%{transform:scale(1.15,1.4)}65%{transform:scale(1,.95)}}
+@keyframes cabi-snore{0%,20%,100%{opacity:0;transform:translate(0,5px)}35%{opacity:.65}85%{opacity:0;transform:translate(7px,-13px)}}
+@media(prefers-reduced-motion:reduce){
+.cabinet-face [data-p]{animation:none!important;transition:none!important}
+.cabinet-face [data-p="wink"],.cabinet-face [data-p="snore"]{display:none!important}
+}
+.cabinet-face[data-still="true"] [data-p]{animation:none!important;transition:none!important}
+.cabinet-face[data-still="true"] [data-p="wink"],.cabinet-face[data-still="true"] [data-p="snore"]{display:none!important}
+html[data-hidden="true"] .cabinet-face [data-p]{animation-play-state:paused!important}
+</style><defs><linearGradient id="cabi0" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#eacaa0"></stop><stop offset="1" stop-color="#c99560"></stop></linearGradient><pattern id="cabi1" width="48" height="100" patternUnits="userSpaceOnUse"><path d="M6 0Q18 25 8 52T9 100M22 0Q34 32 24 60T26 100M40 0Q28 24 39 50T40 100" fill="none" stroke="#8b6142" stroke-width="1" opacity=".1"></path></pattern><pattern id="cabi2" width="60" height="42" patternUnits="userSpaceOnUse"><path d="M0 20Q30 13 60 21" fill="none" stroke="#2d1a0e" stroke-width="1" opacity=".1"></path></pattern><linearGradient id="cabi3" x2="0" y2="1"><stop stop-color="#82573a"></stop><stop offset="1" stop-color="#68432a"></stop></linearGradient><linearGradient id="cabi4" x2="0" y2="1"><stop stop-color="#7a5136"></stop><stop offset="1" stop-color="#5f3c25"></stop></linearGradient></defs><circle data-p="ring" cx="120" cy="130" r="128" fill="none" stroke="#a77950" stroke-width="3"></circle><circle data-p="ring" cx="120" cy="130" r="128" fill="none" stroke="#cfac7d" stroke-width="3"></circle><g data-p="body"><rect x="52" y="232" width="22" height="24" rx="5" fill="#5a3822"></rect><rect x="166" y="232" width="22" height="24" rx="5" fill="#5a3822"></rect><rect x="31" y="20" width="184" height="226" rx="30" fill="#6b462d"></rect><rect x="28" y="16" width="180" height="222" rx="28" fill="url(#cabi0)"></rect><rect x="28" y="16" width="180" height="222" rx="28" fill="url(#cabi1)"></rect><rect x="44" y="40" width="152" height="84" rx="18" fill="#f1dcb8"></rect><rect x="42" y="184" width="156" height="46" rx="13" fill="#563823"></rect><rect x="44" y="186" width="152" height="42" rx="12" fill="url(#cabi4)"></rect><rect x="46" y="188" width="148" height="38" rx="10" fill="url(#cabi2)"></rect><rect x="50" y="187.5" width="140" height="1.5" rx=".75" fill="#fff" opacity=".16"></rect><circle cx="120" cy="208" r="6" fill="#000" opacity=".18"></circle><circle cx="120" cy="207" r="6" fill="#f3dbae"></circle><g data-p="eye"><g data-p="left-eye"><ellipse cx="92" cy="76" rx="20" ry="22" fill="#fff8ef"></ellipse><g data-p="pupil"><circle cx="93" cy="78" r="10" fill="#2a1d17"></circle><circle cx="95" cy="75.5" r="3" fill="#fff8ef"></circle></g></g><g data-p="right-eye"><ellipse cx="148" cy="76" rx="20" ry="22" fill="#fff8ef"></ellipse><g data-p="pupil"><circle cx="149" cy="78" r="10" fill="#2a1d17"></circle><circle cx="151" cy="75.5" r="3" fill="#fff8ef"></circle></g></g></g> <path data-p="wink" d="M134 78Q148 89 162 78" fill="none" stroke="#2a1d17" stroke-width="4" stroke-linecap="round"></path><g data-p="blush" fill="#e6a681" opacity=".75"><ellipse cx="72" cy="104" rx="7" ry="5.5"></ellipse><ellipse cx="168" cy="104" rx="7" ry="5.5"></ellipse></g><g data-p="lid"><rect x="71" y="52" width="42" height="26" rx="6" fill="#f1dcb8"></rect><rect x="127" y="52" width="42" height="26" rx="6" fill="#f1dcb8"></rect></g><g data-p="smile" fill="none" stroke-linecap="round"><path d="M107 103 Q120 114 133 103" stroke="#2a1d17" stroke-width="4"></path></g><ellipse data-p="open" cx="120" cy="106" rx="12" ry="2.5" fill="#2a1d17"></ellipse><g data-p="sleep-eyes" fill="none" stroke="#684831" stroke-width="4" stroke-linecap="round"><path d="M78 77Q92 91 106 77"></path><path d="M134 77Q148 91 162 77"></path></g><ellipse data-p="snore-mouth" cx="120" cy="106" rx="5" ry="6" fill="#684831"></ellipse><g data-p="snore" fill="#9b724f" font-family="system-ui,sans-serif" font-weight="600" aria-hidden="true"><text data-p="snore-z" x="179" y="39" font-size="17">z</text><text data-p="snore-z" x="197" y="17" font-size="23">z</text><text data-p="snore-z" x="220" y="-8" font-size="29">z</text></g><rect data-p="paper" x="70" y="122" width="100" height="24" rx="4" fill="#fff8ef"></rect><rect data-p="recess" x="42" y="132" width="156" height="46" rx="13" fill="#563823"></rect><g data-p="drawer"><rect x="44" y="134" width="152" height="42" rx="12" fill="url(#cabi3)"></rect><rect x="46" y="136" width="148" height="38" rx="10" fill="url(#cabi2)"></rect><rect x="50" y="135.5" width="140" height="1.5" rx=".75" fill="#fff" opacity=".16"></rect><circle cx="120" cy="156" r="6" fill="#000" opacity=".18"></circle><circle cx="120" cy="155" r="6" fill="#f3dbae"></circle></g></g></svg></template>
 <div id="root"></div>
 <script>
 (function () {
 "use strict";
 var IDS = ["new", "quote", "booked", "work", "done"];
 var TRADES = {
-  garage: { icon: "car",
+  garage: { like: /\b(garage|mechanics?|cars?|auto\w*|brakes?|ty?ires?)\b|מוסך|מכונא|רכב|צמיג|פחח/i,
     en: { name: "Garage", who: "Customers", one: "customer", stages: ["New call", "Price sent", "Booked", "In the shop", "Done"], fields: ["Car", "Plate"], what: ["front brakes", "yearly service", "AC not cooling"] },
     he: { name: "מוסך", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "קיבלו מחיר", "נקבע תור", "במוסך", "הסתיים"], fields: ["רכב", "מספר רישוי"], what: ["בלמים קדמיים", "טיפול שנתי", "המזגן לא מקרר"] } },
-  contractor: { icon: "hammer",
+  contractor: { like: /\b(contract(or|ing)\w*|construction|renovat\w*|plumb\w*|electric\w*|roof\w*|handyman|build(er|ing)s?|carpent\w*|paint(er|ers|ing)|hvac|landscap\w*)\b|קבלן|שיפוצ|אינסטל|חשמלא|נגר|גינון|בנייה/i,
     en: { name: "Contractor", who: "Customers", one: "customer", stages: ["New call", "Quote sent", "Approved", "On site", "Paid"], fields: ["Address", "Job"], what: ["bathroom redo", "leak in the roof", "new kitchen"] },
     he: { name: "קבלן", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "נשלחה הצעה", "אושר", "בעבודה", "שולם"], fields: ["כתובת", "עבודה"], what: ["שיפוץ מקלחת", "נזילה מהגג", "מטבח חדש"] } },
-  clinic: { icon: "stethoscope",
+  clinic: { like: /\b(clinic\w*|doctors?|dent(al|ist)\w*|therap\w*|physio\w*|medical|vets?|veterinar\w*|psycholog\w*)\b|קליניק|מרפא|רופא|שיניים|פיזיו|וטרינר|פסיכולוג/i,
     en: { name: "Clinic", who: "Patients", one: "patient", stages: ["Asked", "Plan sent", "Booked", "In treatment", "Finished"], fields: ["Treatment", "Insurance"], what: ["first visit", "whitening", "checkup"] },
     he: { name: "קליניקה", who: "מטופלים", one: "מטופל", stages: ["פנייה חדשה", "נשלחה תוכנית", "נקבע תור", "בטיפול", "הסתיים"], fields: ["טיפול", "ביטוח"], what: ["פגישה ראשונה", "הלבנה", "בדיקה תקופתית"] } },
-  salon: { icon: "scissors",
+  salon: { like: /\b(salons?|hair\w*|barber\w*|nails?|beauty|spa|lash\w*)\b|מספרה|שיער|ציפורניים|קוסמטיק|יופי|ספא/i,
     en: { name: "Salon", who: "Clients", one: "client", stages: ["Asked", "Picking a time", "Booked", "Was here", "Regular"], fields: ["Usual service", "Works with"], what: ["cut and color", "bridal hair", "gel nails"] },
     he: { name: "מספרה", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "מחפשים שעה", "נקבע תור", "היו כאן", "קבועים"], fields: ["שירות קבוע", "אצל מי"], what: ["תספורת וצבע", "תסרוקת כלה", "לק ג׳ל"] } },
-  estate: { icon: "house",
+  estate: { like: /\b(real estate|realt\w*|propert\w*|broker\w*|apartments?)\b|נדל|תיווך|מתווכ|דירות/i,
     en: { name: "Real estate", who: "Clients", one: "client", stages: ["New lead", "Looking", "Viewing set", "Offer made", "Closed"], fields: ["Budget", "Area"], what: ["3 rooms, near the park", "selling a loft", "first home"] },
     he: { name: "נדל״ן", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "מחפשים", "נקבע ביקור", "הוגשה הצעה", "נסגר"], fields: ["תקציב", "אזור"], what: ["3 חדרים ליד הפארק", "מכירת לופט", "דירה ראשונה"] } },
-  shop: { icon: "shopping-bag",
+  shop: { like: /\b(shops?|stores?|boutique|baker\w*|florist|flowers?|e-?commerce)\b|חנות|מאפי|פרחים|בוטיק/i,
     en: { name: "Shop", who: "Customers", one: "customer", stages: ["Asked", "Price sent", "Ordered", "Ready", "Picked up"], fields: ["Item", "Size"], what: ["oak table", "gift basket", "size 42 boots"] },
     he: { name: "חנות", who: "לקוחות", one: "לקוח", stages: ["התעניינו", "קיבלו מחיר", "הוזמן", "מוכן", "נאסף"], fields: ["פריט", "מידה"], what: ["שולחן אלון", "סל מתנה", "מגפיים מידה 42"] } },
-  agency: { icon: "briefcase",
+  agency: { like: /\b(agency|agencies|marketing|design\w*|studio|consult\w*|freelanc\w*|software|law|lawyers?|account(ant|ing)\w*|ads)\b|סוכנות|שיווק|עיצוב|ייעוץ|יועצ|עורכ/i,
     en: { name: "Agency", who: "Clients", one: "client", stages: ["New lead", "Proposal sent", "Signed", "In work", "Delivered"], fields: ["Company", "Budget"], what: ["new website", "monthly ads", "logo"] },
     he: { name: "סוכנות", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "נשלחה הצעה", "נחתם", "בעבודה", "נמסר"], fields: ["חברה", "תקציב"], what: ["אתר חדש", "קמפיין חודשי", "לוגו"] } },
-  other: { icon: "store",
+  other: {
     en: { name: "Something else", who: "Customers", one: "customer", stages: ["New", "Price sent", "Agreed", "In work", "Done"], fields: ["Address", "Came from"], what: ["wants a price", "asked about Friday", "second order"] },
     he: { name: "משהו אחר", who: "לקוחות", one: "לקוח", stages: ["חדש", "קיבלו מחיר", "סוכם", "בעבודה", "הסתיים"], fields: ["כתובת", "הגיעו דרך"], what: ["רוצים מחיר", "שאלו על יום שישי", "הזמנה שנייה"] } }
 };
 var WORDS = {
   en: {
     people: ["Maya Brooks", "Sam Ortiz", "Dana Levi"], botName: "Moti",
-    count: "{n} of 3", watch: "Watch the example",
-    tradeTitle: "What kind of business is it?", tradeLead: "Your bot's customer list starts with the right steps for it.",
-    botTitle: "Give your bot a name.", botLead: "Your team will see this name in every answer.",
+    hi: "Let's make your WhatsApp bot.", yes: "Yes", another: "No, another business", changeIt: "Change this answer",
+    knownDoes: "You told me what you do: \"{does}\".", knownName: "Is the bot for {name}?", knownThat: "Is the bot for that?", knownField: "Or tell me about another business",
+    kindTitle: "What does your business do?", kindOf: "What does {name} do?", yesWords: ["yes", "yes.", "yep", "yeah", "sure", "ok"], noWords: ["no", "no.", "nope"], kindField: "Or in your own words", gotSteps: "Got it. Each customer will go through these steps: {list}. You can change them later.",
+    nameTitle: "What should we call the bot?", nameField: "Or another name", nameIdeas: ["Moti", "Ruby", "Max"], toneTitle: "How should {bot} talk?",
+    ownTitle: "Here is how to get {bot} a number.", mainBefore: "Okay. One warning first.", useOwn: "Use a separate number",
+    watch: "Watch the example",
+    
+    
     name: "Name", talk: "How it talks",
     straight: "Straight", straightWhy: "The answer, nothing else", warm: "Warm", warmWhy: "Kind and calm", cheeky: "Cheeky", cheekyWhy: "Quick, with a small joke",
-    numTitle: "Which number will {bot} use?", numLead: "Your team texts {bot} on it. Customers never get an answer from {bot}.",
-    ownNumber: "A separate number", ownWhy: "{bot} gets its own number. A cheap SIM is enough.", best: "Recommended",
-    mainNumber: "Our business number", mainWhy: "{bot} can also learn from your customer chats.",
-    own1: "Get a SIM or an eSIM.", own2: "Open WhatsApp Business with it. The phone you have is fine.", own3: "Use it for a day, then connect. WhatsApp blocks brand new numbers more easily.",
+    numTitle: "Which number will {bot} use?", numLead: "Your team texts {bot} on it. Customers never get an answer.",
+    ownNumber: "A separate number", ownWhy: "The safe choice. A cheap SIM or an eSIM is enough.", best: "Recommended",
+    mainNumber: "Our business number", mainWhy: "{bot} can also learn from your customer chats. But WhatsApp may block the number.",
+    own1: "Get a SIM or an eSIM.", own2: "Open WhatsApp Business with it. The phone you have is fine.", own3: "Use it for a day, then come back and connect. WhatsApp blocks brand new numbers more easily.",
     ownRisk: "This is not an official WhatsApp connection. If WhatsApp blocks the number, only {bot} stops.",
     mainRisk: "This is not an official WhatsApp connection. If WhatsApp blocks this number, your customers can't reach you on it.",
     ownGo: "Connect the number", mainGo: "Connect our business number", later: "Do it later",
-    sameTitle: "{bot} will use the WhatsApp that is already connected.", sameLead: "A workspace has one WhatsApp number. For a different one, disconnect this one in Integrations first.",
+    sameTitle: "{bot} will use the WhatsApp that is already connected.", sameLead: "One workspace, one WhatsApp number.",
     filmTitle: "This is how your WhatsApp bot works", filmMade: "A made-up garage", filmEnd: "Now, your own bot", filmLine: "Three short steps.", filmGo: "Set up my bot",
     message: "Message", send: "Send", typing: "typing...",
     demoTalk: ["What is booked this week?", "Omar Reed, Thursday at 08:30. An inspection.", "Who is waiting for a price?", "Only Dana Levi, since yesterday."],
@@ -302,10 +376,10 @@ var WORDS = {
       ["Add Maya Brooks, front brakes. Call at 9", "Maya Brooks is in. Front brakes. Call tomorrow at 9.", { name: "Maya Brooks", about: "Front brakes", stage: "new", next: "Call tomorrow, 09:00" }],
       ["Sam said yes, Friday at 10", "Sam Ortiz is booked. Friday at 10.", { name: "Sam Ortiz", about: "Yearly service", stage: "booked", next: "Friday, 10:00" }],
       ["How many vacation days do we get?", "18 a year. It is on the Vacation page."]],
-    next: "Next", back: "Back", example: "Example",
-    m1: "Add {p}, {w}. Call tomorrow at 9", m2: "Who is waiting for a price?", m3: "How many vacation days do we get?", a3: "18 a year. It is on the Vacation page.",
+    next: "Next", back: "Back", 
+    
     rStraight: "Saved. {p}, {w}. Call tomorrow at 9.", rWarm: "{p} is in, {w}. I put the call on tomorrow at 9.", rCheeky: "{p} is in. {w}. Call tomorrow at 9, before someone else does.",
-    a2: "Two people.\n{p2}, 3 days.\n{p3}, since yesterday.",
+    
     askStart: "Set up our bot. Its name is {bot}, and we are this kind of business: {trade}.", askEnd: "Look through our other pages in Cabinet first. Then ask me only what is missing, one short question at a time.",
     customers: "Customers", bot: "Bot", add: "Add {one}", find: "Find a name, a number, anything",
     sub: "Your business's WhatsApp bot", did: "{by} updated {name}, {ago}",
@@ -326,19 +400,24 @@ var WORDS = {
   },
   he: {
     people: ["מאיה ברק", "יוסי לוי", "דנה כהן"], botName: "מוטי",
-    count: "{n} מתוך 3", watch: "לצפות בדוגמה",
-    tradeTitle: "איזה עסק זה?", tradeLead: "רשימת הלקוחות של הבוט מתחילה עם השלבים הנכונים לעסק.",
-    botTitle: "תנו לבוט שם.", botLead: "הצוות יראה את השם הזה בכל תשובה.",
+    hi: "בואו נקים לכם בוט בוואטסאפ.", yes: "כן", another: "לא, עסק אחר", changeIt: "לשנות את התשובה",
+    knownDoes: "סיפרתם לי מה אתם עושים: \"{does}\".", knownName: "הבוט הוא בשביל {name}?", knownThat: "הבוט הוא בשביל זה?", knownField: "או ספרו לי על עסק אחר",
+    kindTitle: "מה העסק שלכם עושה?", kindOf: "מה {name} עושה?", yesWords: ["כן", "כן.", "בטח", "yes"], noWords: ["לא", "לא.", "no"], kindField: "או במילים שלכם", gotSteps: "מעולה. כל לקוח יעבור את השלבים האלה: {list}. אפשר לשנות אותם אחר כך.",
+    nameTitle: "איך נקרא לבוט?", nameField: "או שם אחר", nameIdeas: ["מוטי", "רותי", "נועם"], toneTitle: "איך {bot} ידבר?",
+    ownTitle: "ככה משיגים ל{bot} מספר.", mainBefore: "בסדר. רק אזהרה אחת לפני.", useOwn: "להשתמש במספר נפרד",
+    watch: "לצפות בדוגמה",
+    
+    
     name: "שם", talk: "איך הוא מדבר",
     straight: "ישיר", straightWhy: "התשובה, ולא יותר", warm: "חם", warmWhy: "נעים ורגוע", cheeky: "שנון", cheekyWhy: "מהיר, עם בדיחה קטנה",
-    numTitle: "באיזה מספר {bot} ישתמש?", numLead: "הצוות כותב ל{bot} למספר הזה. לקוחות אף פעם לא יקבלו תשובה מ{bot}.",
-    ownNumber: "מספר נפרד", ownWhy: "ל{bot} יש מספר משלו. סים זול מספיק.", best: "מומלץ",
-    mainNumber: "המספר של העסק", mainWhy: "{bot} יכול גם ללמוד מהשיחות עם הלקוחות.",
-    own1: "קונים סים או eSIM.", own2: "פותחים איתו וואטסאפ ביזנס. אפשר בטלפון שכבר יש לכם.", own3: "משתמשים בו יום אחד, ואז מחברים. וואטסאפ חוסמת בקלות רבה יותר מספרים חדשים לגמרי.",
+    numTitle: "באיזה מספר {bot} ישתמש?", numLead: "הצוות כותב ל{bot} למספר הזה. לקוחות אף פעם לא מקבלים תשובה.",
+    ownNumber: "מספר נפרד", ownWhy: "הבחירה הבטוחה. סים זול או eSIM מספיקים.", best: "מומלץ",
+    mainNumber: "המספר של העסק", mainWhy: "{bot} יכול גם ללמוד מהשיחות עם הלקוחות. אבל וואטסאפ עלולה לחסום את המספר.",
+    own1: "קונים סים או eSIM.", own2: "פותחים איתו וואטסאפ ביזנס. אפשר בטלפון שכבר יש לכם.", own3: "משתמשים בו יום אחד, ואז חוזרים לכאן ומחברים. וואטסאפ חוסמת בקלות רבה יותר מספרים חדשים לגמרי.",
     ownRisk: "זה לא חיבור רשמי של וואטסאפ. אם וואטסאפ תחסום את המספר, רק {bot} יפסיק לעבוד.",
     mainRisk: "זה לא חיבור רשמי של וואטסאפ. אם וואטסאפ תחסום את המספר הזה, לקוחות לא יוכלו להשיג אתכם בו.",
     ownGo: "לחבר את המספר", mainGo: "לחבר את המספר של העסק", later: "אחר כך",
-    sameTitle: "{bot} ישתמש בוואטסאפ שכבר מחובר.", sameLead: "לסביבת עבודה יש מספר וואטסאפ אחד. כדי להשתמש במספר אחר, נתקו קודם את הנוכחי ב־Integrations.",
+    sameTitle: "{bot} ישתמש בוואטסאפ שכבר מחובר.", sameLead: "סביבת עבודה אחת, מספר וואטסאפ אחד.",
     filmTitle: "ככה עובד הבוט שלכם בוואטסאפ", filmMade: "מוסך לדוגמה", filmEnd: "ועכשיו, הבוט שלכם", filmLine: "שלושה שלבים קצרים.", filmGo: "להקים את הבוט שלי",
     message: "הודעה", send: "שליחה", typing: "מקליד...",
     demoTalk: ["מה נקבע לשבוע הזה?", "אורי מזרחי, חמישי ב־08:30. טסט.", "מי מחכה למחיר?", "רק דנה כהן, מאתמול."],
@@ -347,10 +426,10 @@ var WORDS = {
       ["תוסיף את מאיה ברק, בלמים. להתקשר ב־9", "מאיה ברק ברשימה. בלמים. להתקשר מחר ב־9.", { name: "מאיה ברק", about: "בלמים קדמיים", stage: "new", next: "להתקשר מחר, 09:00" }],
       ["יוסי אישר, יום שישי ב־10", "ליוסי לוי נקבע תור. שישי ב־10.", { name: "יוסי לוי", about: "טיפול שנתי", stage: "booked", next: "שישי, 10:00" }],
       ["כמה ימי חופשה יש לנו?", "18 בשנה. זה כתוב בעמוד חופשות."]],
-    next: "הבא", back: "חזרה", example: "דוגמה",
-    m1: "תוסיף את {p}, {w}. להתקשר מחר ב־9", m2: "מי מחכה למחיר?", m3: "כמה ימי חופשה יש לנו?", a3: "18 בשנה. זה כתוב בעמוד חופשות.",
+    next: "הבא", back: "חזרה", 
+    
     rStraight: "נשמר. {p}, {w}. להתקשר מחר ב־9.", rWarm: "{p} ברשימה, {w}. רשמתי שיחה למחר ב־9.", rCheeky: "{p} בפנים. {w}. להתקשר מחר ב־9, לפני שמישהו אחר יתקשר.",
-    a2: "שני אנשים.\n{p2}, 3 ימים.\n{p3}, מאתמול.",
+    
     askStart: "בוא נקים את הבוט שלנו. קוראים לו {bot}, וסוג העסק: {trade}.", askEnd: "קודם תעבור על העמודים האחרים שלנו ב־Cabinet. אחר כך תשאל אותי רק מה שחסר, שאלה קצרה אחת בכל פעם.",
     customers: "לקוחות", bot: "הבוט", add: "הוספת {one}", find: "חיפוש שם, מספר, כל דבר",
     sub: "הבוט של העסק בוואטסאפ", did: "עדכון של {by}: {name}, {ago}",
@@ -378,7 +457,7 @@ var here = {};           // where the page is, and who looks at it
 var wa = null;           // the WhatsApp connection, as Cabinet tells it
 var reading = false;     // the Read Chats routine is running now
 var view = "customers", query = "", tab = null, open = null, sure = false;
-var step = 0, draft = { trade: null, name: "", tone: "warm", number: "own" };
+var draft = { trade: null, kind: "", company: "", name: "", tone: "warm", number: "own" };
 var asking = false;      // the number step, opened again after setting up
 var demo = null;         // the made-up garage, while the example film shows
 var fresh = {};          // customers that changed while the page was open
@@ -484,96 +563,154 @@ function change(key, patch, note) {
   return save(key, now).catch(function () {});
 }
 
-/* ── Setting up ────────────────────────────────────────────────────────── */
+/* ── Setting up: a talk with Cabi ──────────────────────────────────────── */
+/* One question at a time, the way Cabinet's own first chat asks. It starts from what Cabinet
+   already knows about the company (here().company), so nobody is asked twice. The talk keeps
+   its own nodes: the page around it is drawn again on every change, the talk is not. */
+var chat = null;
 function trade(id) { return (TRADES[id] || TRADES.other)[lang()]; }
 function names() { return WORDS[lang()].people; }
-function phone(name, tone, tradeId, sub) {
-  var one = trade(tradeId), p = names(), vars = { p: p[0], w: one.what[0], p2: p[1], p3: p[2] };
-  var answer = t(tone === "straight" ? "rStraight" : tone === "cheeky" ? "rCheeky" : "rWarm", Object.assign({}, vars, { w: tone === "cheeky" ? upper(vars.w) : vars.w }));
-  function say(text, mine, at) { return el("div", { class: "say" + (mine ? " me" : ""), dir: "auto" }, text, el("time", {}, at)); }
-  return el("div", { class: "phone", role: "img", "aria-label": t("example") + ": " + answer },
-    el("div", { class: "screen" },
-      el("div", { class: "top" }, face(name), el("div", {}, el("b", { dir: "auto" }, name), el("small", {}, sub || "WhatsApp"))),
-      el("div", { class: "talk" },
-        say(t("m1", vars), true, "10:12"), say(answer, false, "10:12"),
-        say(t("m2"), true, "10:14"), say(t("a2", vars), false, "10:14"),
-        say(t("m3"), true, "10:15"), say(t("a3"), false, "10:15"))));
+/** The trade whose word comes first in what they wrote. The steps start from it, and the bot changes them later. */
+function tradeOf(text) {
+  var best = "other", at = Infinity;
+  Object.keys(TRADES).forEach(function (id) {
+    var found = TRADES[id].like && TRADES[id].like.exec(text);
+    if (found && found.index < at) { at = found.index; best = id; }
+  });
+  return best;
 }
-function sample(tradeId) {
-  var one = trade(tradeId), p = names(), at = [0, 1, 2];
-  return el("div", { class: "sheet pop" }, el("h2", {}, one.who), one.stages.map(function (name, i) {
-    var k = at.indexOf(i);
-    return el("div", { class: "lane" + (k < 0 ? " empty" : "") }, el("h3", {}, name),
-      k >= 0 && el("div", { class: "card" }, el("b", {}, p[k]), el("p", {}, upper(one.what[k]))));
-  }), el("p", { class: "dim" }, t("example")));
+function known() {
+  var facts = here.company || {};
+  return { name: facts.name || "", does: facts.does || "" };
 }
-function setupScreen() {
-  var name = draft.name.trim() || t("botName"), left, right;
-  if (asking) step = 2;
-  if (step === 0) {
-    left = [el("div", {}, count(), el("h1", {}, t("tradeTitle")), el("p", { class: "lead" }, t("tradeLead"))),
-      el("div", { class: "tiles" }, Object.keys(TRADES).map(function (id) {
-        function look() { var box = document.querySelector(".show"); if (box) { draft.look = id; box.replaceChildren(sample(id)); } }
-        return el("button", { class: "tile", type: "button", "aria-pressed": String(draft.trade === id), onpointerenter: look, onfocus: look, onclick: function () { draft.trade = id; go(1); } }, icon(TRADES[id].icon), trade(id).name);
-      })),
-      cab.film && el("div", { class: "go" }, el("button", { class: "btn bare flush", type: "button", onclick: watch }, icon("play"), t("watch")))];
-    right = sample(draft.trade || draft.look || "garage");
-  } else if (step === 1) {
-    left = [el("div", {}, count(), el("h1", {}, t("botTitle")), el("p", { class: "lead" }, t("botLead"))),
-      el("label", {}, el("span", { class: "label" }, t("name")), el("input", { class: "field", id: "botname", maxlength: 24, dir: "auto", autocomplete: "off", placeholder: t("botName"), value: draft.name,
-        oninput: function (e) { draft.name = e.target.value; preview(); }, onkeydown: function (e) { if (e.key === "Enter") go(2); } })),
-      el("div", {}, el("span", { class: "label" }, t("talk")), tones(draft.tone, function (tone) { draft.tone = tone; draw(); })),
-      el("div", { class: "go" }, el("button", { class: "btn main", type: "button", onclick: function () { go(2); } }, t("next")), el("button", { class: "btn bare", type: "button", onclick: function () { go(0); } }, t("back")))];
-    right = phone(name, draft.tone, draft.trade);
-  } else {
-    left = numberStep(name);
-    right = phone(name, draft.tone, draft.trade, linked() ? null : t(draft.number === "own" ? "ownNumber" : "mainNumber"));
+function chatStart(at) {
+  chat = { log: [], step: at, node: null, shown: 0, size: "", linked: linked() };
+  if (at !== "number") chat.log.push({ say: "hi" });
+  question();
+}
+function firstStep() { var k = known(); return k.name || k.does ? "known" : "kind"; }
+/* What Cabi asks at each step: a line before it, the question itself, what lies under it, the quick answers, and the field. */
+function asks(step) {
+  var name = draft.name || t("botName"), k = known();
+  function pick(label, press, more) { return Object.assign({ label: label, press: press }, more); }
+  function yes() { draft.company = k.name; if (k.does) gotKind(t("yes"), tradeOf(k.does), k.does); else { said(t("yes"), "known"); move("kind"); } }
+  function no() { draft.company = ""; said(t("another"), "known"); move("kind"); }
+  if (step === "known") return {
+    before: k.does && t("knownDoes", { does: k.does }), title: k.name ? t("knownName", { name: k.name }) : t("knownThat"), field: t("knownField"),
+    chips: [pick(t("yes"), yes), pick(t("another"), no)],
+    typed: function (text) { if (t("yesWords").indexOf(text.toLowerCase()) >= 0) yes(); else if (t("noWords").indexOf(text.toLowerCase()) >= 0) no(); else { draft.company = ""; gotKind(text, tradeOf(text), text); } } };
+  if (step === "kind") return {
+    title: draft.company ? t("kindOf", { name: draft.company }) : t("kindTitle"), field: t("kindField"), typed: function (text) { gotKind(text, tradeOf(text), text); },
+    chips: Object.keys(TRADES).filter(function (id) { return id !== "other"; }).map(function (id) { return pick(trade(id).name, function () { gotKind(trade(id).name, id, ""); }); }) };
+  if (step === "name") return {
+    title: t("nameTitle"), field: t("nameField"), max: 24, typed: gotName,
+    chips: t("nameIdeas").map(function (one) { return pick(one, function () { gotName(one); }); }) };
+  if (step === "tone") return {
+    title: t("toneTitle", { bot: name }), offer: ["straight", "warm", "cheeky"].map(function (id) {
+      return el("button", { class: "opt", type: "button", onclick: function () { draft.tone = id; said(t(id), "tone"); move("number"); } }, el("b", {}, t(id)), el("span", { class: "quote", dir: "auto" }, reply(id)));
+    }) };
+  if (step === "number" && here.role !== "owner") return { before: t("numLead", { bot: name }), title: t("ownerOnly"), chips: [pick(t("next"), function () { finish(false); }, { main: true })] };
+  if (step === "number" && linked()) return { before: t("sameLead"), title: t("sameTitle", { bot: name }), chips: [pick(t("s3b"), function () { finish(true); }, { main: true }), pick(t("later"), function () { finish(false); })] };
+  if (step === "number") return {
+    before: t("numLead", { bot: name }), title: t("numTitle", { bot: name }), offer: ["own", "main"].map(function (id) {
+      return el("button", { class: "opt", type: "button", onclick: function () { draft.number = id; said(t(id + "Number"), "number"); move(id); } }, el("b", {}, t(id + "Number"), id === "own" && el("i", {}, t("best"))), el("span", {}, t(id + "Why", { bot: name })));
+    }), chips: [pick(t("later"), function () { finish(false); })] };
+  if (step === "own") return {
+    title: t("ownTitle", { bot: name }), offer: [el("ol", { class: "how" }, [t("own1"), t("own2"), t("own3")].map(function (line) { return el("li", {}, line); })), el("p", { class: "fine" }, t("ownRisk", { bot: name }))],
+    chips: [pick(t("ownGo"), function () { finish(true); }, { main: true }), pick(t("later"), function () { finish(false); })] };
+  return { before: t("mainBefore"), title: t("mainRisk"),
+    chips: [pick(t("mainGo"), function () { finish(true); }, { main: true }), pick(t("useOwn"), function () { draft.number = "own"; said(t("useOwn"), "main"); move("own"); }), pick(t("later"), function () { finish(false); })] };
+}
+function reply(tone) { var p = names()[0], w = trade(draft.trade).what[0]; return t(tone === "straight" ? "rStraight" : tone === "cheeky" ? "rCheeky" : "rWarm", { p: p, w: tone === "cheeky" ? upper(w) : w }); }
+function said(text, step) {
+  var one = chat.log[chat.log.length - 1], q = asks(step);
+  one.title = q.title; if (step === "known") one.before = q.before; // "Is the bot for that?" means nothing without the words it points at
+  chat.log.push({ me: text, step: step });
+}
+function gotKind(shownText, id, words) {
+  draft.trade = id; draft.kind = words; said(shownText, chat.step);
+  chat.log.push({ say: "gotSteps", steps: id }); move("name");
+}
+function gotName(text) { draft.name = text; said(text, "name"); move("tone"); }
+function move(step) { chat.step = step; question(); drawChat(); }
+function question() {
+  var last = chat.log[chat.log.length - 1];
+  if (last && last.ask) chat.log.pop(); // the same place asks something else now
+  chat.log.push({ ask: chat.step });
+}
+/* Back to an answer they gave: what came after it goes. */
+function backTo(at) { var one = chat.log[at]; chat.log = chat.log.slice(0, at - 1); chat.shown = Math.min(chat.shown, at); move(one.step); }
+function lastAnswer() { for (var i = chat.log.length - 1; i >= 0; i--) if (chat.log[i].me) return i; return -1; }
+function chatNode() {
+  var now = lang() + here.theme, moved = linked() !== chat.linked;
+  if (moved) { chat.linked = linked(); if (/^(number|own|main)$/.test(chat.step)) { chat.step = "number"; question(); } }
+  if (!chat.node) {
+    chat.cabi = el("div", { class: "cabi", "aria-hidden": "true" }); chat.cabi.appendChild(document.getElementById("cabi").content.cloneNode(true));
+    chat.col = el("div", { class: "col-talk", role: "log", "aria-live": "polite" }); chat.scroll = el("div", { class: "scroll" }, el("div", { class: "talk-in" }, chat.cabi, chat.col)); chat.head = el("div", { class: "chat-head" }); chat.foot = el("div", { class: "foot" }); chat.bar = el("i", {});
+    chat.node = el("main", { class: "chat" }, el("div", { class: "bar", "aria-hidden": "true" }, chat.bar), chat.head, chat.scroll, chat.foot);
   }
-  return el("main", { class: "setup" }, el("div", { class: "ask" }, left), el("aside", { class: "show" }, right));
+  if (chat.size !== now || moved) { chat.size = now; drawChat(); }
+  return chat.node;
 }
-function count() { return !asking && el("p", { class: "count" }, t("count", { n: step + 1 })); }
-/* Which number the bot answers on. The link is not WhatsApp's own way in, so the page says what a block would cost on each. */
-function numberStep(name) {
-  var owns = here.role === "owner", own = draft.number === "own";
-  var foot = el("div", { class: "go" },
-    owns && el("button", { class: "btn main", type: "button", onclick: function () { finish(true); } }, linked() ? t("s3b") : t(own ? "ownGo" : "mainGo")),
-    el("button", { class: "btn" + (owns ? " bare" : " main"), type: "button", onclick: function () { finish(false); } }, t(owns ? "later" : "next")),
-    !asking && el("button", { class: "btn bare", type: "button", onclick: function () { go(1); } }, t("back")));
-  if (linked() || !owns) return [el("div", {}, count(), el("h1", {}, t(linked() ? "sameTitle" : "numTitle", { bot: name })), el("p", { class: "lead" }, linked() ? t("sameLead", { bot: name }) : t("ownerOnly"))), foot];
-  function choice(id, mark, title, why) {
-    return el("button", { class: "num", type: "button", "aria-pressed": String(draft.number === id), onclick: function () { draft.number = id; draw(); } },
-      icon(mark), el("span", {}, el("b", {}, title, id === "own" && el("i", {}, t("best"))), el("span", { class: "dim" }, why)));
+/** A line that arrives word by word; a line said before is set at once. */
+function words(text, fresh, wait) {
+  if (!fresh) return text;
+  return text.split(" ").map(function (word, i) { return el("span", { class: "word", style: "animation-delay:" + (wait + i * 28) + "ms" }, word + " "); });
+}
+function drawChat() {
+  if (!chat.node) return;
+  var wait = 0, q = asks(chat.step), order = ["known", "kind", "name", "tone", "number", "own"], turn = null;
+  function line(kind, text, fresh, extra) {
+    var node = el("p", { class: kind, dir: "auto" }, words(text, fresh, wait)); if (fresh) wait += text.split(" ").length * 28 + (extra || 120); return node;
   }
-  return [el("div", {}, count(), el("h1", {}, t("numTitle", { bot: name })), el("p", { class: "lead" }, t("numLead", { bot: name }))),
-    el("div", { class: "nums" }, choice("own", "smartphone", t("ownNumber"), t("ownWhy", { bot: name })), choice("main", "store", t("mainNumber"), t("mainWhy", { bot: name }))),
-    el("div", { class: "how" }, own && el("ol", {}, [t("own1"), t("own2"), t("own3")].map(function (line) { return el("li", {}, line); })),
-      el("p", { class: own ? "dim" : "warn" }, t(own ? "ownRisk" : "mainRisk", { bot: name }))),
-    foot];
+  var parts = [];
+  chat.log.forEach(function (one, i) {
+    var fresh = i >= chat.shown;
+    if (one.me) { parts.push(el("button", { class: "mine" + (fresh ? " in" : ""), type: "button", dir: "auto", title: t("changeIt"), "aria-label": one.me + ". " + t("changeIt"), onclick: function () { backTo(i); } }, one.me)); turn = null; return; }
+    var text = one.say === "gotSteps" ? t("gotSteps", { list: trade(one.steps).stages.join(", ") }) : one.say ? t(one.say) : "";
+    if (text) { var said = line("line", text, fresh); parts.push(said); turn = turn || said; }
+    if (one.ask && i < chat.log.length - 1) { if (one.before) parts.push(el("p", { class: "line", dir: "auto" }, one.before)); parts.push(el("p", { class: "line", dir: "auto" }, one.title)); return; }
+    if (one.ask) {
+      if (q.before) { var lead = line("line", q.before, fresh); parts.push(lead); turn = turn || lead; }
+      var title = line("title" + (q.title.length > 60 ? " long" : ""), q.title, fresh, 60); title.setAttribute("role", "heading"); title.setAttribute("aria-level", "1"); parts.push(title); turn = turn || title;
+      if (q.offer) parts.push(el("div", { class: "offer in", style: "animation-delay:" + wait + "ms" }, q.offer));
+    }
+  });
+  chat.shown = chat.log.length; turn.classList.add("now");
+  chat.col.replaceChildren.apply(chat.col, parts);
+  var last = lastAnswer(), first = last < 0, field = null;
+  function send(e) { e.preventDefault(); var text = field.value.trim().replace(/\s+/g, " "); if (text) q.typed(text); }
+  if (q.typed) field = el("input", { class: "say-field", id: "say-it", dir: "auto", autocomplete: "off", maxlength: q.max || 200, placeholder: q.field, "aria-label": q.title, oninput: function () { field.parentNode.querySelector("button").disabled = !field.value.trim(); } });
+  chat.foot.replaceChildren(el("div", { class: "foot-in in", style: "animation-delay:" + wait + "ms" },
+    el("div", { class: "chips" }, (q.chips || []).map(function (one) { return el("button", { class: "ans" + (one.main ? " main" : ""), type: "button", onclick: one.press }, one.label); })),
+    field && el("form", { class: "say-box", onsubmit: send }, field, el("button", { type: "submit", disabled: true, "aria-label": t("send") }, icon("arrow-up")))));
+  chat.head.replaceChildren.apply(chat.head, [asking ? el("button", { class: "ans bare", type: "button", onclick: function () { asking = false; chat = null; draw(); } }, t("back"))
+        : last >= 0 ? el("button", { class: "ans bare", type: "button", onclick: function () { backTo(last); } }, t("back"))
+          : first && cab.film && el("button", { class: "ans bare", type: "button", onclick: watch }, t("watch"))].filter(Boolean));
+  chat.bar.style.transform = "scaleX(" + Math.max(0, order.indexOf(chat.step === "main" ? "own" : chat.step === "known" ? "kind" : chat.step) - 1) / 4 + ")";
+  // Cabi stands beside what he says now, and talks for as long as it takes to say it.
+  var svg = chat.cabi.firstElementChild, mine = chat;
+  svg.setAttribute("data-mood", "speaking"); clearTimeout(chat.hush); chat.hush = setTimeout(function () { svg.setAttribute("data-mood", "idle"); }, wait + 500);
+  function settle(smooth) { if (!turn || chat !== mine) return; chat.cabi.style.top = turn.offsetTop + "px"; chat.scroll.scrollTo({ top: chat.scroll.scrollHeight, behavior: smooth ? "smooth" : "auto" }); }
+  requestAnimationFrame(function () { settle(true); });
+  if (field && matchMedia("(pointer: fine)").matches) requestAnimationFrame(function () { if (document.contains(field)) field.focus({ preventScroll: true }); });
+  addEventListener("resize", function once() { if (chat !== mine || !document.contains(title)) removeEventListener("resize", once); else settle(false); });
 }
-function preview() {
-  var box = document.querySelector(".show"); if (!box) return;
-  box.replaceChildren(phone(draft.name.trim() || t("botName"), draft.tone, draft.trade));
-}
-function tones(now, pick) {
-  return el("div", { class: "tones" }, ["straight", "warm", "cheeky"].map(function (id) {
-    return el("button", { class: "tone", type: "button", "aria-pressed": String(now === id), disabled: !can(), onclick: function () { pick(id); } }, el("b", {}, t(id)), el("span", {}, t(id + "Why")));
-  }));
-}
-function go(to) { step = to; draw(); scrollTo(0, 0); var box = to === 1 && document.getElementById("botname"); if (box) box.focus(); }
-function askSetup(name, tradeId) { return cab.ask(t("askStart", { bot: name, trade: trade(tradeId).name }) + "\n\n" + t("askEnd")); }
+function about() { return [draft.company, draft.kind || trade(draft.trade).name].filter(Boolean).join(", "); }
+function askSetup(name, business) { return cab.ask(t("askStart", { bot: name, trade: business }) + "\n\n" + t("askEnd")); }
 /* The last press of the setup: on to the number, or to the chat about the business. Both need the press itself, so they go first. */
 function finish(link) {
   var number = linked() ? setup().number || null : draft.number;
-  if (asking) { asking = false; if (link) mark({ number: number }).then(null, function () {}); if (link) connect("team"); else draw(); scrollTo(0, 0); return; }
-  var name = draft.name.trim() || t("botName"), one = trade(draft.trade);
-  var asked = link ? Promise.resolve(false) : askSetup(name, draft.trade).then(function () { return true; }, function (error) { fail(error); return false; });
+  if (asking) { asking = false; chat = null; if (link) { mark({ number: number }).then(null, function () {}); connect("team"); } else draw(); scrollTo(0, 0); return; }
+  var name = draft.name || t("botName"), one = trade(draft.trade), business = about();
+  var asked = link ? Promise.resolve(false) : askSetup(name, business).then(function () { return true; }, function (error) { fail(error); return false; });
   if (link) connect("team");
   var list = { who: one.who, one: one.one, stages: one.stages.map(function (label, i) { var s = { id: IDS[i], name: label }; if (i === 4) s.done = true; return s; }), fields: one.fields.map(function (label, i) { return { id: "f" + (i + 1), label: label }; }) };
-  save("bot", { name: name, tone: draft.tone, trade: draft.trade })
+  save("bot", { name: name, tone: draft.tone, trade: draft.trade, business: business })
     .then(function () { return save("crm", list); })
     .then(function () { return asked; })
     .then(function (told) { return save("setup", Object.assign({}, setup(), { done: true, told: told }, link ? { number: number } : {})); })
-    .then(function () { draw(); scrollTo(0, 0); }, function () {});
+    .then(function () { chat = null; draw(); scrollTo(0, 0); }, function () {});
 }
 
 /* ── The example film ──────────────────────────────────────────────────── */
@@ -621,7 +758,7 @@ function film() {
     onReplay: function () { demoStart(); draw(); },
     words: { title: t("filmTitle"), made: t("filmMade"), endTitle: t("filmEnd"), line: t("filmLine"), button: t("filmGo"), connecting: t("filmGo") } };
 }
-function filmOff() { cab.film.stop(); demo = null; step = 0; draw(); return Promise.resolve(); }
+function filmOff() { cab.film.stop(); demo = null; chat = null; draw(); return Promise.resolve(); }
 function watch() { demoStart(); draw(); cab.film.play(film()); cab.film.replay(); }
 /* Before the template is a cabinet the page is the film. In a cabinet Cabinet's player stands at the film's end from the start: the setup shows there. */
 function filmFirst() {
@@ -635,7 +772,7 @@ function linked() { return !!wa && (wa.state === "connected" || wa.state === "ne
 function nextStep() {
   var s = setup(), name = bot().name;
   if (!can()) return null;
-  var tell = !s.told && { title: t("s1", { bot: name }), why: t("s1p"), button: t("s1b"), press: function () { askSetup(name, bot().trade).then(function () { mark({ told: true }); }, fail); } };
+  var tell = !s.told && { title: t("s1", { bot: name }), why: t("s1p"), button: t("s1b"), press: function () { askSetup(name, bot().business || trade(bot().trade).name).then(function () { mark({ told: true }); }, fail); } };
   if (tell && here.role !== "owner") return tell;
   if (!wa) return tell || null;
   if (!linked()) return owner({ title: t("s2", { bot: name }), why: t("s2p", { bot: name }), button: t("s2b"), press: askNumber });
@@ -645,7 +782,7 @@ function nextStep() {
   if (wa.state !== "connected" && !s.noChats && s.number !== "own") return owner({ title: t("s4", { bot: name }), why: t("s4p"), button: t("s4b"), press: function () { connect("read-all"); }, no: function () { mark({ noChats: true }); } });
   return null;
 }
-function askNumber() { draft = { trade: bot().trade, name: bot().name || "", tone: bot().tone, number: setup().number || "own" }; asking = true; draw(); scrollTo(0, 0); }
+function askNumber() { draft = { trade: bot().trade, name: bot().name || "", tone: bot().tone, number: setup().number || "own" }; asking = true; chat = null; draw(); scrollTo(0, 0); }
 function owner(one) { if (here.role !== "owner") { one.why = t("ownerOnly"); one.press = null; } return one; }
 function mark(patch) { return save("setup", Object.assign({}, setup(), patch)).then(draw, function () {}); }
 function connect(what) {
@@ -740,6 +877,12 @@ function panel() {
         (one.notes || []).slice().reverse().map(function (n) { return el("div", { class: "note", dir: "auto" }, n.text, el("small", {}, [n.by, n.at ? whenText(n.at) : ""].filter(Boolean).join(", "))); }))));
 }
 
+function tones(now, pick) {
+  return el("div", { class: "tones" }, ["straight", "warm", "cheeky"].map(function (id) {
+    return el("button", { class: "tone", type: "button", "aria-pressed": String(now === id), disabled: !can(), onclick: function () { pick(id); } }, el("b", {}, t(id)), el("span", {}, t(id + "Why")));
+  }));
+}
+
 /* ── The bot ───────────────────────────────────────────────────────────── */
 function botView() {
   var off = !can(), about = all.about || {}, name = bot().name, on = linked(), reads = !!wa && wa.state === "connected", mine = here.role === "owner";
@@ -780,11 +923,16 @@ function draw() {
   document.documentElement.lang = lang(); document.documentElement.dir = lang() === "he" ? "rtl" : "ltr";
   document.documentElement.setAttribute("data-theme", here.theme === "dark" ? "dark" : "light");
   var ready = setup().done && !asking, next = ready ? nextStep() : null;
-  root.replaceChildren(demo ? demoScreen() : ready ? el("main", { class: "page" }, header(next), strip(next), view === "bot" ? botView() : customers()) : can() ? setupScreen() : el("p", { class: "none" }, t("viewer")));
+  if (!demo && !ready && can()) {
+    if (!chat) chatStart(asking ? "number" : firstStep());
+    var talk = chatNode(); if (root.firstChild !== talk) { root.replaceChildren(talk); drawChat(); }
+    document.body.style.overflow = ""; return;
+  }
+  root.replaceChildren(demo ? demoScreen() : ready ? el("main", { class: "page" }, header(next), strip(next), view === "bot" ? botView() : customers()) : el("p", { class: "none" }, t("viewer")));
   if (open && ready && !demo) put(root, panel());
   document.body.style.overflow = open ? "hidden" : "";
   board = document.querySelector(".board"); if (board) board.scrollLeft = left;
-  var now = open || draft.trade || "", still = now === shown; shown = now;
+  var now = open || "", still = now === shown; shown = now;
   if (still) ["back", "panel", "pop"].forEach(function (name) { var node = root.querySelector("." + name); if (node) node.style.animation = "none"; });
   side = document.querySelector(".panel"); if (side && still) side.scrollTop = top;
   var again = id && document.getElementById(id);
