@@ -81,6 +81,7 @@ test("every quote in the example is in the example's pages", () => {
   let n = 0; const has = (p, q) => { n++; assert.ok(flat(copies[p] || "").includes(flat(q)), `${p}: ${q}`); };
   for (const r of ex.prices) for (const v of Object.values(r.theirs)) if (v.path) has(v.path, v.quote);
   for (const r of Object.values(ex.numbers)) for (const v of Object.values(r.theirs)) if (v.path) has(v.path, v.quote);
+  for (const r of ex.facts) for (const v of [r.mine, ...Object.values(r.theirs)]) has(v.path, v.quote);
   for (const x of ex.changes) assert.ok([x.before, x.after].some((p) => flat(copies[p] || "").includes(flat(x.quote))), x.id);
   assert.ok(n > 20);
 });
@@ -131,5 +132,24 @@ test("companies just added are read at once, with the owner's own website, and n
     await s.go("mine", { item: "Starting price", price: "$25" }); saved(await d.read({ prices: [price("you", "you", "$20", "Basic $20")] })); assert.equal(d.now().prices[0].mine.price, "$25"); // typed by hand stays
     saved(await d.read({ prices: [{ ...price("Northfield", "northfield", "$45", "Team $45"), item: "Starting price plan" }] })); assert.equal(d.now().prices.length, 1); // one row, whichever way it is written
     assert.deepEqual((await Promise.all([s.go("turn", {}), s.go("turn", {})])).map((r) => r.body.go).sort(), [false, true]); // two open tabs, one reading
+  } finally { s.close(); }
+});
+
+test("what a buyer gets needs its words on the page, and the owner's own file comes before their website", async () => {
+  const d = await watching(), s = await server(d), fact = (over) => ({ facts: [{ competitor: "Northfield", item: "Support", value: "Chat", path: d.copy("prices"), quote: "Every plan includes chat", ...over }] });
+  try {
+    saved(await d.read(fact())); assert.equal(d.now().facts[0].theirs.northfield.value, "Chat"); assert.match(d.now().facts[0].theirs.northfield.url, /pricing$/);
+    for (const over of [{ quote: "Phone support" }, { value: "24/7 chat" }, { value: "Not listed" }, { value: "x".repeat(37) }]) assert.equal((await d.read(fact(over))).ok, false, JSON.stringify(over));
+    const send = (name, text) => s.go("file?name=" + encodeURIComponent(name), text);
+    assert.equal((await send("photo.heic", "x")).status, 400);
+    const f = (await send("../Price list.csv", "Business,$79,phone support")).body.latest.files[0]; assert.equal(f.path, "your-files/Price list.csv"); assert.match((await d.run()).text, /file you have not read: "Price list.csv"/);
+    const own = (value, path, quote) => fact({ competitor: "you", value, path, quote });
+    saved(await d.read({ ...own("Phone", f.copy, "phone support"), files: ["Price list.csv"] })); assert.ok(d.now().files[0].read);
+    saved(await d.run("copy", "you", d.url)); const web = "captures/you/" + fs.readdirSync(path.join(d.root, "captures/you")).find((x) => x.endsWith("-source.md"));
+    saved(await d.read(own("Website", web, "Northfield"))); assert.equal(d.now().facts[0].mine.value, "Phone");
+    assert.equal((await s.go("filegone", { id: f.id })).body.latest.facts[0].mine, undefined); assert.equal((await s.go("filegone", { id: f.id, back: true })).body.latest.facts[0].mine.value, "Phone");
+    await s.go("mine", { fact: "Support", value: "Chat and phone" }); saved(await d.read(own("Phone", f.copy, "phone support"))); assert.equal(d.now().facts[0].mine.value, "Chat and phone"); // typed by hand stays
+    await send("scan.pdf", "%PDF-1.4 no words in it"); assert.match((await d.run()).text, /could not read: "scan.pdf"/);
+    fs.writeFileSync(path.join(d.root, "w.txt"), "Starter $19"); saved(await d.run("words", "scan.pdf", "@w.txt")); assert.ok(d.now().files[1].copy);
   } finally { s.close(); }
 });

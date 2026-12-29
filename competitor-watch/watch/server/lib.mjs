@@ -26,7 +26,8 @@
 //   node watch/watch.mjs copy <competitor|you> <url>  keep a dated copy of one more public page, to quote a number from
 //   node watch/watch.mjs suggestions                  the suggested competitors and what the owner chose
 //   node watch/watch.mjs read @notes.json             what the agent read: { business, suggestions, competitors,
-//                                                     changes, prices, numbers, reviews, news }
+//                                                     changes, prices, facts, numbers, reviews, news, files }
+//   node watch/watch.mjs words "<file>" @words.txt   the words of a file the owner added, when the helper could not read them
 //   node watch/watch.mjs brief @briefing.json         the weekly briefing: { week, headline, moves: [{ change, sowhat }], reviews, news, todo }
 //   node watch/watch.mjs briefing [YYYY-MM-DD]        a briefing as plain text, for an email
 //   node watch/watch.mjs prices                       every price and company number side by side, with where each was read
@@ -37,6 +38,7 @@
 import fs from "node:fs";
 import ownWatch from "./own-data.js";
 import path from "node:path";
+import { wordsIn, FILE_TYPES } from "./files.mjs";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -76,15 +78,16 @@ const EXTRA = ["prices", "offers", "careers", "reviews"];
 export const KINDS = { price: "Price", offer: "Offer", product: "Product", jobs: "Hiring", growth: "Growth", funding: "Funding", message: "Message", hours: "Hours", news: "News", other: "Other" };
 // where and range are from before version 0.2.0: kept when they are there, never asked.
 export const INTAKE = { name: "What is your company called?", site: "Your website", sell: "What do you sell?", buyers: "Who buys it?", known: "Who do you lose deals to?", where: "Where do you sell?", range: "What do your prices run, low to high?" };
-/** What a company publishes about itself. Prices are kept apart, in l.prices. */
-export const NUMBERS = { customers: "Customers", revenue: "Revenue", people: "Employees", jobs: "Open jobs" };
+/** What some companies publish about themselves. Shown on that company's own sheet, only when it was found. */
+export const NUMBERS = { customers: "Customers", people: "Employees", jobs: "Open jobs" };
 export const THREATS = { active: "Active threat", watch: "Monitoring", low: "Low priority" };
 // What the owner decided about a change. kept and ignored are from before version 0.2.0 and still read.
 const STATUS = ["new", "answered", "matched", "held", "left", "wrong", "kept", "ignored"];
 const OUT = ["wrong", "ignored"]; // taken out: not counted, not in the briefing
 const MARKS = ["act", "good", "know"]; // worth acting on, good for the owner, good to know
 const PARTS = ["prices", "product", "company", "reviews", "news"]; // what the owner wants in the briefing
-const KEEP_DAYS = 120, MAX_OPEN = 8;
+const KEEP_DAYS = 120, MAX_OPEN = 8, MAX_FACTS = 8;
+export const MAX_FILE = 15 * 1024 * 1024;
 
 // No promise of money in anything the owner reads or sends: a suggested move, a so-what, a briefing.
 const MONEY = /\b(refunds?|refunded|refunding|money[- ]?back|reimburs\w*|guarantee[ds]?|guaranteeing|cash[- ]?back|compensat\w*|store credit|pay (you|them) back|we('| wi)ll pay)\b/i;
@@ -102,7 +105,7 @@ function exampleNow() {
 }
 /** The watch on disk. With no file yet: an empty watch, or with example, the example the page shows. */
 export function current(example) {
-  const base = { schema: 2, business: null, intake: null, suggestions: [], competitors: [], checks: [], changes: [], prices: [], numbers: {}, reviews: {}, news: [], briefings: [], prefs: {}, last: {} };
+  const base = { schema: 2, business: null, intake: null, suggestions: [], competitors: [], checks: [], changes: [], prices: [], facts: [], files: [], numbers: {}, reviews: {}, news: [], briefings: [], prefs: {}, last: {} };
   let l;
   try { l = JSON.parse(fs.readFileSync(LATEST, "utf8")); }
   catch (error) {
@@ -110,7 +113,7 @@ export function current(example) {
     else no(409, "Can't read the saved watchlist. Restore a readable copy before saving changes.");
   }
   if (!l || !Array.isArray(l.competitors)
-      || ["suggestions", "checks", "changes", "prices", "news", "briefings"].some(key => l[key] != null && !Array.isArray(l[key]))
+      || ["suggestions", "checks", "changes", "prices", "facts", "files", "news", "briefings"].some(key => l[key] != null && !Array.isArray(l[key]))
       || ["last", "reviews", "numbers", "prefs"].some(key => l[key] != null && (typeof l[key] !== "object" || Array.isArray(l[key])))) {
     no(409, "The saved watchlist has an invalid format. Restore a valid copy before saving changes.");
   }
@@ -209,7 +212,7 @@ function safeRel(p) {
   return !r || r.startsWith("..") || r.split("/").some((x) => x.startsWith(".")) ? null : r;
 }
 function cited(l, file) {
-  return [l.prices, l.numbers, l.reviews, l.news].some(rows => JSON.stringify(rows).includes(JSON.stringify(file)));
+  return [l.prices, l.facts, l.numbers, l.reviews, l.news].some(rows => JSON.stringify(rows).includes(JSON.stringify(file)));
 }
 function writeCopy(l, c, day, page, url, at, text) {
   let file = capturePath(c.id, day, page);
@@ -327,14 +330,16 @@ async function findPages(home, have = {}) {
 }
 // The lines a number could be quoted from, each with the lines just before it that say what it is.
 const COUNT = /\d[\d,.]*\s?(k|m|million|thousand|\+)?\+?\s+(\w+\s+){0,3}(customers|companies|teams|businesses|organi[sz]ations|users|people|employees|teammates|countries)\b|\b[1-5]\.\d\b.{0,30}(stars?|out of|\/\s?5|g2|capterra|reviews)/i;
-export function telling(text, re, before) {
-  const L = text.split("\n"), keep = new Set(); L.forEach((x, n) => { if (re.test(x)) for (let k = Math.max(0, n - before); k <= n + 1 && k < L.length; k++) keep.add(k); });
-  return [...keep].sort((a, b) => a - b).slice(0, 70).map((n) => L[n].slice(0, 200));
+// and the lines that say what a buyer gets: free or a trial, paying yearly, AI, company login, support
+const GET = /\bfree\b|\btrial\b|yearly|annual|\bSSO\b|\bSAML\b|single sign|\bAI\b|support/i;
+export function telling(text, re, before, also) {
+  const L = text.split("\n"), keep = new Set(); L.forEach((x, n) => { if (also && x.length < 160 && also.test(x)) keep.add(n); if (re.test(x)) for (let k = Math.max(0, n - before); k <= n + 1 && k < L.length; k++) keep.add(k); });
+  return [...keep].sort((a, b) => a - b).slice(0, 110).map((n) => L[n].slice(0, 200));
 }
 export const unread = (l) => l.competitors.filter((c) => !c.removed && !c.paused && !l.checks.some((k) => k.competitor === c.id));
 /** Everything never read, at once: the owner's own website first, then each company. save() keeps each one as it is read. */
 export async function firstRead(l, save, say) {
-  const show = (id, name, files) => { say(`\n== ${name} (${id})`); for (const [page, f] of files) { const t = captureBody(f) || "", x = page === "prices" ? telling(t, AMOUNT, 3) : telling(t, COUNT, 0); say(`${page}: ${f}${x.length ? "\n  " + x.join("\n  ") : "\n  no numbers on it"}`); } };
+  const show = (id, name, files) => { say(`\n== ${name} (${id})`); for (const [page, f] of files) { const t = captureBody(f) || "", x = page === "prices" ? telling(t, AMOUNT, 3, GET) : telling(t, COUNT, 0); say(`${page}: ${f}${x.length ? "\n  " + x.join("\n  ") : "\n  no numbers on it"}`); } };
   const you = competitorOf(l, "you"), list = unread(l);
   if (you.pages.home && !(l.last["you/home"] && l.last["you/home"].day === today())) {
     const { pages, home } = await findPages(you.pages.home), files = [];
@@ -461,11 +466,14 @@ export function suggest(l, list) {
 
 // "Pro" and "Pro plan" are one row.
 const planName = (s) => line(s, 60).toLowerCase().replace(/(\s+plan)+$/, "");
-const rowOf = (l, item) => l.prices.find((x) => x.item.toLowerCase() === item.toLowerCase()) || l.prices.find((x) => planName(x.item) === planName(item));
+const rowOf = (l, item, rows = l.prices) => rows.find((x) => x.item.toLowerCase() === item.toLowerCase()) || rows.find((x) => planName(x.item) === planName(item));
+// What the owner typed stays. Their own file comes before their website, whichever is read first.
+const fromFile = (p) => /-file\.md$/.test(p || "");
+const mineStays = (row, p) => !!(row.mineOff || (row.mine && (row.mine.by || (fromFile(row.mine.path) && !fromFile(p)))));
 
 /** What the agent read. Never touches what the person set by hand. Refuses anything it cannot trace to a copy. */
 export function read(l, given) {
-  const g = given || {}, out = { competitors: 0, changes: 0, prices: 0, numbers: 0, reviews: 0, news: 0, suggestions: null };
+  const g = given || {}, out = { competitors: 0, changes: 0, prices: 0, facts: 0, numbers: 0, reviews: 0, news: 0, suggestions: null };
   if (g.intake) no(403, "The answers on Your company are the owner's. An agent never writes them.");
   if (g.business) {
     const name = line(g.business.name, 80); if (!name) no(400, "business: give the name.");
@@ -519,12 +527,10 @@ export function read(l, given) {
     const counted = v.number === "jobs" && v.counted === true;
     if (!counted && !numbersIn(q).includes(value)) no(400, `${what}: the quote does not show ${value}.`);
     const row = (l.numbers[v.number] = l.numbers[v.number] || { theirs: {} }), old = c.id === "you" ? row.mine : row.theirs[c.id];
-    if (c.id === "you" && (row.mineOff || (old && old.by))) continue; // what the owner typed or cleared stays
+    if (c.id === "you" && mineStays(row, cp.r)) continue;
     if (old && (old.heard || old.day > cp.day)) continue; // what the owner added stays, and an older copy never replaces a newer one
     const next = { value, day: cp.day, path: cp.r, quote: q }; if (counted) next.counted = true;
-    const cur = v.number === "revenue" ? currency(q) : null; if (cur) next.cur = cur;
-    if (v.of) next.of = line(v.of, 20); // the year a revenue is for
-    if (c.id === "you") { row.mine = next; out.numbers++; continue; } // read on the owner's own website
+    if (c.id === "you") { row.mine = next; out.numbers++; continue; }
     if (old && old.value !== value) next.was = { value: old.value, day: old.day }; else if (old && old.was) next.was = old.was;
     row.theirs[c.id] = next; out.numbers++;
   }
@@ -541,8 +547,8 @@ export function read(l, given) {
     if (row.removed) continue; // the person took this row off the comparison
     const yearly = p.billed === "yearly" ? { yearly: true } : {}; // said beside that one price, since others may show the monthly one
     if (p.per && !row.per) row.per = line(p.per, 40).replace(/,?\s*\(?(when |if )?(billed|paid) (yearly|annually|monthly)\)?/i, ""); // what the price is for: "a seat each month"
-    if (c.id === "you") { // read on the owner's own website; what they typed or cleared stays
-      if (!row.mineOff && !(row.mine && row.mine.by)) { row.mine = { price, day: cp.day, path: cp.r, quote: q, ...yearly }; out.prices++; }
+    if (c.id === "you") {
+      if (!mineStays(row, cp.r)) { row.mine = { price, day: cp.day, path: cp.r, quote: q, ...yearly }; out.prices++; }
       continue;
     }
     const old = row.theirs[c.id];
@@ -552,6 +558,25 @@ export function read(l, given) {
     else if (old && old.was) row.theirs[c.id].was = old.was;
     out.prices++;
   }
+  // What a buyer gets, in a few words: "Free plan", "Save 20%", "On the Business plan". Backed by a quote like a price.
+  for (const f of g.facts || []) {
+    const c = competitorOf(l, f.competitor); if (!c) no(404, `${line(f.competitor)} is not watched.`);
+    const item = line(f.item, 40); if (!item) no(400, `A fact about ${line(c.name)} needs the item, like "Pay yearly".`);
+    const what = `${line(c.name)}, ${item}`, value = line(f.value, 200); if (!value) no(400, `${what}: give the value in a few words.`);
+    if (value.length > 36) no(400, `${what}: "${value.slice(0, 50)}" is too long for the table. 36 characters at most.`);
+    if (/^(no|none|unknown|n\/?a|not (listed|found|public|offered|available))\b/i.test(value)) no(400, `${what}: leave out what the page does not say. The table shows it as not listed.`);
+    const cp = copyOf(c, f.path, what), q = line(f.quote, 200); if (!q) no(400, `${what}: quote the words on the page that say it.`);
+    if (!quoteIn(cp.body, q)) no(400, `${what}: these words are not in ${cp.r}: "${q.slice(0, 80)}". Copy them exactly.`);
+    const odd = numbersIn(value).find((n) => !numbersIn(q).includes(n)); if (odd != null) no(400, `${what}: the quote does not show ${odd}.`);
+    let row = rowOf(l, item, l.facts);
+    if (!row) { if (l.facts.filter((x) => !x.removed).length >= MAX_FACTS) no(400, `${what}: ${MAX_FACTS} rows at most. Use the ones that are there: ${l.facts.filter((x) => !x.removed).map((x) => x.item).join(", ")}.`); row = { item, theirs: {} }; l.facts.push(row); }
+    if (row.removed) continue; // the person took this one off
+    const next = { value, day: cp.day, path: cp.r, quote: q }, url = (/^url: (https?:.+)$/m.exec(fs.readFileSync(path.join(root, cp.r), "utf8")) || [])[1]; if (url) next.url = url;
+    if (c.id === "you") { if (!mineStays(row, cp.r)) { row.mine = next; out.facts++; } continue; }
+    const old = row.theirs[c.id]; if (old && (old.heard || old.day > cp.day)) continue;
+    row.theirs[c.id] = next; out.facts++;
+  }
+  for (const n of g.files || []) { const f = l.files.find((x) => !x.removed && x.name === line(n, 200)); if (!f) no(404, `There is no file "${line(n, 80)}".`); if (!f.copy) no(400, `${f.name}: save its words first (node watch/watch.mjs words).`); f.read = now(); }
   for (const v of g.reviews || []) {
     const c = competitorOf(l, v.competitor); if (!c) no(404, `${line(v.competitor)} is not watched.`);
     const cp = copyOf(c, v.path, `${line(c.name)}'s reviews`); // the reviews page, or another page that shows the rating
@@ -687,24 +712,25 @@ export function untrack(l, id, back, by) {
   if (c.removed) no(409, "It was removed already.");
   c.removed = { by, at: now() }; return c;
 }
-/** One of the owner's own company numbers, typed as people write it: 8,200 or $64M. "" clears it. */
+/** One of the owner's own company numbers, typed as people write it: 8,200 or 12K. "" clears it. */
 export function setMyNumber(l, number, value, by) {
   if (!NUMBERS[number]) no(400, "That number is not kept here.");
   const row = (l.numbers[number] = l.numbers[number] || { theirs: {} }), v = line(value, 24);
   if (!v) { delete row.mine; row.mineOff = true; return row; } delete row.mineOff;
-  const n = numbersIn(v)[0]; if (n == null) no(400, `"${v}" is not a number. Write it like 8,200 or $64M.`);
-  row.mine = { value: n, by, at: now() }; const cur = currency(v); if (cur) row.mine.cur = cur; else if (number === "revenue") row.mine.cur = "$";
+  const n = numbersIn(v)[0]; if (n == null) no(400, `"${v}" is not a number. Write it like 8,200.`);
+  row.mine = { value: n, by, at: now() };
   return row;
 }
 /** A competitor's price or number the owner heard on a call or saw in a quote. It stays until they clear it with "". */
 export function setHeard(l, g, by) {
   if (g.rating) return setRating(l, g, by);
+  if (g.fact) { const c = own(l, g.competitor), row = factRow(l, g.fact), v = line(g.value, 36); if (v) row.theirs[c.id] = { value: v, day: today(), heard: { by, at: now() } }; else if ((row.theirs[c.id] || {}).heard) delete row.theirs[c.id]; return row; }
   const c = own(l, g.competitor), v = line(g.value, 24), row = g.number ? (NUMBERS[g.number] ? (l.numbers[g.number] = l.numbers[g.number] || { theirs: {} }) : no(400, "That number is not kept here.")) : l.prices.find((x) => x.item.toLowerCase() === line(g.item, 60).toLowerCase() && !x.removed);
   if (!row) no(404, "That price is not here any more. Reload and try again.");
   if (!v) { if (row.theirs[c.id] && row.theirs[c.id].heard) delete row.theirs[c.id]; return row; }
   const n = numbersIn(v)[0]; if (n == null) no(400, `"${v}" is not a number.`);
   const heard = { by, at: now() };
-  if (g.number) row.theirs[c.id] = { value: n, day: today(), heard, ...(g.number === "revenue" && { cur: currency(v) || "$" }) };
+  if (g.number) row.theirs[c.id] = { value: n, day: today(), heard };
   else { const p = /^[\d.,]+$/.test(v) ? ((currency((row.mine || Object.values(row.theirs)[0] || {}).price) || "$") + v) : v; if (!PRICE.test(p)) no(400, `"${v}" is not a price. Write it like $69.`); row.theirs[c.id] = { price: p, day: today(), heard }; }
   return row;
 }
@@ -745,15 +771,46 @@ export function setMine(l, item, price, by) {
   if (!PRICE.test(p) || !/\d/.test(p)) no(400, `"${p}" is not a price. Write it as on your price list, like $70.`);
   row.mine = { price: p, by, at: now() }; return row;
 }
-export function addItem(l, item, by) {
-  const it = line(item, 60); if (!it) no(400, "Name what to compare, like \"Business plan\".");
-  const row = l.prices.find((x) => x.item.toLowerCase() === it.toLowerCase());
+const factRow = (l, item) => l.facts.find((x) => x.item.toLowerCase() === line(item, 40).toLowerCase() && !x.removed) || no(404, "That row is not here any more. Reload and try again.");
+/** The owner's own words for one row of What you get. "" clears it, and it stays cleared. */
+export function setMyFact(l, item, value, by) {
+  const row = factRow(l, item), v = line(value, 36);
+  if (v) { row.mine = { value: v, by, at: now() }; delete row.mineOff; } else { delete row.mine; row.mineOff = true; } return row;
+}
+/** A file the owner added: kept in your-files/, with its words as a dated copy, so a number can be quoted from it. */
+export function addFile(l, given, buf, by) {
+  const name = path.basename(String(given || "").replace(/\\/g, "/")).replace(/[\u0000-\u001f<>:"|?*]/g, "").replace(/^\.+/, "").trim().slice(-120);
+  if (!FILE_TYPES.test(name)) no(400, "Add a PDF, Word, PowerPoint, Excel, CSV or text file.");
+  if (!buf.length) no(400, "That file is empty."); if (buf.length > MAX_FILE) no(413, "That file is over 15 MB.");
+  if (l.files.filter((f) => !f.removed).length >= 12) no(409, "Twelve files is the most. Remove one first.");
+  const dir = path.join(root, "your-files"), dot = name.lastIndexOf("."); fs.mkdirSync(dir, { recursive: true });
+  let as = name, n = 2; while (fs.existsSync(path.join(dir, as))) as = `${name.slice(0, dot)} ${n++}${name.slice(dot)}`;
+  fs.writeFileSync(path.join(dir, as), buf);
+  const f = { id: hash(as), name: as, path: "your-files/" + as, copy: null, by, at: now() }, t = wordsIn(as, buf); if (t) f.copy = fileCopy(f, t);
+  l.files.push(f); return f;
+}
+function fileCopy(f, text) {
+  const file = capturePath("you", today(), f.id + "-file"); fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `---\ncompetitor: you\npage: ${f.name}\ncaptured: ${now()}\n---\n${text}\n`); return rel(file);
+}
+// Taking a file off takes the numbers it gave with it. The file itself stays in your-files/, so it can be put back.
+export function removeFile(l, id, back, by) {
+  const f = l.files.find((x) => x.id === id); if (!f || !!f.removed !== !!back) no(404, "That file is not here any more. Reload and try again.");
+  const rows = [...l.prices.map((r) => ["p:" + r.item, r]), ...l.facts.map((r) => ["f:" + r.item, r]), ...Object.entries(l.numbers).map(([k, r]) => ["n:" + k, r])];
+  if (back) { for (const [k, r] of rows) if (f.gave && f.gave[k] && !r.mine && !r.mineOff) r.mine = f.gave[k]; delete f.gave; delete f.removed; return f; }
+  f.gave = {}; for (const [k, r] of rows) if (f.copy && r.mine && r.mine.path === f.copy) { f.gave[k] = r.mine; delete r.mine; }
+  f.removed = { by, at: now() }; return f;
+}
+export function addItem(l, item, by, rows = l.prices) {
+  const it = line(item, rows === l.facts ? 40 : 60); if (!it) no(400, "Name what to compare, like \"Business plan\".");
+  if (rows === l.facts && rows.filter((x) => !x.removed).length >= MAX_FACTS) no(409, `${MAX_FACTS} is the most. Take one off first.`);
+  const row = rows.find((x) => x.item.toLowerCase() === it.toLowerCase());
   if (row && !row.removed) no(409, `${it} is compared already.`);
   if (row) { delete row.removed; return row; }
-  const r = { item: it, theirs: {}, addedBy: by }; l.prices.push(r); return r;
+  const r = { item: it, theirs: {}, addedBy: by }; rows.push(r); return r;
 }
-export function removeItem(l, item, by) {
-  const row = l.prices.find((x) => x.item.toLowerCase() === line(item, 60).toLowerCase() && !x.removed); if (!row) no(404, "That price is not here any more. Reload and try again.");
+export function removeItem(l, item, by, rows = l.prices) {
+  const row = rows.find((x) => x.item.toLowerCase() === line(item, 60).toLowerCase() && !x.removed); if (!row) no(404, "That price is not here any more. Reload and try again.");
   row.removed = { by, at: now() }; return row;
 }
 export function setNewsHidden(l, id, hidden, by) {
@@ -820,6 +877,9 @@ function say(l, args) {
     if (l.prefs.email === false) console.log("The owner turned the Monday email off.");
     if (l.prefs.more) console.log("The owner asked for more companies to watch. Search the web and suggest them (persona, \"Suggested competitors\").");
     const fresh = unread(l); if (fresh.length) console.log(`Never read: ${fresh.map((c) => nm(c.name)).join(", ")}. The owner is waiting to see them. Run node watch/watch.mjs first now (persona, "The first read").`);
+    for (const f of l.files.filter((x) => !x.removed && !x.read)) console.log(f.copy ? `The owner added a file you have not read: "${f.name}". Its words are in ${f.copy} (persona, "The owner's files").` : `The owner added a file the helper could not read: "${f.name}". Open ${f.path} yourself, write its words as they stand to a text file, and run node watch/watch.mjs words "${f.name}" @<that file>.`);
+    const shown = l.facts.filter((r) => !r.removed), thin = l.competitors.filter((c) => !c.removed && !c.paused && !shown.some((r) => r.theirs[c.id])); if (thin.length && !fresh.length) console.log(`Nothing under What you get yet for: ${thin.map((c) => nm(c.name)).join(", ")}. Look in the saved pages (persona, "What you get").`);
+    const empty = shown.filter((r) => r.addedBy && !Object.keys(r.theirs).length); if (empty.length) console.log(`The owner wants to compare: ${empty.map((r) => r.item).join(", ")}. Look for it in the saved pages, their own website and files too.`);
     const rows = l.prices.filter((r) => !r.removed && !Object.keys(r.theirs).length); if (rows.length && !fresh.length) console.log(`Nobody's price is filled in yet for: ${rows.map((r) => r.item).join(", ")}. Look in the saved pricing pages.`);
     for (const c of l.competitors.filter((x) => !x.removed)) console.log(`- ${nm(c.name)} (${c.id})${c.paused ? ", paused" : ""}: ${Object.keys(c.pages).join(", ")}. Last checked ${c.tally.lastDay || "never"}${c.tally.blocked.length ? `, could not open ${c.tally.blocked.join(", ")}` : ""}.`);
     return;
@@ -847,7 +907,8 @@ function say(l, args) {
   }
   if (cmd === "briefing") { const t = briefingText(l, rest[0]); console.log(t || "No briefing yet. Write one with node watch/watch.mjs brief @briefing.json."); return; }
   if (cmd === "prices") {
-    for (const [k, r] of Object.entries(l.numbers)) console.log(`${NUMBERS[k] || k}: you ${r.mine ? r.mine.value : "not set"}; ` + l.competitors.filter((c) => !c.removed).map((c) => { const p = r.theirs[c.id]; return `${nm(c.name)} ${p ? `${p.value} (${p.day}, ${p.heard ? "added by the owner" : p.path})` : "not found"}`; }).join("; "));
+    for (const r of l.facts.filter((x) => !x.removed)) console.log(`${r.item}: you ${r.mine ? r.mine.value : "not found"}; ` + l.competitors.filter((c) => !c.removed).map((c) => `${nm(c.name)} ${r.theirs[c.id] ? r.theirs[c.id].value : "not found"}`).join("; "));
+    for (const [k, r] of Object.entries(l.numbers)) if (NUMBERS[k]) console.log(`${NUMBERS[k]}: you ${r.mine ? r.mine.value : "not set"}; ` + l.competitors.filter((c) => !c.removed).map((c) => { const p = r.theirs[c.id]; return `${nm(c.name)} ${p ? `${p.value} (${p.day}, ${p.heard ? "added by the owner" : p.path})` : "not found"}`; }).join("; "));
     const rows = l.prices.filter((r) => !r.removed); if (!rows.length) return console.log("No prices yet.");
     for (const r of rows) console.log(`${r.item}: you ${r.mine ? r.mine.price : "not set"}; ` + l.competitors.filter((c) => !c.removed).map((c) => { const p = r.theirs[c.id]; return `${nm(c.name)} ${p ? `${p.price} (${p.day}, ${p.heard ? "added by the owner" : p.path})` : "not found"}`; }).join("; "));
     return;
@@ -899,10 +960,15 @@ export async function cli(argv) {
       const c = track(l, { name: rest[0], site: rest[1], prices: flag("--prices"), offers: flag("--offers"), careers: flag("--careers"), reviews: flag("--reviews") }, "agent");
       commit(l); console.log(`Watching ${nm(c.name)}: ${Object.keys(c.pages).join(", ")}.`); return;
     }
+    if (cmd === "words") {
+      const f = l.files.find((x) => !x.removed && x.name === rest[0]); if (!f) no(404, `There is no file "${rest[0]}".`); if (f.copy) no(409, `${f.name} was read already: ${f.copy}.`);
+      let t = ""; try { t = fs.readFileSync(path.resolve(String(rest[1] || "").replace(/^@/, "")), "utf8").trim(); } catch { } if (!t) no(400, "Give its words as @file.txt.");
+      f.copy = fileCopy(f, t); commit(l); console.log("copy: " + f.copy); return;
+    }
     if (cmd === "read") {
       const r = read(l, fileArg(rest[0])); commit(l);
       const s = r.suggestions;
-      console.log(`Read: ${r.competitors} competitors, ${r.changes} changes named, ${r.prices} prices, ${r.numbers} company numbers, ${r.reviews} new reviews, ${r.news} news items.` +
+      console.log(`Read: ${r.competitors} competitors, ${r.changes} changes named, ${r.prices} prices, ${r.facts} under What you get, ${r.numbers} company numbers, ${r.reviews} new reviews, ${r.news} news items.` +
         (s ? ` Suggestions: ${s.added} new, ${s.updated} updated${s.kept ? `, ${s.kept} left as the owner chose` : ""}${s.watched ? `, ${s.watched} already watched` : ""}.` : ""));
       return;
     }

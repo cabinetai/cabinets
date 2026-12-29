@@ -7,7 +7,7 @@ function ownWatch(data, example) {
   if (!demoIds.size && suggestions.length === (data.suggestions || []).length && !tagged(data.business?.name)) return null;
   const keep = row => !demoIds.has(row.competitor);
   const entries = (dict, allowed) => Object.fromEntries(Object.entries(dict || {}).filter(([key]) => allowed(key)));
-  const prices = (data.prices || []).map(row => {
+  const live = rows => (rows || []).map(row => {
     const theirs = entries(row.theirs, id => !demoIds.has(id));
     const mine = row.mine && !tagged(row.mine.by) ? row.mine : null;
     if (!mine && !Object.keys(theirs).length && (!row.addedBy || tagged(row.addedBy))) return null;
@@ -15,6 +15,7 @@ function ownWatch(data, example) {
     if (!mine) delete result.mine;
     return result;
   }).filter(Boolean);
+  const prices = live(data.prices), facts = live(data.facts);
   const examples = new Set((example.briefings || []).map(b => b.headline));
   const numbers = {};
   for (const [key, row] of Object.entries(data.numbers || {})) {
@@ -22,7 +23,8 @@ function ownWatch(data, example) {
     if (mine || Object.keys(theirs).length) numbers[key] = mine ? { theirs, mine } : { theirs };
   }
   const own = { ...data, numbers, business: tagged(data.business?.name) ? null : data.business,
-    intake: tagged(data.intake?.by) ? null : data.intake, competitors, suggestions, prices,
+    intake: tagged(data.intake?.by) ? null : data.intake, competitors, suggestions, prices, facts,
+    files: (data.files || []).filter(f => !tagged(f.by)),
     checks: (data.checks || []).filter(keep), changes: (data.changes || []).filter(keep), news: (data.news || []).filter(keep),
     reviews: entries(data.reviews, id => !demoIds.has(id) && !(id === "you" && tagged(data.business?.name))), last: entries(data.last, key => !demoIds.has(key.split("/")[0]) && !(key === "you/reviews" && tagged(data.business?.name))),
     briefings: (data.briefings || []).filter(b => !examples.has(b.headline)) };

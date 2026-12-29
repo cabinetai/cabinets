@@ -9,19 +9,21 @@
 //   POST /draft    { change, kind, text }        the owner's own words in an answer (card, post, mail)
 //   POST /threat   { competitor, level }         active, watch or low
 //   POST /note     { competitor, text }          a note about a competitor, "" to clear
-//   POST /heard    { competitor, item|number|rating, value }  a price, number or rating typed in, "" to clear
+//   POST /heard    { competitor, item|fact|number|rating, value }  a price, fact, number or rating typed in, "" to clear
 //   POST /prefs    { email?, parts?, more? }     what goes in the briefing, if it is offered by email, and asking for more suggestions
 //   POST /track    { name, site, prices?, careers?, reviews? }  a competitor added by hand
 //   POST /pause    { competitor, paused }        stop checking for now, or start again
 //   POST /untrack  { competitor, back? }         remove (what was seen stays), or put back
-//   POST /mine     { item, price } or { number, value }  your own price or company number, "" to clear
-//   POST /item     { item, remove? }             a price to compare, or take it off the comparison
+//   POST /mine     { item, price } or { fact|number, value }  your own price, fact or company number, "" to clear
+//   POST /item     { item, fact?, remove? }      a price (or, with fact, something you get) to compare, or take it off
+//   POST /file?name=...  the file itself         your own price list or deck, for Competitor Scout to read
+//   POST /filegone { id, back? }                 take a file off, with the numbers it gave, or put it back
 //   POST /news     { id, hidden }                hide a news item, or show it again
 //   POST /turn     {}                            may this tab start the reading? One of the open tabs is told yes
 //   POST /own      {}                            the owner's own watch from here: drops every example item
 // Any change can carry example: true (the page shows its example): with no watch saved yet, it is made on the example.
 import http from "node:http";
-import { build, commit, current, setIntake, decide, setStatus, track, setPaused, untrack, setMine, addItem, removeItem, setNewsHidden, setMyNumber, setHeard, setThreat, setNote, setDraft, setPrefs, isExample, dropExample, Refused } from "./lib.mjs";
+import { build, commit, current, setIntake, decide, setStatus, track, setPaused, untrack, setMine, setMyFact, addFile, removeFile, MAX_FILE, addItem, removeItem, setNewsHidden, setMyNumber, setHeard, setThreat, setNote, setDraft, setPrefs, isExample, dropExample, Refused } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -34,6 +36,10 @@ function who(req) {
   if (!h) return { name: "You", role: "owner" };
   try { const u = JSON.parse(decodeURIComponent(h)); return { name: (u && u.name) || "You", role: (u && u.role) || "viewer" }; }
   catch { return { name: "You", role: "viewer" }; }
+}
+async function bytes(req) {
+  let size = 0; const chunks = []; for await (const c of req) { size += c.length; if (size <= MAX_FILE) chunks.push(c); }
+  if (size > MAX_FILE) throw new Refused(413, "That file is over 15 MB."); return Buffer.concat(chunks);
 }
 function body(req) {
   return new Promise((resolve, reject) => {
@@ -60,24 +66,26 @@ const ROUTES = {
   "/track": (l, b, me) => { track(l, b, me); return "Competitor added"; },
   "/pause": (l, b, me) => { setPaused(l, b.competitor, b.paused !== false, me); return b.paused !== false ? "Checks paused" : "Checks started again"; },
   "/untrack": (l, b, me) => { untrack(l, b.competitor, !!b.back, me); return b.back ? "Competitor put back" : "Competitor removed"; },
-  "/mine": (l, b, me) => { if (b.number) setMyNumber(l, b.number, b.value, me); else setMine(l, b.item, b.price, me); return "Your number saved"; },
+  "/mine": (l, b, me) => { if (b.fact) setMyFact(l, b.fact, b.value, me); else if (b.number) setMyNumber(l, b.number, b.value, me); else setMine(l, b.item, b.price, me); return "Your number saved"; },
   "/own": (l) => { if (isExample(l)) dropExample(l, ""); return "The example cleared"; },
-  "/item": (l, b, me) => { if (b.remove) removeItem(l, b.item, me); else addItem(l, b.item, me); return b.remove ? "Price taken off" : "Price added"; },
+  "/item": (l, b, me) => { const rows = b.fact ? l.facts : l.prices; if (b.remove) removeItem(l, b.item, me, rows); else addItem(l, b.item, me, rows); return b.remove ? "Row taken off" : "Row added"; },
+  "/filegone": (l, b, me) => { removeFile(l, b.id, !!b.back, me); return b.back ? "File put back" : "File taken off"; },
 };
 let turn = 0;
 async function handle(req, res) {
   if (!TOKEN || req.headers["x-cabinet-app-token"] !== TOKEN) return json(res, 403, { error: "Not from this cabinet." });
-  const route = new URL(req.url || "/", "http://watch").pathname;
+  const url = new URL(req.url || "/", "http://watch"), route = url.pathname;
   if (req.method === "GET" && route === "/ping") return json(res, 200, { ok: true });
-  if (req.method !== "POST" || (!ROUTES[route] && route !== "/turn")) return json(res, 404, { error: "Not found" });
+  if (req.method !== "POST" || (!ROUTES[route] && route !== "/turn" && route !== "/file")) return json(res, 404, { error: "Not found" });
   const me = who(req);
   if (me.role !== "owner" && me.role !== "editor") return json(res, 403, { error: "Only the cabinet's owner and editors can change this." });
   // The page starts a reading by itself once a company is added. With the page open twice, only one may.
   if (route === "/turn") { const go = Date.now() - turn > 20000; if (go) turn = Date.now(); return json(res, 200, { go }); }
   try {
     // On the page's example with no watch saved yet (example: true), the change lands on the example, which is saved with it.
-    const b = await body(req), { l } = build(current(b.example === true));
-    const message = ROUTES[route](l, b, me.name);
+    // A file is read in full before the watch is opened, so nothing saved meanwhile is lost.
+    const b = route === "/file" ? await bytes(req) : await body(req), { l } = build(current(b.example === true));
+    const message = route === "/file" ? (addFile(l, url.searchParams.get("name"), b, me.name), "File added") : ROUTES[route](l, b, me.name);
     const paths = commit(l);
     if (typeof process.send === "function") process.send({ type: "changed", paths: paths.map((p) => `${APP.split("/").slice(0, -1).join("/")}/${p}`), message });
     return json(res, 200, { ok: true, latest: l });
