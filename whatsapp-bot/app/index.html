@@ -218,7 +218,7 @@ button.card:hover { transform: translateY(-2px); }
 [dir="rtl"] .drawer { animation-name: slide-rtl; }
 @keyframes slide-rtl { from { opacity: 0; transform: translateX(-28px); } }
 .drawer header { display: flex; align-items: center; justify-content: space-between; }
-.drawer .name { font: 500 28px/1.2 var(--head); background: none; padding: 0; min-height: 0; border-radius: 4px; }
+.drawer .name { font: 500 28px/1.2 var(--head); background: none; padding: 0; height: 1.2em; min-height: 1.2em; border-radius: 4px; }
 .square { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--well); }
 .square:hover { background: var(--hover); }
 .pick { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -367,7 +367,7 @@ var WORDS = {
     team: "Your team", joined: "Connected", waiting: "Has not opened the link yet", expired: "The link ran out. Make a new one.", notYet: "Connected. Has not texted yet.", nobody: "Nobody yet.",
     tryTitle: "Things to text {bot}", tries: ["Add Maya Brooks, wants a price, call her tomorrow", "Who do we need to call today?", "How many vacation days do we get?"],
     sub: "Answers your team on WhatsApp", filmLine: "Pick a name and how it talks.", ownerOnly: "Only the owner adds people.",
-    cantReach: "Cabinet can't reach its number right now", waTeamWhy: "They can ask about everything in this workspace",
+    cantReach: "Cabinet can't reach its number right now", tryAgain: "Try again", waTeamWhy: "They can ask about everything in this workspace",
     waRead: "Learn from customer chats", waReadWhy: "Extra. Connect the WhatsApp your customers text, and the list fills itself. {bot} never answers them. It is not an official connection, so WhatsApp can block that number.",
     people: ["Maya Brooks", "Sam Ortiz", "Dana Levi"], botName: "Moti",
     yes: "Yes", another: "No, another business",
@@ -413,7 +413,7 @@ var WORDS = {
     team: "הצוות שלכם", joined: "מחובר", waiting: "עוד לא פתחו את הקישור", expired: "תוקף הקישור נגמר. צריך ליצור חדש.", notYet: "מחובר. עוד לא כתב הודעה.", nobody: "עדיין אין אף אחד.",
     tryTitle: "מה אפשר לכתוב ל{bot}", tries: ["תוסיף את מאיה ברק, רוצה מחיר, להתקשר אליה מחר", "למי צריך להתקשר היום?", "כמה ימי חופשה יש לנו?"],
     sub: "עונה לצוות שלכם בוואטסאפ", filmLine: "רק שם, ואיך הוא מדבר.", ownerOnly: "רק הבעלים מוסיפים אנשים.",
-    cantReach: "אין כרגע קשר למספר של Cabinet", waTeamWhy: "הם יכולים לשאול על כל מה שבסביבת העבודה",
+    cantReach: "אין כרגע קשר למספר של Cabinet", tryAgain: "לנסות שוב", waTeamWhy: "הם יכולים לשאול על כל מה שבסביבת העבודה",
     waRead: "ללמוד מהשיחות עם לקוחות", waReadWhy: "תוספת. מחברים את הוואטסאפ שהלקוחות כותבים אליו, והרשימה מתמלאת לבד. {bot} אף פעם לא עונה להם. זה לא חיבור רשמי, אז וואטסאפ יכולה לחסום את המספר הזה.",
     people: ["מאיה ברק", "יוסי לוי", "דנה כהן"], botName: "מוטי",
     yes: "כן", another: "לא, עסק אחר",
@@ -460,7 +460,7 @@ var cab = window.cabinet;
 var root = document.getElementById("root");
 var all = {};            // everything in the store
 var here = {};           // where the page is, and who looks at it
-var wa = null;           // the WhatsApp connection and Cabinet's own number, as Cabinet tells them
+var wa;                  // the WhatsApp connection and Cabinet's own number, as Cabinet tells them (null: it told nothing)
 var reading = false;     // the Read Chats routine is running now
 var learning = false;    // the Learn Business routine is running now
 var view = "activity", query = "", tab = null, open = null, sure = false;
@@ -754,11 +754,11 @@ function team() { return (number() || {}).team; }
 /* The one thing left to do, or nothing. It takes the block on top. */
 function nextStep() {
   var name = bot().name, n = number();
-  if (!can() || !wa || here.role !== "owner") return null;
+  if (!can() || wa === undefined || here.role !== "owner") return null;
   function next(title, why, go, art, glyph) { return { field: glyph ? "ink" : "green", title: title, sub: why, press: button(go, function () { toNumber(name); }, true, glyph), art: art }; }
   var hi = [bubble(t("artHi", { bot: name }), true, 0), bubble(t("artBack"), false, 1)], off = [bubble(t("artHi", { bot: name }), true, 0), bubble(dots(), false, 1)];
   if (!inCloud()) return next(t("cloudTitle", { bot: name }), t("cloudWhy"), t("cloudGo"), hi);
-  if (!n) return null;
+  if (!n) return { title: t("cantReach") + ".", press: button(t("tryAgain"), refresh, true), art: off };
   if (n.otherBot) return next(t("swapTitle", { bot: name, other: n.otherBot }), t("swapWhy", { other: n.otherBot }), t("swapGo", { bot: name }), off);
   if (!n.phone) return next(t("sayHi", { bot: name }), t("phoneWhy", { bot: name }), t("phoneGo"), hi, true);
   if (!n.on) return next(t("offTitle", { bot: name }), t("offWhy", { bot: name }), t("sameGo", { bot: name }), off);
@@ -773,7 +773,7 @@ var VIEWS = ["activity", "customers", "settings"];
 function header() {
   return el("header", { class: "top" },
     el("div", { class: "who" }, face(bot().name, "bot"), el("div", {}, el("b", { dir: "auto" }, bot().name),
-      (learning || wa) && el("small", { class: live() ? "on" : null }, el("i", {}), learning ? t("learning") : t(live() ? "isOn" : "isOff")))),
+      (learning || number()) && el("small", { class: live() ? "on" : null }, el("i", {}), learning ? t("learning") : t(live() ? "isOn" : "isOff")))),
     el("div", { class: "pills modes", role: "tablist" }, VIEWS.map(function (id) {
       return el("button", { role: "tab", type: "button", "aria-selected": String(view === id), onclick: function () { view = id; draw(); } }, id === "customers" ? crm().who : t(id));
     })));
@@ -850,7 +850,7 @@ function activity(next) {
     return el("section", {}, el("h2", {}, t("team"), mine && talked.length > 0 && el("button", { class: "btn", type: "button", onclick: managePeople }, t("addPeople"))),
       list([mine && number().phone && still(t("you"), t("joined"))].filter(Boolean).concat(talked.map(person)), t("nobody")));
   }
-  var top = hero(next || (quiet ? { title: t("quietTitle", { bot: name }), sub: t("quietWhy"), art: [bubble(t("artHi", { bot: name }), true, 0), bubble(t("artBack"), false, 1)] } : report()));
+  var top = hero(next || (quiet ? { title: t(live() ? "quietTitle" : "sayHi", { bot: name }), sub: t("quietWhy"), art: [bubble(t("artHi", { bot: name }), true, 0), bubble(t("artBack"), false, 1)] } : report()));
   if (quiet) return [top, el("div", { class: "cols under" + (shown ? "" : " one") }, shown && teamList(),
     el("section", {}, el("h2", {}, t("tryTitle", { bot: name })), el("div", { class: "wall tries" }, t("tries").map(function (one) { return el("div", { class: "say me", dir: "auto" }, one); }))))];
   return [top, el("div", { class: "cols under" + (shown ? "" : " one") }, shown && teamList(), el("div", { class: "stack" },
