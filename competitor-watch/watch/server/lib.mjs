@@ -248,6 +248,7 @@ export async function check(l, { only = null, pictures = true } = {}) {
   for (const c of l.competitors) {
     if (only ? c.id !== only : c.paused || c.removed) continue;
     out.competitors++;
+    const html = {};
     for (const page of DAILY) {
       const url = c.pages && c.pages[page];
       if (!url) continue;
@@ -256,6 +257,7 @@ export async function check(l, { only = null, pictures = true } = {}) {
       const key = `${c.id}/${page}`;
       l.checks = l.checks.filter((k) => !(k.day === day && k.competitor === c.id && k.page === page));
       if (!got.ok) { l.checks.push({ day, at, competitor: c.id, page, url, result: "blocked", reason: got.reason }); out.blocked.push(`${line(c.name)} ${PAGES[page]}: ${got.reason}`); continue; }
+      html[page] = { url, html: got.html };
       const text = htmlToText(got.html), comparable = comparisonText(text), h = hash(comparable), before = l.last[key];
       // The copy kept earlier today is the one replaced; the one to compare with is the one before it.
       const prev = before && before.day === day ? before.prev || null : before || null;
@@ -303,6 +305,7 @@ export async function check(l, { only = null, pictures = true } = {}) {
       l.checks.push({ day, at, competitor: c.id, page, url, result: "changed", change: id, capture: rel(file) });
       out.changed.push(id);
     }
+    if (!c.past && (html.home || html.offers)) { await readPast(l, c, html.home, html.offers); c.past = day; }
   }
   // Old readings go after four months; changes and their copies stay.
   const cut = addDays(today(), -KEEP_DAYS);
@@ -313,16 +316,58 @@ export async function check(l, { only = null, pictures = true } = {}) {
 // ---- The first read ----
 // The pages of a company, from the links on its own home page. A guess is kept only when the page opens.
 const FIND = { prices: /\/(pricing|plans|prices|plans-(and-)?pricing)(\/|$|\?|\.)/i, careers: /\/(careers?|jobs|join-us|work-with-us)(\/|$|\?|\.)/i, offers: /\/(changelog|whats-new|what-is-new|releases|updates|newsroom|news|press|blog)(\/|$|\?|\.)/i };
+// The page that says what is new in the product says more than a blog or a press page, so it wins when both are linked.
+const UPDATES = /\/(changelog|whats-new|what-is-new|release-notes|releases|updates)(\/|$|\?|\.)/i;
 const site = (h) => h.replace(/^www\./, "").split(".").slice(-2).join(".");
 export function linksIn(html, base) {
   const out = {}, home = new URL(base);
   for (const m of String(html).matchAll(/<a\b[^>]*\bhref=["']([^"'#]+)/gi)) {
     let u; try { u = new URL(m[1].replace(/&amp;/g, "&"), base); } catch { continue; }
     if (!/^https?:$/.test(u.protocol) || site(u.hostname) !== site(home.hostname)) continue;
-    u.search = ""; for (const [k, re] of Object.entries(FIND)) if (re.test(u.pathname) && (!out[k] || u.href.length < out[k].length)) out[k] = u.href;
+    const best = (a, b) => (UPDATES.test(a.pathname) !== UPDATES.test(b)) ? UPDATES.test(a.pathname) : a.href.length < b.length;
+    u.search = ""; for (const [k, re] of Object.entries(FIND)) if (re.test(u.pathname) && (!out[k] || best(u, out[k]))) out[k] = u.href;
   }
   return out;
 }
+
+// ---- What they did just before the watch began ----
+// A watch that starts today has nothing to compare with yet. Most companies date their own news, so the newest of it is
+// read once, from the feed their news page links to, or from the dates written on the page. Their own headline, day and
+// link: nothing here is guessed, and no AI reads it.
+const PAST_DAYS = 60, PAST_MAX = 5;
+const bare = (s) => line(htmlToText(String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16))).replace(/^v?\d+(\.\d+)+:\s+/i, ""), 300);
+const dayOf = (s) => { const t = Date.parse(String(s || "").trim()); return isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); };
+export function feedItems(xml) {
+  return [...String(xml).matchAll(/<(item|entry)\b[\s\S]*?<\/\1>/gi)].map(([x]) => {
+    const t = x.replace(/<(description|content:encoded|content|summary)\b[\s\S]*?<\/\1>/gi, ""), of = (k) => (new RegExp(`<${k}\\b[^>]*>([\\s\\S]*?)</${k}>`, "i").exec(t) || [])[1];
+    return { title: bare(of("title")), url: bare(of("link")) || ((/<link\b[^>]*\bhref=["']([^"']+)/i.exec(t) || [])[1] || "").replace(/&amp;/g, "&"), date: dayOf(bare(of("pubDate") || of("published") || of("dc:date") || of("updated"))) };
+  });
+}
+const DATED = /^((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{4}|\d{4}-\d\d-\d\d)$/i;
+export function datedLines(text, url) {
+  const L = text.split("\n");
+  return L.flatMap((x, n) => DATED.test(x) && L[n + 1] && !DATED.test(L[n + 1]) && /\S\s+\S/.test(L[n + 1]) && L[n + 1].length <= 120 ? [{ title: bare(L[n + 1]), url, date: dayOf(isDay(x) ? x : x + " UTC") }] : []);
+}
+async function readPast(l, c, home, news) {
+  const own = (u, base) => { try { const x = new URL(u, base); return /^https?:$/.test(x.protocol) && site(x.hostname) === site(new URL(base).hostname) ? x.href : null; } catch { return null; } };
+  const linked = [home, news].map((p) => p && linksIn(p.html, p.url).offers).find((u) => u && UPDATES.test(u)), pages = [];
+  if (news && UPDATES.test(new URL(news.url).pathname)) pages.push(news);
+  else { if (linked) { const got = await fetchPage(linked); if (got.ok) pages.push({ url: linked, html: got.html }); } if (news) pages.push(news); }
+  const start = c.addedAt ? today(new Date(c.addedAt)) : today(), from = addDays(start, -PAST_DAYS);
+  for (const p of pages) {
+    const tag = [...p.html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).find((x) => /application\/(rss|atom)\+xml/i.test(x)), href = tag && (/\bhref=["']([^"']+)/i.exec(tag) || [])[1];
+    const feed = href && own(href.replace(/&amp;/g, "&"), p.url), got = feed ? await fetchPage(feed) : null;
+    let items = got && got.ok ? feedItems(got.html) : []; if (!items.length) items = datedLines(htmlToText(p.html), p.url);
+    const seen = new Set();
+    items = items.map((x) => ({ ...x, title: whole(x.title, 120), url: /^https?:\/\//i.test(x.url) ? x.url : own(x.url, p.url) })).filter((x) => x.title && x.url && x.date && x.date >= from && x.date <= start && !seen.has(x.title) && seen.add(x.title)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, PAST_MAX);
+    if (!items.length) continue;
+    // Items read from a page itself share its address, so the headline is part of their name.
+    for (const x of items) { const id = hash(x.url === p.url ? x.url + x.title : x.url); if (!l.news.some((y) => y.id === id)) l.news.push({ id, competitor: c.id, title: x.title, url: x.url, date: x.date, kind: "news", found: today(), before: true }); }
+    sortNews(l); return;
+  }
+}
+const sortNews = (l) => l.news.sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? 1 : -1));
+
 async function findPages(home, have = {}) {
   const got = await fetchPage(home), out = got.ok ? linksIn(got.html, home) : {};
   if (!out.prices && !have.prices) { const u = new URL("/pricing", home).href, p = await fetchPage(u); if (p.ok && AMOUNT.test(htmlToText(p.html))) out.prices = u; }
@@ -611,11 +656,11 @@ export function read(l, given) {
     const url = urlOf(n.url, title); if (!url) no(400, `${title}: give its link.`);
     if (!isDay(n.date) || n.date > today()) no(400, `${title}: give the day it was published, YYYY-MM-DD, not later than today.`);
     const id = hash(url), was = l.news.find((x) => x.id === id);
-    const item = { id, competitor: c.id, title, url, date: n.date, kind: n.kind === "post" ? "post" : "news", found: today() };
+    const item = { id, competitor: c.id, title, url, date: n.date, kind: n.kind === "post" ? "post" : "news", found: today(), ...(c.addedAt && n.date <= today(new Date(c.addedAt)) && { before: true }) };
     if (was) Object.assign(was, { title, date: n.date, kind: item.kind }); // hidden by hand stays hidden
     else { l.news.push(item); out.news++; }
   }
-  l.news.sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? 1 : -1));
+  sortNews(l);
   return out;
 }
 
@@ -879,6 +924,7 @@ function say(l, args) {
     const fresh = unread(l); if (fresh.length) console.log(`Never read: ${fresh.map((c) => nm(c.name)).join(", ")}. The owner is waiting to see them. Run node watch/watch.mjs first now (persona, "The first read").`);
     for (const f of l.files.filter((x) => !x.removed && !x.read)) console.log(f.copy ? `The owner added a file you have not read: "${f.name}". Its words are in ${f.copy} (persona, "The owner's files").` : `The owner added a file the helper could not read: "${f.name}". Open ${f.path} yourself, write its words as they stand to a text file, and run node watch/watch.mjs words "${f.name}" @<that file>.`);
     const shown = l.facts.filter((r) => !r.removed), thin = l.competitors.filter((c) => !c.removed && !c.paused && !shown.some((r) => r.theirs[c.id])); if (thin.length && !fresh.length) console.log(`Nothing under What you get yet for: ${thin.map((c) => nm(c.name)).join(", ")}. Look in the saved pages (persona, "What you get").`);
+    const still = l.competitors.filter((c) => !c.removed && !c.paused && c.past && c.past >= addDays(today(), -2) && !l.news.some((x) => x.competitor === c.id)); if (still.length) console.log(`No dated news from before the watch for: ${still.map((c) => nm(c.name)).join(", ")}. The Changes page shows it until something changes. One search each (persona, "Before the watch").`);
     const empty = shown.filter((r) => r.addedBy && !Object.keys(r.theirs).length); if (empty.length) console.log(`The owner wants to compare: ${empty.map((r) => r.item).join(", ")}. Look for it in the saved pages, their own website and files too.`);
     const rows = l.prices.filter((r) => !r.removed && !Object.keys(r.theirs).length); if (rows.length && !fresh.length) console.log(`Nobody's price is filled in yet for: ${rows.map((r) => r.item).join(", ")}. Look in the saved pricing pages.`);
     for (const c of l.competitors.filter((x) => !x.removed)) console.log(`- ${nm(c.name)} (${c.id})${c.paused ? ", paused" : ""}: ${Object.keys(c.pages).join(", ")}. Last checked ${c.tally.lastDay || "never"}${c.tally.blocked.length ? `, could not open ${c.tally.blocked.join(", ")}` : ""}.`);
@@ -927,7 +973,9 @@ function saveReading(l) {
   const was = new Map(cur.changes.map((x) => [x.id, x]));
   for (const x of l.changes) { const o = was.get(x.id); if (o) for (const k of THEIRS) if (o[k] !== undefined) x[k] = o[k]; else delete x[k]; }
   Object.assign(cur, { checks: l.checks, last: l.last, changes: l.changes });
-  for (const c of cur.competitors) { const m = l.competitors.find((x) => x.id === c.id); if (m) c.pages = { ...m.pages, ...c.pages }; }
+  for (const c of cur.competitors) { const m = l.competitors.find((x) => x.id === c.id); if (m) { c.pages = { ...m.pages, ...c.pages }; if (m.past) c.past = m.past; } }
+  for (const n of l.news) if (!cur.news.some((x) => x.id === n.id) && cur.competitors.some((c) => c.id === n.competitor)) cur.news.push(n);
+  sortNews(cur);
   for (const [id, r] of Object.entries(l.reviews)) { const o = (cur.reviews[id] = cur.reviews[id] || { items: [] }); if (r.blocked) o.blocked = r.blocked; else delete o.blocked; }
   commit(cur); return build().l;
 }

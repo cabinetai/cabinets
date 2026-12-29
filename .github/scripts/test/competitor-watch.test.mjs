@@ -100,6 +100,18 @@ test("a page that shows two versions at random is not a change, and a real chang
   const x = d.now().changes; assert.equal(x.length, 1); assert.deepEqual([x[0].removed, x[0].added], [["Business $85"], ["Business $69"]]);
 });
 
+test("a new watch starts with what the company announced lately, from its own feed or its own page", async () => {
+  const ago = (n) => new Date(Date.now() - n * 864e5), iso = (d) => d.toISOString().slice(0, 10), words = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const item = (t, n, u) => `<item><description><![CDATA[<title>not this</title>]]></description><title><![CDATA[${t}]]></title><link>${u}</link><pubDate>${ago(n).toUTCString()}</pubDate></item>`;
+  const pages = { "/": 'Northfield <a href="/blog">Blog</a> <a href="/changelog">New</a>', "/blog": "How to answer faster" }, url = await site(pages), d = await desk();
+  pages["/changelog"] = `<link rel="alternate" type="application/rss+xml" href="/feed.xml">Changelog`;
+  pages["/feed.xml"] = item("v2.1.0: Chat &amp; calls in one place", 3, url + "/chat") + item("Too old to matter", 200, url + "/old") + item("Not out yet", -5, url + "/soon") + item("A bad link", 4, "javascript:alert(1)");
+  const plain = { "/": 'Ostermill <a href="/changelog">New</a>', "/changelog": `Changelog\n${words(ago(6))}\nShared inbox for teams\nMore words` }, url2 = await site(plain);
+  saved(await d.run("own", "Harbor Desk")); saved(await d.run("track", "Northfield", url, "--offers", url + "/blog")); saved(await d.run("track", "Ostermill", url2, "--offers", url2 + "/changelog")); saved(await d.run("check"));
+  assert.deepEqual(d.now().news.map((n) => [n.competitor, n.title, n.url, n.date, n.before]), [["northfield", "Chat & calls in one place", url + "/chat", iso(ago(3)), true], ["ostermill", "Shared inbox for teams", url2 + "/changelog", iso(ago(6)), true]]);
+  pages["/feed.xml"] = item("Something newer", 1, url + "/newer") + pages["/feed.xml"]; saved(await d.run("check")); assert.equal(d.now().news.length, 2); // read once: from then on, changes are found by comparing
+});
+
 test("a rating typed in stays until it is cleared", async () => {
   const d = await watching(), s = await server(d), add = (competitor, value) => s.go("heard", { competitor, rating: true, value });
   try {

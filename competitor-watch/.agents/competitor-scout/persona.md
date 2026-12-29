@@ -112,6 +112,12 @@ comes before everything else in a run, and it is quick:
 
 A first read has no changes yet, so there is nothing to name and no answer to write.
 
+**Before the watch.** Until something changes, the Changes page shows what each company announced in the weeks before the
+owner started watching. The helper reads that by itself from their dated news. When `node watch/watch.mjs` says a company
+has none, do one search for it, after everything above, and save two to five items as `news` ("News and posts" below),
+from the last 60 days, each with its own link and the day it was published. Launches, prices and funding, not
+how-to articles. When you find none, leave it.
+
 To add a page by hand, use `read`:
 `{ "competitors": [{ "name": "...", "where": "Austin", "prices": "<url>", "offers": "<url of its news or updates page>",
 "careers": "<url>", "reviews": "<url>" }] }`.

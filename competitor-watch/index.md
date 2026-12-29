@@ -12,7 +12,7 @@ Open [Competitor Watch](watch/) to see your market as a city at night. Each towe
 **Start here:** press Use my company, answer a few questions, then press Watch on the companies you want. Their prices, and what each plan includes, come in within minutes. Add your price list or a deck under Your company if you have one, and your own side fills in from it. Until then the page shows a made-up software company.
 
 - **This week**: the one change that matters most, and the answer to it, ready to copy.
-- **Changes**: what every competitor changed, with the old words beside the new and a link to the page.
+- **Changes**: what every competitor changed, with the old words beside the new and a link to the page. Before anything has changed, it shows what they announced in the weeks before you started.
 - **Competitors**: who you watch, what they charge, and how much of a threat they are.
 - **Numbers**: their prices beside yours, and what a buyer gets: free plans, yearly savings, support and more.
 - **Market**: everyone placed by price and rating, once enough of them show a rating.
