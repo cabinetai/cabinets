@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=Inter:wght@400;500;600&family=Lora:wght@500&display=swap">
+<style>
+:root {
+  --desk: #f1e8dc; --bg: #faf6f1; --card: #ffffff; --ink: #3b2f2f; --muted: #705f57; --soft: #f3ede4;
+  --second: #f5e6d3; --primary: #8b5e3c; --on-primary: #ffffff; --line: #e8ddd0; --late: #a8371f;
+  --wall: #efe7de; --mine: #d9fdd3; --theirs: #ffffff; --bubble-ink: #111b21; --bubble-dim: #54656f;
+  --shadow: 0 1px 2px rgba(59, 47, 47, .06), 0 8px 24px -14px rgba(59, 47, 47, .25);
+  --sans: "Inter", "Heebo", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --head: "Lora", "Heebo", Georgia, serif;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --desk: #171311; --bg: #1f1a17; --card: #2a2320; --ink: #f1e8df; --muted: #b9a99d; --soft: #2f2723;
+  --second: #3d3029; --primary: #d3a27c; --on-primary: #241a14; --line: #40352f; --late: #f0987f;
+  --wall: #0b141a; --mine: #005c4b; --theirs: #202c33; --bubble-ink: #e9edef; --bubble-dim: #9fb0b9;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -14px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { font-family: var(--head); font-weight: 500; letter-spacing: -.01em; margin: 0; line-height: 1.2; text-wrap: balance; }
+p { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; text-align: start; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dim { color: var(--muted); }
+.late { color: var(--late); font-weight: 500; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 10px; background: var(--soft); font-weight: 500; white-space: nowrap; transition: background .15s, transform .1s; }
+.btn:hover { background: var(--second); }
+.btn:active { transform: scale(.98); }
+.btn.main { background: var(--primary); color: var(--on-primary); }
+.btn.main:hover { filter: brightness(1.06); }
+.btn.bare { background: none; color: var(--muted); }
+.btn.bare:hover { color: var(--ink); background: var(--soft); }
+.field { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
+textarea.field { resize: vertical; line-height: 1.5; }
+.field::placeholder { color: var(--muted); opacity: .85; }
+.face { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--primary); color: var(--on-primary); font: 500 18px/1 var(--head); }
+
+/* Setting up */
+.setup { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 44%); }
+.ask { display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 48px clamp(24px, 6vw, 88px); max-width: 720px; width: 100%; margin-inline-start: auto; }
+.ask h1 { font-size: clamp(28px, 3.4vw, 38px); }
+.ask .lead { margin-top: 10px; font-size: 15px; color: var(--muted); max-width: 48ch; }
+.show { background: var(--desk); display: grid; place-items: center; padding: 40px 28px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.tile { display: grid; gap: 14px; padding: 16px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); font-weight: 500; transition: transform .15s, background .15s; }
+.tile .i { width: 22px; height: 22px; color: var(--primary); stroke-width: 1.75; }
+.tile:hover { transform: translateY(-2px); }
+.tile[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.tile[aria-pressed="true"] .i { color: inherit; }
+.label { display: block; font-weight: 500; margin-bottom: 8px; }
+.tones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tone { padding: 12px 14px; border-radius: 12px; background: var(--soft); }
+.tone b { display: block; font-weight: 500; }
+.tone span { font-size: 13px; color: var(--muted); }
+.tone[aria-pressed="true"] { background: var(--second); box-shadow: inset 0 0 0 2px var(--primary); }
+.go { display: flex; align-items: center; gap: 8px; }
+.go .btn.main { min-height: 44px; padding-inline: 22px; }
+
+/* The phone */
+.phone { width: min(340px, 100%); border-radius: 34px; padding: 9px; background: #2b2321; box-shadow: 0 30px 60px -30px rgba(59, 47, 47, .55); }
+.screen { border-radius: 26px; overflow: hidden; background: var(--wall); display: flex; flex-direction: column; min-height: 470px; }
+.top { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--card); }
+.top .face { width: 36px; height: 36px; font-size: 16px; }
+.top b { display: block; font-weight: 600; line-height: 1.25; }
+.top small { color: var(--muted); font-size: 12px; }
+.talk { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 16px 12px; }
+.say { max-width: 84%; padding: 7px 10px 6px; border-radius: 10px; font-size: 14px; line-height: 1.4; color: var(--bubble-ink); background: var(--theirs); box-shadow: 0 1px 1px rgba(0, 0, 0, .1); align-self: flex-start; white-space: pre-line; border-start-start-radius: 2px; }
+.say.me { align-self: flex-end; background: var(--mine); border-start-start-radius: 10px; border-start-end-radius: 2px; }
+.say time { float: inline-end; margin: 6px 0 0 8px; font-size: 11px; color: var(--bubble-dim); }
+.say + .say.me { margin-top: 10px; }
+.sheet { width: min(380px, 100%); display: grid; gap: 18px; }
+.sheet h2 { font-size: 20px; }
+.lane h3 { font: 500 13px/1.4 var(--sans); letter-spacing: 0; color: var(--muted); margin-bottom: 6px; }
+.lane.empty h3 { margin: 0; opacity: .8; }
+.pop { animation: pop .22s ease-out both; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+
+/* The page */
+.page { max-width: 1320px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 36px) 48px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.who { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 240px; }
+.who h1 { font-size: 28px; overflow-wrap: anywhere; }
+.who p { font-size: 13px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--soft); }
+.tabs button { min-height: 36px; padding: 6px 16px; border-radius: 9px; font-weight: 500; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.next { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 20px; padding: 16px 20px; border-radius: 14px; background: var(--second); }
+.next div { flex: 1 1 280px; }
+.next b { font: 500 17px/1.3 var(--head); display: block; }
+.next p { font-size: 13px; }
+.tools { display: flex; gap: 10px; margin: 20px 0 14px; }
+.find { position: relative; flex: 1; max-width: 340px; }
+.find .i { position: absolute; inset-inline-start: 12px; top: 12px; color: var(--muted); pointer-events: none; }
+.find .field { min-height: 40px; padding-block: 8px; padding-inline-start: 36px; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(212px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-inline: -4px; padding-inline: 4px; }
+.col { border-radius: 14px; padding: 12px 10px; background: var(--soft); min-height: 300px; }
+.col.over { box-shadow: inset 0 0 0 2px var(--primary); }
+.col h2 { font: 500 14px/1.4 var(--sans); letter-spacing: 0; display: flex; justify-content: space-between; padding: 0 6px 10px; }
+.col h2 span { color: var(--muted); font-weight: 400; }
+.cards { display: grid; gap: 8px; }
+.card { display: block; width: 100%; padding: 12px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); transition: transform .15s; overflow-wrap: anywhere; }
+button.card:hover { transform: translateY(-1px); }
+.card b { display: block; font-weight: 600; }
+.card p { color: var(--muted); font-size: 13px; }
+.card .when { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 13px; }
+.card .when .i { width: 14px; height: 14px; margin-top: 3px; }
+.card.new { animation: glow 2.4s ease-out; }
+@keyframes glow { from { box-shadow: 0 0 0 3px var(--primary); } }
+.stages { display: none; gap: 6px; overflow-x: auto; margin: 0 -16px 12px; padding: 2px 16px; scrollbar-width: none; }
+.chip { min-height: 40px; padding: 8px 14px; border-radius: 999px; background: var(--soft); white-space: nowrap; font-weight: 500; }
+.chip span { color: var(--muted); font-weight: 400; margin-inline-start: 4px; }
+.chip[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.chip[aria-pressed="true"] span { color: inherit; }
+.none { padding: 40px 16px 48px; text-align: center; display: grid; gap: 14px; justify-items: center; }
+.none h2 { font-size: 22px; }
+.none p { color: var(--muted); max-width: 44ch; }
+.quote { padding: 9px 14px; border-radius: 12px; background: var(--mine); color: var(--bubble-ink); }
+
+/* One customer */
+.back { position: fixed; inset: 0; background: rgba(40, 28, 22, .35); animation: fade .15s; }
+@keyframes fade { from { opacity: 0; } }
+.panel { position: fixed; inset-block: 0; inset-inline-end: 0; width: min(440px, 100%); background: var(--bg); overflow-y: auto; padding: 20px 24px 32px; box-shadow: 0 0 60px rgba(40, 28, 22, .3); display: grid; align-content: start; gap: 20px; animation: slide .2s ease-out; }
+@keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+[dir="rtl"] .panel { animation-name: slide-rtl; }
+@keyframes slide-rtl { from { opacity: 0; transform: translateX(-24px); } }
+.panel header { display: flex; align-items: center; justify-content: space-between; }
+.panel .name { font: 500 26px/1.25 var(--head); border: 0; background: none; padding: 0; min-height: 0; border-radius: 4px; }
+.square { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--muted); }
+.square:hover { background: var(--soft); color: var(--ink); }
+.pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick .chip { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.panel .label, .facts .label { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.note { padding-block: 8px; }
+.note + .note { border-top: 1px solid var(--line); }
+.note small { color: var(--muted); display: block; }
+.add { display: flex; gap: 8px; }
+
+/* The bot */
+.bot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 40px; margin-top: 28px; }
+.bot section + section { margin-top: 36px; }
+.bot h2 { font-size: 20px; margin-bottom: 14px; }
+.facts { display: grid; gap: 14px; }
+.row { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.row div { flex: 1; min-width: 0; }
+.row b { font-weight: 500; display: block; }
+.row p { font-size: 13px; color: var(--muted); }
+.ok { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.stick { position: sticky; top: 24px; display: grid; gap: 14px; }
+.toast { position: fixed; inset-inline: 16px; bottom: 20px; margin: 0 auto; width: fit-content; max-width: calc(100% - 32px); padding: 11px 18px; border-radius: 12px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); animation: pop .2s; z-index: 9; }
+
+@media (max-width: 860px) {
+  .setup { grid-template-columns: 1fr; align-content: start; }
+  .ask { padding: 32px 20px 24px; margin: 0; max-width: none; gap: 22px; justify-content: start; }
+  .show { padding: 28px 20px 36px; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .tones { grid-template-columns: 1fr; }
+  .screen { min-height: 320px; }
+  .page { padding: 16px 16px 40px; }
+  .who { flex-basis: 170px; }
+  .who h1 { font-size: 24px; }
+  .two.wide { grid-template-columns: 1fr; }
+  .tabs { width: 100%; order: 4; }
+  .tabs button { flex: 1; text-align: center; min-height: 40px; }
+  .stages { display: flex; }
+  .board { display: block; overflow: visible; padding: 0; margin: 0; }
+  .col { display: none; background: none; padding: 0; min-height: 0; }
+  .col.on { display: block; }
+  .col h2 { display: none; }
+  .find { max-width: none; }
+  .bot { grid-template-columns: 1fr; gap: 32px; }
+  .field { font-size: 16px; }
+  .next .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-car" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></symbol>
+<symbol id="i-hammer" viewBox="0 0 24 24"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></symbol>
+<symbol id="i-stethoscope" viewBox="0 0 24 24"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></symbol>
+<symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol>
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-shopping-bag" viewBox="0 0 24 24"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></symbol>
+<symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></symbol>
+<symbol id="i-store" viewBox="0 0 24 24"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+</svg>
+<div id="root"></div>
+<script>
+(function () {
+"use strict";
+var IDS = ["new", "quote", "booked", "work", "done"];
+var TRADES = {
+  garage: { icon: "car",
+    en: { name: "Garage", who: "Customers", one: "customer", stages: ["New call", "Price sent", "Booked", "In the shop", "Done"], fields: ["Car", "Plate"], what: ["front brakes", "yearly service", "AC not cooling"] },
+    he: { name: "מוסך", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "קיבלו מחיר", "נקבע תור", "במוסך", "הסתיים"], fields: ["רכב", "מספר רישוי"], what: ["בלמים קדמיים", "טיפול שנתי", "המזגן לא מקרר"] } },
+  contractor: { icon: "hammer",
+    en: { name: "Contractor", who: "Customers", one: "customer", stages: ["New call", "Quote sent", "Approved", "On site", "Paid"], fields: ["Address", "Job"], what: ["bathroom redo", "leak in the roof", "new kitchen"] },
+    he: { name: "קבלן", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "נשלחה הצעה", "אושר", "בעבודה", "שולם"], fields: ["כתובת", "עבודה"], what: ["שיפוץ מקלחת", "נזילה מהגג", "מטבח חדש"] } },
+  clinic: { icon: "stethoscope",
+    en: { name: "Clinic", who: "Patients", one: "patient", stages: ["Asked", "Plan sent", "Booked", "In treatment", "Finished"], fields: ["Treatment", "Insurance"], what: ["first visit", "whitening", "checkup"] },
+    he: { name: "קליניקה", who: "מטופלים", one: "מטופל", stages: ["פנייה חדשה", "נשלחה תוכנית", "נקבע תור", "בטיפול", "הסתיים"], fields: ["טיפול", "ביטוח"], what: ["פגישה ראשונה", "הלבנה", "בדיקה תקופתית"] } },
+  salon: { icon: "scissors",
+    en: { name: "Salon", who: "Clients", one: "client", stages: ["Asked", "Picking a time", "Booked", "Was here", "Regular"], fields: ["Usual service", "Works with"], what: ["cut and color", "bridal hair", "gel nails"] },
+    he: { name: "מספרה", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "מחפשים שעה", "נקבע תור", "היו כאן", "קבועים"], fields: ["שירות קבוע", "אצל מי"], what: ["תספורת וצבע", "תסרוקת כלה", "לק ג׳ל"] } },
+  estate: { icon: "house",
+    en: { name: "Real estate", who: "Clients", one: "client", stages: ["New lead", "Looking", "Viewing set", "Offer made", "Closed"], fields: ["Budget", "Area"], what: ["3 rooms, near the park", "selling a loft", "first home"] },
+    he: { name: "נדל״ן", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "מחפשים", "נקבע ביקור", "הוגשה הצעה", "נסגר"], fields: ["תקציב", "אזור"], what: ["3 חדרים ליד הפארק", "מכירת לופט", "דירה ראשונה"] } },
+  shop: { icon: "shopping-bag",
+    en: { name: "Shop", who: "Customers", one: "customer", stages: ["Asked", "Price sent", "Ordered", "Ready", "Picked up"], fields: ["Item", "Size"], what: ["oak table", "gift basket", "size 42 boots"] },
+    he: { name: "חנות", who: "לקוחות", one: "לקוח", stages: ["התעניינו", "קיבלו מחיר", "הוזמן", "מוכן", "נאסף"], fields: ["פריט", "מידה"], what: ["שולחן אלון", "סל מתנה", "מגפיים מידה 42"] } },
+  agency: { icon: "briefcase",
+    en: { name: "Agency", who: "Clients", one: "client", stages: ["New lead", "Proposal sent", "Signed", "In work", "Delivered"], fields: ["Company", "Budget"], what: ["new website", "monthly ads", "logo"] },
+    he: { name: "סוכנות", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "נשלחה הצעה", "נחתם", "בעבודה", "נמסר"], fields: ["חברה", "תקציב"], what: ["אתר חדש", "קמפיין חודשי", "לוגו"] } },
+  other: { icon: "store",
+    en: { name: "Something else", who: "Customers", one: "customer", stages: ["New", "Price sent", "Agreed", "In work", "Done"], fields: ["Address", "Came from"], what: ["wants a price", "asked about Friday", "second order"] },
+    he: { name: "משהו אחר", who: "לקוחות", one: "לקוח", stages: ["חדש", "קיבלו מחיר", "סוכם", "בעבודה", "הסתיים"], fields: ["כתובת", "הגיעו דרך"], what: ["רוצים מחיר", "שאלו על יום שישי", "הזמנה שנייה"] } }
+};
+var WORDS = {
+  en: {
+    people: ["Maya Brooks", "Sam Ortiz", "Dana Levi"], botName: "Moti",
+    tradeTitle: "What kind of business is it?", tradeLead: "Your WhatsApp bot starts with the right steps for it. You can change them later.",
+    botTitle: "Give your bot a name.", botLead: "Your team will see this name in every answer.",
+    name: "Name", talk: "How it talks",
+    straight: "Straight", straightWhy: "The answer, nothing else", warm: "Warm", warmWhy: "Kind and calm", cheeky: "Cheeky", cheekyWhy: "Quick, with a small joke",
+    tellTitle: "Tell {bot} about the business.", tellLead: "Paste your website, your prices, or just write it. {bot} also reads what your company already keeps in Cabinet, and asks only for what is missing.",
+    tellHint: "www.yourbusiness.com\nWe fix brakes and do yearly services. Sunday to Thursday, 8 to 17.", tellFile: "Have a price list or a voice note? Drop it in the chat that opens next.",
+    next: "Next", back: "Back", start: "Start", skip: "Skip for now", example: "Example",
+    m1: "Add {p}, {w}. Call tomorrow at 9", m2: "Who is waiting for a price?", m3: "How many vacation days do we get?", a3: "18 a year. It is on the Vacation page.",
+    rStraight: "Saved. {p}, {w}. Call tomorrow at 9.", rWarm: "{p} is in, {w}. I put the call on tomorrow at 9.", rCheeky: "{p} is in. {w}. Call tomorrow at 9, before someone else does.",
+    a2: "Two people.\n{p2}, 3 days.\n{p3}, since yesterday.",
+    phoneSub: "Your business number",
+    askStart: "Set up our bot. Its name is {bot}, and we are this kind of business: {trade}.", askAbout: "About us:", askEnd: "Look through our other pages in Cabinet first. Then ask me only what is missing, one short question at a time.",
+    customers: "Customers", bot: "Bot", add: "Add {one}", find: "Find a name, a number, anything",
+    sub: "Your business's WhatsApp bot", did: "{by} updated {name}, {ago}",
+    s1: "Tell {bot} about the business", s1p: "A few short questions. Your list changes while you answer.", s1b: "Start",
+    s2: "Connect your WhatsApp Business number", s2p: "You scan a code with that phone, once. Customers never get an answer from {bot}.", s2b: "Connect WhatsApp",
+    s3: "Add who can text {bot}", s3p: "Start with your own phone. They can ask about anything your company keeps in Cabinet.", s3b: "Add people",
+    s4: "Let {bot} read the chats on that number?", s4p: "Then the list stays up to date by itself. You say yes once.", s4b: "Turn on", notNow: "Not now",
+    ownerOnly: "Only the owner can do this step.",
+    noneTitle: "No {who} yet", noneLead: "Text {bot}, or write it here:", noneSay: "Add {p}, {w}. Call tomorrow at 9", bring: "Bring a list", bringAsk: "Add the {who} from the list I attach. Show me how many you found first.",
+    noMatch: "Nobody matches that.", emptyStage: "Nobody here.",
+    phone: "Phone", about: "What they want", stage: "Where it stands", nextStep: "What comes next", when: "When", notes: "Notes", noteAdd: "Write a note", save: "Add", del: "Delete", delSure: "Delete {name}?", delYes: "Yes, delete", keep: "Keep", close: "Close", newName: "New {one}", you: "You",
+    today: "today", tomorrow: "tomorrow", yesterday: "yesterday", now: "just now", min: "{n} min ago", hour: "{n} h ago", days: "{n} days ago", late: "Late",
+    knows: "About the business", kSells: "What we sell, and to whom", kPrices: "Prices", kHours: "Hours", kArea: "Where we work", kTeam: "Who does what", kWatch: "What gets forgotten", kMore: "Anything else",
+    kEmpty: "Not yet", steps: "The steps", stepsWhy: "{list}", change: "Change in chat", stepsAsk: "I want to change the steps for our {who}: ",
+    wa: "WhatsApp", waNumber: "Your business number", waOff: "Not connected yet", waOn: "Connected", waTeam: "Who can text it", waTeamWhy: "They can ask about everything in this workspace", waRead: "Reading the chats", waReadOn: "On. Three times a day.", waReadOff: "Off", connect: "Connect", manage: "Manage", turnOn: "Turn on", readNow: "Read now", reading: "Reading",
+    tell: "Tell your team", tellText: "We have a bot now: {bot}. Text it on our business number, like you text anyone.\n\nTry:\n\"Add Maya Brooks, wants a price, call her tomorrow\"\n\"Who do we need to call today?\"\n\"How many vacation days do we get?\"", copy: "Copy", copied: "Copied",
+    failed: "That did not save. Try again.", outside: "Open this page inside Cabinet.", viewer: "You can look, but only editors can change things."
+  },
+  he: {
+    people: ["מאיה ברק", "יוסי לוי", "דנה כהן"], botName: "מוטי",
+    tradeTitle: "איזה עסק זה?", tradeLead: "הבוט שלכם בוואטסאפ מתחיל עם השלבים הנכונים לעסק. אפשר לשנות אחר כך.",
+    botTitle: "תנו לבוט שם.", botLead: "הצוות יראה את השם הזה בכל תשובה.",
+    name: "שם", talk: "איך הוא מדבר",
+    straight: "ישיר", straightWhy: "התשובה, ולא יותר", warm: "חם", warmWhy: "נעים ורגוע", cheeky: "שנון", cheekyWhy: "מהיר, עם בדיחה קטנה",
+    tellTitle: "ספרו ל{bot} על העסק.", tellLead: "הדביקו את האתר, את המחירים, או פשוט כתבו. {bot} קורא גם את מה שהחברה כבר שומרת ב־Cabinet, ושואל רק על מה שחסר.",
+    tellHint: "www.yourbusiness.co.il\nבלמים וטיפולים שנתיים. ראשון עד חמישי, 8 עד 17.", tellFile: "יש מחירון או הודעה קולית? גררו אותם לצ׳אט שייפתח עכשיו.",
+    next: "הבא", back: "חזרה", start: "להתחיל", skip: "לדלג בינתיים", example: "דוגמה",
+    m1: "תוסיף את {p}, {w}. להתקשר מחר ב־9", m2: "מי מחכה למחיר?", m3: "כמה ימי חופשה יש לנו?", a3: "18 בשנה. זה כתוב בעמוד חופשות.",
+    rStraight: "נשמר. {p}, {w}. להתקשר מחר ב־9.", rWarm: "{p} ברשימה, {w}. רשמתי שיחה למחר ב־9.", rCheeky: "{p} בפנים. {w}. להתקשר מחר ב־9, לפני שמישהו אחר יתקשר.",
+    a2: "שני אנשים.\n{p2}, 3 ימים.\n{p3}, מאתמול.",
+    phoneSub: "המספר של העסק",
+    askStart: "בוא נקים את הבוט שלנו. קוראים לו {bot}, וסוג העסק: {trade}.", askAbout: "עלינו:", askEnd: "קודם תעבור על העמודים האחרים שלנו ב־Cabinet. אחר כך תשאל אותי רק מה שחסר, שאלה קצרה אחת בכל פעם.",
+    customers: "לקוחות", bot: "הבוט", add: "הוספת {one}", find: "חיפוש שם, מספר, כל דבר",
+    sub: "הבוט של העסק בוואטסאפ", did: "עדכון של {by}: {name}, {ago}",
+    s1: "ספרו ל{bot} על העסק", s1p: "כמה שאלות קצרות. הרשימה משתנה תוך כדי.", s1b: "להתחיל",
+    s2: "חברו את המספר של וואטסאפ ביזנס", s2p: "סורקים קוד עם הטלפון הזה, פעם אחת. לקוחות אף פעם לא יקבלו תשובה מ{bot}.", s2b: "חיבור וואטסאפ",
+    s3: "הוסיפו מי יכול לכתוב ל{bot}", s3p: "התחילו מהטלפון שלכם. הם יכולים לשאול על כל מה שהחברה שומרת ב־Cabinet.", s3b: "הוספת אנשים",
+    s4: "לתת ל{bot} לקרוא את השיחות במספר הזה?", s4p: "ואז הרשימה מתעדכנת לבד. מאשרים פעם אחת.", s4b: "להפעיל", notNow: "לא עכשיו",
+    ownerOnly: "רק הבעלים יכולים לעשות את השלב הזה.",
+    noneTitle: "עדיין אין {who}", noneLead: "כתבו ל{bot}, או הוסיפו כאן:", noneSay: "תוסיף את {p}, {w}. להתקשר מחר ב־9", bring: "להביא רשימה", bringAsk: "תוסיף את ה{who} מהרשימה שאני מצרף. קודם תראה לי כמה מצאת.",
+    noMatch: "לא מצאנו.", emptyStage: "אין כאן אף אחד.",
+    phone: "טלפון", about: "מה צריך", stage: "איפה זה עומד", nextStep: "מה הלאה", when: "מתי", notes: "הערות", noteAdd: "לכתוב הערה", save: "הוספה", del: "מחיקה", delSure: "למחוק את {name}?", delYes: "כן, למחוק", keep: "להשאיר", close: "סגירה", newName: "{one} חדש", you: "אתם",
+    today: "היום", tomorrow: "מחר", yesterday: "אתמול", now: "עכשיו", min: "לפני {n} דק׳", hour: "לפני {n} שע׳", days: "לפני {n} ימים", late: "באיחור",
+    knows: "על העסק", kSells: "מה אנחנו מוכרים, ולמי", kPrices: "מחירים", kHours: "שעות", kArea: "איפה עובדים", kTeam: "מי עושה מה", kWatch: "מה נשכח", kMore: "עוד משהו",
+    kEmpty: "עדיין לא", steps: "השלבים", stepsWhy: "{list}", change: "לשנות בצ׳אט", stepsAsk: "אני רוצה לשנות את השלבים של ה{who} שלנו: ",
+    wa: "וואטסאפ", waNumber: "המספר של העסק", waOff: "עדיין לא מחובר", waOn: "מחובר", waTeam: "מי יכול לכתוב לו", waTeamWhy: "הם יכולים לשאול על כל מה שבסביבת העבודה", waRead: "קריאת השיחות", waReadOn: "פועל. שלוש פעמים ביום.", waReadOff: "כבוי", connect: "חיבור", manage: "ניהול", turnOn: "להפעיל", readNow: "לקרוא עכשיו", reading: "קורא",
+    tell: "ספרו לצוות", tellText: "יש לנו בוט: {bot}. כותבים לו למספר של העסק, כמו לכל אחד.\n\nנסו:\n\"תוסיף את מאיה ברק, רוצה מחיר, להתקשר אליה מחר\"\n\"למי צריך להתקשר היום?\"\n\"כמה ימי חופשה יש לנו?\"", copy: "העתקה", copied: "הועתק",
+    failed: "זה לא נשמר. נסו שוב.", outside: "פתחו את העמוד הזה בתוך Cabinet.", viewer: "אפשר לצפות, אבל רק עורכים יכולים לשנות."
+  }
+};
+
+var cab = window.cabinet;
+var root = document.getElementById("root");
+var all = {};            // everything in the store
+var here = {};           // where the page is, and who looks at it
+var wa = null;           // the WhatsApp connection, as Cabinet tells it
+var reading = false;     // the Read Chats routine is running now
+var view = "customers", query = "", tab = null, open = null, sure = false;
+var step = 0, draft = { trade: null, name: "", tone: "warm", text: "" };
+var fresh = {};          // customers that changed while the page was open
+var shown = null;        // what already made its entrance: a redraw does not play it again
+
+/* ── Small helpers ─────────────────────────────────────────────────────── */
+function lang() { return String(here.locale || "en").slice(0, 2) === "he" ? "he" : "en"; }
+function t(key, vars) {
+  return WORDS[lang()][key].replace(/\{(\w+)\}/g, function (_, name) { return vars && vars[name] != null ? vars[name] : ""; });
+}
+function upper(text) { return text.charAt(0).toUpperCase() + text.slice(1); }
+/* Every word goes in as text, never as HTML: a customer's name can come from a stranger's chat. */
+function el(tag, props) {
+  var node = document.createElement(tag);
+  for (var key in props || {}) {
+    var value = props[key];
+    if (value == null || value === false) continue;
+    if (key.slice(0, 2) === "on") node.addEventListener(key.slice(2), value);
+    else if (key === "class") node.className = value;
+    else if (key === "value") node.value = value;
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (var i = 2; i < arguments.length; i++) put(node, arguments[i]);
+  return node;
+}
+function put(node, child) {
+  if (child == null || child === false) return;
+  if (Array.isArray(child)) child.forEach(function (one) { put(node, one); });
+  else node.appendChild(child.nodeType ? child : document.createTextNode(String(child)));
+}
+function icon(name) {
+  var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), use = document.createElementNS(ns, "use");
+  svg.setAttribute("class", "i"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#i-" + name); svg.appendChild(use);
+  return svg;
+}
+function face(name) { return el("span", { class: "face", "aria-hidden": "true" }, (Array.from(name || "?")[0] || "?").toUpperCase()); }
+function toast(text) {
+  var old = document.querySelector(".toast"); if (old) old.remove();
+  var node = el("div", { class: "toast", role: "status" }, text);
+  document.body.appendChild(node); setTimeout(function () { node.remove(); }, 4500);
+}
+function fail(error) { toast((error && error.message) || t("failed")); }
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function stamp(date) {
+  var d = date || new Date();
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function dayGap(day) {
+  var a = new Date(day + "T12:00"), b = new Date(stamp().slice(0, 10) + "T12:00");
+  return Math.round((a - b) / 864e5);
+}
+function whenText(when) {
+  if (!/^\d{4}-\d\d-\d\d/.test(when || "")) return "";
+  var gap = dayGap(when.slice(0, 10)), hour = when.slice(11, 16), day;
+  if (gap === 0) day = t("today"); else if (gap === 1) day = t("tomorrow"); else if (gap === -1) day = t("yesterday");
+  else day = new Date(when.slice(0, 10) + "T12:00").toLocaleDateString(lang() === "he" ? "he" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return upper(day) + (hour ? ", " + hour : "");
+}
+function isLate(when) { return !!when && (when.length > 10 ? when < stamp() : when < stamp().slice(0, 10)); }
+function ago(at) {
+  var mins = Math.floor((Date.now() - new Date(at).getTime()) / 6e4);
+  if (!(mins >= 1)) return t("now");
+  if (mins < 60) return t("min", { n: mins });
+  if (mins < 1440) return t("hour", { n: Math.floor(mins / 60) });
+  return mins < 2880 ? t("yesterday") : t("days", { n: Math.floor(mins / 1440) });
+}
+
+/* ── The data ──────────────────────────────────────────────────────────── */
+function bot() { return all.bot || {}; }
+function crm() {
+  var saved = all.crm || {};
+  return { who: saved.who || t("customers"), one: saved.one || "", stages: Array.isArray(saved.stages) ? saved.stages : [], fields: Array.isArray(saved.fields) ? saved.fields : [] };
+}
+function setup() { return all.setup || {}; }
+function can() { return !!(cab && cab.canWrite && cab.canWrite()); }
+function people() {
+  var stages = crm().stages, first = stages[0] && stages[0].id;
+  return Object.keys(all).filter(function (key) { return key.slice(0, 2) === "c:" && all[key] && typeof all[key] === "object"; }).map(function (key) {
+    var one = all[key], known = stages.some(function (s) { return s.id === one.stage; });
+    return { key: key, data: one, stage: known ? one.stage : first };
+  }).sort(function (a, b) {
+    // What has a date comes first, soonest first; then the newest change.
+    var x = (a.data.next && a.data.next.when) || "9", y = (b.data.next && b.data.next.when) || "9";
+    return x === y ? String(b.data.updatedAt || "").localeCompare(String(a.data.updatedAt || "")) : x < y ? -1 : 1;
+  });
+}
+function matches(one) {
+  var words = query.trim().toLowerCase(); if (!words) return true;
+  var digits = words.replace(/\D/g, "");
+  return JSON.stringify(one.data).toLowerCase().indexOf(words) >= 0 || (digits.length > 3 && String(one.data.phone || "").replace(/\D/g, "").indexOf(digits) >= 0);
+}
+function me() { var who = cab.me && cab.me(); return who && who.name && who.name !== "You" ? who.name.split(" ")[0] : t("you"); }
+function save(key, value) {
+  all = Object.assign({}, all); all[key] = value;
+  return cab.store.set(key, value).then(function () { all = cab.store.all(); }, function (error) { all = cab.store.all(); draw(); fail(error); throw error; });
+}
+/* Changes only what was touched, on top of the newest copy: the bot may have changed the rest. */
+function change(key, patch, note) {
+  var now = Object.assign({}, cab.store.get(key) || all[key], patch, { updatedAt: stamp(), updatedBy: me() });
+  if (note) now.notes = (now.notes || []).concat({ at: stamp(), by: me(), text: note }).slice(-40);
+  return save(key, now).catch(function () {});
+}
+
+/* ── Setting up ────────────────────────────────────────────────────────── */
+function trade(id) { return (TRADES[id] || TRADES.other)[lang()]; }
+function names() { return WORDS[lang()].people; }
+function phone(name, tone, tradeId) {
+  var one = trade(tradeId), p = names(), vars = { p: p[0], w: one.what[0], p2: p[1], p3: p[2] };
+  var answer = t(tone === "straight" ? "rStraight" : tone === "cheeky" ? "rCheeky" : "rWarm", Object.assign({}, vars, { w: tone === "cheeky" ? upper(vars.w) : vars.w }));
+  function say(text, mine, at) { return el("div", { class: "say" + (mine ? " me" : ""), dir: "auto" }, text, el("time", {}, at)); }
+  return el("div", { class: "phone", role: "img", "aria-label": t("example") + ": " + answer },
+    el("div", { class: "screen" },
+      el("div", { class: "top" }, face(name), el("div", {}, el("b", { dir: "auto" }, name), el("small", {}, t("phoneSub")))),
+      el("div", { class: "talk" },
+        say(t("m1", vars), true, "10:12"), say(answer, false, "10:12"),
+        say(t("m2"), true, "10:14"), say(t("a2", vars), false, "10:14"),
+        say(t("m3"), true, "10:15"), say(t("a3"), false, "10:15"))));
+}
+function sample(tradeId) {
+  var one = trade(tradeId), p = names(), at = [0, 1, 2];
+  return el("div", { class: "sheet pop" }, el("h2", {}, one.who), one.stages.map(function (name, i) {
+    var k = at.indexOf(i);
+    return el("div", { class: "lane" + (k < 0 ? " empty" : "") }, el("h3", {}, name),
+      k >= 0 && el("div", { class: "card" }, el("b", {}, p[k]), el("p", {}, upper(one.what[k]))));
+  }), el("p", { class: "dim" }, t("example")));
+}
+function setupScreen() {
+  var name = draft.name.trim() || t("botName"), left, right;
+  if (step === 0) {
+    left = [el("div", {}, el("h1", {}, t("tradeTitle")), el("p", { class: "lead" }, t("tradeLead"))),
+      el("div", { class: "tiles" }, Object.keys(TRADES).map(function (id) {
+        return el("button", { class: "tile", type: "button", "aria-pressed": String(draft.trade === id), onclick: function () { draft.trade = id; draw(); } }, icon(TRADES[id].icon), trade(id).name);
+      })),
+      el("div", { class: "go" }, el("button", { class: "btn main", type: "button", disabled: !draft.trade, onclick: function () { go(1); } }, t("next")))];
+    right = sample(draft.trade || "garage");
+  } else if (step === 1) {
+    left = [el("div", {}, el("h1", {}, t("botTitle")), el("p", { class: "lead" }, t("botLead"))),
+      el("label", {}, el("span", { class: "label" }, t("name")), el("input", { class: "field", id: "botname", maxlength: 24, dir: "auto", autocomplete: "off", placeholder: t("botName"), value: draft.name,
+        oninput: function (e) { draft.name = e.target.value; preview(); }, onkeydown: function (e) { if (e.key === "Enter") go(2); } })),
+      el("div", {}, el("span", { class: "label" }, t("talk")), tones(draft.tone, function (tone) { draft.tone = tone; draw(); })),
+      el("div", { class: "go" }, el("button", { class: "btn main", type: "button", onclick: function () { go(2); } }, t("next")), el("button", { class: "btn bare", type: "button", onclick: function () { go(0); } }, t("back")))];
+    right = phone(name, draft.tone, draft.trade);
+  } else {
+    left = [el("div", {}, el("h1", {}, t("tellTitle", { bot: name })), el("p", { class: "lead" }, t("tellLead", { bot: name }))),
+      el("div", {}, el("textarea", { class: "field", id: "tell", rows: 6, maxlength: 3000, dir: "auto", "aria-label": t("tellTitle", { bot: name }), placeholder: t("tellHint"), value: draft.text, oninput: function (e) { draft.text = e.target.value; } }),
+        el("p", { class: "dim", style: "margin-top:8px;font-size:13px" }, t("tellFile"))),
+      el("div", { class: "go" }, el("button", { class: "btn main", type: "button", onclick: function () { begin(true); } }, t("start")),
+        el("button", { class: "btn bare", type: "button", onclick: function () { begin(false); } }, t("skip")), el("button", { class: "btn bare", type: "button", onclick: function () { go(1); } }, t("back")))];
+    right = phone(name, draft.tone, draft.trade);
+  }
+  return el("main", { class: "setup" }, el("div", { class: "ask" }, left), el("aside", { class: "show" }, right));
+}
+function preview() {
+  var box = document.querySelector(".show"); if (!box) return;
+  box.replaceChildren(phone(draft.name.trim() || t("botName"), draft.tone, draft.trade));
+}
+function tones(now, pick) {
+  return el("div", { class: "tones" }, ["straight", "warm", "cheeky"].map(function (id) {
+    return el("button", { class: "tone", type: "button", "aria-pressed": String(now === id), disabled: !can(), onclick: function () { pick(id); } }, el("b", {}, t(id)), el("span", {}, t(id + "Why")));
+  }));
+}
+function go(to) { step = to; draw(); scrollTo(0, 0); var box = document.getElementById(to === 1 ? "botname" : "tell"); if (box) box.focus(); }
+function askSetup(name, tradeId, text) {
+  var words = [t("askStart", { bot: name, trade: trade(tradeId).name })];
+  if (text) words.push(t("askAbout") + "\n" + text);
+  words.push(t("askEnd"));
+  return cab.ask(words.join("\n\n"));
+}
+function begin(ask) {
+  var name = draft.name.trim() || t("botName"), one = trade(draft.trade), text = draft.text.trim();
+  var asked = ask ? askSetup(name, draft.trade, text) : Promise.resolve();
+  var list = { who: one.who, one: one.one, stages: one.stages.map(function (label, i) { var s = { id: IDS[i], name: label }; if (i === 4) s.done = true; return s; }), fields: one.fields.map(function (label, i) { return { id: "f" + (i + 1), label: label }; }) };
+  save("bot", { name: name, tone: draft.tone, trade: draft.trade })
+    .then(function () { return save("crm", list); })
+    .then(function () { return save("about", Object.assign({}, all.about, text ? { more: text } : {})); })
+    .then(function () { return asked.then(function () { return ask; }, function (error) { fail(error); return false; }); })
+    .then(function (told) { return save("setup", { done: true, told: told }); })
+    .then(draw, function () {});
+}
+
+/* ── The page ──────────────────────────────────────────────────────────── */
+function linked() { return !!wa && (wa.state === "connected" || wa.state === "needs-you"); }
+function nextStep() {
+  var s = setup(), name = bot().name;
+  if (!can()) return null;
+  if (!s.told) return { title: t("s1", { bot: name }), why: t("s1p"), button: t("s1b"), press: function () { askSetup(name, bot().trade, "").then(function () { mark({ told: true }); }, fail); } };
+  if (!wa) return null;
+  if (!linked()) return owner({ title: t("s2"), why: t("s2p", { bot: name }), button: t("s2b"), press: function () { connect("team"); } });
+  if (!s.team) return owner({ title: t("s3", { bot: name }), why: t("s3p"), button: t("s3b"), press: function () { connect("team"); } });
+  if (wa.state !== "connected" && !s.noChats) return owner({ title: t("s4", { bot: name }), why: t("s4p"), button: t("s4b"), press: function () { connect("read-all"); }, no: function () { mark({ noChats: true }); } });
+  return null;
+}
+function owner(one) { if (here.role !== "owner") { one.why = t("ownerOnly"); one.press = null; } return one; }
+function mark(patch) { return save("setup", Object.assign({}, setup(), patch)).then(draw, function () {}); }
+function connect(what) {
+  cab.connectors.connect("whatsapp", { step: what }).then(function (how) {
+    if (how === "connected" && what === "team") mark({ team: true });
+    if (how === "connected" && what === "read-all") mark({ noChats: false });
+    refresh();
+  }, fail);
+}
+function header(step) {
+  var newest = people().filter(function (one) { return one.data.updatedAt && one.data.updatedBy; }).sort(function (a, b) { return a.data.updatedAt < b.data.updatedAt ? 1 : -1; })[0];
+  return el("header", { class: "head" },
+    el("div", { class: "who" }, face(bot().name), el("div", {}, el("h1", { dir: "auto" }, bot().name),
+      el("p", {}, newest ? t("did", { by: newest.data.updatedBy, name: newest.data.name, ago: ago(newest.data.updatedAt) }) : t("sub")))),
+    el("div", { class: "tabs", role: "tablist" }, ["customers", "bot"].map(function (id) {
+      return el("button", { role: "tab", type: "button", "aria-selected": String(view === id), onclick: function () { view = id; draw(); } }, id === "customers" ? crm().who : t("bot"));
+    })),
+    can() && el("button", { class: "btn" + (step ? "" : " main"), type: "button", onclick: addOne }, icon("plus"), t("add", { one: crm().one })));
+}
+function strip(one) {
+  return one && el("section", { class: "next" }, el("div", {}, el("b", {}, one.title), el("p", {}, one.why)),
+    one.press && el("button", { class: "btn main", type: "button", onclick: one.press }, one.button),
+    one.press && one.no && el("button", { class: "btn bare", type: "button", onclick: one.no }, t("notNow")));
+}
+function card(one) {
+  var next = one.data.next || {}, closed = crm().stages.some(function (s) { return s.id === one.stage && s.done; });
+  var late = isLate(next.when) && !closed, text = [next.what, whenText(next.when)].filter(Boolean).join(". ");
+  return el("button", { class: "card" + (fresh[one.key] ? " new" : ""), type: "button", draggable: can() ? "true" : null, dir: "auto",
+    ondragstart: function (e) { e.dataTransfer.setData("text/plain", one.key); e.dataTransfer.effectAllowed = "move"; }, onclick: function () { show(one.key); } },
+    el("b", {}, one.data.name || "?"), one.data.about && el("p", {}, one.data.about),
+    text && !closed && el("div", { class: "when" + (late ? " late" : "") }, icon("clock"), el("span", {}, late ? t("late") + ": " + text : text)));
+}
+function customers() {
+  var stages = crm().stages, list = people(), found = list.filter(matches);
+  if (!list.length) return el("section", { class: "none" }, el("h2", {}, t("noneTitle", { who: crm().who.toLowerCase() })), el("p", {}, t("noneLead", { bot: bot().name })),
+    el("div", { class: "quote", dir: "auto" }, t("noneSay", { p: names()[0], w: trade(bot().trade).what[0] })),
+    can() && el("button", { class: "btn", type: "button", onclick: function () { cab.ask(t("bringAsk", { who: crm().who }), { send: false }).catch(fail); } }, t("bring")));
+  if (!stages.some(function (s) { return s.id === tab; })) tab = (stages.filter(function (s) { return list.some(function (one) { return one.stage === s.id; }); })[0] || stages[0] || {}).id;
+  // On a phone a search looks everywhere: jump to the step that has the answer.
+  if (query && found.length && !found.some(function (one) { return one.stage === tab; })) tab = found[0].stage;
+  return el("section", {},
+    el("div", { class: "tools" }, el("label", { class: "find" }, icon("search"), el("input", { class: "field", id: "find", type: "search", value: query, placeholder: t("find"), "aria-label": t("find"), oninput: function (e) { query = e.target.value; draw(); } }))),
+    query && !found.length ? el("p", { class: "none dim" }, t("noMatch")) : [
+      el("div", { class: "stages" }, stages.map(function (s) {
+        var n = found.filter(function (one) { return one.stage === s.id; }).length;
+        return el("button", { class: "chip", type: "button", "aria-pressed": String(tab === s.id), onclick: function () { tab = s.id; draw(); } }, s.name, el("span", {}, n));
+      })),
+      el("div", { class: "board" }, stages.map(function (s) {
+        var mine = found.filter(function (one) { return one.stage === s.id; });
+        return el("div", { class: "col" + (tab === s.id ? " on" : ""),
+          ondragover: function (e) { if (can()) { e.preventDefault(); e.currentTarget.classList.add("over"); } }, ondragleave: function (e) { e.currentTarget.classList.remove("over"); },
+          ondrop: function (e) { e.preventDefault(); e.currentTarget.classList.remove("over"); var key = e.dataTransfer.getData("text/plain"); if (can() && all[key] && all[key].stage !== s.id) { change(key, { stage: s.id }, s.name); draw(); } } },
+          el("h2", {}, s.name, el("span", {}, mine.length)), el("div", { class: "cards" }, mine.length ? mine.map(card) : el("p", { class: "dim", style: "padding:4px 6px" }, t("emptyStage"))));
+      }))]);
+}
+
+/* ── One customer ──────────────────────────────────────────────────────── */
+var cameFrom = null;
+function show(key) { cameFrom = document.activeElement && document.activeElement.id; open = key; sure = false; draw(); var first = document.querySelector(".panel .square"); if (first) first.focus(); }
+function hide() { open = null; draw(); }
+function addOne() {
+  var key = "c:" + Math.random().toString(36).slice(2, 8), stage = crm().stages[0];
+  save(key, { name: t("newName", { one: crm().one }), stage: stage && stage.id, createdAt: stamp(), updatedAt: stamp(), updatedBy: me() }).then(function () {
+    view = "customers"; query = ""; show(key); var box = document.getElementById("p-name"); if (box) { box.focus(); box.select(); }
+  }, function () {});
+}
+function panel() {
+  var one = all[open]; if (!one) { open = null; return null; }
+  var key = open, off = !can(), next = one.next || {};
+  function line(id, label, value, put, more) {
+    return el("label", {}, el("span", { class: "label" }, label), el("input", Object.assign({ class: "field", id: "p-" + id, dir: "auto", value: value || "", disabled: off, onchange: function (e) { change(key, put(e.target.value.trim())).then(draw); } }, more)));
+  }
+  function setNext(patch) { var now = Object.assign({}, (all[key] || {}).next, patch); return { next: now.what || now.when ? now : null }; }
+  function addNote(e) { e.preventDefault(); var box = e.target.elements.note, text = box.value.trim(); if (!text) return; box.value = ""; change(key, {}, text).then(function () { draw(); }); }
+  return el("div", { class: "back", onclick: function (e) { if (e.target === e.currentTarget) hide(); } },
+    el("div", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": one.name || "" },
+      el("header", {}, el("button", { class: "square", type: "button", "aria-label": t("close"), onclick: hide }, icon("x")),
+        !off && (sure ? el("div", { class: "go" }, el("button", { class: "btn late", type: "button", onclick: function () { cab.store.remove(key).then(function () { all = cab.store.all(); hide(); }, fail); } }, t("delYes")), el("button", { class: "btn bare", type: "button", onclick: function () { sure = false; draw(); } }, t("keep")))
+          : el("button", { class: "square", type: "button", "aria-label": t("del"), onclick: function () { sure = true; draw(); } }, icon("trash-2")))),
+      el("input", { class: "field name", id: "p-name", "aria-label": t("name"), dir: "auto", value: one.name || "", disabled: off, onchange: function (e) { if (e.target.value.trim()) change(key, { name: e.target.value.trim() }).then(draw); } }),
+      el("div", {}, el("span", { class: "label" }, t("stage")), el("div", { class: "pick" }, crm().stages.map(function (s) {
+        return el("button", { class: "chip", type: "button", disabled: off, "aria-pressed": String(one.stage === s.id), onclick: function () { if (one.stage !== s.id) change(key, { stage: s.id }, s.name).then(function () { draw(); }); } }, s.name);
+      }))),
+      line("about", t("about"), one.about, function (v) { return { about: v }; }),
+      el("div", { class: "two" }, line("phone", t("phone"), one.phone, function (v) { return { phone: v }; }, { type: "tel", dir: "ltr" }), crm().fields.map(function (f) {
+        return line("f-" + f.id, f.label, (one.fields || {})[f.id], function (v) { var set = {}; set[f.id] = v; return { fields: Object.assign({}, (all[key] || {}).fields, set) }; });
+      })),
+      el("div", { class: "two wide" }, line("next", t("nextStep"), next.what, function (v) { return setNext({ what: v }); }),
+        line("when", t("when"), next.when && next.when.length === 10 ? next.when + "T09:00" : next.when, function (v) { return setNext({ when: v }); }, { type: "datetime-local", dir: "ltr" })),
+      el("div", {}, el("span", { class: "label" }, t("notes")),
+        !off && el("form", { class: "add", onsubmit: addNote }, el("input", { class: "field", name: "note", id: "p-note", dir: "auto", autocomplete: "off", placeholder: t("noteAdd"), "aria-label": t("noteAdd") }), el("button", { class: "btn", type: "submit" }, t("save"))),
+        (one.notes || []).slice().reverse().map(function (n) { return el("div", { class: "note", dir: "auto" }, n.text, el("small", {}, [n.by, n.at ? whenText(n.at) : ""].filter(Boolean).join(", "))); }))));
+}
+
+/* ── The bot ───────────────────────────────────────────────────────────── */
+function botView() {
+  var off = !can(), about = all.about || {}, name = bot().name, on = linked(), reads = !!wa && wa.state === "connected", mine = here.role === "owner";
+  function fact(id, label) {
+    return el("label", {}, el("span", { class: "label" }, label), el("textarea", { class: "field", id: "k-" + id, rows: Math.min(6, Math.max(1, Math.ceil(String(about[id] || "").length / 60) + String(about[id] || "").split("\n").length - 1)), dir: "auto", disabled: off, placeholder: t("kEmpty"), value: about[id] || "",
+      onchange: function (e) { var set = {}; set[id] = e.target.value.trim(); save("about", Object.assign({}, cab.store.get("about"), set)).catch(function () {}); } }));
+  }
+  function row(title, why, button) { return el("div", { class: "row" }, el("div", {}, el("b", {}, title), el("p", {}, why)), button); }
+  function press(label, fn) { return mine && el("button", { class: "btn", type: "button", onclick: fn }, label); }
+  return el("div", { class: "bot" }, el("div", {},
+    el("section", {}, el("h2", {}, t("talk")), el("label", { style: "display:block;max-width:320px;margin-bottom:14px" }, el("span", { class: "label dim" }, t("name")), el("input", { class: "field", id: "b-name", maxlength: 24, dir: "auto", disabled: off, value: name, onchange: function (e) { var v = e.target.value.trim(); if (v) save("bot", Object.assign({}, bot(), { name: v })).then(draw, function () {}); } })),
+      tones(bot().tone, function (tone) { save("bot", Object.assign({}, bot(), { tone: tone })).then(draw, function () {}); })),
+    el("section", {}, el("h2", {}, t("wa")),
+      row(t("waNumber"), wa && wa.problem && !on && wa.state !== "not-added" ? wa.problem.text : on ? t("waOn") : t("waOff"), on ? el("span", { class: "ok" }, icon("check")) : press(t("connect"), function () { connect("team"); })),
+      row(t("waTeam", { bot: name }), t("waTeamWhy"), on && press(t("manage"), function () { connect("team"); })),
+      row(t("waRead"), reads ? t("waReadOn") : t("waReadOff"), on && (reads ? can() && el("button", { class: "btn", type: "button", disabled: reading, onclick: readNow }, reading ? t("reading") : t("readNow")) : press(t("turnOn"), function () { connect("read-all"); })))),
+    el("section", {}, el("h2", {}, t("steps")), row(crm().stages.map(function (s) { return s.name; }).join(lang() === "he" ? " ← " : " → "), crm().fields.map(function (f) { return f.label; }).join(", "), !off && el("button", { class: "btn", type: "button", onclick: function () { cab.ask(t("stepsAsk", { who: crm().who }), { send: false }).catch(fail); } }, t("change")))),
+    el("section", {}, el("h2", {}, t("knows")), el("div", { class: "facts" }, fact("sells", t("kSells")), fact("prices", t("kPrices")), fact("hours", t("kHours")), fact("area", t("kArea")), fact("team", t("kTeam")), fact("watch", t("kWatch")), fact("more", t("kMore"))))),
+    el("aside", {}, el("div", { class: "stick" }, el("h2", {}, t("tell")), el("div", { class: "quote", id: "tell-text", dir: "auto", style: "white-space:pre-line" }, t("tellText", { bot: name })), el("button", { class: "btn", type: "button", onclick: copyTell }, icon("copy"), t("copy")))));
+}
+function readNow() { cab.jobs.run("read-chats").then(function () { reading = true; draw(); }, fail); }
+function copyTell() {
+  var text = t("tellText", { bot: bot().name });
+  function byHand() { // A sealed frame has no clipboard: select the words and copy the old way.
+    var range = document.createRange(); range.selectNodeContents(document.getElementById("tell-text"));
+    var chosen = getSelection(); chosen.removeAllRanges(); chosen.addRange(range); return document.execCommand("copy");
+  }
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast(t("copied")); }, function () { if (byHand()) toast(t("copied")); });
+}
+
+/* ── Drawing ───────────────────────────────────────────────────────────── */
+function draw() {
+  // The box somebody is typing in keeps its words and its place.
+  var box = document.activeElement, id = box && box.id, typed = box && "value" in box ? box.value : null, at = null;
+  try { at = box && box.selectionStart; } catch (error) { at = null; }
+  var side = document.querySelector(".panel"), top = side ? side.scrollTop : 0, board = document.querySelector(".board"), left = board ? board.scrollLeft : 0;
+  document.documentElement.lang = lang(); document.documentElement.dir = lang() === "he" ? "rtl" : "ltr";
+  document.documentElement.setAttribute("data-theme", here.theme === "dark" ? "dark" : "light");
+  var next = setup().done ? nextStep() : null;
+  root.replaceChildren(setup().done ? el("main", { class: "page" }, header(next), strip(next), view === "bot" ? botView() : customers()) : can() ? setupScreen() : el("p", { class: "none" }, t("viewer")));
+  if (open && setup().done) put(root, panel());
+  document.body.style.overflow = open ? "hidden" : "";
+  board = document.querySelector(".board"); if (board) board.scrollLeft = left;
+  var now = open || draft.trade || "", still = now === shown; shown = now;
+  if (still) ["back", "panel", "pop"].forEach(function (name) { var node = root.querySelector("." + name); if (node) node.style.animation = "none"; });
+  side = document.querySelector(".panel"); if (side && still) side.scrollTop = top;
+  var again = id && document.getElementById(id);
+  if (again) { if (typed !== null && again.value !== typed) again.value = typed; again.focus({ preventScroll: true }); try { if (at !== null) again.setSelectionRange(at, at); } catch (error) { /* a date or a phone box has no caret to put back */ } }
+  if (!open && cameFrom && !again) cameFrom = null;
+}
+function refresh() {
+  return cab.connectors.list().then(function (list) {
+    wa = list.filter(function (one) { return one.id === "whatsapp"; })[0] || null; draw();
+    // The first yes to reading the chats: bring the list up to date now, not at the next routine.
+    if (wa && wa.state === "connected" && !wa.busy && can() && setup().done && !setup().read) { mark({ read: true }); readNow(); }
+  }).catch(function () {});
+}
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && open) hide(); });
+
+if (!cab) { root.textContent = WORDS.en.outside; }
+else cab.ready.then(function () {
+  all = cab.store.all() || {};
+  return (cab.here ? cab.here() : Promise.resolve({})).then(function (place) { here = place || {}; }, function () {});
+}).then(function () {
+  draw();
+  if (!cab.connectors) return;
+  refresh();
+  cab.connectors.onChange(refresh);
+  cab.jobs.onChange(function (list) { var now = list.some(function (job) { return job.id === "read-chats" && job.running; }); if (now !== reading) { reading = now; draw(); } });
+  // The language or the colours may have changed while the person was elsewhere.
+  addEventListener("focus", function () { cab.here().then(function (place) { var moved = JSON.stringify(place) !== JSON.stringify(here); here = place; if (moved) draw(); }, function () {}); });
+  cab.store.onChange(function (now) {
+    fresh = {};
+    for (var key in now) if (key.slice(0, 2) === "c:" && JSON.stringify(now[key]) !== JSON.stringify(all[key])) fresh[key] = true;
+    all = now; draw(); fresh = {};
+  });
+});
+})();
+</script>
+</body>
+</html>

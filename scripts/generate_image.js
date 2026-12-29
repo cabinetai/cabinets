@@ -114,6 +114,7 @@ const CABINET_ICONS = {
   'sharepoint-policy-desk':     { object: 'a single open rulebook with one ribbon bookmark trailing out the bottom', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'whatsapp-catch-up':          { object: 'a vintage telephone handset resting inside a rounded speech bubble, with a small clock face beside it', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'phone-line':                 { object: 'a sturdy desk telephone with its handset on the cradle and a coiled cord, beside a short stack of pink while-you-were-out message slips on a spike', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
+  'whatsapp-bot':               { object: 'shopkeeper\'s work apron hanging from one round wooden peg, with a rounded speech bubble tucked in its front pocket like a tool', bgHex: '#F2E8D5', bgName: 'soft warm cream' },
 };
 
 // Most CABINET_ICONS entries share a generic 'soft warm cream' bgName — that's
@@ -124,6 +125,7 @@ const CABINET_ICONS = {
 const VIVID_COLOR_OVERRIDES = {
   'gmail-inbox':      { hex: '#e4634b', name: 'warm coral-red' },
   'phone-line':       { hex: '#ff6a2b', name: 'vivid tangerine orange' },
+  'whatsapp-bot':     { hex: '#1f9d55', name: 'vivid leaf green' },
 };
 
 // bgNames close enough to neutral (cream, taupe, dove gray, parchment) that
