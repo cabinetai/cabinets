@@ -438,8 +438,25 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
     if (b) { b.focus({ preventScroll: true }); if (s && s[0] != null) try { b.setSelectionRange(s[0], s[1]); } catch (x) { } }
   }
   let seen = "";
+  /* ── The example film (the last script in index.html). It plays the built-in example, however long ago one was saved, and its
+     presses leave no step in the history. Once it has gone, for an update or the firm's own data, it does not come back ── */
+  let playing = false, filmOver = false;
+  const filmUp = () => !!(cab && cab.film && cab.film.state().showing), atStart = () => { Object.assign(S, { page: "today", mid: "", tab: "overview", sel: "", iid: "", law: "", via: "", found: null, allHist: false, allMsg: false, allMat: false }); offer(); shut(); try { history.replaceState({ y: 0 }, "", "#today"); sessionStorage.setItem(PLACE, "today"); } catch (x) { } };
+  const FILM = {
+    press: (el) => { playing = true; try { el.click(); } finally { playing = false; } },
+    again: () => { atStart(); TXT = {}; keep("find", null); useSample(); render(); },
+    start: () => { atStart(); B.goOwn(); return load().then(heading); },
+  };
+  /** Before the page is drawn: puts it at the film's start, or back at its own when the film ends. Gives whether it plays. */
+  function filmOn() {
+    if (!cab || !cab.film || !window.legalFilm || filmOver) return false;
+    const on = demo() && !S.running && !readFailed, up = filmUp();
+    if (on && !up) { atStart(); useSample(); } if (!on && up) { filmOver = true; cab.film.stop(); atStart(); }
+    return on;
+  }
   function render() {
     if (!S.loaded) return;
+    const film = filmOn();
     const n = inq().length; TABS[3][1] = `Inquiries${n ? `<i>${n}</i>` : ""}`;
     B.paint();
     $("firm").title = $("firm").textContent = (!document.documentElement.classList.contains("first-read") && plain(S.firm)) || "Legal"; $("ex").hidden = !demo() || !$("strip").hidden;
@@ -452,6 +469,7 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
     document.title = [{ today: "Today", matters: "Matters", matter: plain(matterOf(S.mid).name) || "Matter", calendar: "Calendar", inquiries: "Inquiries", money: "Money" }[S.page], $("firm").textContent].join(", ");
     if (seen !== now && on) $("pages").scrollLeft = on.offsetLeft + on.offsetWidth - $("pages").offsetLeft - $("pages").clientWidth + 16;
     seen = now;
+    if (film) window.legalFilm(cab, viewer() ? { press: FILM.press, again: FILM.again } : FILM);
   }
   /** After a page change the keyboard and a screen reader start at the new page's heading. */
   const heading = () => { const h = $("page").querySelector("h1"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
@@ -460,13 +478,15 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
      without its address ── */
   const PLACE = "legal.place", where = () => S.page + (S.page === "matter" ? "/" + S.mid + "/" + S.tab : S.page === "inquiries" && S.iid ? "/" + S.iid : S.page === "today" && S.sel ? "/" + S.sel : "");
   function fromHash(h) { const p = String(h || "").replace(/^#/, "").split("/").map((x) => { try { return decodeURIComponent(x); } catch (y) { return ""; } }); S.page = PG[p[0]] ? p[0] : "today"; S.mid = p[0] === "matter" ? p[1] || "" : S.mid; S.tab = p[0] === "matter" && TAB[p[2]] ? p[2] : "overview"; S.iid = p[0] === "inquiries" ? p[1] || "" : ""; S.sel = p[0] === "today" ? p[1] || "" : ""; }
+  /** The page's own scroll is the window's, or the film's window while it shows. */
+  const roll = () => document.querySelector(".cabinet-film-inner") || document.scrollingElement;
   function visit(change, stay) {
-    try { history.replaceState({ y: scrollY }, ""); } catch (x) { }
+    if (!playing) try { history.replaceState({ y: roll().scrollTop }, ""); } catch (x) { }
     if (change.page) { S.sel = ""; S.allHist = S.allMsg = S.allMat = false; offer(); } Object.assign(S, change); shut(); const r = where();
-    try { history.pushState({ y: 0 }, "", location.pathname + location.search + "#" + r); sessionStorage.setItem(PLACE, r); } catch (x) { }
-    render(); if (stay) return; scrollTo(0, 0); if (D.open) toHead = true; else heading();
+    if (!playing) try { history.pushState({ y: 0 }, "", location.pathname + location.search + "#" + r); sessionStorage.setItem(PLACE, r); } catch (x) { }
+    render(); if (stay) return; roll().scrollTop = 0; if (playing) return; if (D.open) toHead = true; else heading();
   }
-  addEventListener("popstate", (x) => { fromHash(location.hash); try { sessionStorage.setItem(PLACE, where()); } catch (y) { } shut(); render(); scrollTo(0, (x.state && x.state.y) || 0); if (D.open) toHead = true; else heading(); });
+  addEventListener("popstate", (x) => { fromHash(location.hash); try { sessionStorage.setItem(PLACE, where()); } catch (y) { } shut(); render(); roll().scrollTop = (x.state && x.state.y) || 0; if (D.open) toHead = true; else heading(); });
   let begin = location.hash; if (!begin) try { begin = sessionStorage.getItem(PLACE) || ""; } catch (x) { } fromHash(begin);
 
   /* ── What each press does ── */
@@ -480,13 +500,15 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
   }
   /** Saves what was typed, when it differs, then goes on. */
   const saved = (k, was, route, body) => { const t = typed(k, was).trim(); if (!t) { say("Write a few words first."); return Promise.resolve(""); } if (t === was || !cab) return Promise.resolve(t); return post(route, body(t)).then((j) => { if (!j) return ""; keep(k, null); return t; }); };
+  /** On a phone what was opened sits above or below the list: it comes into view, under the top row. */
+  const toPart = (part) => { const el = phone.matches && document.querySelector(part); if (el) el.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" }); };
   const DO = {
     undo() { const f = undoFn; offer(); if (f) f(); },
     "retry-data": () => load(), close: () => shut(), run: () => shut(), connect: () => { },
     go: (b) => visit({ page: b.dataset.page || "today" }), matter: (b, id) => visit({ page: "matter", mid: id, tab: "overview" }), messages: (b, id) => visit({ page: "matter", mid: id, tab: "messages", via: "" }), papers: (b, id) => visit({ page: "matter", mid: id, tab: "papers" }), "matter-money": (b, id) => visit({ page: "matter", mid: id, tab: "money" }),
-    tab: (b, id) => { S.tab = id; try { history.replaceState({ y: scrollY }, "", "#" + where()); sessionStorage.setItem(PLACE, where()); } catch (x) { } render(); },
-    inquiry: (b, id) => visit({ page: "inquiries", iid: id }, S.page === "inquiries"),
-    sel: (b, id) => { S.sel = id; try { sessionStorage.setItem(PLACE, where()); } catch (x) { } render(); if (phone.matches) document.querySelector(".hero").scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" }); },
+    tab: (b, id) => { S.tab = id; try { history.replaceState({ y: roll().scrollTop }, "", "#" + where()); sessionStorage.setItem(PLACE, where()); } catch (x) { } render(); },
+    inquiry: (b, id) => { const here = S.page === "inquiries" && !D.open; visit({ page: "inquiries", iid: id }, S.page === "inquiries"); if (here) toPart(".rq"); },
+    sel: (b, id) => { S.sel = id; if (!playing) try { sessionStorage.setItem(PLACE, where()); } catch (x) { } render(); toPart(".hero"); },
     law: (b) => { S.law = b.dataset.law || ""; render(); }, via: (b, id) => { S.via = id || ""; render(); }, "all-hist": () => { S.allHist = true; render(); },
     sheet: (b, id) => sheet(id, b.dataset.day), "all-mat": () => { S.allMat = true; put($("ml"), mlist()); }, "all-msg": () => { S.allMsg = true; render(); }, skip: () => heading(), hush: () => offer(), date: (b, id) => { S.dating = ""; sheet("date", id); }, new: (b, id) => sheet("new", id || "time"),
     dating: (b, id) => { S.dating = id || ""; keep("day", null); drawSheet(); const i = D.querySelector('[data-k="day"]'); if (i) i.focus(); },
