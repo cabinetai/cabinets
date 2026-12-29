@@ -11,12 +11,12 @@ Open [your numbers](numbers/) to see how the business is doing and what moved.
 
 It is made for shops that sell in one currency, online, in stores or both, with exports that list each sale.
 
-**Start here:** press **Add my own numbers** on the page and drop in an export: Stripe charges, your store till, Google Ads, Meta Ads or your books. CSV and Excel (.xlsx) both work, one sheet to a file. Until then the page shows a made-up shop as an example.
+**Start here:** press **Add my own numbers** on the page and drop in an export: Stripe charges, your store till, Google Ads, Meta Ads or your books. CSV and Excel (.xlsx) both work. When a workbook has more than one sheet, you pick the ones that count. Until then the page shows a made-up shop as an example.
 
 - **This week**: what moved revenue, one column for each change, by channel, product or store. Press a column to see what is behind it.
 - **Numbers**: seven numbers for any dates in the last 12 weeks, any channel, product or store, and what is left after refunds.
 - **Orders**: the orders of the last 12 weeks, each with its line in your export. Older lines are in Files. Failed payments are left out.
-- **Goals**: drag the goal line, and see how many orders a day it would take, on how many open days.
+- **Goals**: drag the goal line, and see how many orders a day it would take, on how many open days, against the most orders you can handle and the most you want to spend on ads.
 - **Decisions**: what waits for a yes from you, what you said yes to, and the full weeks before and after it. The Monday email is here too.
 - **Files**: your exports, your online payments against your books day by day, and what is connected.
 

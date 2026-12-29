@@ -4,13 +4,15 @@
 //   POST /peek?name=<file name>&map=<json>          a file as the body: what it would bring. Nothing is kept
 //   POST /peek { file, map? }                       the same for a file already in exports/
 //   POST /file?name=<file name>&map=<json>          a file as the body, kept as it is in exports/, and counted
-//   POST /map    { file, map }                      what a file in an unknown layout is, and which column is which
+//   POST /map    { file, map }                      what a file in an unknown layout is, and which column is which,
+//                                                   or map.sheets: the sheets of a workbook that count
 //   POST /remove { file }   POST /restore { file }  a file the owner added, put aside in exports/.removed/ or back
 //   POST /build  {}                                 read the exports again and work out every number
 //   POST /goal   { metric, target } | { metric, remove: true }
+//   POST /limits { orders?, ads? }                  the most orders a day, and the most to spend on ads this month
 //   POST /name   { name }                           what the shop is called
 //   POST /check  { day, reason } | { day }          a day the payments and the books differ, explained or opened again
-//   POST /decide { id, st } | { id, due } | { id, draft } | { add, id? } | { id, remove: true }
+//   POST /decide { id, st } | { id, due } | { id, draft } | { id, doer | cost | expect | did } | { add, id? } | { id, remove: true }
 //   POST /digest { week, changes, decision } | { week, action: "asked" | "reopen" }   the Monday email
 // Nothing here sends anything. The email reaches the owner's inbox only from the chat, after an OK there.
 import http from "node:http";

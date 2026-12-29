@@ -34,6 +34,22 @@ function shop(files = { "stripe.csv": STRIPE, "books.csv": BOOKS }) {
   if (Object.keys(files).length) saved(run(["build"]));
   return d;
 }
+/** A small Excel workbook: { "Sheet name": [[cells], ...] }, zipped without compression. */
+function workbook(tabs, change = (x) => x) {
+  const x = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), names = Object.keys(tabs), files = {
+    "xl/workbook.xml": `<workbook><sheets>${names.map((n, i) => `<sheet name="${x(n)}" sheetId="${i + 1}" r:id="r${i + 1}"/>`).join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<Relationships>${names.map((n, i) => `<Relationship Id="r${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>` };
+  names.forEach((n, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = change(`<worksheet><sheetData>${tabs[n].map((r, j) => `<row r="${j + 1}">${r.map((c) => `<c t="inlineStr"><is><t>${x(c)}</t></is></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`); });
+  const local = [], central = []; let at = 0;
+  for (const [n, t] of Object.entries(files)) {
+    const name = Buffer.from(n), body = Buffer.from(t), l = Buffer.alloc(30), c = Buffer.alloc(46);
+    l.writeUInt32LE(0x04034b50, 0); l.writeUInt32LE(body.length, 18); l.writeUInt32LE(body.length, 22); l.writeUInt16LE(name.length, 26);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(body.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(at, 42);
+    local.push(l, name, body); central.push(c, name); at += 30 + name.length + body.length;
+  }
+  const dir = Buffer.concat(central), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...local, dir, end]);
+}
 const saved = (r) => { assert.ok(r.ok, JSON.stringify(r)); return r; };
 const refused = (r, why) => { assert.equal(r.ok, false); assert.match(JSON.stringify(r), why); };
 async function server(d, role = "owner") {
@@ -247,4 +263,59 @@ test("a damaged file is never written over", async () => {
 test("the page is one file: it loads nothing beside it", () => {
   const html = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
   assert.equal((html.match(/<script[^>]+src=|<img[^>]+src="[^"'d]|<link[^>]+href=|https?:\/\/(?!www\.w3\.org)/) || [null])[0], null);
+});
+
+test("the owner picks which sheets of a workbook count, and a sheet can be a store", async () => {
+  const head = ["Date", "Time", "Location", "Transaction ID", "Category", "Net Sales", "Payment"], row = (id, v) => ["2026-03-10", "10:00", "", id, "Mugs", v, "Card"];
+  const book = workbook({ Clifton: [head, row("1", "25.00")], "Short North": [head, row("1", "75.00")], Notes: [["Item", "Said"], ["Mugs", "Order more"]] }), d = shop({}), s = await server(d);
+  const put = (route, map) => s(`${route}?name=till.xlsx${map ? "&map=" + encodeURIComponent(JSON.stringify(map)) : ""}`, book, true);
+  const look = await put("peek");
+  assert.deepEqual(look.sheets.map((x) => [x.name, x.sum]), [["Clifton", 25], ["Short North", 75], ["Notes", null]]);
+  assert.equal(look.counted, 0);
+  assert.equal((await put("file")).status, 400, "nothing is counted before a pick");
+  assert.match((await put("peek", { sheets: ["Clifton", "Notes"] })).problem, /Notes has other columns/);
+  assert.equal((await put("peek", { sheets: ["Clifton", "Short North"] })).sum, 100);
+  assert.equal((await put("file", { sheets: ["Clifton", "Short North"] })).status, 200);
+  const l = d.read(), P = JSON.parse(fs.readFileSync(path.join(d.dir, "data/orders-1.json")));
+  assert.deepEqual(l.sources.map((x) => [x.file, x.name, x.counted]), [["till.xlsx#Clifton", "till, Clifton", 1], ["till.xlsx#Short North", "till, Short North", 1]]);
+  assert.deepEqual(P.lists.stores.map((x) => x[1]).sort(), ["Clifton", "Short North"]);
+  assert.equal(P.orders.length, 2, "receipt 1 of each store is its own");
+  assert.match(d.run(["row", "till.xlsx#Short North", "2"]).raw, /75\.00/);
+  assert.equal((await s("remove", { file: "till.xlsx#Clifton" })).status, 200);
+  assert.deepEqual(d.read().sources.map((x) => x.file), ["till.xlsx#Short North"]);
+  assert.ok(fs.existsSync(d.export("till.xlsx")), "the workbook itself stays");
+  assert.equal((await s("restore", { file: "till.xlsx#Clifton" })).status, 200);
+  assert.equal(d.read().sources.length, 2);
+});
+
+test("a workbook that came another way says its sheets wait for a pick", async () => {
+  const head = ["Date", "Time", "Location", "Transaction ID", "Category", "Net Sales", "Payment"], d = shop({ "till.xlsx": workbook({ A: [head, ["2026-03-10", "10:00", "Shop", "1", "Mugs", "25.00", "Card"]], B: [head, ["2026-03-10", "10:00", "Shop", "2", "Mugs", "75.00", "Card"]] }) });
+  assert.equal(d.read().sources[0].sheets, "ask"); assert.match(d.read().problems.join(), /only its first sheet, A, is counted/);
+  const s = await server(d); assert.equal((await s("map", { file: "till.xlsx", map: { sheets: ["A", "B"] } })).status, 200);
+  assert.equal(d.read().sources.length, 2); assert.doesNotMatch(d.read().problems.join(), /first sheet/);
+});
+
+test("ad reports that start after the week are no number, not zero", () => {
+  const d = shop({ "stripe.csv": STRIPE, "ads.csv": "Day,Campaign,Clicks,Cost\n2026-03-20,Brand,3,5.00\n" }), n = d.run(["show"]).numbers;
+  for (const k of ["spend", "return"]) { assert.equal(n[k].week.cur, null); assert.match(n[k].week.says, /never call it zero/); }
+});
+
+test("the owner's limits and own words on a decision stay, and the assistant cannot write them", async () => {
+  const d = shop(); saved(d.run(["save"], { decisions: [DECISION] })); const s = await server(d);
+  assert.equal((await s("limits", { orders: 60 })).status, 200); assert.equal((await s("limits", { ads: 500 })).status, 200);
+  assert.deepEqual(d.read().limits, { orders: 60, ads: 500 });
+  assert.equal((await s("limits", { ads: -1 })).status, 400);
+  await s("limits", { orders: null }); assert.deepEqual(d.read().limits, { ads: 500 });
+  await s("decide", { id: "meta", st: "list" });
+  for (const [k, v] of [["doer", "Dana"], ["cost", "$200"], ["expect", "Tagged sales back by March 20"]]) assert.equal((await s("decide", { id: "meta", [k]: v })).status, 200);
+  await s("decide", { id: "meta", st: "done" }); d.run(["build"]);
+  const x = d.read().decisions[0]; assert.deepEqual([x.doer, x.cost, x.expect, x.st], ["Dana", "$200", "Tagged sales back by March 20", "done"]);
+  refused(d.run(["save"], { limits: { ads: 9 } }), /owner sets it on the page/);
+});
+
+test("a file's own text cannot become page code, or ask for endless empty cells", async () => {
+  const bad = STRIPE.replaceAll(",usd,", ',"<img src=x onerror=alert(1)>",'), d = shop({ "stripe.csv": bad });
+  assert.doesNotMatch(fs.readFileSync(path.join(d.dir, "data/orders-1.json"), "utf8"), /<img/);
+  const e = shop({}), s = await server(e), big = workbook({ A: [["Date", "Net Sales"], ["2026-03-10", "25.00"]] }, (x) => x.replace('<row r="2">', '<row r="900000000">')), r = await s("peek?name=big.xlsx", big, true);
+  assert.equal(r.status, 400);
 });

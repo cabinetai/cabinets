@@ -73,7 +73,7 @@ const SIGN = { usd: "$", eur: "€", gbp: "£", ils: "₪", jpy: "¥", cad: "CA$
 export const signOf = (c) => SIGN[c] || (c ? c.toUpperCase() + " " : "$");
 /** The currency written on a line, or "" when it does not say. A bare $ says only that it is some dollar. */
 function currencyOf(kind, c) {
-  if (kind === "stripe" && c.Currency) return String(c.Currency).trim().toLowerCase();
+  if (kind === "stripe" && String(c.Currency || "").trim()) { const x = String(c.Currency).trim().toLowerCase(); return /^[a-z]{3}$/.test(x) ? x : "unknown"; } // the page prints it, so only a real code goes through
   const v = String(c[COLUMN[kind].amount] || ""), code = (v.match(/\b([A-Z]{3})\b/) || [])[1];
   return c._cur || (code ? code.toLowerCase() : /€/.test(v) ? "eur" : /£/.test(v) ? "gbp" : /₪/.test(v) ? "ils" : /\$/.test(v) ? "$" : "");
 }
@@ -160,7 +160,8 @@ function exportsList() {
 export const exportFiles = () => exportsList().read;
 
 /* ── An Excel workbook (.xlsx), read as it is: the bookkeeping tool's "Export to Excel" needs no saving as CSV first.
-   The first sheet becomes lines of CSV, one per sheet row, so "line 12" is row 12 in Excel. Dates come out as
+   A sheet becomes lines of CSV, one per sheet row, so "line 12" is row 12 in Excel. The owner picks which sheets count;
+   a picked one is known as "till.xlsx#Clifton", and with no pick it is the first sheet. Dates come out as
    2026-11-05, numbers plainly (1250.5), text as written. ── */
 const xml = (t) => String(t).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, "&");
 function unzip(buf) {
@@ -184,7 +185,7 @@ function sheetList(z, get) {
   const list = named.length ? named : files.map((file, i) => ({ name: "Sheet " + (i + 1), file })), full = list.filter((x) => /<v\b|<is\b/.test(get(x.file)));
   return full.length ? full : list;
 }
-export function workbookText(buf, names = []) {
+export function workbookText(buf, names = [], want = "") {
   const z = unzip(buf), get = (n) => (z[n] ? z[n]() : "");
   const strings = (get("xl/sharedStrings.xml").match(/<si\b[\s\S]*?<\/si>/g) || []).map((si) => xml((si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join("")));
   // Which cell styles are dates: Excel's own date formats, or a custom one made of d, m, y, h or s.
@@ -192,12 +193,15 @@ export function workbookText(buf, names = []) {
   for (const m of styles.matchAll(/<numFmt\b[^>]*numFmtId="(\d+)"[^>]*formatCode="([^"]*)"/g)) custom[m[1]] = xml(m[2]);
   const xfs = ((styles.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/) || [""])[0].match(/<xf\b[^>]*>/g) || []).map((x) => (x.match(/numFmtId="(\d+)"/) || [])[1] || "0");
   const isDate = (s) => { const id = +xfs[+s || 0]; if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47)) return true; const c = custom[id]; return !!c && /[dmyhs]/i.test(c.replace(/"[^"]*"|\[[^\]]*\]|\\./g, "")); };
-  const list = sheetList(z, get), name = list.length ? list[0].file : "";
+  const list = sheetList(z, get), name = ((want ? list.find((x) => x.name === want) : list[0]) || {}).file || "";
   if (!name) throw new Error("no sheet");
   names.push(...list.map((x) => x.name));
+  // a file says where its own cells sit: past what Excel allows, or mostly gaps, it is not read
+  let gaps = 0; const room = (more, at, max) => { gaps += Math.max(0, more); if (at > max || gaps > 2e7) throw new Error("too wide"); };
   const lines = [];
   for (const row of get(name).matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
     const n = +((row[1].match(/\br="(\d+)"/) || [])[1] || lines.length + 1), out = [];
+    room(n - 1 - lines.length, n, 1048576);
     for (const c of row[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const a = c[1], ref = (a.match(/\br="([A-Z]+)\d+"/) || [])[1], t = (a.match(/\bt="(\w+)"/) || [])[1], st = (a.match(/\bs="(\d+)"/) || [])[1];
       const col = ref ? [...ref].reduce((x, ch) => x * 26 + ch.charCodeAt(0) - 64, 0) - 1 : out.length;
@@ -210,6 +214,7 @@ export function workbookText(buf, names = []) {
       else if (t === "b") text = v === "1" ? "TRUE" : "FALSE";
       else if (isDate(st) && Number.isFinite(+v)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(+v * 86400000)); text = d.toISOString().slice(0, 10) + (+v % 1 ? " " + d.toISOString().slice(11, 19) : ""); }
       else text = Number.isFinite(+v) ? String(+(+v).toFixed(10)) : xml(v);
+      room(col - out.length, col, 16384);
       while (out.length < col) out.push("");
       out[col] = text.trim();
     }
@@ -221,12 +226,22 @@ export function workbookText(buf, names = []) {
 /** A file's text as lines of CSV. A workbook is read once per change (its name, size and time). */
 const sheets = new Map();
 const tabsOf = (rel) => (sheets.get(rel) || { tabs: [] }).tabs;
+/** "till.xlsx#Clifton" is the sheet Clifton of till.xlsx: [the file, the sheet]. */
+const partsOf = (rel) => { const m = String(rel).match(/^(.*?\.xlsx)#(.+)$/i); return m ? [m[1], m[2]] : [String(rel), ""]; };
+const baseOf = (rel) => partsOf(rel)[0], SHEETS_KEY = (rel) => "sheets|" + rel;
+/** The entries a file stands for: itself, or one for each sheet the owner picked that is still in it. */
+function entriesOf(rel, maps) {
+  if (!/\.xlsx$/i.test(rel)) return [rel];
+  const want = arr(obj(maps[SHEETS_KEY(rel)]).sheets); textOf(rel);
+  const now = want.filter((x) => tabsOf(rel).includes(x));
+  return now.length ? now.map((x) => rel + "#" + x) : [rel];
+}
 function textOf(rel) {
-  const p = path.join(EXPORTS, rel);
-  if (!/\.xlsx$/i.test(rel)) return fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "");
+  const [file, sheet] = partsOf(rel), p = path.join(EXPORTS, file);
+  if (!/\.xlsx$/i.test(file)) return fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "");
   const st = fs.statSync(p), key = [st.size, st.mtimeMs].join(":"), had = sheets.get(rel);
   if (had && had.key === key) return had.text;
-  let text = ""; const tabs = []; try { text = workbookText(fs.readFileSync(p), tabs); } catch { text = ""; }
+  let text = ""; const tabs = []; try { text = workbookText(fs.readFileSync(p), tabs, sheet); } catch { text = ""; }
   sheets.set(rel, { key, text, tabs }); return text;
 }
 /* A file in a layout the helper does not know: the owner says on the page what it is and which column is which. The
@@ -263,21 +278,22 @@ export function readText(file, text, maps = {}) {
     at = lines.findIndex((l) => cells(l, sep).filter(Boolean).length > 1); if (at < 0) return { file, kind: null, head: [], rows: [] };
     head = cells(lines[at], sep); map = maps[headKey(head)] || null; if (map) kind = map.kind;
   }
-  const rows = [], spent = kind === "meta" && !map ? head.find((x) => SPENT.test(x)) : "";
+  const tab = partsOf(file)[1], rows = [], spent = kind === "meta" && !map ? head.find((x) => SPENT.test(x)) : "";
   for (let i = at + 1; i < lines.length; i++) {
     if (!lines[i].trim()) continue;
     const c = cells(lines[i], sep); if (c.every((x) => !x)) continue;
     const o = Object.fromEntries(head.map((h, j) => [h, c[j] == null ? "" : c[j]]));
     if (spent && spent !== COLUMN.meta.amount) o[COLUMN.meta.amount] = o[spent];
     if (spent) o._cur = spent.match(SPENT)[1].toLowerCase();
-    rows.push({ n: i + 1, raw: lines[i], c: map ? mapped(o, map) : o });
+    const c1 = map ? mapped(o, map) : o; if (kind === "store" && tab && !c1.Location) c1.Location = tab;
+    rows.push({ n: i + 1, raw: lines[i], c: c1 });
   }
   return { file, kind, head, rows, map: !!map, order: (maps[DATES_KEY(head)] || {}).dates || "" };
 }
 /** Every export file, read: its kind, its header and each data line with its line number and exact text. */
-export const readExports = (list = exportFiles(), maps = {}) => list.map((rel) => Object.assign(readText(rel, textOf(rel), maps), { at: ageOf(rel), tabs: tabsOf(rel) }));
+export const readExports = (list = exportFiles(), maps = {}) => list.flatMap((rel) => entriesOf(rel, maps)).map((rel) => Object.assign(readText(rel, textOf(rel), maps), { at: ageOf(rel), tabs: tabsOf(rel) }));
 /** When a file came here, so of two versions of one payment the later file's counts. */
-const ageOf = (rel) => { try { return fs.statSync(path.join(EXPORTS, rel)).mtimeMs; } catch { return 0; } };
+const ageOf = (rel) => { try { return fs.statSync(path.join(EXPORTS, baseOf(rel))).mtimeMs; } catch { return 0; } };
 /** The exact text of line n of an export, or null. */
 export function lineOf(file, n) {
   const rel = String(file || "").replace(/^\/+/, "");
@@ -296,7 +312,7 @@ export function leftWords(left) {
     and the digest name a service only for connected/; everything else is named as the file it is. */
 export const viaOf = (rel) => /^connected\//i.test(rel) ? "connected" : /^drive\//i.test(rel) ? "drive" : "added";
 const SERVICE = { google: "Google Ads" };
-const label = (file) => String(file).replace(SHEET, "").replace(/\s*\[DEMO\]\s*/g, " ").replace(/\s+/g, " ").trim();
+const label = (file) => String(file).replace(/\.xlsx#/i, ", ").replace(SHEET, "").replace(/\s*\[DEMO\]\s*/g, " ").replace(/\s+/g, " ").trim();
 
 /* ── From rows to facts: one fact per sale, ad day, refund and first purchase, each pointing at its line ── */
 const TAG = { google: "google", adwords: "google", googleads: "google", "google ads": "google", meta: "meta", facebook: "meta", fb: "meta", instagram: "meta", ig: "meta", email: "email", newsletter: "email", "e-mail": "email", "": "direct", direct: "direct", "(direct)": "direct" };
@@ -473,6 +489,8 @@ function pair(F, metric, w, b, split = null, seg = null) {
   if (!wide.length) return { cur: null, prev: null, w, b, until: null, short: [] };
   const live = wide.filter((k) => gapDays(F.cover[k].to, ref) < GONE), short = live.filter((k) => gapDays(F.cover[k].to, w[1]) > F.cover[k].quiet), starts = (x) => wide.every((k) => gapDays(x[0], F.cover[k].from) <= F.cover[k].quiet);
   let until = null;
+  const own = kindsFor(F, metric, split, seg);
+  if (ADS.includes(metric) && own.length && own.every((k) => F.cover[k].from > w[1])) return { cur: null, prev: null, w, b, until: null, short: [] };
   if (ADS.includes(metric) && short.length) {
     const end = short.map((k) => F.cover[k].to).sort()[0], n = gapDays(w[0], end) + 1;
     if (n < 1) return { cur: null, prev: null, w, b, until: end, short };
@@ -570,9 +588,9 @@ export function current() {
 }
 /** The example: the demo's numbers carry [DEMO] in the company name. */
 export const isExample = (l) => /\[DEMO\]/.test((l && l.company) || "");
-const EMPTY = (company = "") => ({ company, goals: [], notes: [], decisions: [], digests: [], checks: {}, maps: {} });
+const EMPTY = (company = "") => ({ company, goals: [], notes: [], decisions: [], digests: [], checks: {}, maps: {}, limits: {} });
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {}), arr = (v) => (Array.isArray(v) ? v : []);
-const state = (l) => ({ company: line(l.company, 80), goals: arr(l.goals), notes: arr(l.notes), decisions: arr(l.decisions), digests: arr(l.digests), checks: obj(l.checks), maps: obj(l.maps) });
+const state = (l) => ({ company: line(l.company, 80), goals: arr(l.goals), notes: arr(l.notes), decisions: arr(l.decisions), digests: arr(l.digests), checks: obj(l.checks), maps: obj(l.maps), limits: obj(l.limits) });
 
 /* ── What the page opens: every order, refund and ad day of the 12 weeks up to the newest day, each with its file and
    line. Kept apart from latest.json, in parts under 1.5 MB, because Cabinet hands a page at most 2 MB at a time. ── */
@@ -616,7 +634,7 @@ export function build(given = current(), light = false) {
   const out = Object.assign({ updated: new Date().toISOString(), asOf, sources: [] }, st);
   out.sources = files.map((f) => {
     const ds = (f.days || []).slice().sort();
-    return { file: f.file, name: label(f.file), kind: f.kind, via: viaOf(f.file), service: viaOf(f.file) === "connected" ? SERVICE[f.kind] || null : null, rows: f.rows.length, counted: f.counted || 0, left: f.left || {}, leftText: leftWords(f.left), dates: f.dateAsk ? "ask" : "", from: ds[0] || null, to: ds[ds.length - 1] || null };
+    return { file: f.file, name: label(f.file), kind: f.kind, via: viaOf(f.file), service: viaOf(f.file) === "connected" ? SERVICE[f.kind] || null : null, rows: f.rows.length, counted: f.counted || 0, left: f.left || {}, leftText: leftWords(f.left), sheets: f.tabs && f.tabs.length > 1 && !partsOf(f.file)[1] ? "ask" : "", dates: f.dateAsk ? "ask" : "", from: ds[0] || null, to: ds[ds.length - 1] || null };
   });
   for (const f of files) {
     if (!f.kind) { problems.push(`${f.file}: not a Stripe, store sales, QuickBooks, Google Ads or Meta Ads export. It is left out`); continue; }
@@ -631,7 +649,7 @@ export function build(given = current(), light = false) {
     if (f.left.currency) problems.push(many("currency", `line is in another currency than ${F.currency.toUpperCase()}`, `lines are in another currency than ${F.currency.toUpperCase()}`));
     if (f.left.range) problems.push(many("range", "line covers several days at once", "lines cover several days at once") + ". Export the ad report again with one line for each day");
     if (f.dateAsk) problems.push(`${f.file}: its dates can be read two ways, month first or day first. They are read as month first until the owner says`);
-    if (f.tabs && f.tabs.length > 1) problems.push(`${f.file}: only its first sheet, ${f.tabs[0]}, is counted. ${f.tabs.length === 2 ? "Sheet " + f.tabs[1] + " is" : "Its other " + (f.tabs.length - 1) + " sheets are"} left out. Save each as a file of its own to count it`);
+    if (f.tabs && f.tabs.length > 1 && !partsOf(f.file)[1]) problems.push(`${f.file}: only its first sheet, ${f.tabs[0]}, is counted. ${f.tabs.length === 2 ? "Sheet " + f.tabs[1] + " is" : "Its other " + (f.tabs.length - 1) + " sheets are"} left out until the owner picks the sheets on the page, under Files`);
   }
   const cash = (n) => signOf(F.currency) + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), few = (l) => l.slice(0, 3).join(", ") + (l.length > 3 ? ` and ${l.length - 3} more` : "");
   for (const c of F.flags.conflicts.slice(0, 5)) problems.push(`Two files disagree on ${c.what}: ${c.a} and ${c.b}. The one in ${c.used} is counted, as the newer file. Remove the wrong file if that is not right`);
@@ -854,7 +872,7 @@ export function merge(cur, inc) {
   const out = state(JSON.parse(JSON.stringify(cur))), kept = [], refused = [];
   inc = inc || {};
   for (const k of Object.keys(inc)) if (JUDGE.test(k)) refused.push(`"${k}" is not kept. Nobody is scored or ranked here`);
-  for (const k of ["checks", "maps", "metrics", "rows", "hero", "recon", "sources"]) if (inc[k] !== undefined) refused.push(`"${k}" is not written by hand: ${k === "checks" ? "only the owner marks a day of the books explained" : k === "maps" ? "the owner says on the page what a file is" : "the helper works it out from the exports"}`);
+  for (const k of ["checks", "maps", "limits", "metrics", "rows", "hero", "recon", "sources"]) if (inc[k] !== undefined) refused.push(`"${k}" is not written by hand: ${k === "checks" ? "only the owner marks a day of the books explained" : k === "maps" ? "the owner says on the page what a file is" : k === "limits" ? "the owner sets it on the page" : "the helper works it out from the exports"}`);
   if (inc.company && (!out.company || isExample(out))) out.company = line(inc.company, 80); // a name the owner typed stays
   const N = (inc.notes || []).length || (inc.decisions || []).length || inc.digest ? newest(out) : null, asOf = N && N.asOf, names = N ? N.names : [];
   /** The lines something rests on, copied word for word. */
@@ -960,21 +978,38 @@ function textFrom(name, buf) {
 /** What a file would bring, before it is kept: what it is, the lines counted, and why the others are left out. */
 export function peek(name, buf, map) {
   const n = cleanName(name); if (!n) throw no(400, "Add a CSV file or an Excel workbook (.xlsx).");
-  const tabs = [], text = /\.xlsx$/i.test(n) ? (textFrom(n, buf), workbookText(buf, tabs)) : textFrom(n, buf);
-  return look(n, text, map, tabs);
+  if (!/\.xlsx$/i.test(n)) return look(n, () => textFrom(n, buf), map);
+  const tabs = []; textFrom(n, buf); workbookText(buf, tabs);
+  return look(n, (sheet) => workbookText(buf, [], sheet), map, tabs);
 }
-function look(n, text, map, tabs = []) {
-  const st = state(current()), own = !isExample(st), f0 = readText(n, text, own ? st.maps : {});
-  if (f0.head.length < 2) throw no(400, "That file has no columns to read. Save it as CSV or .xlsx with a header line.");
-  const known = !!f0.kind && !f0.map, g = map || (f0.map ? st.maps[headKey(f0.head)] : guess(f0.head, f0.rows));
-  let f = f0, problem = ""; if (map && map.dates && known) f0.order = map.dates;
-  if (!known) { try { f = readText(n, text, { [headKey(f0.head)]: cleanMap(g, f0.head) }); f.order = (map && map.dates) || f0.order; } catch (e) { problem = e.message; f = Object.assign({}, f0, { kind: null }); } }
+/** textAt(sheet): the file's text, or one sheet of it. A workbook with more than one sheet is read only once the owner picked. */
+function look(n, textAt, map, tabs = []) {
+  const st = state(current()), own = !isExample(st), maps = own ? st.maps : {}, many = tabs.length > 1;
+  const pick = many ? arr((map && map.sheets) || obj(maps[SHEETS_KEY(n)]).sheets).filter((x) => tabs.includes(x)) : [];
+  const m = map ? Object.assign({}, map) : null; if (m) delete m.sheets; map = m && Object.keys(m).length ? m : null;
   // Counted next to the files already here, so a line that is in one of them says so.
-  const before = own ? read(true, st.maps).files.filter((x) => x.file !== n).map((x) => Object.assign({}, x)) : [], F = f.kind ? facts(before.concat(Object.assign(f, { at: Infinity }))) : null, ds = (f.days || []).slice().sort();
-  const sum = F ? [...F.sales.map((x) => [x.row, x.revenue]), ...F.refunds.filter((x) => !x.sale).map((x) => [x.row, -x.amount]), ...F.ads.map((x) => [x.row, x.spend]), ...F.books.map((x) => [x.row, x.amount])].filter(([id]) => F.rows[id].f === n).reduce((a, x) => a + x[1], 0) : 0;
-  return { name: n, known, kind: f.kind, head: f0.head, map: known ? null : g, problem, lines: f0.rows.length, counted: f.counted || 0, sum: round2(sum), from: ds[0] || null, to: ds[ds.length - 1] || null, left: leftWords(f.left), exists: exportFiles().includes(n), dates: f.dateAsk ? "ask" : f.order || "", tabs, sign: F ? signOf(F.currency) : "$",
-    disagree: F ? F.flags.conflicts.filter((x) => (x.a + x.b).includes(" of " + n)).length : 0, undated: F ? F.flags.undated.filter((x) => x.at.endsWith(" of " + n)).length : 0 };
+  const before = own ? read(true, st.maps).files.filter((x) => baseOf(x.file) !== n).map((x) => Object.assign({}, x)) : [];
+  const count = (fs1) => {
+    const F = fs1.length && fs1.every((f) => f.kind) ? facts(before.concat(fs1.map((f) => Object.assign(f, { at: Infinity })))) : null, mine = new Set(fs1.map((f) => f.file));
+    const sum = F ? [...F.sales.map((x) => [x.row, x.revenue]), ...F.refunds.filter((x) => !x.sale).map((x) => [x.row, -x.amount]), ...F.ads.map((x) => [x.row, x.spend]), ...F.books.map((x) => [x.row, x.amount])].filter(([id]) => mine.has(F.rows[id].f)).reduce((a, x) => a + x[1], 0) : 0;
+    return { F, sum: round2(sum) };
+  };
+  const files = many ? pick.map((x) => n + "#" + x) : [n], texts = files.map((f) => textAt(partsOf(f)[1]));
+  // Every sheet with its lines and, when its layout is known, its total: what there is to pick from.
+  const sheets1 = many ? tabs.map((x) => { const f = readText(n + "#" + x, textAt(x), maps), c = count([f]); return { name: x, lines: f.rows.length, kind: f.kind, sum: c.F ? c.sum : null, sign: c.F ? signOf(c.F.currency) : "" }; }) : [];
+  if (many && !pick.length) return { name: n, known: false, kind: null, head: [], map: null, problem: "", lines: 0, counted: 0, sum: 0, from: null, to: null, left: "", exists: exportFiles().includes(n), dates: "", tabs, picked: [], sheets: sheets1, sign: "$", disagree: 0, undated: 0 };
+  const f0 = readText(files[0], texts[0], maps);
+  if (f0.head.length < 2) throw no(400, many ? `Sheet ${line(pick[0], 40)} has no columns to read. Pick another one.` : "That file has no columns to read. Save it as CSV or .xlsx with a header line.");
+  const known = !!f0.kind && !f0.map, g = map && map.kind != null ? map : f0.map ? st.maps[headKey(f0.head)] : Object.assign(guess(f0.head, f0.rows), map || {});
+  let f = f0, problem = "", use = maps;
+  if (!known) { try { use = Object.assign({}, maps, { [headKey(f0.head)]: cleanMap(g, f0.head) }); f = readText(files[0], texts[0], use); } catch (e) { problem = e.message; f = Object.assign({}, f0, { kind: null }); } }
+  const all = [f, ...files.slice(1).map((x, i) => readText(x, texts[i + 1], use))]; for (const x of all) x.order = (map && map.dates) || x.order || f0.order;
+  if (f.kind) { const odd = all.find((x) => !x.kind); if (odd) { problem = `Sheet ${line(partsOf(odd.file)[1], 40)} has other columns than the first one you picked. Leave it out, or save it as a file of its own`; f = Object.assign({}, f, { kind: null }); all[0] = f; } }
+  const { F, sum } = count(all), ds = all.flatMap((x) => x.days || []).sort(), left = {}; for (const x of all) for (const [k, v] of Object.entries(x.left || {})) left[k] = (left[k] || 0) + v;
+  return { name: n, known, kind: f.kind, head: f0.head, map: known ? null : g, problem, lines: all.reduce((a, x) => a + x.rows.length, 0), counted: F ? all.reduce((a, x) => a + (x.counted || 0), 0) : 0, sum, from: ds[0] || null, to: ds[ds.length - 1] || null, left: leftWords(left), exists: exportFiles().includes(n), dates: all.some((x) => x.dateAsk) ? "ask" : f.order || "", tabs, picked: pick, sheets: sheets1, sign: F ? signOf(F.currency) : "$",
+    disagree: F ? F.flags.conflicts.filter((x) => (x.a + x.b).includes(" of " + n)).length : 0, undated: F ? F.flags.undated.filter((x) => x.at.includes(" of " + n)).length : 0 };
 }
+const keepSheets = (st, rel, list) => { if (list && list.length) st.maps[SHEETS_KEY(rel)] = { sheets: list }; else delete st.maps[SHEETS_KEY(rel)]; };
 const keepMap = (st, head, m, dates) => { if (m) st.maps[headKey(head)] = cleanMap(m, head); if (dates === "dmy" || dates === "mdy") st.maps[DATES_KEY(head)] = { dates }; };
 const BIN = path.join(EXPORTS, ".removed");
 const added = (rel) => { const n = String(rel || ""); if (n.includes("..") || n.startsWith("/") || n.startsWith(".") || !SHEET.test(n) || viaOf(n) !== "added") throw no(400, "Only a file you added can be changed here."); return n; };
@@ -982,24 +1017,27 @@ const move = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true })
 /** Keeps a file as it is in exports/. The first one of the person's own ends the example. A file with the same name is put
     aside, not lost. */
 export function addFile(name, buf, map, by) {
-  const p = peek(name, buf, map); if (!p.kind) throw no(400, p.problem || "Say what this file is, and which columns hold the date and the amount.");
+  const p = peek(name, buf, map); if (p.tabs.length > 1 && !p.picked.length) throw no(400, "Pick the sheets to count.");
+  if (!p.kind) throw no(400, p.problem || "Say what this file is, and which columns hold the date and the amount.");
   if (p.dates === "ask") throw no(400, "Say how the dates are written, month first or day first.");
   if (!p.counted && !p.left) throw no(400, "That file has no lines to count.");
   let st = state(current()); if (isExample(st)) st = EMPTY("");
-  keepMap(st, p.head, p.known ? null : p.map, map && map.dates);
+  keepMap(st, p.head, p.known ? null : p.map, map && map.dates); keepSheets(st, p.name, p.picked);
   const file = path.join(EXPORTS, p.name); if (fs.existsSync(file)) move(file, path.join(BIN, p.name));
   fs.mkdirSync(EXPORTS, { recursive: true }); fs.writeFileSync(file, buf);
   return { latest: save(st).l, message: `${line(by || "you", 60)} added a file`, file: p.name };
 }
 /** Lines of a file for reading: newest last in the file, so shown from the end; or the ones with these words. */
 export function lines(rel, q, at) {
-  if (!exportFiles().includes(rel)) throw no(404, "That file is not here any more.");
+  if (!exportFiles().includes(baseOf(rel))) throw no(404, "That file is not here any more.");
   const f = readText(rel, textOf(rel), state(current()).maps), w = String(q || "").trim().toLowerCase();
   if (at) { const r = f.rows.find((x) => x.n === +at); if (!r) throw no(404, "That line is not in the file any more."); return { head: f.head, total: f.rows.length, found: 1, lines: [[r.n, r.raw]] }; }
   const hit = w ? f.rows.filter((r) => r.raw.toLowerCase().includes(w)) : f.rows.slice().reverse();
   return { head: f.head, total: f.rows.length, found: w ? hit.length : f.rows.length, lines: hit.slice(0, 80).map((r) => [r.n, r.raw]) };
 }
-export const peekKept = (rel, map) => { const n = added(rel); if (!exportFiles().includes(n)) throw no(404, "That file is not here any more."); return look(n, textOf(n), map, tabsOf(n)); };
+/** Which sheets count is only how a file is read, so it can be said for a workbook from Drive too. */
+const here = (rel) => { const n = baseOf(rel || ""); if (!exportFiles().includes(n)) throw no(404, "That file is not here any more."); return n; };
+export const peekKept = (rel, map) => { const n = here(rel); textOf(n); return look(n, (sheet) => textOf(sheet ? n + "#" + sheet : n), map, tabsOf(n)); };
 
 /* ── What the owner does by hand. Each returns { latest, message } or throws { status, message } ── */
 export const REASONS = ["Not entered yet", "Refunds already taken off", "Bank was a day late", "Something else"];
@@ -1040,6 +1078,7 @@ const CHANGE = {
     if (b.draft != null) { const t = String(b.draft).trim(); if (t.length > 4000) throw no(400, "Keep the draft to 4,000 characters."); if (t === d.draft) return null; d.draft = t; d.draftBy = who; return `${who} edited a draft`; }
     if (b.due != null) { if (b.due && !isDay(b.due)) throw no(400, "Pick a day."); if (b.due) d.due = b.due; else delete d.due; return `${who} set a day for a decision`; }
     if (b.did != null) { if (d.st !== "done") throw no(409, "Mark it as done first."); const t = line(b.did, 400); if (t) d.did = t; else delete d.did; return `${who} wrote what was done`; }
+    for (const [k, max, say] of [["doer", 80, "who does a decision"], ["cost", 80, "what a decision costs"], ["expect", 240, "what a decision should bring"]]) if (b[k] != null) { const t = line(b[k], max); if (t === (d[k] || "")) return null; if (t) d[k] = t; else delete d[k]; return `${who} wrote ${say}`; }
     if (!DSTATES.includes(b.st)) throw no(400, "A decision is open, on the list, done or not now.");
     if (d.own && (b.st === "open" || b.st === "no")) throw no(409, "Your own decision is on the list or done.");
     if (d.st === b.st) return null;
@@ -1063,11 +1102,28 @@ const CHANGE = {
     return `${who} edited the Monday email`;
   },
   map(cur, b, who) {
-    const n = added(b.file), f = readText(n, textOf(n), {}), dates = b.map && b.map.dates; if (f.kind && !dates) throw no(409, "That file is read already.");
-    keepMap(cur, f.head, f.kind ? null : b.map, dates); return `${who} said what a file is`;
+    const n = here(b.file), p = peekKept(n, b.map), dates = b.map && b.map.dates, m = obj(b.map);
+    if (p.tabs.length > 1) { if (!p.picked.length) throw no(400, "Pick the sheets to count."); if (!p.kind) throw no(400, p.problem || "Say what these sheets are."); keepSheets(cur, n, p.picked); }
+    else { added(b.file); if (p.known && !dates) throw no(409, "That file is read already."); }
+    if (p.dates === "ask") throw no(400, "Say how the dates are written, month first or day first.");
+    keepMap(cur, p.head, p.known || !m.kind ? null : m, dates); return `${who} said what a file is`;
   },
-  remove(cur, b, who) { const n = added(b.file); if (!exportFiles().includes(n)) throw no(404, "That file is not here any more."); move(path.join(EXPORTS, n), path.join(BIN, n)); return `${who} removed a file`; },
-  restore(cur, b, who) { const n = added(b.file), from = path.join(BIN, n); if (!fs.existsSync(from) || fs.existsSync(path.join(EXPORTS, n))) throw no(409, "That file cannot be put back. Add it again."); move(from, path.join(EXPORTS, n)); return `${who} put a file back`; },
+  remove(cur, b, who) {
+    const [n, sheet] = partsOf(b.file), k = arr(obj(cur.maps[SHEETS_KEY(n)]).sheets); added(n); if (!exportFiles().includes(n)) throw no(404, "That file is not here any more.");
+    if (sheet && k.length > 1) { keepSheets(cur, n, k.filter((x) => x !== sheet)); return `${who} left out a sheet`; }
+    move(path.join(EXPORTS, n), path.join(BIN, n)); return `${who} removed a file`;
+  },
+  restore(cur, b, who) {
+    const [n, sheet] = partsOf(b.file), from = path.join(BIN, n), k = arr(obj(cur.maps[SHEETS_KEY(n)]).sheets); added(n);
+    if (sheet && exportFiles().includes(n)) { if (!k.includes(sheet)) keepSheets(cur, n, k.concat(sheet)); return `${who} put a sheet back`; }
+    if (!fs.existsSync(from) || fs.existsSync(path.join(EXPORTS, n))) throw no(409, "That file cannot be put back. Add it again."); move(from, path.join(EXPORTS, n)); return `${who} put a file back`;
+  },
+  // What the shop can take on: the plan on Goals is held against these. Neither is a goal.
+  limits(cur, b, who) {
+    const o = Object.assign({}, cur.limits);
+    for (const k of ["orders", "ads"]) if (b[k] !== undefined) { if (b[k] === null || b[k] === "") { delete o[k]; continue; } const v = Number(b[k]); if (!Number.isFinite(v) || v < 0 || v > 1e9) throw no(400, "A limit is a number, zero or more."); o[k] = round2(v); }
+    cur.limits = o; return `${who} set a limit for the month's plan`;
+  },
 };
 export const ROUTES = Object.keys(CHANGE);
 /** One change, saved. Call it inside locked(). */
