@@ -8,7 +8,8 @@
   does by hand. The page sends nothing: an email and calendar events go through cabinet.ask, where the student approves them.
   Everything the page needs is in this one file: on Cabinet Cloud nobody but the owner can load a file beside the page. Only
   the larger pictures (pics/) and the PDF reader (server/vendor/pdfjs) are beside it. The strip, example or own, and Update
-  now come from .github/family/family-b.js, pasted in below. Photos: see pics/CREDITS.md.
+  now come from .github/family/family-b.js, pasted in below. Until the student has their own, Cabinet
+  plays the example as a short film (window.cabinet.film; its clicks are FILM in the script). Photos: see pics/CREDITS.md.
 -->
 <html lang="en">
 <head>
@@ -107,10 +108,23 @@ dialog::backdrop{opacity:0;transition:opacity .2s ease-out,overlay .2s allow-dis
 @media(max-width:760px){.gbar nav:empty{display:none}.st-main:not(:has(.st-ex)){flex-wrap:nowrap}.st-main:not(:has(.st-ex)) .st-chips{flex:1;min-width:0;margin-right:0;padding-right:0}.st-main:not(:has(.st-ex)) .st-x{position:static;flex:none}}
 @media(max-width:760px){.sl h1.lg{font-size:30px}}
 @media(max-width:350px){.app{padding-left:10px;padding-right:10px}.acts,.gbar{gap:5px}.gbar{padding:0}.upd{padding:8px 11px}.gbar nav{left:6px;right:6px;padding:4px}.gbar nav button{font-size:12px;padding:11px 3px}.card{padding:6px 14px}}
+
+/* the example film: Cabinet shows #frame smaller, in a window. Lengths that follow the screen follow that window instead, and dialogs stay inside it */
+:root{--cabinet-film-bg:#f5eae8;--cabinet-film-window:#e9dfe2;--cabinet-film-text:var(--ink);--cabinet-film-meta:var(--soft);--cabinet-film-line:var(--line);--cabinet-film-hover:rgba(36,38,56,.07);--cabinet-film-tag-bg:#fff;--cabinet-film-tag-text:var(--ac);--cabinet-film-accent:var(--ac);--cabinet-film-accent-text:#fff;--cabinet-film-font:Inter,system-ui,sans-serif}
+html.cabinet-film-on{scrollbar-gutter:auto}.cabinet-film-on #strip{display:none}html .cabinet-film h2{font-family:Lora,Georgia,serif}html .cabinet-film-head h2{overflow-wrap:normal;text-wrap:wrap}html .cabinet-film-end h2{font-weight:500}
+.cabinet-film-on #frame{position:relative;overflow:auto;scrollbar-width:thin}.cabinet-film-on .app{min-height:100%;width:100%}
+.cabinet-film-on #sheet,.cabinet-film-on #viewer{position:fixed;inset:0;z-index:40}.cabinet-film-on #sheet{left:auto;width:min(480px,calc(100% - 24px));height:calc(100% - 24px)}.cabinet-film-on #sheet.wide{width:min(620px,calc(100% - 24px))}.cabinet-film-on #viewer{width:min(1120px,calc(100% - 32px));height:calc(100% - 32px)}
+/* the tabs stand clear of the open sheet, which the film leaves by one of them */
+@media(max-width:1200px){.cabinet-film-on .gbar nav{margin:0 auto 0 0}}
+/* on a phone the sheet stops above the bottom bar, so the tabs stay in reach */
+@media(max-width:760px){.cabinet-film-on .gbar nav{margin:0}.cabinet-film-on .fc .rowb,.cabinet-film-on .fc .src{scroll-margin-bottom:90px}.cabinet-film-on #sheet,.cabinet-film-on #sheet.wide{top:auto;width:calc(100% - 16px);height:auto;max-height:calc(100% - 116px);margin:0 8px 82px}.cabinet-film-on #viewer{width:100%;height:100%}}
+/* a plain dialog has no backdrop: the open file dims what is behind it itself */
+.cabinet-film-on #viewer[open]{box-shadow:inset 0 1.5px 1px -.5px #fff,0 0 0 200vmax rgba(48,34,52,.26)}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="i-out" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol><symbol id="i-slides" viewBox="0 0 24 24"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol></svg>
+<div id="frame">
 <div id="bg" aria-hidden="true"></div>
 <a class="skip" href="#page">Skip to the page</a>
 <div class="app main">
@@ -127,6 +141,7 @@ dialog::backdrop{opacity:0;transition:opacity .2s ease-out,overlay .2s allow-dis
 <dialog id="sheet" aria-label="Details"><button type="button" class="ib x" data-a="x" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button><div id="shb"></div><div class="vh" role="status"></div></dialog>
 <dialog id="viewer" aria-label="Document"><div id="vwb"></div><div class="vh" role="status"></div></dialog>
 <div class="toast" id="toast" role="region" aria-label="Message" popover="manual"></div><div class="vh" id="said" role="status"></div>
+</div>
 <script>
 /* Copied from .github/family. Edit there, then run node .github/scripts/sync-family.mjs. */
 // family-b v4
@@ -647,12 +662,14 @@ dialog::backdrop{opacity:0;transition:opacity .2s ease-out,overlay .2s allow-dis
   const canWrite = () => ROLE !== "viewer" && self.origin !== "null", sealed = () => self.origin === "null";
   const place = () => (HERE && HERE.cabinetPath) || "", urlOf = (r) => "/api/app-server/run/" + `${place()}/${APP}`.split("/").filter(Boolean).map(encodeURIComponent).join("/") + "/~/" + r;
   let tm0, undo = null, held = false; const hush = () => { clearTimeout(tm0); const t = $("#toast"), had = t.contains(document.activeElement); t.classList.remove("on"); undo = null; held = false; if (had) home(); };
+  /** While the example film shows, the page sits in a smaller window: a modal dialog would leave it, so it opens as a plain one inside. */
+  const film = () => (cab && cab.film ? cab.film.state() : { showing: false, playing: false }), pop = (d) => { if (!film().showing) return d.showModal(); d.show(); if (film().playing && document.activeElement) document.activeElement.blur(); };
   const top = () => ($("#viewer").open ? $("#viewer") : $("#sheet").open ? $("#sheet") : null);
   /** Puts the reader at the start of what is showing: the page's heading, or the open sheet's. */
-  const home = () => { const d = top(), e = d ? $("h2", d) || d : $("#page h1") || $("#page"); land(e); }, land = (e) => { if (!e.matches("button,a,input,textarea,select")) e.tabIndex = -1; e.focus({ preventScroll: true }); };
+  const home = () => { if (film().playing) return; const d = top(), e = d ? $("h2", d) || d : $("#page h1") || $("#page"); land(e); }, land = (e) => { if (!e.matches("button,a,input,textarea,select")) e.tabIndex = -1; e.focus({ preventScroll: true }); };
   /** The message sits in whatever is open: outside an open dialog it could be seen but not pressed or heard. */
   function seat() { const t = $("#toast"), host = top() || document.body; if (t.matches(":popover-open")) t.hidePopover(); if (t.parentNode !== host) host.append(t); t.dataset.on = host.id || "page"; t.showPopover(); }
-  const tell = (text) => { const e = $(":scope > [role=status]", top() || document.body); e.textContent = ""; setTimeout(() => { e.textContent = text; }, 60); };
+  const tell = (text) => { const e = $(":scope > [role=status]", top() || $("#frame")); e.textContent = ""; setTimeout(() => { e.textContent = text; }, 60); };
   function say(text, back, stay) {
     clearTimeout(tm0); const t = $("#toast"), had = t.contains(document.activeElement); undo = back || null; held = !!stay; tell(text);
     t.innerHTML = `<span>${esc(text)}</span>${back ? '<button type="button" data-a="undo">Undo</button>' : ""}${back || stay ? `<button type="button" class="tx" data-a="hush" aria-label="Dismiss">${I("x")}</button>` : ""}`; seat(); t.classList.add("on"); if (had) home();
@@ -788,7 +805,7 @@ ${d.covers ? `<h3>What it covers</h3><div class="un">${d.covers.map((t) => { con
   function view(o) { // { head, sub, side, load(box) }
     const d = $("#viewer"), n = ++VW.n, was = d.open; if (VW.task) { try { VW.task.destroy(); } catch (e) { /* already closed */ } VW.task = null; }
     d.setAttribute("aria-label", o.name); $("#vwb").innerHTML = `<header><div><h2 dir="auto">${o.head}</h2><p class="mut" dir="auto">${o.sub}</p></div>${o.acts || ""}<button type="button" class="ib" data-a="vx" aria-label="Close">${I("x")}</button></header><div class="vb ${o.side ? "two2" : ""}"><div class="dc" tabindex="0" role="region" aria-label="The document">${nil("Opening")}</div>${o.side ? `<aside>${o.side}</aside>` : ""}</div>`;
-    if (!was) { d.showModal(); if ($("#toast").classList.contains("on")) seat(); } const box = $(".dc", d); if (was && !d.contains(document.activeElement)) box.focus({ preventScroll: true }); const still = () => VW.n === n && d.open; return o.load(box, still).then(() => { if (still()) hit(); });
+    if (!was) { pop(d); if ($("#toast").classList.contains("on")) seat(); } const box = $(".dc", d); if (was && !d.contains(document.activeElement)) box.focus({ preventScroll: true }); const still = () => VW.n === n && d.open; return o.load(box, still).then(() => { if (still()) hit(); });
   }
   const hit = () => { const h = $("#viewer #hit"), b = $("#viewer .dc"); if (h && b) b.scrollTop += h.getBoundingClientRect().top - b.getBoundingClientRect().top - b.clientHeight / 3; };
   function openNote(id, q) { const n = by(S.notes, id); if (!n) return say("That note is not here any more."); view({ name: plain(n.title), head: esc(plain(n.title)), sub: `${esc(plain(C(n.class).title))}${n.lecture ? `, lecture ${n.lecture}` : ""}. ${NOTE_FROM[n.source] || ""}, ${md(n.taken)}`, load: (b) => readText(n.id, n.file).then((t) => { b.innerHTML = paper(t, q); }, () => { b.innerHTML = nil("This note could not be opened. Its file may have moved."); }) }); }
@@ -844,7 +861,7 @@ ${d.covers ? `<h3>What it covers</h3><div class="un">${d.covers.map((t) => { con
     const d = $("#sheet"); if (!S.sh) { if (d.open) d.close(); d._h = ""; return; }
     const [n, ...a] = S.sh, h = SH[n](...a); if (!h) { S.sh = null; return drawSheet(); } const k = S.sh.join("|"), same = d._k === k, was = d.open, f = d.contains(document.activeElement) && document.activeElement.dataset, key = f && f.a ? [f.a, f.v] : null, y = d.scrollTop;
     if (!was) { const e = document.activeElement; S.from = e && e.dataset && e.dataset.a ? [e.dataset.a, e.dataset.v] : null; }
-    put($("#shb"), h); d.className = n === "look" ? "wide" : ""; d._k = k; const t = $("h2", d); if (t) d.setAttribute("aria-label", t.textContent); if (!was) { d.showModal(); if ($("#toast").classList.contains("on")) seat(); }
+    put($("#shb"), h); d.className = n === "look" ? "wide" : ""; d._k = k; const t = $("h2", d); if (t) d.setAttribute("aria-label", t.textContent); if (!was) { pop(d); if ($("#toast").classList.contains("on")) seat(); }
     else if (!d.contains(document.activeElement) && !$("#viewer").open) { const e = key && $$("[data-a]", d).find((x) => x.dataset.a === key[0] && x.dataset.v === key[1]); if (e) e.focus({ preventScroll: true }); else home(); }
     d.scrollTop = same ? y : 0;
   }
@@ -854,13 +871,39 @@ ${d.covers ? `<h3>What it covers</h3><div class="un">${d.covers.map((t) => { con
     if (e) e.focus({ preventScroll: true }); else if (S.page === "study") land($("#page .an") || $("#page .fc h2") || $("#page h1")); else if (S.page === "check") land($("#page .ck1 h2") || $("#page h1")); else if (l.length) l[Math.min(Math.max(0, nth), l.length - 1)].focus({ preventScroll: true }); else home();
   }
   function draw() {
-    B.paint(); backdrop(); const none = !S.classes.length, page = none ? "first" : S.page, n = found().length, a = document.activeElement, key = a && a.dataset && a.dataset.a && $("#page").contains(a) ? [a.dataset.a, a.dataset.v] : null, nth = key ? $$(`#page [data-a="${key[0]}"]`).indexOf(a) : 0;
+    B.paint(); backdrop(); paintFilm(); const none = !S.classes.length, page = none ? "first" : S.page, n = found().length, a = document.activeElement, key = a && a.dataset && a.dataset.a && $("#page").contains(a) ? [a.dataset.a, a.dataset.v] : null, nth = key ? $$(`#page [data-a="${key[0]}"]`).indexOf(a) : 0;
     put($("#nav"), none ? "" : PAGES.map(([k, t]) => `<button type="button" data-a="go" ${v(k)} ${page === k || (page === "check" && k === "due") || (page === "one" && k === "classes") ? 'aria-current="page"' : ""}>${t}${k === "due" && n ? `<b class="ct">${n}<span class="vh"> to check</span></b>` : ""}</button>`).join(""));
     put($("#page"), V[page]()); if (key && !document.contains(a) && !top()) back(key, nth);
     if (page !== shown) { shown = page; document.documentElement.dataset.v = page; document.title = (none ? "" : (PAGES.find((p) => p[0] === page) || [0, page === "one" ? plain(C(S.cls).title) : "Check dates"])[1] + ", ") + "Education"; }
-    if (S.sh) drawSheet(); const h = "#" + (page === "one" ? "class/" + S.cls : page); if (location.hash !== h) try { history.replaceState(null, "", h); } catch (e) { /* a sealed frame */ }
+    if (S.sh) drawSheet(); const h = "#" + (page === "one" ? "class/" + S.cls : page); if (location.hash !== h && !film().showing) try { history.replaceState(null, "", h); } catch (e) { /* a sealed frame */ }
   }
-  const go = (p, more) => { Object.assign(S, { page: p }, more || {}); if (!held) hush(); shut(); draw(); scrollTo(0, 0); home(); }, sheet = (...a) => { S.sh = a; drawSheet(); }, shut = () => { S.sh = null; drawSheet(); if ($("#viewer").open) $("#viewer").close(); };
+  /* ── The example film. Cabinet plays it (window.cabinet.film); only the clicks and the words are here. ── */
+  // Each click only changes what shows: the next exam with its study time, then a card from the student's notes, then its answer.
+  const START = { page: "today", cls: "", filt: "", tab: "cards", scope: "", flip: false, quiz: "", qi: 0, month: 0, allDone: false };
+  const FILM = {
+    frame: "#frame", fit: "fill", start: "film", lang: "en",
+    shots: [
+      {}, // the player does not wait before its first shot, so an empty one lets the page be read
+      { rest: 1400, find: ".exw" },
+      { rest: 1500, find: '#nav [data-v="study"]' },
+      { rest: 1300, find: () => { const e = $('.fc [data-a="flip"]'); if (e) e.parentElement.scrollIntoView({ block: "nearest" }); return e; } }, // clear of a small phone's bottom bar
+      { rest: 1500 },
+    ],
+    onReplay: () => { hush(); shut(); Object.assign(S, START); draw(); scrollTo(0, 0); $("#frame").scrollTop = 0; },
+  };
+  let filmOn = false;
+  /** Plays while the page shows the example. The student's own desk, an update that runs or a problem takes it away. */
+  function paintFilm() {
+    const f = cab && cab.film; if (!f) return;
+    if (!S.loaded || !B.example() || S.running || S.readErr || S.runErr) { if (filmOn) { filmOn = false; shut(); f.stop(); } return; }
+    if (!filmOn) { filmOn = true; shut(); Object.assign(S, START); }
+    const w = canWrite();
+    f.play({ ...FILM, press: w ? () => { B.goOwn(); return B.load().then(home); } : undefined, words: {
+      title: "This is how your classes look in Cabinet", made: "A made-up student", endTitle: "Now, your own classes", button: "Add my syllabus",
+      line: w ? "Drop in a syllabus and its due dates come out, each with the sentence it was read from." : "The owner of this cabinet can add a syllabus.",
+    } });
+  }
+  const go = (p, more) => { Object.assign(S, { page: p }, more || {}); if (!held) hush(); shut(); draw(); scrollTo(0, 0); $("#frame").scrollTop = 0; home(); }, sheet = (...a) => { S.sh = a; drawSheet(); }, shut = () => { S.sh = null; drawSheet(); if ($("#viewer").open) $("#viewer").close(); };
 
   const B = window.FamilyB({
     S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => S.page, render: () => draw(), say, tabs: [], preferNames: true, ownKey: "education-own@2", job: "todays-cards", needs: [], ownAfterAnyRun: false,
@@ -894,6 +937,7 @@ ${d.covers ? `<h3>What it covers</h3><div class="un">${d.covers.map((t) => { con
   document.addEventListener("click", (e) => {
     const l = e.target.closest("a[target=_blank]"); if (l && window.top !== window) { e.preventDefault(); outside(l.href); return; }
     const b = e.target.closest("[data-a]"); if (b) { if (!b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v || ""); return; } if (e.target.id === "sheet") A.x(); else if (e.target.id === "viewer") e.target.close();
+    else if (film().showing && $("#frame").contains(e.target) && top() && !top().contains(e.target)) shutTop(); // a plain dialog does not close itself
   });
   /** Says what a field still needs, under the field. True when it needs something. */
   function wrong(x) {
@@ -915,7 +959,8 @@ ${d.covers ? `<h3>What it covers</h3><div class="un">${d.covers.map((t) => { con
   document.addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); const z = zone(e); $$(".over").forEach((x) => { if (x !== z) x.classList.remove("over"); }); if (z) z.classList.add("over"); });
   document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) $$(".over").forEach((x) => x.classList.remove("over")); });
   document.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); const z = zone(e); $$(".over").forEach((x) => x.classList.remove("over")); if (z) upload(e.dataTransfer.files, z.dataset.drop ? "other" : "syllabus", z.dataset.drop); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !top() && $("#toast").classList.contains("on")) hush(); if (undo && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !e.target.matches("input,textarea")) { e.preventDefault(); A.undo(); } });
+  const shutTop = () => { if ($("#viewer").open) $("#viewer").close(); else A.x(); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && film().showing && top()) { shutTop(); return; } if (e.key === "Escape" && !top() && $("#toast").classList.contains("on")) hush(); if (undo && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !e.target.matches("input,textarea")) { e.preventDefault(); A.undo(); } });
   $("#sheet").addEventListener("close", () => { if (!$("#sheet").open) { S.sh = null; closed(); } }); $("#viewer").addEventListener("close", () => { if ($("#viewer").open) return; VW.n++; VW.id = ""; closed(); });
   function closed() { if ($("#toast").classList.contains("on")) seat(); if (document.activeElement && document.activeElement !== document.body) return; if (!top() && S.from) back(S.from, 0); else home(); }
   const fromHash = () => { const [p, id] = location.hash.slice(1).split("/"); if (p === "class" && id) Object.assign(S, { page: "one", cls: id }); else if (V[p] && p !== "first" && p !== "one") S.page = p; }; fromHash(); addEventListener("hashchange", () => { fromHash(); draw(); home(); });
