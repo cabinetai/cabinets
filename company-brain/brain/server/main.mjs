@@ -1,28 +1,31 @@
 // The Brain page's own server. Cabinet starts it once the cabinet's owner has allowed it, and the page
 // reaches it at /api/app-server/run/<cabinet>/<app>/~/<route>. It writes only what the team does by hand
-// on the page, into the same index the agent writes (brain/data/latest.json), through the same helper.
+// on the page, into the same index the agent writes (brain/.data/full.json), through the same helper.
 // It sends nothing to anyone: sending is asked of the agent in the chat, which makes an approval card.
 //
 // Who is asking comes from Cabinet (the x-cabinet-user header), never from the page. The owner and editors
 // write, and every add, change, settle, rule update and undo is kept in the index's edits with who and when.
-// A viewer reads and asks, and can flag an answer, check a text and say they saw a correction. Nothing else. Only the owner sends to staff or colleagues and
-// turns on answering on its own, because only the owner approves cards in the chat.
+// A viewer reads and asks, and can flag an answer, check a text and say they saw a correction. Nothing else. Only the owner sends
+// to staff or colleagues, because only the owner approves cards in the chat, and only the owner sees what is marked for the owner.
+// Everyone gets the index as they may see it (viewFor): nobody gets another person's checks, or their unanswered questions.
 //
 //   GET  /ping
-//   GET  /source?path=                                    the text of one source file
+//   GET  /source?path=                                    the text of one source file. Staff: only a document on their list
+//   GET  /original?path=                                  the file itself, for one Brain keeps out of the cabinet's files
 //   GET  /memos                                           the voice memos: title, date, audio file and its length
 //   GET  /audio?path=                                     a memo's audio, with ranges so the player can seek
-//   POST /ask         { q }                               logs a question typed into the ask bar, with who asked. A
-//                                                         viewer's question nothing answers goes to Nothing found.
-//                                                         With missed: a viewer says the saved answer it found is not
-//                                                         what they asked, and the question goes to Nothing found too
-//   POST /note        { text, q?, gap?, answer?, note?, pick? }  a team answer, live at once. With gap: settles it
+//   POST /ask         { q }                               logs a question typed into the ask bar, with who asked. What
+//                                                         nothing answers waits in Needs you until it has an answer, each
+//                                                         part of it on its own. ask: the id Brain answers it under.
+//                                                         With missed: the saved answer it found is not what they asked
+//   POST /note        { text, q?, gap?, answer?, note?, pick?, from? }  a team answer, live at once. With gap: settles it
 //                                                         (pick 0 or 1 takes that side). With answer: corrects that
-//                                                         answer. With note: changes that team answer. Neither: adds one
+//                                                         answer. With note: changes that team answer. Neither: adds one.
+//                                                         from: the document that says so. The line is found in it, or refused
 //   POST /note-remove { id }                              takes a team answer back; its gap opens again
 //   POST /still-right { id }                              "Still right": an answer or team answer, checked by this person
 //   POST /check       { text, save? }                     Check it against our rules: the instant check of a pasted text.
-//                                                         The owner and editors keep it (the last five); a viewer only reads
+//                                                         The owner and editors keep their own (the last five); nobody else sees it
 //   POST /check-remove { id }                             removes a kept check
 //   POST /undo        { id }                              puts back what an edit replaced, as a new edit
 //   POST /staff       { ids: [], status }                 asked (approved, the agent was asked to send), copied (a WhatsApp
@@ -36,14 +39,15 @@
 //                                                         keep the old rule (as the owner's note), or undo either
 //   POST /colleague   { gap, who, cancel? }               Brain was asked to message the person picked; cancel stops waiting
 //   GET  /files                                           the cabinet's text files, to link one to a site: owner and editors
-//   GET  /full                                            the whole index, managers-only answers too: owner and editors only
+//   GET  /full                                            the index as this person may see it
 //   POST /flag        { id, text }                        "This is wrong" on an answer or team answer, with one line. Anyone,
 //                                                         viewers too. It waits in Needs your call
 //   POST /flag-settle { id, do: still|remove }            a flag settled: Still true (checked by this person) or Remove the
 //                                                         answer. Change it is /note with flag
-//   POST /private     { id | path, on }                   managers only, for an answer, a team answer, a file or a folder
+//   POST /private     { id, on } | { path, who }          who sees an answer, or a file or folder: everyone, managers or owner
+//   POST /share       { rows: [{ id, who }] }             new documents: who sees each one, from now on
 //   POST /doc-right   { path }                            "Still right" on a document: read again by this person today
-//   POST /file?name=  the file's own bytes                adds a document to files/. A PDF or a Word file also gets a readable
+//   POST /file?name=  the file's own bytes                adds a document to files/, held until a manager says who sees it. A PDF or a Word file also gets a readable
 //                                                         copy under read/files/ when its words can be read out here
 //   POST /site        { id?, name, kind, aliases }        adds a customer or site, or changes its name, kind and other names
 //   POST /site-link   { id, path, on }                    links a file to a site's view, or unlinks one that only mentions it
@@ -53,7 +57,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { GOOD, seedExample, ruleCheck, audioFile, memos, build, changeAct, commit, current, find, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, staffView, managersOnly, forManagers, ownerName, privatePath, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
+import { seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, forManagers, ownerName, privatePath, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -62,11 +66,12 @@ const LIMIT = 64 * 1024;
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 const refuse = (res, code, error) => json(res, code, { error });
-// No header (a test, or Cabinet before roles) is the owner. A role Cabinet does not name reads as a viewer.
+// Cabinet always says who is asking and their role. When it does not, they get what staff get, never the owner's view.
+// Only a server started by hand, with no token, has no one to name: then it is the owner of this computer.
 function who(req) {
   let u = null; try { u = JSON.parse(decodeURIComponent(req.headers["x-cabinet-user"] || "")); } catch { }
-  if (!u || typeof u !== "object") return { name: "The owner", role: "owner", named: false };
-  const role = ["owner", "editor", "viewer"].includes(u.role) ? u.role : u.role == null ? "owner" : "viewer";
+  if (!u || typeof u !== "object") return { name: TOKEN ? "A teammate" : "The owner", role: TOKEN ? "viewer" : "owner", named: false };
+  const role = ["owner", "editor", "viewer"].includes(u.role) ? u.role : "viewer";
   const name = line(u.name, 60) || line(u.email, 60);
   return { name: name || (role === "owner" ? "The owner" : "A teammate"), role, named: !!name };
 }
@@ -81,6 +86,7 @@ function body(req) {
     req.on("error", reject);
   });
 }
+const low0 = (t) => String(t || "").toLowerCase();
 const words = (s) => (String(s).trim().match(/\S+/g) || []).length;
 // Writes the changed index. The helper re-checks every quote on the way, and the notes page follows.
 // With an edit (was: the index before the press), the edit is kept with what it replaced; then(edit, l) marks more.
@@ -94,8 +100,7 @@ function save(res, l, message, extra, edit, was, then) {
   }
   const paths = commit(out.l).map((p) => `${WS}/${p}`);
   if (typeof process.send === "function") process.send({ type: "changed", paths, message });
-  // Staff get the staff copy, never the whole index.
-  return json(res, 200, Object.assign({ ok: true, latest: res.person && isStaff(res.person) ? staffView(out.l) : out.l }, extra));
+  return json(res, 200, Object.assign({ ok: true, latest: viewFor(out.l, res.person) }, typeof extra === "function" ? extra(out.l) : extra));
 }
 
 // Undo: what the edit replaced goes back, as a new edit, and both keep a line in Recent changes.
@@ -116,30 +121,58 @@ async function addFile(req, res, url) {
   if (!name || !KINDS.test(name)) return refuse(res, 400, "Add a PDF, Word, text, Markdown, CSV or email file.");
   if (!size) return refuse(res, 400, "That file is empty.");
   if (size > FILE_LIMIT) return refuse(res, 413, "That file is over 20 MB.");
-  const dir = path.join(root, "files"); fs.mkdirSync(dir, { recursive: true });
-  const dot = name.lastIndexOf("."); let as = name, n = 2; while (fs.existsSync(path.join(dir, as))) as = `${name.slice(0, dot)} ${n++}${name.slice(dot)}`;
+  // It goes where staff cannot open it, until a manager says who sees it. Its path is files/<name> either way.
+  const dir = path.join(vault, "files"); fs.mkdirSync(dir, { recursive: true });
+  const dot = name.lastIndexOf("."); let as = name, n = 2; while (fs.existsSync(at("files/" + as))) as = `${name.slice(0, dot)} ${n++}${name.slice(dot)}`;
   fs.writeFileSync(path.join(dir, as), Buffer.concat(chunks));
   let shown = "files/" + as;
-  if (/\.(pdf|docx)$/i.test(as)) { const code = process.exitCode, log = []; try { keep(["files", path.join(dir, as)], (x) => log.push(x), () => { }); } catch { } process.exitCode = code; shown = fs.existsSync(path.join(root, "read/files", as + ".md")) ? `read/files/${as}.md` : null; }
-  return save(res, current(), "Document added on the Brain", { file: "files/" + as, path: shown });
+  if (/\.(pdf|docx)$/i.test(as)) { const code = process.exitCode, log = []; try { keep(["files", path.join(dir, as)], (x) => log.push(x), () => { }); } catch { } process.exitCode = code; shown = fs.existsSync(at("read/files/" + as + ".md")) ? `read/files/${as}.md` : null; }
+  // The first file of a company's own begins its own index: the made-up example never comes back over it.
+  const l = current(); if (isExample(l)) { const o = empty(); if (res.person.role === "owner" && res.person.named) o.settings.owner = res.person.name; return save(res, o, "Document added on the Brain", { file: "files/" + as, path: shown }); }
+  return save(res, l, "Document added on the Brain", { file: "files/" + as, path: shown });
 }
+
+const fileName = (rel) => rel.split("/").pop().replace(/\.[a-z0-9]+$/i, "").replace(/^\[DEMO\]\s*/, "");
+// Says who sees a file or folder: everyone, managers, or the owner only. Returns why not, or null.
+function sees(l, rel, who, person) {
+  if (!["everyone", "managers", "owner"].includes(who)) return [400, "Say who sees it: everyone, managers or only the owner."];
+  if (who === "owner" && person.role !== "owner") return [403, "Only the owner can keep a document to themselves."];
+  const key = canon(rel), has = l.private.find((x) => canon(x.path) === key), above = l.private.find((x) => x !== has && key.startsWith(x.path + "/"));
+  if (above && who === "everyone") return [409, "Its folder is private. Change the folder instead."];
+  const held = l.held.some((x) => canon(x.path) === key); if (!held && !has && who === "everyone") return [409, "Everyone can see that one already."];
+  if (has && (has.level === "owner" ? "owner" : "managers") === who) return [409, "That is who sees it already."];
+  l.held = l.held.filter((x) => canon(x.path) !== key && !key0(x.path, key, who)); l.private = l.private.filter((x) => x !== has);
+  if (who !== "everyone") { const row = { id: idFor("p-", key), path: key, by: person.name, at: now() }; if (who === "owner") row.level = "owner"; l.private.push(row); }
+  return null;
+}
+// A folder made private settles the new documents inside it too.
+const key0 = (p, folder, who) => who !== "everyone" && canon(p).startsWith(folder + "/");
 
 async function handle(req, res) {
   if (TOKEN && req.headers["x-cabinet-app-token"] !== TOKEN) return refuse(res, 403, "Not from this cabinet.");
   const url = new URL(req.url || "/", "http://brain");
   if (req.method === "GET" && url.pathname === "/ping") return json(res, 200, { ok: true });
+  const person = who(req), me = line(url.searchParams.get("me"), 60); if (!person.named && me) person.name = me;
+  // May this person open that file? Staff: only one on the list they see, so a new file is not open before it is listed.
+  const open = (rel, l0) => !privatePath(l0, rel, person.role) && (!isStaff(person) || isExample(l0) || (l0.docs || []).some((d) => canon(d.path) === canon(rel)));
   // A source's text, for the page to show the quoted words in place. Mail saved as .eml is text the page cannot read itself.
   if (req.method === "GET" && url.pathname === "/source") {
     const rel = String(url.searchParams.get("path") || "").replace(/^\/+/, ""), l0 = current();
-    if (isStaff(who(req)) && privatePath(l0, rel)) return refuse(res, 403, forManagers(l0));
+    if (!open(rel, l0)) return refuse(res, 403, forManagers(l0));
     const text = sourceText(rel); return text == null ? refuse(res, 404, "That file is not in the cabinet any more.") : json(res, 200, { ok: true, text });
   }
-  // The whole index, managers-only answers too. Staff read the staff copy (brain/data/latest.json) instead.
-  if (req.method === "GET" && url.pathname === "/files") { if (isStaff(who(req))) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers."); return json(res, 200, { ok: true, files: fileList() }); }
-  if (req.method === "GET" && url.pathname === "/full") return isStaff(who(req)) ? refuse(res, 403, "That one is for managers.") : json(res, 200, { ok: true, latest: current() });
-  if (req.method === "GET" && url.pathname === "/memos") return json(res, 200, { ok: true, memos: memos() });
+  if (req.method === "GET" && url.pathname === "/original") {
+    const rel = path.posix.normalize(canon(String(url.searchParams.get("path") || "").replace(/^\/+/, ""))), l0 = current(), f = at(rel);
+    if (!/^(files|read)\//.test(rel) || rel.split("/").some((x) => x.startsWith(".")) || !open(rel, l0)) return refuse(res, 403, forManagers(l0));
+    if (!fs.existsSync(f) || !fs.statSync(f).isFile()) return refuse(res, 404, "That file is not in the cabinet any more.");
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(rel))}`, "content-length": fs.statSync(f).size, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    return void fs.createReadStream(f).pipe(res);
+  }
+  if (req.method === "GET" && url.pathname === "/files") { if (isStaff(person)) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers."); const l0 = current(); return json(res, 200, { ok: true, files: fileList().filter((f) => !privatePath(l0, f.path || f, person.role)) }); }
+  if (req.method === "GET" && url.pathname === "/full") return json(res, 200, { ok: true, latest: viewFor(current(), person) });
+  if (req.method === "GET" && url.pathname === "/memos") { const l0 = current(); return json(res, 200, { ok: true, memos: memos().filter((m) => open(m.path, l0)) }); }
   if (req.method === "GET" && url.pathname === "/audio") {
-    const a = audioFile(url.searchParams.get("path")); if (!a) return refuse(res, 404, "That recording is not in the cabinet any more.");
+    const ap = String(url.searchParams.get("path") || "").replace(/^\/+/, ""), a = open(path.posix.join(path.posix.dirname(ap), "index.md"), current()) && audioFile(ap); if (!a) return refuse(res, 404, "That recording is not in the cabinet any more.");
     const type = /\.mp3$/i.test(a.file) ? "audio/mpeg" : /\.wav$/i.test(a.file) ? "audio/wav" : "audio/mp4";
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
     if (m && (m[1] || m[2])) {
@@ -153,11 +186,10 @@ async function handle(req, res) {
     return void fs.createReadStream(a.file).pipe(res);
   }
   if (req.method !== "POST") return refuse(res, 404, "Not found");
-  const person = who(req);
   if (isStaff(person) && !["/ask", "/check", "/flag", "/told"].includes(url.pathname)) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers.");
   res.person = person;
-  if (!isStaff(person)) seedExample();
   if (url.pathname === "/file") return addFile(req, res, url);
+  if (!isStaff(person)) seedExample();
   let b;
   try { b = await body(req); } catch (e) { return refuse(res, 400, "The request was " + e.message + "."); }
   // Cabinet on one computer names no one: then the name is the one Cabinet's bridge gave the page (me).
@@ -169,32 +201,39 @@ async function handle(req, res) {
   const was0 = l.settings.owner || "";
   if (person.role === "owner" && by && by !== "The owner" && !(was0.split(" ")[0].toLowerCase() === by.split(" ")[0].toLowerCase() && was0.length >= by.length)) l.settings.owner = by;
 
+  // Nobody acts on what they may not see: an editor on what is the owner's, or on another person's question.
+  if (person.role === "editor") {
+    const v = viewFor(l, person), R = managersOnly(l, "editor"), has = (k, id) => v[k].some((x) => x.id === id), k = { "/change": "changes", "/staff-edit": "staff", "/told": "fixes", "/flag-settle": "flags", "/undo": "edits", "/check-remove": "checks" }[url.pathname];
+    if ([b.id, b.answer, b.note].some((id) => id && R.has(String(id))) || (b.path && privatePath(l, String(b.path), "editor")) || (b.gap && !has("gaps", b.gap)) || (b.flag && !has("flags", b.flag)) || (k && !has(k, b.id)) || (url.pathname === "/staff" && Array.isArray(b.ids) && !b.ids.every((id) => has("staff", String(id)))))
+      return refuse(res, 404, `That one is not on your list. Ask ${ownerName(l)}.`);
+  }
   if (url.pathname === "/ask") {
     const q = line(b.q, 300);
     if (!q) return refuse(res, 400, "Type a question first.");
-    // "Not what you asked?" (the page offers it to staff): the question goes to the owner though a saved answer matched it.
+    const rnd = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5), low = (t) => String(t).toLowerCase(), aid = /^[a-z0-9-]{3,40}$/.test(String(b.ask || "")) ? String(b.ask) : null;
+    // A question nothing answers waits in Needs you until it has an answer, whoever asked it: a staff question for every
+    // manager, a manager's own only for them. The same open question is one line there.
+    const wait = (t, need) => {
+      if (!isStaff(person) && isExample(l)) return null;
+      let g = l.gaps.find((x) => x.status === "open" && x.kind !== "conflict" && low(x.q) === low(t) && (!x.own || low(x.by) === low(by)));
+      if (!g) { g = { id: "g-k-" + rnd(), kind: "none", q: line(t, 240), askedBy: `${by}, the ask bar, ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, status: "open", at: now(), by }; if (!isStaff(person)) g.own = person.role; l.gaps.push(g); }
+      if (need) g.need = true; if (aid) g.ask = aid; return g.id;
+    };
+    // "Not what you asked?": the question waits for a person though a saved answer matched it.
     if (b.missed) {
-      let g = l.gaps.find((x) => x.status === "open" && x.q.toLowerCase() === q.toLowerCase());
-      if (!g) { g = { id: "g-k-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: "none", q: line(q, 240), askedBy: `${by}, the ask bar, ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, status: "open", at: now() }; l.gaps.push(g); }
-      const k = l.asks.slice().reverse().find((x) => x.who === by && x.q.toLowerCase() === q.toLowerCase());
-      if (k) { k.found = null; k.gap = g.id; }
-      return save(res, l, "Question sent to the owner from the Brain", { found: null, gap: g.id });
+      const g = wait(q, true), k = l.asks.slice().reverse().find((x) => x.who === by && low(x.q) === low(q));
+      if (k) { k.found = null; if (g) k.gap = g; }
+      return save(res, l, "Question sent to the owner from the Brain", { found: null, gap: g });
     }
-    const top = find(l, q)[0], found = top && top.score >= GOOD ? top.item.id : null;
-    // A staff member asking about a managers-only answer gets only who to ask, never the answer.
-    const mgr = !!found && managersOnly(l).has(found) && isStaff(person);
+    // The answers this person may see, looked up the way the page does it. What only managers see is never told to staff.
+    const mine = lookup(itemsOf(viewFor(l, person)), q), rows = mine.rows || [{ q, hit: mine.hit }], all = isStaff(person) ? itemsOf(l) : null;
+    const hidden = (t) => { const h = all && lookup(all, t).hit; return h && managersOnly(l).has(h.id) ? h : null; };
+    const mgr = !mine.hit && !mine.which && !mine.rows && hidden(q), found = mgr ? mgr.id : (rows.find((x) => x.hit) || { hit: null }).hit, foundId = mgr ? mgr.id : found && found.id;
     // The same person asking the same thing again within ten minutes counts once.
-    const dup = l.asks.slice().reverse().find((k) => k.who === by && k.q.toLowerCase() === q.toLowerCase() && Date.now() - Date.parse(k.at) < 600000);
-    if (!dup) {
-      const k = { id: "k-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), q, who: by, role: person.role, at: now(), found };
-      // Nothing answers it and a viewer cannot ask Brain: it goes to the owner, under Nothing found.
-      if (!found && isStaff(person) && !l.gaps.some((g) => g.status === "open" && g.q.toLowerCase() === q.toLowerCase())) {
-        const g = { id: "g-k-" + k.id.slice(2), kind: "none", q: line(q, 240), askedBy: `${by}, the ask bar, ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, status: "open", at: k.at };
-        l.gaps.push(g); k.gap = g.id;
-      }
-      l.asks.push(k); l.asks = l.asks.slice(-2000);
-    }
-    return save(res, l, "Question asked on the Brain", mgr ? { found: null, managers: { owner: ownerName(l), text: forManagers(l) }, gap: null } : { found, gap: dup ? dup.gap || null : l.asks[l.asks.length - 1].gap || null });
+    const dup = l.asks.slice().reverse().find((k) => k.who === by && low(k.q) === low(q) && Date.now() - Date.parse(k.at) < 600000);
+    const gaps = mgr || mine.which ? [] : rows.filter((x) => !x.hit && !hidden(x.q)).map((x) => wait(x.q)).filter(Boolean);
+    if (!dup) { const k = { id: "k-" + rnd(), q, who: by, role: person.role, at: now(), found: foundId || null }; if (gaps[0]) k.gap = gaps[0]; l.asks.push(k); }
+    return save(res, l, "Question asked on the Brain", mgr ? { found: null, managers: { owner: ownerName(l), text: forManagers(l) }, gap: null } : { found: foundId || null, gap: gaps[0] || null, gaps });
   }
 
   if (url.pathname === "/note") {
@@ -209,19 +248,28 @@ async function handle(req, res) {
     const text = line(b.text, 600) || (side ? side.quote : "");
     if (!text) return refuse(res, 400, "Write the answer first.");
     if (words(text) > 60) return refuse(res, 400, "Keep it under 60 words, so it reads as one short answer.");
+    // The document that says so: its own line is found here, never typed.
+    let from = side ? { path: side.path, title: side.title, quote: side.quote } : null;
+    if (b.from) {
+      const rel = String(b.from), x = privatePath(l, rel, person.role) ? null : lineFor(rel, text);
+      if (!x) return refuse(res, 409, "No line in that document says this. Pick another document, or leave it empty.");
+      from = { path: x.path, title: x.title, quote: x.quote };
+    }
     // Change it, from a flag: the normal change, and the flag is settled as changed.
     const fl = b.flag ? l.flags.find((f) => f.id === b.flag && f.status === "open") : null;
     if (b.flag && !fl) return refuse(res, 409, "That flag is settled already. Reload to see it.");
     const settleFlag = () => { if (fl) Object.assign(fl, { status: "changed", doneBy: by, doneAt: now() }); };
     if (own) {
-      if (own.text === text) return refuse(res, 409, "That is the answer already.");
+      if (own.text === text && !b.from) return refuse(res, 409, "That is the answer already.");
+      // The words changed, so the old quote does not stand behind them unless it says the new words too.
+      if (from) own.from = from; else if (own.text !== text && own.from) { const x = lineFor(own.from.path, text); if (!x || x.quote !== own.from.quote) delete own.from; }
       own.text = text; own.changed = { by, at: now() }; delete own.checked; settleFlag();
       return save(res, l, "Team answer changed on the Brain", null, { by, kind: "change", q: own.q, text }, was);
     }
     const q = line((gap && gap.q) || (ans && ans.q) || b.q, 300);
     if (!q) return refuse(res, 400, "Say which question this answers.");
     const note = { id: "n-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), q, text, by, at: now() };
-    if (side) note.from = { path: side.path, title: side.title, quote: side.quote };
+    if (from) note.from = from;
     if (gap) { note.gap = gap.id; gap.status = "settled"; gap.note = note.id; }
     if (ans) { note.answer = ans.id; ans.note = note.id; if (ans.managers) note.managers = ans.managers; }
     l.notes.push(note); settleFlag();
@@ -243,14 +291,15 @@ async function handle(req, res) {
     const text = String(b.text == null ? "" : b.text).replace(/\r\n/g, "\n").trim();
     if (!text) return refuse(res, 400, "Paste the text to check first.");
     if (Buffer.byteLength(text) > LIMIT - 1024) return refuse(res, 400, "That text is over 64 KB. Check a shorter part.");
-    const findings = ruleCheck(isStaff(person) ? staffView(l) : l, text);
+    const findings = ruleCheck(viewFor(l, person), text);
     if (b.save === false || isStaff(person)) return json(res, 200, { ok: true, findings, saved: false });
     const c = { id: "ck-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, by, at: now(), findings };
-    l.checks.push(c); l.checks = l.checks.slice(-5);
-    return save(res, l, "Text checked on the Brain", { id: c.id, findings });
+    l.checks.push(c);
+    // The message names nothing: a check is that person's own.
+    return save(res, l, "The Brain was used", { id: c.id, findings });
   }
   if (url.pathname === "/check-remove") {
-    if (!l.checks.some((c) => c.id === b.id)) return refuse(res, 404, "That check is not here any more.");
+    if (!l.checks.some((c) => c.id === b.id && low0(c.by) === low0(by))) return refuse(res, 404, "That check is not here any more.");
     l.checks = l.checks.filter((c) => c.id !== b.id);
     return save(res, l, "Check removed on the Brain");
   }
@@ -291,7 +340,7 @@ async function handle(req, res) {
     return refuse(res, 400, "A flag is settled with Still true, Change it or Remove the answer.");
   }
   if (url.pathname === "/private") {
-    if (typeof b.on !== "boolean") return refuse(res, 400, "Say on or off.");
+    if (typeof b.on !== "boolean" && !["everyone", "managers", "owner"].includes(b.who)) return refuse(res, 400, "Say who sees it.");
     if (b.id) {
       const x = l.answers.find((a) => a.id === b.id) || l.notes.find((n) => n.id === b.id);
       if (!x) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
@@ -300,13 +349,19 @@ async function handle(req, res) {
       for (const y of tied) { if (b.on) y.managers = { by, at: now() }; else delete y.managers; }
       return save(res, l, b.on ? "Answer made managers only on the Brain" : "Answer shown to everyone on the Brain", null, { by, kind: b.on ? "private" : "public", q: x.q }, was);
     }
-    const rel = String(b.path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
-    if (!rel || rel.startsWith("..") || rel.split("/").some((p) => p.startsWith(".")) || rel.startsWith(appName + "/") || (!fs.existsSync(path.join(root, rel)) && !(l.docs || []).some((d) => d.path === rel || d.path.startsWith(rel + "/"))))
+    const rel = canon(String(b.path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "")), who1 = b.who || (b.on ? "managers" : "everyone");
+    if (!rel || rel.startsWith("..") || rel.split("/").some((p) => p.startsWith(".")) || rel.startsWith(appName + "/") || (!fs.existsSync(at(rel)) && !(l.docs || []).some((d) => d.path === rel || d.path.startsWith(rel + "/"))))
       return refuse(res, 404, "That file or folder is not in the cabinet.");
-    const has = l.private.find((x) => x.path === rel);
-    if (b.on) { if (privatePath(l, rel)) return refuse(res, 409, "That is for managers already."); l.private.push({ id: "p-" + rel.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60), path: rel, by, at: now() }); }
-    else { if (!has) return refuse(res, 409, privatePath(l, rel) ? "Its folder is for managers. Change the folder instead." : "Everyone can see that one already."); l.private = l.private.filter((x) => x !== has); }
-    return save(res, l, b.on ? "File made managers only on the Brain" : "File shown to everyone on the Brain", null, { by, kind: b.on ? "private" : "public", q: rel.split("/").pop().replace(/\.[a-z0-9]+$/i, "").replace(/^\[DEMO\]\s*/, "") }, was);
+    const no = sees(l, rel, who1, person); if (no) return refuse(res, no[0], no[1]);
+    return save(res, l, who1 === "everyone" ? "File shown to everyone on the Brain" : "File made private on the Brain", null, { by, kind: who1 === "everyone" ? "public" : who1 === "owner" ? "owner-only" : "private", q: fileName(rel) }, was);
+  }
+  if (url.pathname === "/share") {
+    const rows = Array.isArray(b.rows) ? b.rows.map((x) => ({ h: l.held.find((h) => h.id === String((x && x.id) || "")), who: String((x && x.who) || "") })) : [];
+    if (!rows.length) return refuse(res, 400, "Pick at least one document.");
+    if (rows.some((x) => !x.h || (person.role === "editor" && x.h.why))) return refuse(res, 404, "One of those documents is not waiting any more. Reload and try again.");
+    for (const x of rows) { const no = sees(l, x.h.path, x.who, person); if (no) return refuse(res, no[0], no[1]); }
+    const open = rows.filter((x) => x.who === "everyone").length, q = rows.length === 1 ? fileName(rows[0].h.path) : rows.length + " new documents";
+    return save(res, l, "New documents settled on the Brain", null, { by, kind: "share", q, text: open === rows.length ? "Everyone sees " + (open === 1 ? "it" : "them") : open ? `Everyone sees ${open} of ${rows.length}` : "Not for staff" }, was);
   }
   if (url.pathname === "/site") {
     const name = line(b.name, 60), kind = b.kind === "customer" ? "customer" : b.kind === "site" ? "site" : "";

@@ -30,6 +30,9 @@ async function server(d) {
   const go = async (route, body, role = "owner") => { const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: body === undefined ? "GET" : "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Dana", role })) }, body: body === undefined || typeof body === "string" ? body : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
   return { go, port, close: () => kid.kill() };
 }
+const full = (d) => JSON.parse(fs.readFileSync(path.join(d.dir, ".data/full.json"), "utf8"));
+// A manager says everyone may see the new documents.
+const share = async (d, s) => assert.equal((await s.go("share", { rows: full(d).held.map((h) => ({ id: h.id, who: "everyone" })) })).status, 200);
 // The same, as a named viewer.
 const fetchAs = async (s, name, route, body) => { const r = await fetch(`http://127.0.0.1:${s.port}/${route}`, { method: "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name, role: "viewer" })) }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
 
@@ -60,11 +63,11 @@ test("a document is dated by what it says, and a person can mark it still right 
   } finally { s.close(); }
 });
 
-test("an added file never replaces one that is there, stays in files/, and staff cannot add", async () => {
+test("an added file never replaces one that is there, waits where staff cannot open it, and staff cannot add", async () => {
   const d = filled(), s = await server(d), F = path.join(d.root, "files");
   try {
     let r = await s.go("file?name=prices.md", "Another list, newer."); assert.equal(r.status, 200); assert.notEqual(r.body.path, "files/prices.md");
-    assert.ok(fs.readFileSync(path.join(F, "prices.md"), "utf8").includes(RULE)); assert.equal(fs.readFileSync(path.join(d.root, r.body.path), "utf8"), "Another list, newer.");
+    assert.ok(fs.readFileSync(path.join(F, "prices.md"), "utf8").includes(RULE)); assert.equal(fs.readFileSync(path.join(d.dir, ".data/private", r.body.path), "utf8"), "Another list, newer."); assert.equal(fs.existsSync(path.join(d.root, r.body.path)), false);
     r = await s.go("file?name=" + encodeURIComponent("../../out.md"), "x"); assert.equal(fs.existsSync(path.join(d.root, "../out.md")) || fs.existsSync(path.join(d.root, "out.md")), false); if (r.status === 200) assert.ok(r.body.path.startsWith("files/"));
     assert.ok((await s.go("file?name=run.sh", "x")).status >= 400); assert.equal((await s.go("file?name=a.md", "x", "viewer")).status, 403);
   } finally { s.close(); }
@@ -73,8 +76,8 @@ test("an added file never replaces one that is there, stays in files/, and staff
 test("a managers-only document leaves nothing of itself in the staff copy", async () => {
   const d = filled(), s = await server(d);
   try {
-    assert.ok(d.staff().includes("$39")); assert.equal((await s.go("private", { path: "files/pay.md", on: true })).status, 200);
-    assert.equal(d.staff().includes("$39"), false); assert.equal(d.staff().includes('"title":"pay'), false); assert.equal((await s.go("full", undefined, "viewer")).status, 403);
+    await share(d, s); assert.ok(d.staff().includes("$39")); assert.equal((await s.go("private", { path: "files/pay.md", on: true })).status, 200);
+    assert.equal(d.staff().includes("$39"), false); assert.equal(d.staff().includes('"title":"pay'), false); assert.equal(JSON.stringify((await s.go("full", undefined, "viewer")).body).includes("$39"), false); assert.equal(fs.existsSync(path.join(d.root, "files/pay.md")), false);
     assert.notEqual((await s.go("source?path=files/pay.md", undefined, "viewer")).status, 200);
   } finally { s.close(); }
 });
@@ -82,14 +85,15 @@ test("a managers-only document leaves nothing of itself in the staff copy", asyn
 test("people who got an answer that was corrected are told, and only when the owner says so", async () => {
   const d = filled(), s = await server(d), fix = () => JSON.parse(fs.readFileSync(path.join(d.dir, ".data/full.json"), "utf8")).fixes;
   try {
-    saved(d.put({ staff: [["Ben", "whatsapp"], ["Aisha", "slack"]].map(([who, where]) => ({ id: "s-" + who.toLowerCase(), q: "How long is a quote valid?", who, where, asked: "2026-12-01T08:00:00Z", draft: "30 days.", answer: "a-quote", sources: quote.sources })) }));
+    await share(d, s); saved(d.put({ staff: [["Ben", "whatsapp"], ["Aisha", "slack"]].map(([who, where]) => ({ id: "s-" + who.toLowerCase(), q: "How long is a quote valid?", who, where, asked: "2026-12-01T08:00:00Z", draft: "30 days.", answer: "a-quote", sources: quote.sources })) }));
     await s.go("staff", { ids: ["s-ben"], status: "copied" }); await s.go("staff", { ids: ["s-aisha"], status: "asked" }); saved(d.put({ staff: [{ id: "s-aisha", q: "How long is a quote valid?", who: "Aisha", where: "slack", asked: "2026-12-01T08:00:00Z", draft: "30 days.", answer: "a-quote", sources: quote.sources, status: "sent" }] }));
     const ask = await fetchAs(s, "Sofia", "ask", { q: "How long is a quote valid?" }); assert.equal(ask.body.found, "a-quote");
     let r = await s.go("note", { answer: "a-quote", text: "14 days." }); assert.deepEqual(fix()[0].people.map((p) => p.who).sort(), ["Aisha", "Ben", "Sofia"]); assert.match(fix()[0].draft, /14 days/);
     // An undo tells nobody, and doing it again brings them back.
     r = await s.go("undo", { id: r.body.latest.edits.at(-1).id }); assert.equal(fix().length, 0); await s.go("undo", { id: r.body.latest.edits.at(-1).id }); assert.equal(fix()[0].people.length, 3);
     // Staff see only what changed for the people who asked on the page; Brain sends nothing the owner did not approve.
-    const staff = JSON.parse(d.staff()).fixes[0]; assert.deepEqual(staff.people.map((p) => p.who), ["Sofia"]); assert.equal(staff.draft || staff.old, undefined);
+    assert.equal(d.staff().includes("Sofia"), false);
+    const staff = (await fetch(`http://127.0.0.1:${s.port}/full`, { headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Sofia", role: "viewer" })) } }).then((x) => x.json())).latest.fixes[0]; assert.deepEqual(staff.people.map((p) => p.who), ["Sofia"]); assert.equal(staff.draft || staff.old, undefined);
     assert.equal(d.put({ fixes: [{ id: "x-a-quote", who: "Aisha", status: "sent" }] }).ok, false); assert.equal(d.run().text.includes("CORRECTIONS_TO_SEND"), false);
     assert.equal((await s.go("told", { id: "x-a-quote", do: "asked" }, "editor")).status, 403); assert.equal((await s.go("told", { id: "x-a-quote", do: "skip" }, "viewer")).status, 403);
     assert.equal((await s.go("told", { id: "x-a-quote", do: "asked" })).status, 200); assert.match(d.run().text, /CORRECTIONS_TO_SEND x-a-quote to Aisha by slack/); saved(d.put({ fixes: [{ id: "x-a-quote", who: "Aisha", status: "sent" }] }));
@@ -105,9 +109,50 @@ test("people who got an answer that was corrected are told, and only when the ow
 test("an answer Brain writes again from a changed document tells people only when a figure they were given is gone", async () => {
   const d = filled(), s = await server(d), fixes = () => JSON.parse(fs.readFileSync(path.join(d.dir, ".data/full.json"), "utf8")).fixes;
   try {
-    await fetchAs(s, "Sofia", "ask", { q: quote.q });
+    await share(d, s); await fetchAs(s, "Sofia", "ask", { q: quote.q });
     saved(d.put({ answers: [{ ...quote, a: "They are valid for 30 days." }] })); assert.equal(fixes().length, 0);
     const now = "Quotes are valid for 45 days."; fs.writeFileSync(path.join(d.root, "files/prices.md"), now);
     saved(d.put({ answers: [{ ...quote, a: "45 days.", sources: [{ path: "files/prices.md", quote: now }] }] })); assert.equal(fixes()[0].people[0].who, "Sofia"); assert.equal(fixes()[0].now, "45 days.");
   } finally { s.close(); }
+});
+
+test("a new document, and the answers from it, stay away from staff until a manager shares it", async () => {
+  const d = desk(); saved(d.run("own")); fs.writeFileSync(path.join(d.root, "files/salaries 2026.csv"), "Name,Salary\nTom Hill,$48000\nAna Cruz,$51000\n");
+  saved(d.put({ company: "Harbor Roofing", answers: [quote] })); const s = await server(d);
+  try {
+    assert.equal(full(d).held.length, 3); assert.deepEqual(full(d).held.filter((h) => h.why).map((h) => h.path), ["files/salaries 2026.csv"]);
+    assert.equal(d.staff().includes("30 days"), false); assert.equal((await s.go("source?path=files/prices.md", undefined, "viewer")).status, 403);
+    // An editor never learns of the pay list; the owner decides.
+    assert.equal(JSON.stringify((await s.go("full", undefined, "editor")).body).includes("salaries"), false); assert.equal((await s.go("share", { rows: [{ id: full(d).held.find((h) => h.why).id, who: "everyone" }] }, "editor")).status, 404);
+    assert.equal((await s.go("share", { rows: full(d).held.map((h) => ({ id: h.id, who: h.why ? "owner" : "everyone" })) })).status, 200);
+    assert.ok(d.staff().includes("30 days")); assert.equal(d.staff().includes("salaries"), false); assert.equal(fs.existsSync(path.join(d.root, "files/salaries 2026.csv")), false);
+    assert.equal((await s.go("source?path=" + encodeURIComponent("files/salaries 2026.csv"), undefined, "editor")).status, 403); assert.equal((await s.go("source?path=" + encodeURIComponent("files/salaries 2026.csv"))).status, 200);
+    // Shared again, it is back in its place.
+    assert.equal((await s.go("private", { path: "files/salaries 2026.csv", who: "everyone" })).status, 200); assert.ok(fs.existsSync(path.join(d.root, "files/salaries 2026.csv")));
+  } finally { s.close(); }
+});
+
+test("nobody gets the words another person asked or checked, and someone Cabinet does not name is staff", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    await share(d, s); await s.go("check", { text: "Dear Tom, your bonus is $9000." }); await s.go("ask", { q: "can I let Tom go?" });
+    const other = await fetch(`http://127.0.0.1:${s.port}/full`, { headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Lee", role: "editor" })) } }).then((r) => r.text());
+    for (const t of [d.staff(), other]) assert.equal(/bonus|let Tom go/.test(t), false);
+    const nobody = await fetch(`http://127.0.0.1:${s.port}/full`, { headers: { "x-cabinet-app-token": "t" } }).then((r) => r.json()); assert.equal(nobody.latest.view, "staff");
+    const f = (await s.go("check", { text: "Your bonus is $9000.", save: false })).body.findings; assert.equal(f[0].state, "unknown");
+  } finally { s.close(); }
+});
+
+test("a question with another amount, or a second half, is not answered by the wrong page", async () => {
+  const { lookup } = await import("file://" + path.join(SRC, "server/lib.mjs"));
+  const items = [{ id: "yes", q: "Can I ok a $650 repair without asking the owner?", text: "Yes for $650." }, { id: "key", q: "How much is a lost key?", text: "$35." }, { id: "late", q: "What is the late rent fee?", text: "$85." }, { id: "days", q: "How many holiday days do I get?", text: "25." }, { id: "carry", q: "Can I carry over holiday days?", text: "Five." }];
+  assert.equal(lookup(items, "can i ok a $650 repair without asking the owner").hit.id, "yes"); assert.equal(lookup(items, "can i ok a $950 repair without asking the owner").hit, undefined);
+  const two = lookup(items, "late rent fee and do we allow pets?"); assert.deepEqual(two.rows.map((r) => r.hit && r.hit.id), ["late", null]); assert.equal(lookup(items, "holiday").which.length, 2);
+});
+
+test("nothing open or published is dropped to make room", () => {
+  const d = filled(), l = full(d), many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  l.private = many(130, (i) => ({ id: "p-" + i, path: "files/x" + i + ".md", by: "Dana", at: l.generatedAt })); l.notes = many(650, (i) => ({ id: "n-" + i, q: "Thing " + i, text: "It is " + i, by: "Dana", at: l.generatedAt })); l.gaps = many(300, (i) => ({ id: "g-" + i, kind: "none", q: "Open " + i, status: "open", at: l.generatedAt }));
+  fs.writeFileSync(path.join(d.dir, ".data/full.json"), JSON.stringify(l)); saved(d.put({ company: "Harbor Roofing" }));
+  const f = full(d); assert.deepEqual([f.private.length, f.notes.length, f.gaps.length], [130, 650, 300]);
 });

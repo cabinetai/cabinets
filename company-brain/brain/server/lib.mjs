@@ -27,7 +27,10 @@
 //            person with where they were told and whether they know by now. Worked out here when an answer changes
 //   docs     every text file Brain can quote: its title, what kind it is, the date written in it, and how many saved
 //            answers stand on it. Worked out here on every write, never given
-//   private  files and folders only managers see. A saved answer or team answer can be managers-only too (managers)
+//   private  files and folders only managers see, or only the owner (level "owner"). An answer can be managers-only too
+//   held     new documents nobody has shared with staff yet. One that looks personal (pay, a warning letter) says why,
+//            and only the owner sees it. A file that is private, or held after it was added on the page, is kept in
+//            brain/.data/private/, where the people a cabinet is shared with cannot open it. Its path here stays the same
 // Managers are the people Cabinet gives edit access (the owner and editors); staff are viewers and anyone asking in
 // a chat or by email. The whole index is kept in brain/.data/full.json, which Cabinet never hands to a page (a hidden
 // folder). brain/data/latest.json is the staff copy: nothing managers-only is in it. The page's server hands managers
@@ -42,6 +45,8 @@
 //   node brain/brain.mjs find --staff <words>  the same, for a staff member: a managers-only answer prints only who to ask
 //   node brain/brain.mjs site <name>     a customer or site: how to get in, the rules there, the files, open flags
 //   node brain/brain.mjs check           saved answers whose quote is no longer in its file
+//   node brain/brain.mjs show <list> [id]  a list of the whole index as JSON: staff, asked, asks, gaps, checks, answers
+//   node brain/brain.mjs compare <old> <new>  the lines two versions of a list or price file say differently
 //   node brain/brain.mjs check <file>    a text checked against the saved rules: what clashes, matches or is out of date
 //   node brain/brain.mjs changes         open rule changes, and answers waiting to be redone
 //   node brain/brain.mjs who <gap id>    the colleague who probably knows, with what shows it
@@ -69,8 +74,11 @@ export const notesFile = path.join(root, "notes.md");
 
 const ID = /^[a-z0-9][a-z0-9-]{1,70}$/;
 const WHERE = ["slack", "whatsapp", "email", "other"];
-const MAX = { answers: 500, staff: 200, gaps: 200, notes: 500, sources: 40, asked: 2000, changes: 100, sheets: 30, roles: 30, edits: 300, asks: 2000, checks: 5, flags: 300, sites: 60, private: 100, rights: 300, fixes: 200 };
-const LISTS = ["answers", "staff", "gaps", "notes", "sources", "asked", "changes", "sheets", "roles", "edits", "asks", "checks", "flags", "sites", "private", "rights", "fixes"];
+// Only what is finished is ever let go to save space, the oldest first. Answers, team answers, access marks, customers
+// and anything still open are never dropped.
+const MAX = { staff: 200, gaps: 200, sources: 200, asked: 2000, changes: 100, roles: 30, edits: 300, asks: 2000, checks: 5, flags: 300, fixes: 200 };
+const trim = (list, max, live) => { let over = list.length - max; return over <= 0 ? list : list.filter((x) => live(x) || !(over-- > 0)); };
+const LISTS = ["answers", "staff", "gaps", "notes", "sources", "asked", "changes", "sheets", "roles", "edits", "asks", "checks", "flags", "sites", "private", "rights", "fixes", "held"];
 
 // The made-up example company: its name starts with [DEMO]. Its files carry [DEMO] in their name or their title.
 export const isExample = (l) => /^\[DEMO\]/.test(String((l && l.company) || ""));
@@ -88,7 +96,7 @@ const count = (s) => (String(s || "").trim().match(/\S+/g) || []).length;
 export const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").replace(/\s[\u2013\u2014]\s|\s-\s/g, ", ").replace(/[\u2013\u2014]/g, ", ").trim().slice(0, max || 400);
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 export const now = () => new Date().toISOString();
-export function empty() { const l = { schema: 1, company: "", generatedAt: null, readAt: null }; for (const k of LISTS) l[k] = []; l.settings = {}; return l; }
+export function empty() { const l = { schema: 2, company: "", generatedAt: null, readAt: null }; for (const k of LISTS) l[k] = []; l.settings = {}; l.docs = []; return l; }
 // The saved index, or undefined when the file is not there. A file that is there and cannot be read (cut short,
 // not JSON, a list that is not a list) throws: nothing may be written over it, or what it held would be lost.
 function readIndex(file) {
@@ -114,28 +122,72 @@ export function current() {
   return l;
 }
 
-// ── Matching a typed question to a saved one. The page carries the same few lines. ───────────────────
-const STOP = new Set("a an the is are was do does did i we you our us my me to of for in on at it and or be can what whats how when where who which much many need needs have has get if with that this there about from will should".split(" "));
+// ── Matching a typed question to a saved one. build.js copies this block into the page, so both always agree. ──
+// <match>
+const STOP = new Set("a an the is are was do does did i we you our us my me to of for in on at it and or be can what whats how when where who which much many need needs have has get if with that this there about from will should each both per".split(" "));
 export function tokens(s) {
-  return [...new Set(String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w && !STOP.has(w)).map((w) => w.length > 3 ? w.replace(/(ing|es|ed|s|e)$/, "") : w))];
+  return [...new Set(String(s || "").toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/[^\p{L}\p{M}\p{N}.]+/gu, " ").split(" ").map((w) => w.replace(/^\.+|\.+$/g, "")).filter((w) => w && !STOP.has(w)).map((w) => w.length > 3 ? w.replace(/(ing|es|ed|s|e)$/, "") : w))];
 }
-export function score(q, item) {
-  const a = tokens(q); if (!a.length) return 0;
-  let best = 0;
-  for (const p of [item.q].concat(item.also || [])) {
-    const b = tokens(p); if (!b.length) continue;
-    const both = a.filter((w) => b.includes(w)).length;
-    best = Math.max(best, (2 * both) / (a.length + b.length));
+const isNum = (w) => /^\d/.test(w), asksOf = (item) => [item.q].concat(item.also || []);
+// Close enough to suggest, never enough to answer: "hols" and "holiday", or one letter wrong in a longer word.
+function akin(a, b) {
+  if (isNum(a) || isNum(b)) return false; const [x, y] = a.length <= b.length ? [a, b] : [b, a]; if (x.length > 2 && y.startsWith(x)) return true;
+  if (x.length < 5 || y.length - x.length > 1) return false; let i = 0; while (i < x.length && x[i] === y[i]) i++; return x.slice(i + 1) === y.slice(i + 1) || x.slice(i) === y.slice(i + 1);
+}
+const alike = (a, b, loose) => { const both = a.filter((w) => b.includes(w) || (loose && b.some((v) => akin(w, v)))).length; return a.length && b.length ? (2 * both) / (a.length + b.length) : 0; };
+export function score(q, item, loose) { const a = tokens(q); return Math.max(0, ...asksOf(item).map((p) => alike(a, tokens(p), loose))); }
+export const GOOD = 0.6;
+// How surely a saved answer (its words in text) answers a question, or 0. A question about $950 is never the one about
+// $650, and a plain yes or no is given only to nearly the same question with the same amounts.
+export function sure(q, item) {
+  const a = tokens(q), n = a.filter(isNum), yes = /^\W*(yes|no)\b/i.test(item.text || ""); let best = 0;
+  for (const p of asksOf(item)) {
+    const b = tokens(p), m = b.filter(isNum), s = alike(a, b);
+    if (n.length && m.length && !n.every((w) => m.includes(w))) continue;
+    if (yes && (s < 0.8 || n.length !== m.length)) continue;
+    if (s >= GOOD) best = Math.max(best, s);
   }
   return best;
 }
-export const GOOD = 0.6;
+// "Lockout and lost key, how much for each?" asks two things.
+export const parts = (q) => String(q).split(/[?;]\s*|,\s+(?=(?:and\s+)?(?:how|what|who|when|where|which|why|can|do|does|is|are)\b)|\s+(?:and|plus|also)\s+/i).map((t) => t.replace(/^[\s,.]+|[\s,.]+$/g, "")).filter((t) => tokens(t).length);
+// Looks a question up in items ({ q, also, text, quotes }). hit: the one that answers it. which: several could be meant.
+// rows: it asks more than one thing, each with its hit or none. near: the closest ones, to offer when nothing answers it.
+export function lookup(items, q) {
+  const near = (t) => items.map((p) => [p, score(t, p, true)]).filter((x) => x[1] >= 0.3).sort((x, y) => y[1] - x[1]).slice(0, 3).map((x) => x[0]);
+  const one = (t) => {
+    const w = tokens(t);
+    if (w.length === 1) { const l = items.filter((p) => asksOf(p).some((x) => tokens(x).includes(w[0]))); return l.length === 1 ? { hit: l[0], s: 0 } : l.length ? { which: l.sort((x, y) => score(t, y) - score(t, x)).slice(0, 5) } : {}; }
+    const l = items.map((p) => [p, sure(t, p)]).filter((x) => x[1]).sort((x, y) => y[1] - x[1]); return l.length ? { hit: l[0][0], s: l[0][1] } : {};
+  };
+  const says = (p, t) => { const b = tokens([...asksOf(p), p.text, ...(p.quotes || [])].join(" ")); return tokens(t).every((w) => b.includes(w)); };
+  const all = one(q), ps = parts(q);
+  if (ps.length > 1 && !(all.s >= 0.9)) {
+    const rows = ps.map((t) => { const o = one(t); return { q: t, hit: all.hit && says(all.hit, t) ? all.hit : o.hit || null, near: o.which || null }; });
+    if (all.hit && !rows.some((x) => x.hit)) rows.slice().sort((x, y) => score(y.q, all.hit) - score(x.q, all.hit))[0].hit = all.hit;
+    if (rows.every((x) => x.hit && x.hit === rows[0].hit)) return { hit: rows[0].hit, near: [] };
+    if (rows.some((x) => x.hit)) return { rows: rows.map((x) => ({ q: x.q, hit: x.hit, near: x.hit ? [] : x.near || near(x.q) })), near: [] };
+  }
+  return all.hit ? { hit: all.hit, near: [] } : all.which ? { which: all.which, near: [] } : { near: near(q) };
+}
+// The readable copy of an added PDF or Word file, and the file itself, are one document.
+export const canon = (p) => { const m = /^read\/files\/(.+\.(?:pdf|docx))\.md$/i.exec(p || ""); return m ? "files/" + m[1] : p || ""; };
+// </match>
+// The saved answers as lookup reads them. A correction stands in for its answer.
+export const itemsOf = (l) => l.answers.map((a) => { const n = a.note && l.notes.find((x) => x.id === a.note); return { id: a.id, q: a.q, also: a.also, text: n ? n.text : a.a, quotes: a.sources.map((x) => x.quote).filter(Boolean) }; })
+  .concat(l.notes.filter((n) => !n.answer).map((n) => ({ id: n.id, q: n.q, text: n.text, quotes: n.from ? [n.from.quote] : [] })));
 export function find(l, q) {
   const rows = [];
   for (const n of l.notes) rows.push({ kind: "note", score: score(q, n), item: n });
   for (const a of l.answers) rows.push({ kind: "answer", score: score(q, a), item: a });
   return rows.filter((r) => r.score >= 0.34).sort((x, y) => y.score - x.score || (x.kind === "note" ? -1 : 1)).slice(0, 5);
 }
+
+// ── Where a file really is. A private one sits in brain/.data/private/ under the same path; everything else asks here. ──
+export const vault = path.join(appDir, ".data", "private");
+export const at = (rel) => { const v = path.join(vault, rel); return fs.existsSync(v) ? v : path.join(root, rel); };
+const stat = (rel) => { try { return fs.statSync(at(rel)); } catch { return null; } };
+const ls = (rel) => { const m = new Map(); for (const b of [root, vault]) try { for (const e of fs.readdirSync(path.join(b, rel), { withFileTypes: true })) if (!m.has(e.name)) m.set(e.name, e); } catch { } return [...m.values()]; };
 
 // ── Sources: a file in this cabinet and the words quoted from it. ───────────────────────────────
 const plain = (s) => String(s || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[*_`>#|]/g, " ").replace(/\s+/g, " ").trim();
@@ -144,7 +196,7 @@ const plain = (s) => String(s || "").toLowerCase().replace(/[‘’]/g, "'").rep
 function titleOf(rel) {
   const parts = rel.split("/"), last = parts[parts.length - 1];
   const name = /^index\.md$/i.test(last) && parts.length > 1 ? parts[parts.length - 2] : last.replace(/\.[a-z0-9]+$/i, "");
-  let text = ""; try { text = fs.readFileSync(path.join(root, rel), "utf8").slice(0, 4000); } catch { text = demoText(rel) || ""; }
+  let text = ""; try { text = fs.readFileSync(at(rel), "utf8").slice(0, 4000); } catch { text = demoText(rel) || ""; }
   const pick = (re) => { const m = re.exec(text); return m ? m[1].replace(/^["']|["']$/g, "").trim() : ""; };
   const month = /^(\d{4})-(\d\d)$/.exec(name);
   const monthName = month ? new Date(+month[1], +month[2] - 1, 15).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : "";
@@ -157,7 +209,7 @@ function titleOf(rel) {
 export function sourceText(given) {
   const rel = path.posix.normalize(String(given || "").replace(/\\/g, "/")).replace(/^\/+/, "");
   if (!rel || rel.startsWith("..") || rel.split("/").some((p) => p.startsWith(".")) || rel.startsWith(appName + "/")) return null;
-  try { const st = fs.statSync(path.join(root, rel)); if (!st.isFile() || st.size > 2 * 1024 * 1024) return null; const buf = fs.readFileSync(path.join(root, rel)); return buf.includes(0) ? null : buf.toString("utf8"); }
+  try { const f = at(rel), st = fs.statSync(f); if (!st.isFile() || st.size > 2 * 1024 * 1024) return null; const buf = fs.readFileSync(f); return buf.includes(0) ? null : buf.toString("utf8"); }
   catch { return demoText(rel); }
 }
 // Returns { path, quote, title } or a string saying what is wrong.
@@ -219,19 +271,18 @@ export const sourceName = (n) => String(n || "").replace(/^((?:\[DEMO\]\s*)?Gmai
 // folder with its transcript, index.md, beside its audio).
 export const AUDIO = /\.(m4a|mp3|wav|aac)$/i;
 // In a company's own index the example's files are not there: not counted, not listed, not offered.
-const head = (rel) => { if (AUDIO.test(rel)) return ""; try { const fd = fs.openSync(path.join(root, rel), "r"), b = Buffer.alloc(300), n = fs.readSync(fd, b, 0, 300, 0); fs.closeSync(fd); return b.slice(0, n).toString("utf8"); } catch { return ""; } };
+const head = (rel) => { if (AUDIO.test(rel)) return ""; try { const fd = fs.openSync(at(rel), "r"), b = Buffer.alloc(300), n = fs.readSync(fd, b, 0, 300, 0); fs.closeSync(fd); return b.slice(0, n).toString("utf8"); } catch { return ""; } };
 const notOurs = (rel) => !demoOk && demoFile(rel, head(rel));
 function counted(rel, unit) {
-  const dir = path.join(root, rel); let n = 0; const memo = /memo/i.test(unit);
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith(".")) continue; const f = path.join(d, e.name); if (e.isDirectory()) { if (!(!demoOk && /\[DEMO\]/.test(e.name))) walk(f); } else if (AUDIO.test(e.name) || notOurs(path.relative(root, f).split(path.sep).join("/"))) continue; else if (unit === "messages") n += (fs.readFileSync(f, "utf8").match(/^\*\*[^\n]*?:\*\*/gm) || []).length; else if (memo) n += e.name === "index.md" ? 1 : 0; else n += 1; } };
-  try { if (fs.statSync(dir).isDirectory()) walk(dir); else return 1; } catch { return null; }
-  return n;
+  const memo = /memo/i.test(unit), st = stat(rel); let n = 0; if (!st) return null; if (!st.isDirectory()) return 1;
+  const walk = (d) => { for (const e of ls(d)) { if (e.name.startsWith(".")) continue; const f = d + "/" + e.name; if (e.isDirectory()) { if (!(!demoOk && /\[DEMO\]/.test(e.name))) walk(f); } else if (AUDIO.test(e.name) || notOurs(f)) continue; else if (unit === "messages") n += (fs.readFileSync(at(f), "utf8").match(/^\*\*[^\n]*?:\*\*/gm) || []).length; else if (memo) n += e.name === "index.md" ? 1 : 0; else n += 1; } };
+  walk(rel); return n;
 }
 
 // ── The numbers the page shows. Worked out here on every write, never given. ────────────────────────
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function filesUnder(rel) {
-  const out = [], walk = (r) => { let st; try { st = fs.statSync(path.join(root, r)); } catch { return; } if (!st.isDirectory()) return void (notOurs(r) || out.push(r)); for (const e of fs.readdirSync(path.join(root, r))) if (!e.startsWith(".") && !(!demoOk && /\[DEMO\]/.test(e))) walk(r + "/" + e); };
+  const out = [], walk = (r) => { const st = stat(r); if (!st) return; if (!st.isDirectory()) return void (notOurs(r) || out.push(r)); for (const e of ls(r)) if (!e.name.startsWith(".") && !(!demoOk && /\[DEMO\]/.test(e.name))) walk(r + "/" + e.name); };
   walk(rel); if (demoOk) for (const p of demoPaths()) if ((p === rel || p.startsWith(rel + "/")) && !out.includes(p)) out.push(p);
   return out;
 }
@@ -264,12 +315,45 @@ function docsOf(l) {
   const out = [];
   // The example company lists its own documents only, never a file someone dropped in beside it.
   for (const rel of demoOk ? demoPaths() : textFiles()) {
-    const text = sourceText(rel); if (text == null || notOurs(rel)) continue;
-    const d = { path: rel, title: titleOf(rel), kind: docKind(rel, text), date: docDate(rel, text), used: n.get(rel) || 0 }, r = l.rights.slice().reverse().find((x) => x.path === rel);
+    const m = metaOf(rel); if (!m || (!demoOk && m.demo)) continue;
+    const d = { path: rel, title: m.title, kind: m.kind, date: m.date, used: n.get(rel) || 0 }, r = l.rights.slice().reverse().find((x) => x.path === rel);
     if (r) d.right = { by: r.by, at: r.at };
     out.push(d);
   }
-  return out.sort((a, b) => b.used - a.used || String(b.date).localeCompare(String(a.date))).slice(0, 400);
+  // A PDF or Word file with no readable copy yet: it is here, and Brain has still to read it.
+  if (!demoOk) for (const rel of uncopied()) out.push({ path: rel, title: path.basename(rel), kind: "file", date: null, used: 0, wait: true });
+  return out.sort((a, b) => b.used - a.used || String(b.date).localeCompare(String(a.date)));
+}
+// What a document says about itself, read again only when the file changed.
+const META = new Map();
+function metaOf(rel) {
+  const st = stat(rel), key = st ? st.mtimeMs + ":" + st.size : "example", old = META.get(rel); if (old && old.key === key) return old;
+  const text = sourceText(rel); if (text == null) return null;
+  const m = { key, title: titleOf(rel), kind: docKind(rel, text), date: docDate(rel, text), demo: demoFile(rel, text), why: personal(rel, text) }; META.set(rel, m); return m;
+}
+const uncopied = () => ls("files").filter((e) => e.isFile() && /\.(pdf|docx)$/i.test(e.name) && !e.name.startsWith(".") && !/\[DEMO\]/.test(e.name) && !stat("read/files/" + e.name + ".md")).map((e) => "files/" + e.name);
+// Words that make a document about one person, or private by its own account. It only decides who sees a new document
+// until the owner says: a policy that mentions pay is not caught, a pay list or a letter to someone is.
+function personal(rel, text) {
+  const name = path.basename(rel).replace(/[-_.]+/g, " "), top = String(text || "").slice(0, 600), t = String(text || "");
+  if (/\b(confidential|private and confidential|strictly private)\b/i.test(name) || /^\W*(strictly |private (and|&) )?confidential\b/im.test(top)) return "It says it is confidential";
+  if (/\b(salar(y|ies)|payroll|pay ?slips?|wages|compensation)\b/i.test(name) || (/^.*\b(salary|salaries|wages?|net pay|gross pay|payroll)\b.*$/im.test(top) && (t.match(/^[^\n]*[A-Z][a-z]+ [A-Z][^\n]*[$\u20ac\u00a3]\s?\d/gm) || []).length > 1)) return "It looks like pay";
+  if (/\b(written warning|disciplinary|grievance|dismissal|termination letter|performance review|appraisal|offer letter|employment contract)\b/i.test(name) || (/^\s*Dear \w+/m.test(t) && /\b(written warning|disciplinary|your (dismissal|salary|performance)|termination of your)\b/i.test(t))) return "It looks like a letter about one person";
+  if (/\b(medical|sick note|diagnosis)\b/i.test(name) || /\b\d{3}-\d{2}-\d{4}\b|\b(IBAN|sort code|routing number|social security number|passport (no|number))\b\W+\w*\d/i.test(t)) return "It holds personal details";
+  return null;
+}
+// A document nobody has seen before waits: staff get it, and the answers from it, once a manager says who sees it.
+// Staff chats are theirs already. An index from before this keeps its documents as they were, except the personal ones.
+function hold(cur, l) {
+  if (demoOk) { l.held = []; return; }
+  const old = !Array.isArray(cur.docs), first = cur.schema !== 2, known = new Set((cur.docs || []).map((d) => canon(d.path))), here = new Set(l.docs.map((d) => canon(d.path)));
+  for (const d of l.docs) {
+    const key = canon(d.path), why = d.wait ? null : (metaOf(d.path) || {}).why, h = l.held.find((x) => canon(x.path) === key);
+    if (h) { h.path = d.path; if (why && !h.why) h.why = why; continue; }
+    if ((known.has(key) && !(first && why)) || (old && !why) || /slack|whatsapp/.test(d.kind) || marked(l, d.path).length) continue;
+    const row = { id: idFor("h-", key), path: d.path, at: now() }; if (why) row.why = why; if (fs.existsSync(path.join(vault, key))) row.added = true; l.held.push(row);
+  }
+  l.held = l.held.filter((x) => here.has(canon(x.path)));
 }
 export function numbers(l, today) {
   today = today || new Date();
@@ -314,6 +398,7 @@ export function numbers(l, today) {
   }
   l.unusedCount = unused.length; l.unused = unused.slice(0, 30);
 
+
   // Who answers what: the colleagues who answered staff questions in a thread, per topic, from the asked log.
   const experts = {};
   for (const a of l.asked) if (a.answer) {
@@ -346,7 +431,7 @@ export function numbers(l, today) {
   }
   l.handbook = [...book].map(([topic, items]) => ({ topic, items })).sort((x, y) => (x.topic === "Other") - (y.topic === "Other") || y.items.length - x.items.length || x.topic.localeCompare(y.topic));
   l.siteViews = siteViews(l);
-  l.docs = docsOf(l);
+  l.docs = docsOf(l); if (l.docs.length >= FILES) l.over = FILES; else delete l.over;
   return l;
 }
 
@@ -371,7 +456,7 @@ function build0(given, cur) {
     if (!f || g.status !== "sent" || !ppl.length) problems.push(`fix ${(g && g.id) || "?"}: only a correction the owner approved is put, with status sent. The ids are under CORRECTIONS_TO_SEND`);
     else for (const p of ppl) toldNow(f, p);
   }
-  if (given.private) problems.push("managers-only marks are the team's: they are set on the page, never here");
+  if (given.private || given.held) problems.push("who sees a document is the team's: it is set on the page, never here");
   if (given.company != null) l.company = line(given.company, 80);
   // The example company and a real one never share an index: the example is cleared first, and from then on its
   // [DEMO] files are refused as sources.
@@ -385,7 +470,8 @@ function build0(given, cur) {
 
   for (const g of Array.isArray(given.gaps) ? given.gaps : []) {
     const label = "gap " + (g.id || g.q || "?"); let id = idOf(g, "g-", label), old = gaps.get(id);
-    // The same question under another id is the same gap.
+    // The question someone typed on the page (its ask id), or the same question under another id, is the same gap.
+    const typed = !old && g.ask && [...gaps.values()].find((x) => x.ask === line(g.ask, 40)); if (typed) { id = typed.id; old = typed; }
     if (!old) { const twin = [...gaps.values()].find((x) => x.kind === (g.kind === "conflict" ? "conflict" : "none") && tokens(x.q).length && tokens(x.q).slice().sort().join(" ") === tokens(g.q).slice().sort().join(" ")); if (twin) { also.push(`${id} is ${twin.id}, the same question: saved once`); id = twin.id; old = twin; } }
     if (old && old.status === "settled") { kept.push(`${id} is settled by the owner's note`); continue; }
     if (old && old.status === "answered") { kept.push(`${id} was answered by ${old.colleague.who}`); continue; }
@@ -395,7 +481,8 @@ function build0(given, cur) {
     if (g.ask) x.ask = line(g.ask, 40);
     const topic = topicIn(g.topic, label) || (old && old.topic); if (topic) x.topic = topic;
     if (old && old.colleague) x.colleague = old.colleague;
-    gaps.set(id, x);
+    if (old && old.by) { for (const k of ["by", "own", "need", "ask"]) if (old[k] != null) x[k] = old[k]; x.askedBy = old.askedBy; }
+    x.looked = true; gaps.set(id, x);
   }
 
   // A rule a newer source replaced. Both quotes are checked, and the newer one must say the rule changed.
@@ -411,7 +498,9 @@ function build0(given, cur) {
     const o = side(g.old, "the old rule"), n = side(g.new, "the new rule");
     if (!o || !n) continue;
     if (n.date <= o.date) { problems.push(`${label}: the new rule must be dated after the old one. If two sources only disagree, save a gap of kind conflict`); continue; }
-    if (!CHANGED.test(n.quote)) { problems.push(`${label}: the newer quote does not say the rule changed (no "from", "now", "no longer" or "instead"). If two sources only disagree, save a gap of kind conflict`); continue; }
+    // The same line in a newer list, with another figure, is a changed rule too.
+    const bare = (t) => plain(t).replace(/[\d$\u20ac\u00a3%.,\s]+/g, " ").trim(), sameLine = bare(o.quote).length > 3 && bare(o.quote) === bare(n.quote) && !same(o.quote, n.quote);
+    if (!CHANGED.test(n.quote) && !sameLine) { problems.push(`${label}: the newer quote does not say the rule changed (no "from", "now", "no longer" or "instead"). If two sources only disagree, save a gap of kind conflict`); continue; }
     let swap = null;
     if (g.swap) {
       const f = line(g.swap.from, 80), t = line(g.swap.to, 80);
@@ -432,6 +521,9 @@ function build0(given, cur) {
     const a = { id, q: text(g.q, 30, "the question", label), a: text(g.a, 45, "the answer", label), sources: sourcesOf(g.sources, 1, label, problems, l.notes), at: old && old.a === line(g.a, 600) ? old.at : at };
     const also5 = (Array.isArray(g.also) ? g.also : []).map((x) => line(x, 120)).filter(Boolean).slice(0, 5);
     if (also5.length) a.also = also5;
+    // Every price, time and count in the answer is in one of its quotes, or the answer says more than it can show.
+    const shown = digits(a.sources.map((x) => x.quote || (l.notes.find((y) => y.id === x.note) || {}).text || "").join(" \n "));
+    for (const f of a.sources.length ? sentences(a.a).flatMap(figures) : []) if (![...digits(f.text)].every((d) => shown.has(d))) problems.push(`${label}: "${f.text}" is in none of its quotes. Quote the sentence that says it (up to three sources), or leave it out`);
     if (g.ask) a.ask = line(g.ask, 40);
     const topic = topicIn(g.topic, label) || (old && old.topic); if (topic) a.topic = topic;
     if (old) {
@@ -457,8 +549,16 @@ function build0(given, cur) {
   }
   for (const [gid, aid] of answeredGaps) { const g = gaps.get(gid); g.status = "answered"; g.answer = aid; g.colleague = Object.assign({}, g.colleague, { status: "answered", answeredAt: at }); }
 
-  const sofar = () => ({ notes: l.notes, answers: [...answers.values()], changes: [...changes.values()], private: l.private, flags: l.flags, settings: l.settings });
-  const R0 = managersOnly(sofar()), held = [...answers.values()].concat(l.notes).filter((x) => R0.has(x.id)).flatMap((x) => (x.sources || []).concat(x.from ? [x.from] : [])).filter((y) => y.path);
+  // A question typed on the page that has its answer now does not wait any more.
+  for (const [gid, g] of gaps) if (g.by && g.status === "open" && !g.colleague && (Array.isArray(given.answers) ? given.answers : []).some((x) => { const a = answers.get(String(x.id || "a-" + slug(x.q))); return a && ((g.ask && x.ask === g.ask) || (!g.need && sure(g.q, { ...a, text: a.a }))); })) { gaps.delete(gid); also.push(`${gid} is answered`); }
+  // A document Brain sees is about one person, though nothing in its name says so: only the owner sees it.
+  for (const g of Array.isArray(given.personal) ? given.personal : []) {
+    const rel = String((g && g.path) || g || ""), why = line(g && g.why, 80) || "Brain says it is personal"; if (sourceText(rel) == null) { problems.push(`personal: ${rel} is not a file in this cabinet`); continue; }
+    if (marked(l, rel).length) continue; const h = l.held.find((x) => canon(x.path) === canon(rel)); if (h) h.why = h.why || why; else l.held.push({ id: idFor("h-", canon(rel)), path: rel, at, why });
+  }
+
+  const sofar = () => ({ notes: l.notes, answers: [...answers.values()], changes: [...changes.values()], private: l.private, held: l.held, flags: l.flags, settings: l.settings });
+  const R0 = managersOnly(sofar(), "staff"), held = [...answers.values()].concat(l.notes).filter((x) => R0.has(x.id)).flatMap((x) => (x.sources || []).concat(x.from ? [x.from] : [])).filter((y) => y.path);
   for (const g of Array.isArray(given.staff) ? given.staff : []) {
     const label = "staff question " + (g.id || g.q || "?"); let id = idOf(g, "s-", label), old = staff.get(id);
     // The same person at the same minute is the same message, whatever id or wording a later read gives it: it is
@@ -472,7 +572,7 @@ function build0(given, cur) {
     const s = { id, q: text(g.q, 40, "the question", label), who: line(g.who, 60), where: WHERE.includes(g.where) ? g.where : "other", channel: line(g.channel, 60), asked: /^\d{4}-\d\d-\d\dT/.test(String(g.asked)) ? String(g.asked) : (old && old.asked) || at, draft: mgr ? line(g.draft, 600) : text(g.draft, 60, "the drafted answer", label), sources: mgr ? [] : sourcesOf(g.sources, 1, label, problems, l.notes), status: "waiting" };
     if (mgr) { s.managers = true; if (s.draft !== forManagers(l)) problems.push(`${label}: ${g.answer} is for managers. Staff get only these words: "${forManagers(l)}"`); }
     // Nor the words a managers-only answer stands on, even from a file staff may read.
-    for (const x of s.sources) if (privatePath(l, x.path) || held.some((y) => overlaps(x, y))) problems.push(`${label}: ${x.path} is for managers${privatePath(l, x.path) ? "" : " (it holds a managers-only answer)"}. Staff get only these words: "${forManagers(l)}"`);
+    for (const x of s.sources) if (privatePath(l, x.path, "staff") || held.some((y) => overlaps(x, y))) problems.push(`${label}: ${x.path} is for managers${privatePath(l, x.path, "staff") ? "" : " (it holds a managers-only answer)"}. Staff get only these words: "${forManagers(l)}"`);
     if (!s.who) problems.push(`${label}: say who asked`);
     if (g.answer) { const ref = String(g.answer); if (answers.has(ref) || l.notes.some((n) => n.id === ref)) s.answer = ref; else problems.push(`${label}: there is no saved answer ${ref}`); }
     else if (old && old.answer) s.answer = old.answer;
@@ -523,7 +623,7 @@ function build0(given, cur) {
       sections[k] = [];
       for (const x of list.slice(0, 8)) {
         const t = text(x && x.text, 25, "a line", label), r = source({ path: x && x.path, quote: x && x.quote });
-        if (typeof r === "string") problems.push(`${label}, ${SHEET_NAMES[k]}: ${r}`); else if (privatePath(l, r.path)) problems.push(`${label}, ${SHEET_NAMES[k]}: ${r.path} is for managers, and a starter sheet is for staff`); else sections[k].push({ text: t, path: r.path, quote: r.quote, title: r.title });
+        if (typeof r === "string") problems.push(`${label}, ${SHEET_NAMES[k]}: ${r}`); else if (privatePath(l, r.path, "staff")) problems.push(`${label}, ${SHEET_NAMES[k]}: ${r.path} is for managers, and a starter sheet is for staff`); else sections[k].push({ text: t, path: r.path, quote: r.quote, title: r.title });
       }
     }
     sheets.set(id, { id, role: cap(role), made: at, sections });
@@ -565,7 +665,7 @@ function build0(given, cur) {
     if (l.flags.some((f) => f.path === r.path && same(f.quote || "", r.quote))) { also.push(`${who}'s message is a flag already`); continue; }
     l.flags.push({ id: "f-" + slug(who + "-" + (w.at || at).slice(0, 16)), target: tid, kind: a ? "answer" : "note", q: (a || n).q, text: line(g.text, 200) || r.quote, by: w.who, where: whereOf(r.path), at: w.at || at, status: "open", path: r.path, quote: r.quote, title: r.title });
   }
-  l.flags = l.flags.slice(-MAX.flags);
+  l.flags = trim(l.flags, MAX.flags, (f) => f.status === "open");
   // Customers and sites Brain found in the files. One a person added or renamed keeps its name and kind; the files the team
   // linked or unlinked always stay.
   const sitesM = new Map(l.sites.map((x) => [x.id, x]));
@@ -578,7 +678,7 @@ function build0(given, cur) {
     if (old && (old.by || old.changed)) { old.aliases = [...new Set(old.aliases.concat(aliases))].slice(0, 12); old.rules = [...new Set(old.rules.concat(rules))]; kept.push(`${id} is ${(old.changed || old).by}'s: its name, kind and files stay`); continue; }
     sitesM.set(id, { id, name, kind: g.kind === "customer" ? "customer" : "site", aliases, links: old ? old.links : [], unlinks: old ? old.unlinks : [], rules, at: old ? old.at : at });
   }
-  l.sites = [...sitesM.values()].slice(-MAX.sites);
+  l.sites = [...sitesM.values()];
 
   const drop = given.drop && typeof given.drop === "object" ? given.drop : {};
   for (const id of Array.isArray(drop.answers) ? drop.answers : []) { const a = answers.get(id); if (a && (a.note || a.by)) kept.push(`${id} ${a.note ? "carries a team answer" : "is " + a.by.who + "'s answer"}`); else answers.delete(id); }
@@ -588,7 +688,7 @@ function build0(given, cur) {
   for (const id of Array.isArray(drop.sheets) ? drop.sheets : []) sheets.delete(id);
 
   if (Array.isArray(given.sources)) {
-    l.sources = [];
+    l.sources = []; if (given.sources.length > MAX.sources) problems.push(`sources: over ${MAX.sources}. List the folder that holds them once`);
     for (const g of given.sources.slice(0, MAX.sources)) {
       const name = sourceName(line(g && g.name, 80)); if (!name) { problems.push("a source in the list needs a name"); continue; }
       if (!demoOk && /\[DEMO\]/.test(name + " " + (g.path || ""))) { problems.push(`source ${name}: that is the made-up example company's, not this one's. Leave it out`); continue; }
@@ -608,15 +708,17 @@ function build0(given, cur) {
     const unit = /^(gmail|outlook)$/.test(m[1]) ? "emails" : m[1] === "notion" ? "documents" : "messages", n = counted("read/" + m[1], unit);
     if (n != null && l.sources.length < MAX.sources) l.sources.push({ name: unit === "emails" ? "Team emails" : (SERVICE_NAMES[m[1]] || m[1]) + " " + unit, unit, path: "read/" + m[1], count: n });
   }
-  l.answers = [...answers.values()].slice(-MAX.answers); l.staff = [...staff.values()].slice(-MAX.staff); l.gaps = [...gaps.values()].slice(-MAX.gaps);
-  l.changes = [...changes.values()].slice(-MAX.changes); l.sheets = [...sheets.values()].slice(-MAX.sheets);
-  marks(l);
+  const inUse = (id) => l.notes.some((n) => n.gap === id || n.change === id);
+  l.answers = [...answers.values()]; l.sheets = [...sheets.values()];
+  l.staff = trim([...staff.values()], MAX.staff, (x) => x.status === "waiting" || x.status === "asked"); l.gaps = trim([...gaps.values()], MAX.gaps, (g) => g.status === "open" || inUse(g.id));
+  l.changes = trim([...changes.values()], MAX.changes, (c) => c.status === "open" || inUse(c.id) || l.answers.some((a) => a.redo === c.id));
+  marks(l); recheck(l);
   // Brain wrote an answer again, from a newer rule or a changed document: when a figure people were given is gone, they were told wrong.
   const gone = (a, b) => { const has = sentences(b).flatMap(figures); return sentences(a).flatMap(figures).some((x) => !has.some((y) => y.kind === x.kind && y.value === x.value)); };
   corrections(cur, l, { ids: l.answers.filter((a) => { const o = (cur.answers || []).find((x) => x.id === a.id); return o && o.a !== a.a && ((o.redo && !a.redo) || gone(o.a, a.a)); }).map((a) => a.id) });
-  numbers(l);
+  numbers(l); hold(cur, l); drafts(l);
   undoable(l);
-  l.schema = 1; l.generatedAt = at;
+  l.schema = 2; l.generatedAt = at;
   return { l, problems, kept, also };
 }
 
@@ -629,13 +731,23 @@ function marks(l) {
     if (stillThere(a.sources)) delete a.stale; else a.stale = true;
     const c = l.changes.find((x) => x.status === "open" && x.answers.includes(a.id));
     if (c) a.outdated = c.id; else if (a.redo) a.outdated = a.redo; else delete a.outdated;
+    // Already written from a newer rule nobody has approved yet: the page says so.
+    const nw = !a.outdated && l.changes.find((x) => x.status === "open" && a.sources.some((y) => overlaps(y, x.new))); if (nw) a.newer = nw.id; else delete a.newer;
     // Checked by someone, until What changed flags it: then it waits for someone to check it again.
     if (a.outdated) delete a.checked;
   }
   // "Flagged, being checked" while a flag on it is open.
   for (const x of l.answers.concat(l.notes)) { const f = openFlag(l, x.id); if (f) x.flagged = f.id; else delete x.flagged; }
-  l.private = l.private.slice(-MAX.private);
   drafts(l);
+}
+// A checked text is compared again on every write, so an old "matches" never outlives the answer it matched. What Brain
+// added on its close read stays while its quote is still there.
+function recheck(l) {
+  const own = {}; l.checks = l.checks.slice().reverse().filter((c) => (own[c.by] = (own[c.by] || 0) + 1) <= MAX.checks).reverse();
+  for (const c of l.checks) {
+    const f = ruleCheck(l, c.text).concat(c.findings.filter((x) => x.by === "brain" && x.rule && typeof source(x.rule) !== "string"));
+    if (JSON.stringify(f) !== JSON.stringify(c.findings)) { c.findings = f; c.again = now(); }
+  }
 }
 
 // ── Who was told an answer that turned out to be wrong. ─────────────────────────────────────────────
@@ -648,7 +760,7 @@ export const byChat = (p) => p.where === "slack" || p.where === "email";
 export const toldNow = (f, p) => { p.status = "sent"; p.sentAt = now(); p.heard = f.now; delete p.askedAt; };
 // o: by (who changed it, they know), since (only people told after this), ids (only these answers).
 export function corrections(was, l, o = {}) {
-  const R = managersOnly(was), after = (t, u) => new Date(t).getTime() > new Date(u).getTime();
+  const R = managersOnly(was, "staff"), after = (t, u) => new Date(t).getTime() > new Date(u).getTime();
   for (const id of new Set(o.ids || was.answers.concat(was.notes.filter((n) => !n.answer)).map((x) => x.id).concat(l.fixes.map((f) => f.answer)))) {
     const before = textOf(was, id), text = textOf(l, id); if (before === text || (before && text && plain(before) === plain(text))) continue;
     let f = l.fixes.find((x) => x.answer === id); const people = f ? f.people : [], item = was.answers.find((a) => a.id === id) || was.notes.find((n) => n.id === id);
@@ -666,26 +778,34 @@ export function corrections(was, l, o = {}) {
     if (o.by) f.by = o.by; if (R.has(id)) f.managers = true;
     l.fixes.push(f);
   }
-  l.fixes = l.fixes.slice(-MAX.fixes); drafts(l);
+  l.fixes = trim(l.fixes, MAX.fixes, (f) => f.people.some((p) => p.status === "waiting" || p.status === "asked")); drafts(l);
 }
 // The message each correction would send. A managers-only answer is never in one, whatever was typed before.
 function drafts(l) {
-  const R = managersOnly(l);
+  const R = managersOnly(l, "staff");
   for (const f of l.fixes) {
     if (textOf(l, f.answer) != null) { if (R.has(f.answer)) f.managers = true; else delete f.managers; }
-    const hide = f.managers || f.paths.some((p) => privatePath(l, p));
+    const hide = f.managers || f.paths.some((p) => privatePath(l, p, "staff"));
     if (hide || !f.edited) { delete f.edited; f.draft = line(hide ? `The answer you got to \u201c${f.q}\u201d has changed. ${forManagers(l)}` : f.now == null ? `The answer you got to \u201c${f.q}\u201d was wrong. Ask ${ownerName(l)} before you go by it.` : `The answer you got to \u201c${f.q}\u201d has changed. It is now: ${f.now}`, 1100); }
   }
 }
 
-// ── Managers only. A file or folder in private, or an answer or team answer marked managers, is for managers. ──
+// ── Who sees what. A file or folder in private is for managers, or for the owner only. A held document is new. ──
+// role: "viewer" gets neither. "editor" gets all but the owner's own and the personal ones. "staff" is a reply that goes
+// out of Cabinet after the owner approves it: it may use a new document, never a private or a personal one.
 const within = (p, top) => !!p && (p === top || p.startsWith(top + "/"));
-export const privatePath = (l, p) => (l.private || []).some((x) => within(p, x.path));
+export const idFor = (pre, rel) => pre + (slug(rel).slice(-40).replace(/^-+/, "") || "x") + "-" + crypto.createHash("sha1").update(rel).digest("hex").slice(0, 8);
+const marked = (l, p) => (l.private || []).filter((x) => within(p, x.path) || within(canon(p), canon(x.path)));
+export function privatePath(l, p, role = "viewer") {
+  if (!p || role === "owner") return false;
+  if (marked(l, p).some((x) => role !== "editor" || x.level === "owner")) return true;
+  const h = (l.held || []).find((x) => canon(x.path) === canon(p)); return !!h && (role === "viewer" || !!h.why);
+}
 // The files an answer or team answer stands on.
 const pathsOf = (x) => ((x && x.sources) || []).map((s) => s.path).filter(Boolean).concat(x && x.from && x.from.path ? [x.from.path] : []);
-// Every managers-only answer and team answer, by id. A team answer that corrects an answer shares its answer's mark.
-export function managersOnly(l) {
-  const out = new Set(), mine = (x) => x && (x.managers || pathsOf(x).some((p) => privatePath(l, p)));
+// Every answer and team answer this role may not see, by id. A team answer that corrects an answer shares its answer's mark.
+export function managersOnly(l, role = "viewer") {
+  const out = new Set(), mine = (x) => x && ((x.managers && role !== "editor" && role !== "owner") || pathsOf(x).some((p) => privatePath(l, p, role)));
   for (const a of l.answers) if (mine(a)) out.add(a.id);
   for (const n of l.notes) if (mine(n)) out.add(n.id);
   for (const a of l.answers) if (a.note && (out.has(a.id) || out.has(a.note))) { out.add(a.id); out.add(a.note); }
@@ -694,30 +814,62 @@ export function managersOnly(l) {
 }
 export const ownerName = (l) => (l.settings && l.settings.owner) || "the owner";
 export const forManagers = (l) => `That one is for managers. Ask ${ownerName(l)}.`;
-// What staff see: the index with everything managers-only taken out. It is what brain/data/latest.json holds.
-export function staffView(full) {
-  const l = JSON.parse(JSON.stringify(full)), R = managersOnly(l), priv = (p) => privatePath(l, p);
-  const hidden = (x) => !!x && (R.has(x.id) || !!x.managers || pathsOf(x).some(priv));
-  l.answers = l.answers.filter((a) => !R.has(a.id)); l.notes = l.notes.filter((n) => !R.has(n.id));
-  l.staff = l.staff.filter((x) => !R.has(x.answer) && !x.sources.some((y) => priv(y.path)));
-  l.gaps = l.gaps.filter((g) => !(g.sides || []).some((y) => priv(y.path)) && !R.has(g.answer) && !R.has(g.note));
-  l.changes = l.changes.filter((c) => !priv(c.old.path) && !priv(c.new.path)).map((c) => Object.assign(c, { answers: c.answers.filter((id) => !R.has(id)) }));
-  l.edits = l.edits.filter((e) => !Object.keys(e.after || {}).concat(Object.keys(e.before || {})).some((k) => k.startsWith("private/") || R.has(k.slice(k.indexOf("/") + 1)) || hidden(e.before[k]) || hidden(e.after[k]) || (k.startsWith("flags/") && R.has(((e.before[k] || e.after[k]) || {}).target))));
-  for (const c of l.checks) c.findings = c.findings.filter((f) => !R.has(f.answer) && !(f.rule && (priv(f.rule.path) || R.has(f.rule.note))));
-  for (const sh of l.sheets) for (const k of SHEET) sh.sections[k] = (sh.sections[k] || []).filter((x) => !priv(x.path));
-  l.handbook = (l.handbook || []).map((t) => ({ topic: t.topic, items: t.items.filter((i) => !R.has(i.id)) })).filter((t) => t.items.length);
-  l.unused = (l.unused || []).filter((u) => !priv(u.path)); l.unusedCount = l.unused.length; l.docs = (l.docs || []).filter((d) => !priv(d.path)); l.rights = l.rights.filter((x) => !priv(x.path));
-  l.flags = l.flags.filter((f) => !R.has(f.target));
-  for (const k of l.asks) if (R.has(k.found)) { k.found = null; k.managers = true; }
-  for (const v of Object.values(l.siteViews || {})) {
-    for (const k of ["access", "rules", "files"]) v[k] = v[k].filter((x) => !priv(x.path) && !R.has(x.answer));
-    v.flags = v.flags.filter((f) => !R.has(f.target));
+// What one person sees. What they may not read is taken out, and so is what is somebody else's own: the words another
+// person typed into Ask, the texts they checked, and, for staff, who asked what. With no name it is the copy everyone
+// shares (brain/data/latest.json), so it holds nobody's questions.
+export function viewFor(full, who = {}) {
+  const l = JSON.parse(JSON.stringify(full)), role = who.role === "owner" || who.role === "editor" ? who.role : "viewer", viewer = role === "viewer", me = (n) => !!who.name && same(n || "", who.name);
+  const R = managersOnly(l, role), priv = (p) => privatePath(l, p, role), hidden = (x) => !!x && (R.has(x.id) || (viewer && !!x.managers) || pathsOf(x).some(priv));
+  if (role !== "owner") {
+    l.answers = l.answers.filter((a) => !R.has(a.id)); l.notes = l.notes.filter((n) => !R.has(n.id));
+    l.staff = l.staff.filter((x) => !R.has(x.answer) && !x.sources.some((y) => priv(y.path)));
+    l.gaps = l.gaps.filter((g) => !(g.sides || []).some((y) => priv(y.path)) && !R.has(g.answer) && !R.has(g.note));
+    l.changes = l.changes.filter((c) => !priv(c.old.path) && !priv(c.new.path)).map((c) => Object.assign(c, { answers: c.answers.filter((id) => !R.has(id)) }));
+    // A newer rule they may not read yet changed this answer: they are told it is being checked, not that it is fine.
+    for (const a of l.answers) for (const k of ["outdated", "newer"]) if (a[k] && !l.changes.some((c) => c.id === a[k])) { delete a[k]; a.checking = true; }
+    l.asked = l.asked.filter((x) => !priv(x.path) && !(x.answer && priv(x.answer.path)));
+    l.edits = l.edits.filter((e) => !Object.keys(e.after || {}).concat(Object.keys(e.before || {})).some((k) => k.startsWith("private/") || k.startsWith("held/") || R.has(k.slice(k.indexOf("/") + 1)) || hidden(e.before[k]) || hidden(e.after[k]) || (k.startsWith("flags/") && R.has(((e.before[k] || e.after[k]) || {}).target))));
+    for (const sh of l.sheets) for (const k of SHEET) sh.sections[k] = (sh.sections[k] || []).filter((x) => !priv(x.path));
+    l.roles = l.roles.filter((x) => !priv(x.path));
+    l.handbook = (l.handbook || []).map((t) => ({ topic: t.topic, items: t.items.filter((i) => !R.has(i.id)) })).filter((t) => t.items.length);
+    l.unused = (l.unused || []).filter((u) => !priv(u.path)); l.unusedCount = l.unused.length; l.docs = (l.docs || []).filter((d) => !priv(d.path)); l.rights = l.rights.filter((x) => !priv(x.path));
+    l.flags = l.flags.filter((f) => !R.has(f.target));
+    for (const k of l.asks) if (R.has(k.found)) { k.found = null; k.managers = true; }
+    for (const v of Object.values(l.siteViews || {})) {
+      for (const k of ["access", "rules", "files", "asked"]) v[k] = v[k].filter((x) => !priv(x.path) && !R.has(x.answer));
+      v.flags = v.flags.filter((f) => !R.has(f.target));
+    }
+    for (const sh of l.sites) { sh.links = sh.links.filter((p) => !priv(p)); sh.rules = sh.rules.filter((id) => !R.has(id)); }
+    l.private = viewer ? [] : l.private.filter((x) => x.level !== "owner"); l.held = viewer ? [] : l.held.filter((x) => !x.why);
+    l.fixes = l.fixes.filter((f) => !R.has(f.answer) && !(viewer && f.managers) && !f.paths.some(priv));
   }
-  for (const sh of l.sites) { sh.links = sh.links.filter((p) => !priv(p)); sh.rules = sh.rules.filter((id) => !R.has(id)); }
-  // Of the corrections, staff see only the ones for people who asked on the page, and never an old or drafted text.
-  l.fixes = l.fixes.filter((f) => !f.managers && !R.has(f.answer) && !f.paths.some(priv)).map((f) => ({ id: f.id, answer: f.answer, q: f.q, now: f.now, at: f.at, people: f.people.filter((p) => p.where === "page").map((p) => ({ who: p.who, where: p.where, at: p.at, status: p.status })) })).filter((f) => f.people.length);
-  l.private = []; l.view = "staff";
+  l.checks = l.checks.filter((c) => me(c.by)); for (const c of l.checks) c.findings = c.findings.map((f) => R.has(f.answer) || (f.rule && (priv(f.rule.path) || R.has(f.rule.note))) ? { said: f.said, sentence: f.sentence, state: "unknown" } : f);
+  l.asks = l.asks.map((k) => me(k.who) ? k : Object.assign({ id: k.id, at: k.at, found: k.found }, k.topic ? { topic: k.topic } : {}));
+  // A manager's own unanswered question is theirs, and the owner's. Staff questions are for every manager.
+  l.gaps = l.gaps.filter((g) => me(g.by) || (viewer ? false : !g.own || (role === "owner" && g.own === "owner")));
+  for (const v of Object.values(l.siteViews || {})) v.asked = viewer ? [] : v.asked.filter((x) => x.where !== "ask bar" || me(x.who));
+  if (viewer) {
+    l.staff = l.staff.map((x) => ({ id: x.id, answer: x.answer, asked: x.asked, status: x.status === "sent" ? "sent" : "asked", sources: [] })); l.asked = l.asked.map((x) => ({ id: x.id, asked: x.asked, topic: x.topic }));
+    l.edits = l.edits.map(({ id, by, kind, q, text, at, undone }) => ({ id, by, kind, q, text, at, undone, before: {}, after: {} })); l.team = []; if (l.stats) delete l.stats.people;
+    for (const id of l.asked) id.id = "m-" + crypto.createHash("sha1").update(id.id).digest("hex").slice(0, 8);
+    // Of the corrections, only their own, and never an old or drafted text.
+    l.fixes = l.fixes.map((f) => ({ id: f.id, answer: f.answer, q: f.q, now: f.now, at: f.at, people: f.people.filter((p) => p.where === "page" && me(p.who)).map((p) => ({ who: p.who, where: p.where, at: p.at, status: p.status })) })).filter((f) => f.people.length);
+    l.view = "staff";
+  }
   return l;
+}
+// Puts each file where who sees it says: a private one, a new copy under read/, and a new file added on the page go into
+// the vault, and one that is shared goes back to its place. A file someone put into files/ by hand moves only once it is
+// marked. Files outside files/ and read/ are other people's places, and stay.
+export function shelve(l) {
+  if (isExample(l)) return;
+  const move = (from, to) => { if (!fs.existsSync(from) || fs.existsSync(to)) return; fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(from, to); };
+  const walk = (base, rel, f) => { let list = []; try { list = fs.readdirSync(path.join(base, rel), { withFileTypes: true }); } catch { return; } for (const e of list) { if (e.name.startsWith(".")) continue; const r = rel ? rel + "/" + e.name : e.name; if (e.isDirectory()) walk(base, r, f); else if (e.isFile()) f(r); } };
+  const added = (r) => (l.held || []).some((x) => x.added && canon(x.path) === canon(r));
+  for (const top of ["files", "read"]) walk(root, top, (r) => { if (top === "read" ? privatePath(l, r) : marked(l, r).length || added(r)) move(path.join(root, r), path.join(vault, r)); });
+  walk(vault, "", (r) => { if (!privatePath(l, r)) move(path.join(vault, r), path.join(root, r)); });
+  // Still in the cabinet's own files, where anyone the cabinet is shared with can open it: the page says so.
+  for (const x of l.private.concat(l.held)) if (fs.existsSync(path.join(root, x.path))) x.loose = true; else delete x.loose;
 }
 
 // ── Flags: "This is wrong". The answer or team answer a flag is on, and the open flag on an item. ──────────
@@ -729,12 +881,12 @@ const removedByTeam = (l, id) => l.flags.some((f) => f.target === id && f.status
 const ACCESS = /\b(gate|gates|keys?|codes?|park|parking|access|entry|enter|buzz|buzzer|intercom|reception|sign in|signs in|alarm|lift|concierge|caretaker|door|doors|lanyard|fob|key safe|loading bay)\b/i;
 const RULEISH = /\b(only|never|must|no|not|always|need|needs|before|after|until|between|ask|call)\b/i;
 const reOf = (n) => new RegExp("(^|[^a-z0-9])" + String(n).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+") + "($|[^a-z0-9])", "i");
-// The text files Brain can quote: inside this cabinet, not hidden, not the Brain's own, not audio. At most 600.
+// The text files Brain can quote: inside this cabinet, not hidden, not the Brain's own, not audio. At most FILES, and the page says when there are more.
+const FILES = 5000;
 function textFiles() {
   const out = [], walk = (rel) => {
-    let list = []; try { list = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch { return; }
-    for (const e of list) {
-      if (out.length >= 600 || e.name.startsWith(".")) continue;
+    for (const e of ls(rel)) {
+      if (out.length >= FILES || e.name.startsWith(".")) continue;
       const r = rel ? rel + "/" + e.name : e.name;
       if (!demoOk && /\[DEMO\]/.test(r)) continue;
       if (e.isDirectory()) { if (r !== appName) walk(r); } else if (!AUDIO.test(e.name) && /\.(md|txt|eml|csv)$/i.test(e.name)) out.push(r);
@@ -848,13 +1000,16 @@ export function changeAct(l, c, act, person) {
 // It finds figures in the pasted text (money, percentages, times, and counts of days, weeks, hours, minutes, months or
 // cents), then the saved rule that talks about the same thing: a checked quote (or a team answer) with a figure of the
 // same kind, sharing at least two words with the pasted sentence near it. Same figure: Matches. Another figure: Clashes.
-// A rule a newer source replaced: Out of date rule. A figure with no such rule is left alone: it flags only what it can show.
+// A rule a newer source replaced: Out of date rule. A figure with no such rule is unknown, and
+// the page says it was not checked.
+const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, twenty: 20, thirty: 30, forty: 40, sixty: 60, ninety: 90 };
+const digits = (t) => new Set([...String(t).toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").matchAll(/\d+(?:\.\d+)?/g)].map((m) => String(Number(m[0]))).concat(String(t).toLowerCase().split(/[^a-z]+/).filter((w) => NUMBERS[w]).map((w) => String(NUMBERS[w]))));
 const UNITS = { day: "day", days: "day", week: "week", weeks: "week", hour: "hour", hours: "hour", hr: "hour", hrs: "hour", minute: "minute", minutes: "minute", mins: "minute", month: "month", months: "month", cent: "cent", cents: "cent" };
 function figures(sentence) {
-  const out = [], re = /\$\s?(\d[\d,]*(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?%|\b(\d{1,2})(?::(\d\d))?\s?(am|pm)\b|\b(\d+(?:\.\d+)?)\s+(days?|weeks?|hours?|hrs?|minutes?|mins|months?|cents?)\b/gi;
+  const out = [], re = /[$\u20ac\u00a3]\s?(\d[\d,]*(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?%|\b(\d{1,2})(?::(\d\d))?\s?(am|pm)\b|\b(\d+(?:\.\d+)?)\s+(days?|weeks?|hours?|hrs?|minutes?|mins|months?|cents?)\b/gi;
   let m; while ((m = re.exec(sentence))) {
     let kind, value;
-    if (m[1] != null) { kind = "money"; value = Number(m[1].replace(/,/g, "")); }
+    if (m[1] != null) { kind = "money" + (m[0][0] === "$" ? "" : m[0][0]); value = Number(m[1].replace(/,/g, "")); }
     else if (m[2] != null) { kind = "percent"; value = Number(m[2]); }
     else if (m[3] != null) { kind = "time"; value = (Number(m[3]) % 12 + (/pm/i.test(m[5]) ? 12 : 0)) * 60 + Number(m[4] || 0); }
     else { kind = UNITS[m[7].toLowerCase()]; value = Number(m[6]); }
@@ -876,21 +1031,36 @@ function rules(l) {
     for (const s of a.sources) if (!s.note) add(s.quote, { rule: { path: s.path, quote: s.quote, title: s.title } }, { answer: a.id, outdated: !!a.outdated });
   }
   for (const n of l.notes) add(n.text, { rule: { note: n.id, quote: n.text, title: "Team answer by " + String((n.changed || n).by || "").split(" ")[0] } }, { answer: n.answer || n.id, outdated: false });
+  // Two documents that disagree, with nobody's decision yet: a figure from either side is disputed, not right.
+  for (const g of l.gaps || []) if (g.kind === "conflict" && g.status === "open") for (const x of g.sides) add(x.quote, { rule: { path: x.path, quote: x.quote, title: x.title } }, { gap: g.id, disputed: true });
   return out;
 }
-const show = (kind, v) => kind === "money" ? "$" + (Number.isInteger(v) ? v.toLocaleString("en-US") : v.toFixed(2)) : kind === "percent" ? v + "%" : kind === "time" ? (((Math.floor(v / 60) + 11) % 12) + 1) + (v % 60 ? ":" + String(v % 60).padStart(2, "0") : "") + (v >= 720 ? "pm" : "am") : null;
+// The other numbers in a sentence: a bay, a phone number, a date. They are only ever the same as a saved one, or unknown.
+function others(sen, figs) {
+  const out = []; for (const m of sen.matchAll(/\d[\d,.:/-]*(?:st|nd|rd|th)?/gi)) { const text = m[0].replace(/[,.:/-]+$/, ""), end = m.index + text.length; if (figs.some((f) => m.index < f.end && end > f.at) || (/^\s*$/.test(sen.slice(0, m.index)) && /^[.)]\s/.test(sen.slice(end)))) continue; out.push({ kind: "number", text, at: m.index, end }); }
+  return out;
+}
+const show = (kind, v) => kind.startsWith("money") ? (kind[5] || "$") + (Number.isInteger(v) ? v.toLocaleString("en-US") : v.toFixed(2)) : kind === "percent" ? v + "%" : kind === "time" ? (((Math.floor(v / 60) + 11) % 12) + 1) + (v % 60 ? ":" + String(v % 60).padStart(2, "0") : "") + (v >= 720 ? "pm" : "am") : null;
 export function ruleCheck(l, text) {
-  const all = rules(l), findings = [];
-  for (const sen of sentences(text)) for (const f of figures(sen)) {
-    const ctx = near(sen, f), cand = all.filter((r) => r.f.kind === f.kind).map((r) => ({ r, n: r.ctx.filter((w) => ctx.includes(w)).length })).filter((x) => x.n >= 2);
-    if (!cand.length) continue;
-    cand.sort((x, y) => y.n - x.n || (x.r.f.value === f.value ? -1 : 1));
-    const same = cand.find((x) => x.r.f.value === f.value && x.n === cand[0].n), best = same || cand[0], r = best.r;
-    const state = r.outdated ? "outdated" : r.f.value === f.value ? "match" : "clash";
-    const x = { said: f.text, sentence: sen, state, rule: r.rule, answer: r.answer };
-    // Fix this line: only a single figure swapped, written the way the rule writes it.
-    if (state === "clash") x.to = show(f.kind, r.f.value) || f.text.replace(/^\d+(\.\d+)?/, String(r.f.value));
-    findings.push(x);
+  const all = rules(l), findings = [], said = l.answers.filter((a) => !a.stale && !a.note && !a.outdated).flatMap((a) => a.sources.filter((x) => x.path).map((x) => ({ text: x.quote, rule: { path: x.path, quote: x.quote, title: x.title }, answer: a.id }))).concat(l.notes.map((n) => ({ text: n.text, rule: n.from ? { path: n.from.path, quote: n.from.quote, title: n.from.title } : { note: n.id, quote: n.text, title: "Team answer by " + ((n.changed && n.changed.by) || n.by || "the team") }, answer: n.answer || n.id })));
+  for (const sen of sentences(text)) {
+    const figs = figures(sen);
+    for (const f of figs) {
+      const ctx = near(sen, f), cand = all.filter((r) => r.f.kind === f.kind).map((r) => ({ r, n: r.ctx.filter((w) => ctx.includes(w)).length })).filter((x) => x.n >= 2);
+      if (!cand.length) { findings.push({ said: f.text, sentence: sen, state: "unknown" }); continue; }
+      cand.sort((x, y) => y.n - x.n || (y.r.disputed ? 1 : 0) - (x.r.disputed ? 1 : 0) || (x.r.f.value === f.value ? -1 : 1));
+      const top = cand.filter((x) => x.n === cand[0].n), best = top.find((x) => x.r.disputed) || top.find((x) => x.r.f.value === f.value) || cand[0], r = best.r;
+      const state = r.disputed ? "disputed" : r.outdated ? "outdated" : r.f.value === f.value ? "match" : "clash";
+      const x = { said: f.text, sentence: sen, state, rule: r.rule, answer: r.answer }; if (r.gap) x.gap = r.gap;
+      const a = state === "outdated" && l.answers.find((y) => y.id === r.answer), c = a && l.changes.find((y) => y.id === a.outdated); if (c) x.rule = { path: c.new.path, quote: c.new.quote, title: c.new.title };
+      // Fix this line: only a single figure swapped, written the way the rule writes it.
+      if (state === "clash") x.to = show(f.kind, r.f.value) || f.text.replace(/^\d+(\.\d+)?/, String(r.f.value));
+      findings.push(x);
+    }
+    for (const f of others(sen, figs)) {
+      const ctx = near(sen, f), hit = said.find((x) => new RegExp("(^|[^\\d])" + f.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\d])", "i").test(x.text) && words(x.text).filter((w) => ctx.includes(w)).length >= 2);
+      findings.push(hit ? { said: f.text, sentence: sen, state: "match", rule: hit.rule, answer: hit.answer } : { said: f.text, sentence: sen, state: "unknown" });
+    }
   }
   return findings;
 }
@@ -923,12 +1093,24 @@ export function audioFile(given) {
   try { const f = path.join(root, rel), st = fs.statSync(f); return st.isFile() ? { file: f, size: st.size } : null; } catch { return null; }
 }
 
+// The line of a document that says what a person wrote as an answer, or null. A line with another figure never does.
+export function lineFor(rel, text) {
+  const t = sourceText(rel); if (t == null) return null; const w = tokens(text), F = sentences(text).flatMap(figures); let best = null;
+  const body = /\.eml$/i.test(rel) ? t.slice(Math.max(0, t.search(/\r?\n\r?\n/))) : t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").replace(/^Source: [^\n]*\n/, "");
+  for (const raw of body.split(/\r?\n/).flatMap((x) => /\.csv$/i.test(rel) ? [x] : sentences(x))) {
+    const q = lineQuote(raw); if (!q || /^>/.test(raw.trim())) continue; const b = tokens(q.quote), n = w.filter((x) => b.includes(x)).length, G = sentences(q.quote).flatMap(figures);
+    if (n < Math.min(2, w.length) || !n || (F.length && G.some((x) => F.some((y) => y.kind === x.kind)) && !G.some((x) => F.some((y) => y.kind === x.kind && y.value === x.value)))) continue;
+    if (!best || n > best.n) best = { n, quote: q.quote };
+  }
+  const r = best && source({ path: rel, quote: best.quote }); return r && typeof r !== "string" ? r : null;
+}
+
 // ── The team's edits: every add, change, settle, rule update and undo, kept with what it replaced. ─────
 // An edit keeps the answers, notes, gaps and rule changes it touched, as they were before and after. Undo puts
 // the before back, and is an edit too, so nothing is ever lost. Undo is refused once someone changed the same
 // thing again, so it never overwrites a newer edit. What the helper works out itself is left out of the compare.
-const TRACKED = ["answers", "notes", "gaps", "changes", "flags", "sites", "private", "rights"];
-const WORKED_OUT = { answers: ["stale", "outdated", "checked", "flagged"], notes: ["checked", "flagged"], gaps: ["suggest"], changes: ["answers"] };
+const TRACKED = ["answers", "notes", "gaps", "changes", "flags", "sites", "private", "held", "rights"];
+const WORKED_OUT = { private: ["loose"], held: ["why", "path", "loose", "added"], answers: ["stale", "outdated", "newer", "checked", "flagged"], notes: ["checked", "flagged"], gaps: ["suggest", "looked"], changes: ["answers"] };
 const stable = (v) => Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v);
 function core(key, x) { if (!x) return "null"; const y = Object.assign({}, x); for (const k of WORKED_OUT[key.split("/")[0]] || []) delete y[k]; return stable(y); }
 function items(l) { const m = {}; for (const k of TRACKED) for (const x of l[k]) m[k + "/" + x.id] = x; return m; }
@@ -968,8 +1150,8 @@ export const lastEdit = (l, key, kinds) => l.edits.slice().reverse().find((e) =>
 // ── commit: writes the index and the team's answers as a page. ────────────────────────────────────
 // The whole index goes to brain/.data/full.json (no page can read a hidden folder), and the staff copy to latest.json.
 export function commit(l) {
-  const write = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(v, null, 2) + "\n"); fs.renameSync(tmp, file); };
-  write(fullFile, l); const staff = staffView(l); write(latestFile, staff);
+  const write = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(v) + "\n"); fs.renameSync(tmp, file); };
+  shelve(l); write(fullFile, l); const staff = viewFor(l); write(latestFile, staff);
   const day = (s) => String(s || "").slice(0, 10);
   const md = ["---", "title: Team answers", "---", "# Team answers", "", "Short answers the team wrote on the Brain page. The Brain uses them before anything else. Change or undo them on the page, under Recent changes.", ""]
     .concat(staff.notes.length ? staff.notes.map((n) => `- **${n.q}** ${n.text} (${n.changed ? "changed by " + n.changed.by + ", " + day(n.changed.at) : (n.by || "the team") + ", " + day(n.at)})`) : ["No team answers yet."]).join("\n") + "\n";
@@ -1009,18 +1191,20 @@ export function questionMessages(l, days = 7, today = new Date()) {
 
 // ── unread: the text files in this cabinet that arrived or changed since the last read, or that sit outside every
 // listed source. The weekly read starts from this list, so a dropped file, a new memo or a changed copy is not missed.
+// Where to open a file: the same path, or the vault's when it is kept there.
+const where = (rel) => path.relative(root, at(rel)).split(path.sep).join("/");
 export function unread(l) {
   demoOk = isExample(l); let files; try { files = textFiles(); } finally { demoOk = true; }
   const at = Date.parse(l.readAt || ""), out = [];
   for (const rel of files) {
     if (!isExample(l) && demoFile(rel, sourceText(rel))) continue;
     const listed = l.sources.some((x) => x.path && within(rel, x.path));
-    let m = 0; try { m = fs.statSync(path.join(root, rel)).mtimeMs; } catch { continue; }
+    const st = stat(rel); if (!st) continue; const m = st.mtimeMs;
     // The readable copy of a PDF or Word file dropped on the page is listed once its own folder is.
     if (isNaN(at) || !listed) out.push({ path: rel, why: "never read" }); else if (m > at) out.push({ path: rel, why: "changed since the last read" });
   }
   // A PDF or a Word file dropped into files/ is no text: it needs its readable copy first.
-  try { for (const f of fs.readdirSync(path.join(root, "files"))) if (/\.(pdf|docx)$/i.test(f) && !/\[DEMO\]/.test(f) && !fs.existsSync(path.join(root, "read/files", f + ".md"))) out.push({ path: "files/" + f, why: `no readable copy yet: node ${appName}/brain.mjs keep files "files/${f}"` }); } catch { }
+  for (const f of uncopied()) out.push({ path: f, why: `no readable copy yet: node ${appName}/brain.mjs keep files "${where(f)}"` });
   return out;
 }
 
@@ -1091,9 +1275,9 @@ export function keep(args, out, fail) {
   const service = String(args[0] || ""), files = args.slice(1);
   if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(service) || !files.length) fail('say the account and the file: node brain/brain.mjs keep google-drive "<path to the file>"');
   if (typed && files.length !== 1) fail("--text goes with one file");
-  const dir = path.join(root, "read", service); fs.mkdirSync(dir, { recursive: true });
+  const base0 = "read/" + service;
   const body = (t) => t.replace(/^Source: [^\n]*\n(?:Typed out by Brain[^\n]*\n)?(?:Changed: [^\n]*\n)?\n/, ""), sum = (t) => crypto.createHash("sha1").update(t.replace(/\r\n/g, "\n").trim()).digest("hex");
-  const have = () => fs.readdirSync(dir).filter((f) => !f.startsWith(".")).map((f) => { let t = ""; try { t = fs.readFileSync(path.join(dir, f), "utf8"); } catch { } return { f, sum: sum(body(t)) }; });
+  const have = () => ls(base0).filter((e) => e.isFile() && !e.name.startsWith(".")).map(({ name: f }) => { let t = ""; try { t = fs.readFileSync(at(base0 + "/" + f), "utf8"); } catch { } return { f, sum: sum(body(t)) }; });
   let bad = 0;
   // A copy ("Copy of ...", "... (1)", "... copy") comes after the file it copies, so the original's name is the one kept.
   const isCopy = (f) => /^copy of |\bcopy\b|\(\d+\)/i.test(path.basename(f));
@@ -1116,8 +1300,10 @@ export function keep(args, out, fail) {
     if (twin) { out(`SAME_AS read/${service}/${twin.f} ${base} holds the same text: kept once, quote that one`); continue; }
     const was = have().find((x) => x.f === name);
     if (was && was.sum === s1) { out(`UNCHANGED ${rel}`); continue; }
-    fs.writeFileSync(path.join(dir, name), `Source: ${SERVICE_NAMES[service] || service}, ${base}\n${how ? how + "\n" : ""}${dated ? "Changed: " + dated + "\n" : ""}\n${text.replace(/\r\n/g, "\n").replace(/\s+$/, "")}\n`);
-    out(`${was ? "UPDATED" : "KEPT"} ${rel} (${count(text)} words)${was ? ". Run node " + appName + "/brain.mjs check: answers that quoted the old words are stale" : ""}`);
+    // A new copy starts in the vault: nobody has said yet who may see it. The staff chats' own words are staff's.
+    const to = was || isExample(current()) || /^(slack|whatsapp)$/.test(service) ? at(rel) : path.join(vault, rel); fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, `Source: ${SERVICE_NAMES[service] || service}, ${base}\n${how ? how + "\n" : ""}${dated ? "Changed: " + dated + "\n" : ""}\n${text.replace(/\r\n/g, "\n").replace(/\s+$/, "")}\n`);
+    out(`${was ? "UPDATED" : "KEPT"} ${rel} (${count(text)} words)${where(rel) !== rel ? `. Open it at ${where(rel)}, and quote it as ${rel}` : ""}${was ? ". Run node " + appName + "/brain.mjs check: answers that quoted the old words are stale" : ""}`);
   }
   if (bad) process.exitCode = 2;
 }
@@ -1135,21 +1321,22 @@ export function cli(argv) {
     out(`LAST_READ ${l.readAt || "never"}`);
     if (l.asked.length) out("TOPICS " + [...new Set(l.asked.map((a) => a.topic))].join(", "));
     out(`${c.answers} saved answers, ${c.notes} owner's notes, ${c.waiting} staff questions waiting, ${c.open} open in Couldn't answer, ${c.sources} sources.`);
-    const asked = l.staff.filter((s) => s.status === "asked"); if (asked.length) out("APPROVED_TO_SEND " + asked.map((s) => s.id).join(" "));
+    const asked = l.staff.filter((s) => s.status === "asked"); for (const x of asked) out(`APPROVED_TO_SEND ${x.id} to ${x.who} by ${x.where}${x.channel ? " (" + x.channel + ")" : ""}, who asked "${x.q}". The draft: ${x.draft}`);
     for (const f of l.fixes) for (const p of f.people) if (p.status === "asked") out(`CORRECTIONS_TO_SEND ${f.id} to ${p.who} by ${p.where}${p.channel ? " (" + p.channel + ")" : ""}, who asked "${p.q}" on ${String(p.asked).slice(0, 10)}. The message: ${f.draft}`);
     if (c.changes) out(`OPEN_CHANGES ${c.changes} (node brain/brain.mjs changes)`);
     const redo = l.answers.filter((a) => a.redo); if (redo.length) out("REDO " + redo.map((a) => a.id).join(" ") + " (the owner moved these onto a newer rule and they could not be reworded: answer each again from the new quote and put it with the same id. node brain/brain.mjs changes shows the quote)");
-    const un = unread(l); if (un.length) { out(`UNREAD ${un.length} file${un.length === 1 ? "" : "s"} in this cabinet arrived or changed since the last read. Read each one, then list its folder in sources:`); for (const u of un.slice(0, 25)) out(`  ${u.path} (${u.why})`); if (un.length > 25) out(`  and ${un.length - 25} more`); }
+    const un = unread(l); if (un.length) { out(`UNREAD ${un.length} file${un.length === 1 ? "" : "s"} in this cabinet arrived or changed since the last read. Read each one, then list its folder in sources:`); for (const u of un.slice(0, 25)) out(`  ${u.path} (${u.why})${where(u.path) !== u.path && !/keep files/.test(u.why) ? `. Open it at ${where(u.path)}, and quote it as ${u.path}` : ""}`); if (un.length > 25) out(`  and ${un.length - 25} more`); }
     const waitOn = l.gaps.filter((g) => g.colleague && g.colleague.status === "asked"); if (waitOn.length) out("WAITING_ON_COLLEAGUE " + waitOn.map((g) => `${g.id} (${g.colleague.who}, ${g.colleague.where})`).join(" "));
     if (l.roles.length) out("ROLES " + l.roles.map((r) => r.name).join(", "));
     out(`OWNER ${ownerName(l)}`);
-    const R = managersOnly(l); if (R.size) out(`MANAGERS_ONLY ${[...R].join(" ")} (never quote these to staff: run find --staff for a staff question)`);
+    const secret = l.held.filter((x) => x.why).map((x) => x.path).concat(l.private.map((x) => x.path)); if (secret.length) out(`PRIVATE_FILES ${secret.join(" | ")} (answer nothing from these for staff)`);
+    const R = managersOnly(l, "staff"); if (R.size) out(`MANAGERS_ONLY ${[...R].join(" ")} (never quote these to staff: run find --staff for a staff question)`);
     if (c.flags) out(`FLAGS_OPEN ${l.flags.filter((f) => f.status === "open").map((f) => f.target).join(" ")} (say so whenever you use one of these)`);
     if (l.sites.length) out("SITES " + l.sites.map((x) => x.name).join(", "));
     if (l.sheets.length) out("SHEETS " + l.sheets.map((s) => `${s.id} (${s.role})`).join(", "));
     return;
   }
-  if (cmd === "help") return out("node brain/brain.mjs | find [--staff] <words> | site <name> | check | changes | who <gap id> | put @file.json | own | keep <service> <file>... | questions [days]   (see the top of brain/server/lib.mjs)");
+  if (cmd === "help") return out("node brain/brain.mjs | find [--staff] <words> | site <name> | check | changes | who <gap id> | put @file.json | show <list> [id] | compare <old> <new> | own | keep <service> <file>... | questions [days]   (see the top of brain/server/lib.mjs)");
   if (cmd === "own") {
     if (!isExample(l)) return out("NOT_EXAMPLE The index is already the company's own. Nothing was cleared.");
     const r = build({}, empty()); commit(r.l);
@@ -1169,10 +1356,10 @@ export function cli(argv) {
     const q = rest.join(" ").trim().toLowerCase(); if (!q) fail("say which customer or site: node brain/brain.mjs site <name>");
     const st = l.sites.find((x) => [x.name].concat(x.aliases).some((n) => n.toLowerCase() === q)) || l.sites.find((x) => [x.name].concat(x.aliases).some((n) => n.toLowerCase().includes(q)));
     if (!st) return out(`NO_SITE No customer or site is called "${rest.join(" ")}". Known: ${l.sites.map((x) => x.name).join(", ") || "none yet"}`);
-    const v = (l.siteViews || {})[st.id] || { access: [], rules: [], files: [], asked: [], flags: [] }, R = managersOnly(l);
+    const v = (l.siteViews || {})[st.id] || { access: [], rules: [], files: [], asked: [], flags: [] }, R = managersOnly(l, "staff");
     out(`SITE ${st.id} ${st.name} (${st.kind})${st.aliases.length ? " also " + st.aliases.join(", ") : ""}`);
-    for (const x of v.access) out(`ACCESS "${x.quote}" [${x.path}]${privatePath(l, x.path) ? " MANAGERS_ONLY" : ""}`);
-    for (const x of v.rules) out(x.answer ? `RULE ${x.answer} ${x.q} => ${x.a}${R.has(x.answer) ? " MANAGERS_ONLY" : ""}${flagLine(x.answer)}` : `RULE "${x.quote}" [${x.path}]${privatePath(l, x.path) ? " MANAGERS_ONLY" : ""}`);
+    for (const x of v.access) out(`ACCESS "${x.quote}" [${x.path}]${privatePath(l, x.path, "staff") ? " MANAGERS_ONLY" : ""}`);
+    for (const x of v.rules) out(x.answer ? `RULE ${x.answer} ${x.q} => ${x.a}${R.has(x.answer) ? " MANAGERS_ONLY" : ""}${flagLine(x.answer)}` : `RULE "${x.quote}" [${x.path}]${privatePath(l, x.path, "staff") ? " MANAGERS_ONLY" : ""}`);
     for (const x of v.files) out(`FILE ${x.path}${x.linked ? " (linked by the team)" : ""}`);
     for (const x of v.flags) out(`FLAG ${x.target} by ${x.by}: "${x.text}"`);
     return;
@@ -1197,18 +1384,29 @@ export function cli(argv) {
   }
   if (cmd === "find") {
     const staff = rest.includes("--staff"), q = rest.filter((x) => x !== "--staff").join(" "); if (!q.trim()) fail("say what to find: node brain/brain.mjs find <words>");
-    const rows = find(l, q), R = managersOnly(l); if (!rows.length) return out("Nothing saved matches. Read the sources, then save the answer with put.");
+    const rows = find(l, q), R = managersOnly(l, "staff"); if (!rows.length) return out("Nothing saved matches. Read the sources, then save the answer with put.");
     // For a staff member a managers-only answer is never printed: only who to ask, so it can never be quoted to them.
     for (const r of rows) out(R.has(r.item.id) ? (staff ? `MANAGERS_ONLY ${r.item.id} (${r.score.toFixed(2)}) Staff get only these words: ${forManagers(l)}` : `MANAGERS_ONLY_FOR_YOU ${r.item.id} (${r.score.toFixed(2)}) ${r.item.q} => ${r.item.text || r.item.a} (managers only: never give it to staff)`)
       : r.kind === "note" ? `NOTE ${r.item.id} (${r.score.toFixed(2)}) BY ${(r.item.changed && r.item.changed.by) || r.item.by} ${r.item.q} => ${r.item.text}${flagLine(r.item.id)}` : `ANSWER ${r.item.id} (${r.score.toFixed(2)})${r.item.stale ? " STALE" : ""}${r.item.outdated ? " OUT_OF_DATE " + r.item.outdated : ""}${r.item.by ? " BY " + r.item.by.who : ""}${r.item.note ? " CORRECTED BY " + r.item.note : ""} ${r.item.q} => ${r.item.a} [${r.item.sources.map((s) => s.path || "note " + s.note).join("; ")}]${flagLine(r.item.id)}`);
     return;
+  }
+  if (cmd === "show") {
+    const k = rest[0]; if (!["staff", "asked", "asks", "gaps", "checks", "answers", "notes", "changes", "flags", "docs", "held"].includes(k)) fail("say which list: staff, asked, asks, gaps, checks, answers, notes, changes, flags, docs or held");
+    return out(JSON.stringify(rest[1] ? l[k].filter((x) => x.id === rest[1]) : l[k], null, 1));
+  }
+  if (cmd === "compare") {
+    const [o, n] = [rest[0], rest[1]].map((f) => { const t = sourceText(f); if (t == null) fail(`${f || "the second file"} is not a text file in this cabinet`); return t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean); });
+    const key = (t) => /,/.test(t) ? plain(t.split(",")[0]) : plain(t).replace(/[\d$\u20ac\u00a3%.,\s]+/g, " ").trim(), m = new Map(o.map((x) => [key(x), x])); let d = 0;
+    for (const x of n) { const y = m.get(key(x)); if (!y) { out(`ONLY_NEW "${x}"`); d++; } else if (!same(x, y)) { out(`DIFFERS old "${y}" | new "${x}"`); d++; } m.delete(key(x)); }
+    for (const y of m.values()) { out(`ONLY_OLD "${y}"`); d++; }
+    return out(d ? `${d} lines differ. Put one change for each DIFFERS line whose old and new words are both rules, then look again at every answer that quotes the old file.` : "Both say the same.");
   }
   if (cmd === "check" && rest[0]) {
     const f = path.resolve(rest[0].replace(/^@/, "")); let t;
     try { if (fs.statSync(f).size > 64 * 1024) fail("that text is over 64 KB. Check a shorter part"); t = fs.readFileSync(f, "utf8"); } catch (e) { if (e && e.code) fail(`${rest[0]} is not there`); throw e; }
     const found = ruleCheck(l, t);
     if (!found.length) return out("NOTHING No figure in that text matches a saved rule. Read it closely yourself: no source, no finding.");
-    for (const x of found) out(`${x.state.toUpperCase()} "${x.said}" in "${x.sentence}" | rule "${x.rule.quote}" [${x.rule.path || "team answer " + x.rule.note}]${x.to ? " | fix: " + x.to : ""}`);
+    for (const x of found) out(!x.rule ? `UNKNOWN "${x.said}" in "${x.sentence}" | no saved answer has it: read the sources for it` : `${x.state.toUpperCase()} "${x.said}" in "${x.sentence}" | rule "${x.rule.quote}" [${x.rule.path || "team answer " + x.rule.note}]${x.to ? " | fix: " + x.to : ""}`);
     return;
   }
   if (cmd === "check") {
