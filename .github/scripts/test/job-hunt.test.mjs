@@ -100,3 +100,11 @@ test("a save built on an older copy is refused, never written over the newer one
   const code = `import * as L from ${JSON.stringify(path.join(h.root, "hunt/server/lib.mjs"))};const old=L.current();await new Promise((r)=>setTimeout(r,5));L.commit(L.build(L.current()).l);try{L.commit(L.build(old).l);console.log("lost")}catch(e){console.log(e.changed)}`;
   assert.equal(execFileSync(process.execPath, ["--input-type=module", "-e", code], { cwd: h.root, encoding: "utf8" }).trim(), "true");
 });
+
+test("the page plays Cabinet's example film, and works where the film is missing", () => {
+  const page = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
+  // The New cabinet window looks for exactly this to find a template's film.
+  assert.match(page, /\.film\b/);
+  assert.match(page, /start: "film"/);
+  assert.match(page, /if \(!film\) return;/);
+});
