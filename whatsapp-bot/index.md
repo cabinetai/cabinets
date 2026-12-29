@@ -12,18 +12,23 @@ Text it like you text anyone. Ask "How many vacation days do we get?" and it loo
 your company's pages. Say "Add Dana, brake job, call her tomorrow" and it is on the
 customer list.
 
-The cabinet opens on the bot: **Customers** and **Bot**.
+The cabinet opens on the bot:
+
+- **Activity**: who talked to it and what they asked, what to do today, and what changed.
+- **Customers**: the customer list, step by step.
+- **Settings**: its name and tone, its number, who may text it, and what it knows about the business.
 
 ## Set it up
 
-1. **Say what the business does.** When Cabinet already knows, it only asks you to confirm.
-   The customer list starts with the right steps for it.
-2. **Name the bot** and choose how it talks.
-3. **Connect it** to WhatsApp, or to iMessage where Cabinet offers it. It goes on the one you
-   already text Cabi on. When you use both, or none, it asks you. Then add who may text the bot. Start with your own phone.
+1. **Say yes to your business.** When Cabinet does not know it yet, pick what you do.
+2. **Name the bot.**
+3. **Pick a number and scan the code.** Then add who may text the bot. Start with your own phone.
 
-After that it asks you a few short questions about the business. It reads what your company
-already keeps in Cabinet first, and asks only for what is missing.
+That is all. The bot then reads what your company already keeps in Cabinet, by itself. To add
+to what it knows, open Settings, or tell it in a chat.
+
+The bot works on WhatsApp, or on iMessage where Cabinet offers it. It goes on the one you
+already text Cabi on. When you use both, or none, it asks you.
 
 ## On WhatsApp: which number
 
@@ -54,6 +59,8 @@ not read your customer chats.
 - **Customers never get an answer from it.** Only the people you add do.
 - Everyone you add can ask about anything in this workspace: every page, file and linked
   folder. Keep out of it what your team should not know.
+- **You can read what each person asked it**, in Activity. Only the owner sees that. The message for
+  your team says so.
 - They can change this cabinet only. Passwords, sign-ins and past chats stay closed.
 - On your WhatsApp business number it can keep the list up to date from the chats there. It asks you
   once first.

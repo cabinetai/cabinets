@@ -74,7 +74,6 @@ textarea.field { resize: vertical; line-height: 1.5; }
 .opt b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-weight: 600; font-size: 16px; }
 .opt b i { font: 500 13px/1.5 var(--sans); color: var(--primary); }
 .opt span { font-size: 15px; }
-.opt .quote { justify-self: start; padding: 8px 13px; border-radius: 4px 12px 12px; background: var(--theirs); }
 .how { margin: 0; padding-inline-start: 22px; display: grid; gap: 8px; font-size: 17px; }
 .how li::marker { color: var(--primary); font-weight: 600; }
 .fine { font-size: 14px; color: var(--muted); max-width: 62ch; }
@@ -194,10 +193,35 @@ button.card:hover { transform: translateY(-1px); }
 .note small { color: var(--muted); display: block; }
 .add { display: flex; gap: 8px; }
 
-/* The bot */
-.bot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 40px; margin-top: 28px; }
-.bot section + section { margin-top: 36px; }
-.bot h2 { font-size: 20px; margin-bottom: 14px; }
+/* What the bot did */
+.report { margin: 26px 0 26px; font: 500 21px/1.4 var(--head); }
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 56px; align-items: start; }
+.two-col.one { grid-template-columns: minmax(0, 720px); }
+.two-col h2 { font-size: 18px; margin-bottom: 6px; }
+.two-col section + section { margin-top: 32px; }
+.two-col .btn { margin-top: 14px; }
+.item { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 12px 0; }
+.item + .item { border-top: 1px solid var(--line); }
+.item div { flex: 1; min-width: 0; }
+.item b { font-weight: 600; display: block; }
+.item p { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item small { flex: none; font-size: 13px; color: var(--muted); }
+.item.is-late small { color: var(--late); font-weight: 500; }
+button.item:hover b { color: var(--primary); }
+.invite { margin-top: 18px; }
+.invite .quote { margin-top: 10px; white-space: pre-line; }
+.chat-panel { padding: 0; gap: 0; background: var(--wall); grid-template-rows: auto 1fr; align-content: stretch; }
+.chat-panel header { position: sticky; top: 0; z-index: 1; padding: 14px 16px 14px 24px; background: var(--bg); }
+[dir="rtl"] .chat-panel header { padding: 14px 24px 14px 16px; }
+.chat-panel h2 { font-size: 20px; }
+.chat-panel .talk { padding: 20px 16px 28px; }
+.chat-panel .talk small { align-self: center; margin: 12px 0 4px; font-size: 12px; color: var(--bubble-dim); }
+.off { position: fixed; top: 0; inset-inline-start: -9999px; }
+
+/* Settings */
+.bot { max-width: 760px; margin-top: 28px; }
+.bot section + section { margin-top: 40px; }
+.bot h2 { font-size: 20px; margin-bottom: 10px; }
 .facts { display: grid; gap: 14px; }
 .row { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
 .row + .row { border-top: 1px solid var(--line); }
@@ -205,7 +229,6 @@ button.card:hover { transform: translateY(-1px); }
 .row b { font-weight: 500; display: block; }
 .row p { font-size: 13px; color: var(--muted); }
 .ok { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-.stick { position: sticky; top: 24px; display: grid; gap: 14px; }
 .toast { position: fixed; inset-inline: 16px; bottom: 20px; margin: 0 auto; width: fit-content; max-width: calc(100% - 32px); padding: 11px 18px; border-radius: 12px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); animation: pop .2s; z-index: 9; }
 
 @media (max-width: 860px) {
@@ -236,7 +259,8 @@ button.card:hover { transform: translateY(-1px); }
   .col.on { display: block; }
   .col h2 { display: none; }
   .find { max-width: none; }
-  .bot { grid-template-columns: 1fr; gap: 32px; }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+  .report { margin: 20px 0; font-size: 19px; }
   .field { font-size: 16px; }
   .next .btn { width: 100%; }
 }
@@ -245,7 +269,6 @@ button.card:hover { transform: translateY(-1px); }
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
@@ -351,9 +374,9 @@ var WORDS = {
   en: {
     people: ["Maya Brooks", "Sam Ortiz", "Dana Levi"], botName: "Moti",
     hi: "Let's make your business's bot.", yes: "Yes", another: "No, another business", changeIt: "Change this answer",
-    knownDoes: "You told me what you do: \"{does}\".", knownName: "Is the bot for {name}?", knownThat: "Is the bot for that?", knownField: "Or tell me about another business",
-    kindTitle: "What does your business do?", kindOf: "What does {name} do?", yesWords: ["yes", "yes.", "yep", "yeah", "sure", "ok"], noWords: ["no", "no.", "nope"], kindField: "Or in your own words", gotSteps: "Got it. Each customer will go through these steps: {list}. You can change them later.",
-    nameTitle: "What should we call the bot?", nameField: "Or another name", nameIdeas: ["Moti", "Ruby", "Max"], toneTitle: "How should {bot} talk?",
+    knownDoes: "You told me what you do: \"{does}\".", knownName: "Is the bot for {name}?", knownThat: "Is the bot for that?",
+    kindTitle: "What does your business do?", kindOf: "What does {name} do?", kindField: "Or in your own words",
+    nameTitle: "What should we call the bot?", nameField: "Or another name", nameIdeas: ["Moti", "Ruby", "Max"],
     ownTitle: "Here is how to get {bot} a number.", mainBefore: "Okay. One warning first.", useOwn: "Use a separate number",
     watch: "Watch the example",
     
@@ -368,6 +391,7 @@ var WORDS = {
     im: {
       numTitle: "Which Apple account will {bot} use?",
       ownNumber: "A separate Apple account", ownWhy: "The safe choice. It is free, and {bot} gets its own address.",
+      numRisk: "This is not an official Apple connection, so a Mac update can pause it.",
       mainNumber: "My account on this Mac", mainWhy: "When the people you add text you, {bot} answers.",
       ownTitle: "Here is how to give {bot} its own account.",
       own1: "Make a new Apple account for {bot} at account.apple.com.", own2: "On this Mac, open Messages, then Settings, then iMessage. Sign out, and sign in with the new account.", own3: "Keep this Mac on. {bot} answers only while it is on.",
@@ -375,20 +399,22 @@ var WORDS = {
       ownGo: "It is signed in, connect", mainRisk: "The people you add will get {bot} when they write to you on iMessage. It answers from your account.",
       mainGo: "Connect my account", useOwn: "Use a separate account",
       sameLead: "iMessage is already connected on this Mac.", sameTitle: "{bot} will answer the people you add from that account.",
+      inviteOwn: "{bot} is ready. Send this to your team, with its address:",
       sub: "Your business's iMessage bot", s2: "Connect {bot} to iMessage", s2p: "Cabinet shows you what to allow on this Mac. Customers never get an answer from {bot}.", s2b: "Connect iMessage",
       s3p: "Start with yourself. They can ask about anything your company keeps in Cabinet.",
       wa: "iMessage", waNumber: "Its account", waOwn: "Connected. A separate Apple account.", waMain: "Connected. Your own account.",
       tellMain: "We have a bot now: {bot}. Text me on iMessage, and {bot} answers.", tellOwn: "We have a bot now: {bot}. Save its address and text it on iMessage, like you text anyone."
     },
     numTitle: "Which number will {bot} use?", numLead: "Only your team texts {bot}. Customers never get an answer.",
-    ownNumber: "A separate number", ownWhy: "The safe choice. A cheap SIM or an eSIM is enough.", best: "Recommended",
-    mainNumber: "Our business number", mainWhy: "{bot} can also learn from your customer chats. But WhatsApp may block the number.",
+    ownNumber: "A separate number", ownWhy: "You scan one code with its WhatsApp. A cheap SIM or an eSIM is enough.", best: "Recommended",
+    noNumber: "I don't have one yet", numRisk: "This is not an official WhatsApp connection, so WhatsApp can block a number.",
+    mainNumber: "Our business number", mainWhy: "{bot} can also learn from your customer chats.",
     own1: "Get a SIM or an eSIM.", own2: "Open WhatsApp Business with it. The phone you have is fine.", own3: "Use it for a day, then come back and connect. WhatsApp blocks brand new numbers more easily.",
     ownRisk: "This is not an official WhatsApp connection. If WhatsApp blocks the number, only {bot} stops.",
     mainRisk: "This is not an official WhatsApp connection. If WhatsApp blocks this number, your customers can't reach you on it.",
     ownGo: "Connect the number", mainGo: "Connect our business number", later: "Do it later",
     sameTitle: "{bot} will use the WhatsApp that is already connected.", sameLead: "One workspace, one WhatsApp number.",
-    filmTitle: "This is how your bot works", filmMade: "A made-up garage", filmEnd: "Now, your own bot", filmLine: "Three short steps.", filmGo: "Set up my bot",
+    filmTitle: "This is how your bot works", filmMade: "A made-up garage", filmEnd: "Now, your own bot", filmLine: "Give it a name and a number.", filmGo: "Set up my bot",
     message: "Message", send: "Send", typing: "typing...",
     demoTalk: ["What is booked this week?", "Omar Reed, Thursday at 08:30. An inspection.", "Who is waiting for a price?", "Only Dana Levi, since yesterday."],
     demoList: [["Dana Levi", "AC not cooling", "new", "Send the price"], ["Sam Ortiz", "Yearly service", "quote", "Ask if he agreed"], ["Omar Reed", "Inspection", "booked", "Thursday, 08:30"], ["Nina Patel", "Clutch", "done"]],
@@ -398,32 +424,32 @@ var WORDS = {
       ["How many vacation days do we get?", "18 a year. It is on the Vacation page."]],
     next: "Next", back: "Back", 
     
-    rStraight: "Saved. {p}, {w}. Call tomorrow at 9.", rWarm: "{p} is in, {w}. I put the call on tomorrow at 9.", rCheeky: "{p} is in. {w}. Call tomorrow at 9, before someone else does.",
-    
     askStart: "Set up our bot. Its name is {bot}, and we are this kind of business: {trade}.", askEnd: "Look through our other pages in Cabinet first. Then ask me only what is missing, one short question at a time.",
-    customers: "Customers", bot: "Bot", add: "Add {one}", find: "Find a name, a number, anything",
-    sub: "Your business's WhatsApp bot", did: "{by} updated {name}, {ago}",
-    s1: "Tell {bot} about the business", s1p: "A few short questions. Your list changes while you answer.", s1b: "Start",
+    customers: "Customers", activity: "Activity", settings: "Settings", find: "Find a name, a number, anything",
+    sub: "Your business's WhatsApp bot", learning: "Reading your company's pages",
+    week: "This week:", weekNone: "Nothing new this week.", wAsked: "{q} from {p}", wQOne: "1 message", wQMany: "{n} messages", wPOne: "1 person", wPMany: "{n} people", wCOne: "1 customer updated", wCMany: "{n} customers updated",
+    talked: "Who talked to {bot}", notYet: "Has not texted yet", nobody: "Here you will see who texts {bot}, and what changes.", inviteLead: "{bot} is ready. Send this to your team:", inviteOwn: "{bot} is ready. Send this to your team, with its number:",
+    due: "To do today", dueNone: "Nothing for today.", news: "What changed", newsNone: "Text {bot} about a customer, and the change shows here.",
     s2: "Connect {bot} to WhatsApp", s2p: "Pick a number and scan a code. Customers never get an answer from {bot}.", s2b: "Connect WhatsApp",
     s3: "Add who can text {bot}", s3p: "Start with your own phone. They can ask about anything your company keeps in Cabinet.", s3b: "Add people",
     s4: "Let {bot} read the chats on that number?", s4p: "Then the list stays up to date by itself. You say yes once.", s4b: "Turn on", notNow: "Not now",
-    ownerOnly: "Only the owner can do this step.",
-    noneTitle: "No {who} yet", noneLead: "Text {bot}, or write it here:", noneSay: "Add {p}, {w}. Call tomorrow at 9", bring: "Bring a list", bringAsk: "Add the {who} from the list I attach. Show me how many you found first.",
+    ownerOnly: "The owner connects the number.",
+    noneTitle: "No {who} yet", noneLead: "Text {bot}, and they show up here:", noneSay: "Add {p}, {w}. Call tomorrow at 9", bring: "Bring a list", bringAsk: "Add the {who} from the list I attach. Show me how many you found first.",
     noMatch: "Nobody matches that.", emptyStage: "Nobody here.",
-    phone: "Phone", about: "What they want", stage: "Where it stands", nextStep: "What comes next", when: "When", notes: "Notes", noteAdd: "Write a note", save: "Add", del: "Delete", delYes: "Yes, delete", keep: "Keep", close: "Close", newName: "New {one}", you: "You",
+    phone: "Phone", about: "What they want", stage: "Where it stands", nextStep: "What comes next", when: "When", notes: "Notes", noteAdd: "Write a note", save: "Add", del: "Delete", delYes: "Yes, delete", keep: "Keep", close: "Close", you: "You",
     today: "today", tomorrow: "tomorrow", yesterday: "yesterday", now: "just now", min: "{n} min ago", hour: "{n} h ago", days: "{n} days ago", late: "Late",
-    knows: "About the business", kSells: "What we sell, and to whom", kPrices: "Prices", kHours: "Hours", kArea: "Where we work", kTeam: "Who does what", kWatch: "What gets forgotten", kMore: "Anything else",
+    knows: "About the business", knowsTitle: "What {bot} knows", knowsWhy: "It fills this in from your pages in Cabinet. Change anything.", tellChat: "Tell it in a chat", kSells: "What we sell, and to whom", kPrices: "Prices", kHours: "Hours", kArea: "Where we work", kTeam: "Who does what", kWatch: "What gets forgotten", kMore: "Anything else",
     kEmpty: "Not yet", steps: "The steps", change: "Change in chat", stepsAsk: "I want to change the steps for our {who}: ",
     wa: "WhatsApp", waNumber: "Its number", waOff: "Not connected yet", waOn: "Connected", waOwn: "Connected. A separate number.", waMain: "Connected. Your business number.", waTeam: "Who can text it", waTeamWhy: "They can ask about everything in this workspace", waRead: "Reading the chats", waReadOn: "On. Three times a day.", waReadOff: "Off", connect: "Connect", manage: "Manage", turnOn: "Turn on", readNow: "Read now", reading: "Reading",
-    tell: "Tell your team", tellMain: "We have a bot now: {bot}. Text it on our business number, like you text anyone.", tellOwn: "We have a bot now: {bot}. Save its number and text it, like you text anyone.", tellTry: "Try:\n\"Add Maya Brooks, wants a price, call her tomorrow\"\n\"Who do we need to call today?\"\n\"How many vacation days do we get?\"", copy: "Copy", copied: "Copied",
+    tell: "Tell your team", tellWhy: "A short message to send them", tellOwner: "The owner can see what you ask.", tellMain: "We have a bot now: {bot}. Text it on our business number, like you text anyone.", tellOwn: "We have a bot now: {bot}. Save its number and text it, like you text anyone.", tellTry: "Try:\n\"Add Maya Brooks, wants a price, call her tomorrow\"\n\"Who do we need to call today?\"\n\"How many vacation days do we get?\"", copy: "Copy", copied: "Copied",
     failed: "That did not save. Try again.", outside: "Open this page inside Cabinet.", viewer: "You can look, but only editors can change things."
   },
   he: {
     people: ["מאיה ברק", "יוסי לוי", "דנה כהן"], botName: "מוטי",
     hi: "בואו נקים בוט לעסק שלכם.", yes: "כן", another: "לא, עסק אחר", changeIt: "לשנות את התשובה",
-    knownDoes: "סיפרתם לי מה אתם עושים: \"{does}\".", knownName: "הבוט הוא בשביל {name}?", knownThat: "הבוט הוא בשביל זה?", knownField: "או ספרו לי על עסק אחר",
-    kindTitle: "מה העסק שלכם עושה?", kindOf: "מה {name} עושה?", yesWords: ["כן", "כן.", "בטח", "yes"], noWords: ["לא", "לא.", "no"], kindField: "או במילים שלכם", gotSteps: "מעולה. כל לקוח יעבור את השלבים האלה: {list}. אפשר לשנות אותם אחר כך.",
-    nameTitle: "איך נקרא לבוט?", nameField: "או שם אחר", nameIdeas: ["מוטי", "רותי", "נועם"], toneTitle: "איך {bot} ידבר?",
+    knownDoes: "סיפרתם לי מה אתם עושים: \"{does}\".", knownName: "הבוט הוא בשביל {name}?", knownThat: "הבוט הוא בשביל זה?",
+    kindTitle: "מה העסק שלכם עושה?", kindOf: "מה {name} עושה?", kindField: "או במילים שלכם",
+    nameTitle: "איך נקרא לבוט?", nameField: "או שם אחר", nameIdeas: ["מוטי", "רותי", "נועם"],
     ownTitle: "ככה משיגים ל{bot} מספר.", mainBefore: "בסדר. רק אזהרה אחת לפני.", useOwn: "להשתמש במספר נפרד",
     watch: "לצפות בדוגמה",
     
@@ -437,6 +463,7 @@ var WORDS = {
     im: {
       numTitle: "באיזה חשבון Apple {bot} ישתמש?",
       ownNumber: "חשבון Apple נפרד", ownWhy: "הבחירה הבטוחה. זה חינם, ול{bot} תהיה כתובת משלו.",
+      numRisk: "זה לא חיבור רשמי של Apple, אז עדכון של המק יכול לעצור אותו.",
       mainNumber: "החשבון שלי במק הזה", mainWhy: "כשהאנשים שתוסיפו כותבים לכם, {bot} עונה.",
       ownTitle: "ככה נותנים ל{bot} חשבון משלו.",
       own1: "פותחים חשבון Apple חדש ל{bot} באתר account.apple.com.", own2: "במק הזה פותחים את Messages, אחר כך הגדרות, ואז iMessage. מתנתקים, ומתחברים עם החשבון החדש.", own3: "משאירים את המק דולק. {bot} עונה רק כשהוא דולק.",
@@ -444,20 +471,22 @@ var WORDS = {
       ownGo: "התחברתי, אפשר לחבר", mainRisk: "האנשים שתוסיפו יקבלו את {bot} כשהם כותבים לכם ב־iMessage. הוא עונה מהחשבון שלכם.",
       mainGo: "לחבר את החשבון שלי", useOwn: "להשתמש בחשבון נפרד",
       sameLead: "iMessage כבר מחובר במק הזה.", sameTitle: "{bot} יענה מהחשבון הזה לאנשים שתוסיפו.",
+      inviteOwn: "{bot} מוכן. שלחו את זה לצוות, עם הכתובת שלו:",
       sub: "הבוט של העסק ב־iMessage", s2: "חברו את {bot} ל־iMessage", s2p: "Cabinet מראה לכם מה לאשר במק הזה. לקוחות אף פעם לא יקבלו תשובה מ{bot}.", s2b: "חיבור iMessage",
       s3p: "התחילו מעצמכם. הם יכולים לשאול על כל מה שהחברה שומרת ב־Cabinet.",
       wa: "iMessage", waNumber: "החשבון שלו", waOwn: "מחובר. חשבון Apple נפרד.", waMain: "מחובר. החשבון שלכם.",
       tellMain: "יש לנו עכשיו בוט: {bot}. כתבו לי ב־iMessage, ו{bot} יענה.", tellOwn: "יש לנו עכשיו בוט: {bot}. שמרו את הכתובת שלו וכתבו לו ב־iMessage, כמו שכותבים לכל אחד."
     },
     numTitle: "באיזה מספר {bot} ישתמש?", numLead: "רק הצוות כותב ל{bot}. לקוחות אף פעם לא מקבלים תשובה.",
-    ownNumber: "מספר נפרד", ownWhy: "הבחירה הבטוחה. סים זול או eSIM מספיקים.", best: "מומלץ",
-    mainNumber: "המספר של העסק", mainWhy: "{bot} יכול גם ללמוד מהשיחות עם הלקוחות. אבל וואטסאפ עלולה לחסום את המספר.",
+    ownNumber: "מספר נפרד", ownWhy: "סורקים קוד אחד עם הוואטסאפ שלו. סים זול או eSIM מספיקים.", best: "מומלץ",
+    noNumber: "עדיין אין לי", numRisk: "זה לא חיבור רשמי של וואטסאפ, אז וואטסאפ יכולה לחסום מספר.",
+    mainNumber: "המספר של העסק", mainWhy: "{bot} יכול גם ללמוד מהשיחות עם הלקוחות.",
     own1: "קונים סים או eSIM.", own2: "פותחים איתו וואטסאפ ביזנס. אפשר בטלפון שכבר יש לכם.", own3: "משתמשים בו יום אחד, ואז חוזרים לכאן ומחברים. וואטסאפ חוסמת בקלות רבה יותר מספרים חדשים לגמרי.",
     ownRisk: "זה לא חיבור רשמי של וואטסאפ. אם וואטסאפ תחסום את המספר, רק {bot} יפסיק לעבוד.",
     mainRisk: "זה לא חיבור רשמי של וואטסאפ. אם וואטסאפ תחסום את המספר הזה, לקוחות לא יוכלו להשיג אתכם בו.",
     ownGo: "לחבר את המספר", mainGo: "לחבר את המספר של העסק", later: "אחר כך",
     sameTitle: "{bot} ישתמש בוואטסאפ שכבר מחובר.", sameLead: "סביבת עבודה אחת, מספר וואטסאפ אחד.",
-    filmTitle: "ככה עובד הבוט שלכם", filmMade: "מוסך לדוגמה", filmEnd: "ועכשיו, הבוט שלכם", filmLine: "שלושה שלבים קצרים.", filmGo: "להקים את הבוט שלי",
+    filmTitle: "ככה עובד הבוט שלכם", filmMade: "מוסך לדוגמה", filmEnd: "ועכשיו, הבוט שלכם", filmLine: "רק שם ומספר.", filmGo: "להקים את הבוט שלי",
     message: "הודעה", send: "שליחה", typing: "מקליד...",
     demoTalk: ["מה נקבע לשבוע הזה?", "אורי מזרחי, חמישי ב־08:30. טסט.", "מי מחכה למחיר?", "רק דנה כהן, מאתמול."],
     demoList: [["דנה כהן", "המזגן לא מקרר", "new", "לשלוח מחיר"], ["יוסי לוי", "טיפול שנתי", "quote", "לבדוק אם אישר"], ["אורי מזרחי", "טסט", "booked", "חמישי, 08:30"], ["נועה פרץ", "מצמד", "done"]],
@@ -467,24 +496,24 @@ var WORDS = {
       ["כמה ימי חופשה יש לנו?", "18 בשנה. זה כתוב בעמוד חופשות."]],
     next: "הבא", back: "חזרה", 
     
-    rStraight: "נשמר. {p}, {w}. להתקשר מחר ב־9.", rWarm: "{p} ברשימה, {w}. רשמתי שיחה למחר ב־9.", rCheeky: "{p} בפנים. {w}. להתקשר מחר ב־9, לפני שמישהו אחר יתקשר.",
-    
     askStart: "בוא נקים את הבוט שלנו. קוראים לו {bot}, וסוג העסק: {trade}.", askEnd: "קודם תעבור על העמודים האחרים שלנו ב־Cabinet. אחר כך תשאל אותי רק מה שחסר, שאלה קצרה אחת בכל פעם.",
-    customers: "לקוחות", bot: "הבוט", add: "הוספת {one}", find: "חיפוש שם, מספר, כל דבר",
-    sub: "הבוט של העסק בוואטסאפ", did: "עדכון של {by}: {name}, {ago}",
-    s1: "ספרו ל{bot} על העסק", s1p: "כמה שאלות קצרות. הרשימה משתנה תוך כדי.", s1b: "להתחיל",
+    customers: "לקוחות", activity: "פעילות", settings: "הגדרות", find: "חיפוש שם, מספר, כל דבר",
+    sub: "הבוט של העסק בוואטסאפ", learning: "קורא את העמודים של החברה",
+    week: "השבוע:", weekNone: "אין חדש השבוע.", wAsked: "{q} מ{p}", wQOne: "הודעה אחת", wQMany: "{n} הודעות", wPOne: "אדם אחד", wPMany: "־{n} אנשים", wCOne: "לקוח אחד עודכן", wCMany: "{n} לקוחות עודכנו",
+    talked: "מי דיבר עם {bot}", notYet: "עוד לא כתב הודעה", nobody: "כאן תראו מי כותב ל{bot} ומה משתנה.", inviteLead: "{bot} מוכן. שלחו את זה לצוות:", inviteOwn: "{bot} מוכן. שלחו את זה לצוות, עם המספר שלו:",
+    due: "לעשות היום", dueNone: "אין משהו להיום.", news: "מה השתנה", newsNone: "כתבו ל{bot} על לקוח, והשינוי יופיע כאן.",
     s2: "חברו את {bot} לוואטסאפ", s2p: "בוחרים מספר וסורקים קוד. לקוחות אף פעם לא יקבלו תשובה מ{bot}.", s2b: "חיבור וואטסאפ",
     s3: "הוסיפו מי יכול לכתוב ל{bot}", s3p: "התחילו מהטלפון שלכם. הם יכולים לשאול על כל מה שהחברה שומרת ב־Cabinet.", s3b: "הוספת אנשים",
     s4: "לתת ל{bot} לקרוא את השיחות במספר הזה?", s4p: "ואז הרשימה מתעדכנת לבד. מאשרים פעם אחת.", s4b: "להפעיל", notNow: "לא עכשיו",
-    ownerOnly: "רק הבעלים יכולים לעשות את השלב הזה.",
-    noneTitle: "עדיין אין {who}", noneLead: "כתבו ל{bot}, או הוסיפו כאן:", noneSay: "תוסיף את {p}, {w}. להתקשר מחר ב־9", bring: "להביא רשימה", bringAsk: "תוסיף את ה{who} מהרשימה שאני מצרף. קודם תראה לי כמה מצאת.",
+    ownerOnly: "הבעלים מחברים את המספר.",
+    noneTitle: "עדיין אין {who}", noneLead: "כתבו ל{bot}, והם יופיעו כאן:", noneSay: "תוסיף את {p}, {w}. להתקשר מחר ב־9", bring: "להביא רשימה", bringAsk: "תוסיף את ה{who} מהרשימה שאני מצרף. קודם תראה לי כמה מצאת.",
     noMatch: "לא מצאנו.", emptyStage: "אין כאן אף אחד.",
-    phone: "טלפון", about: "מה צריך", stage: "איפה זה עומד", nextStep: "מה הלאה", when: "מתי", notes: "הערות", noteAdd: "לכתוב הערה", save: "הוספה", del: "מחיקה", delYes: "כן, למחוק", keep: "להשאיר", close: "סגירה", newName: "{one} חדש", you: "אתם",
+    phone: "טלפון", about: "מה צריך", stage: "איפה זה עומד", nextStep: "מה הלאה", when: "מתי", notes: "הערות", noteAdd: "לכתוב הערה", save: "הוספה", del: "מחיקה", delYes: "כן, למחוק", keep: "להשאיר", close: "סגירה", you: "אתם",
     today: "היום", tomorrow: "מחר", yesterday: "אתמול", now: "עכשיו", min: "לפני {n} דק׳", hour: "לפני {n} שע׳", days: "לפני {n} ימים", late: "באיחור",
-    knows: "על העסק", kSells: "מה אנחנו מוכרים, ולמי", kPrices: "מחירים", kHours: "שעות", kArea: "איפה עובדים", kTeam: "מי עושה מה", kWatch: "מה נשכח", kMore: "עוד משהו",
+    knows: "על העסק", knowsTitle: "מה {bot} יודע", knowsWhy: "הוא ממלא את זה מהעמודים שלכם ב־Cabinet. אפשר לשנות הכול.", tellChat: "לספר לו בצ׳אט", kSells: "מה אנחנו מוכרים, ולמי", kPrices: "מחירים", kHours: "שעות", kArea: "איפה עובדים", kTeam: "מי עושה מה", kWatch: "מה נשכח", kMore: "עוד משהו",
     kEmpty: "עדיין לא", steps: "השלבים", change: "לשנות בצ׳אט", stepsAsk: "אני רוצה לשנות את השלבים של ה{who} שלנו: ",
     wa: "וואטסאפ", waNumber: "המספר שלו", waOff: "עדיין לא מחובר", waOn: "מחובר", waOwn: "מחובר. מספר נפרד.", waMain: "מחובר. המספר של העסק.", waTeam: "מי יכול לכתוב לו", waTeamWhy: "הם יכולים לשאול על כל מה שבסביבת העבודה", waRead: "קריאת השיחות", waReadOn: "פועל. שלוש פעמים ביום.", waReadOff: "כבוי", connect: "חיבור", manage: "ניהול", turnOn: "להפעיל", readNow: "לקרוא עכשיו", reading: "קורא",
-    tell: "ספרו לצוות", tellMain: "יש לנו בוט: {bot}. כותבים לו למספר של העסק, כמו לכל אחד.", tellOwn: "יש לנו בוט: {bot}. שומרים את המספר שלו וכותבים לו, כמו לכל אחד.", tellTry: "נסו:\n\"תוסיף את מאיה ברק, רוצה מחיר, להתקשר אליה מחר\"\n\"למי צריך להתקשר היום?\"\n\"כמה ימי חופשה יש לנו?\"", copy: "העתקה", copied: "הועתק",
+    tell: "ספרו לצוות", tellWhy: "הודעה קצרה לשלוח להם", tellOwner: "הבעלים יכולים לראות מה שואלים.", tellMain: "יש לנו בוט: {bot}. כותבים לו למספר של העסק, כמו לכל אחד.", tellOwn: "יש לנו בוט: {bot}. שומרים את המספר שלו וכותבים לו, כמו לכל אחד.", tellTry: "נסו:\n\"תוסיף את מאיה ברק, רוצה מחיר, להתקשר אליה מחר\"\n\"למי צריך להתקשר היום?\"\n\"כמה ימי חופשה יש לנו?\"", copy: "העתקה", copied: "הועתק",
     failed: "זה לא נשמר. נסו שוב.", outside: "פתחו את העמוד הזה בתוך Cabinet.", viewer: "אפשר לצפות, אבל רק עורכים יכולים לשנות."
   }
 };
@@ -495,7 +524,8 @@ var all = {};            // everything in the store
 var here = {};           // where the page is, and who looks at it
 var links = {};          // the WhatsApp and iMessage connections, as Cabinet tells them
 var reading = false;     // the Read Chats routine is running now
-var view = "customers", query = "", tab = null, open = null, sure = false;
+var learning = false;    // the Learn Business routine is running now
+var view = "activity", query = "", tab = null, open = null, sure = false;
 var draft = { trade: null, kind: "", company: "", name: "", tone: "warm", app: null, number: "own" };
 var asking = false;      // the number step, opened again after setting up
 var demo = null;         // the made-up garage, while the example film shows
@@ -638,19 +668,14 @@ function asks(step) {
   function yes() { draft.company = k.name; if (k.does) gotKind(t("yes"), tradeOf(k.does), k.does); else { said(t("yes"), "known"); move("kind"); } }
   function no() { draft.company = ""; said(t("another"), "known"); move("kind"); }
   if (step === "known") return {
-    before: k.does && t("knownDoes", { does: k.does }), title: k.name ? t("knownName", { name: k.name }) : t("knownThat"), field: t("knownField"),
-    chips: [pick(t("yes"), yes), pick(t("another"), no)],
-    typed: function (text) { if (t("yesWords").indexOf(text.toLowerCase()) >= 0) yes(); else if (t("noWords").indexOf(text.toLowerCase()) >= 0) no(); else { draft.company = ""; gotKind(text, tradeOf(text), text); } } };
+    before: !k.name && t("knownDoes", { does: k.does }), title: k.name ? t("knownName", { name: k.name }) : t("knownThat"),
+    chips: [pick(t("yes"), yes, { main: true }), pick(t("another"), no)] };
   if (step === "kind") return {
     title: draft.company ? t("kindOf", { name: draft.company }) : t("kindTitle"), field: t("kindField"), typed: function (text) { gotKind(text, tradeOf(text), text); },
     chips: Object.keys(TRADES).filter(function (id) { return id !== "other"; }).map(function (id) { return pick(trade(id).name, function () { gotKind(trade(id).name, id, ""); }); }) };
   if (step === "name") return {
     title: t("nameTitle"), field: t("nameField"), max: 24, typed: gotName,
     chips: t("nameIdeas").map(function (one) { return pick(one, function () { gotName(one); }); }) };
-  if (step === "tone") return {
-    title: t("toneTitle", { bot: name }), offer: ["straight", "warm", "cheeky"].map(function (id) {
-      return el("button", { class: "opt", type: "button", onclick: function () { draft.tone = id; said(t(id), "tone"); toApp(); } }, el("b", {}, t(id)), el("span", { class: "quote", dir: "auto" }, reply(id)));
-    }) };
   if (step === "app") return {
     before: usual().length > 1 && t("appBoth"), title: t("appTitle", { bot: name }), offer: APPS.map(function (id) {
       return el("button", { class: "opt", type: "button", onclick: function () { pickApp(id); } }, el("b", {}, appName(id)), el("span", {}, t(id === "imessage" ? "appImWhy" : "appWaWhy", { bot: name })));
@@ -663,15 +688,17 @@ function asks(step) {
   if (step === "number" && linked()) return { before: [told, ta("sameLead")], title: ta("sameTitle", { bot: name }), chips: [pick(t("s3b"), function () { finish(true); }, { main: true })].concat(swap, pick(t("later"), function () { finish(false); })) };
   if (step === "number") return {
     before: [told, t("numLead", { bot: name })], title: ta("numTitle", { bot: name }), offer: ["own", "main"].map(function (id) {
-      return el("button", { class: "opt", type: "button", onclick: function () { draft.number = id; said(ta(id + "Number"), "number"); move(id); } }, el("b", {}, ta(id + "Number"), id === "own" && el("i", {}, t("best"))), el("span", {}, ta(id + "Why", { bot: name })));
-    }), chips: swap.concat(pick(t("later"), function () { finish(false); })) };
+      // A separate number goes straight to the code. An Apple account has to be signed in on this Mac first.
+      function go() { draft.number = id; if (id === "own" && app() === "whatsapp") { finish(true); return; } said(ta(id + "Number"), "number"); move(id); }
+      return el("button", { class: "opt", type: "button", onclick: go }, el("b", {}, ta(id + "Number"), id === "own" && el("i", {}, t("best"))), el("span", {}, ta(id + "Why", { bot: name })));
+    }).concat(el("p", { class: "fine" }, ta("numRisk"))),
+    chips: swap.concat(app() === "whatsapp" ? pick(t("noNumber"), function () { draft.number = "own"; said(t("noNumber"), "number"); move("own"); }) : [], pick(t("later"), function () { finish(false); })) };
   if (step === "own") return {
     title: ta("ownTitle", { bot: name }), offer: [el("ol", { class: "how" }, [ta("own1", { bot: name }), ta("own2"), ta("own3", { bot: name })].map(function (line) { return el("li", {}, line); })), el("p", { class: "fine" }, ta("ownRisk", { bot: name }))],
     chips: [pick(ta("ownGo"), function () { finish(true); }, { main: true }), pick(t("later"), function () { finish(false); })] };
   return { before: t("mainBefore"), title: ta("mainRisk", { bot: name }),
     chips: [pick(ta("mainGo"), function () { finish(true); }, { main: true }), pick(ta("useOwn"), function () { draft.number = "own"; said(ta("useOwn"), "main"); move("own"); }), pick(t("later"), function () { finish(false); })] };
 }
-function reply(tone) { var p = names()[0], w = trade(draft.trade).what[0]; return t(tone === "straight" ? "rStraight" : tone === "cheeky" ? "rCheeky" : "rWarm", { p: p, w: tone === "cheeky" ? upper(w) : w }); }
 function said(text, step) {
   var one = chat.log[chat.log.length - 1], was = one.app, q = asks(step);
   one.title = q.title; if (step === "known") one.before = q.before; // "Is the bot for that?" means nothing without the words it points at
@@ -679,16 +706,16 @@ function said(text, step) {
 }
 function gotKind(shownText, id, words) {
   draft.trade = id; draft.kind = words; said(shownText, chat.step);
-  chat.log.push({ say: "gotSteps", steps: id }); move("name");
+  move("name");
 }
-/* After the tone: the app they text Cabi in is the bot's too. With none of them, or both, it is theirs to say. */
+/* After the name: the app they text Cabi in is the bot's too. With none of them, or both, it is theirs to say. */
 function toApp() {
   var used = usual(), ask = here.role === "owner" && canIm() && used.length !== 1;
   draft.app = ask ? null : canIm() && used[0] === "imessage" ? "imessage" : "whatsapp"; move(ask ? "app" : "number");
 }
 function pickApp(id) { said(chat.step === "app" ? appName(id) : t(id === "imessage" ? "useIm" : "useWa"), chat.step); draft.app = id; move("number"); }
 function appName(id) { return t(id === "imessage" ? "appIm" : "appWa"); }
-function gotName(text) { draft.name = text; said(text, "name"); move("tone"); }
+function gotName(text) { draft.name = text; said(text, "name"); toApp(); }
 function move(step) { chat.step = step; question(); drawChat(); }
 function question() {
   var last = chat.log[chat.log.length - 1];
@@ -716,7 +743,7 @@ function words(text, fresh, wait) {
 }
 function drawChat() {
   if (!chat.node) return;
-  var wait = 0, q = asks(chat.step), order = ["known", "kind", "name", "tone", "app", "number", "own"], turn = null;
+  var wait = 0, q = asks(chat.step), turn = null;
   function line(kind, text, fresh, extra) {
     var node = el("p", { class: kind, dir: "auto" }, words(text, fresh, wait)); if (fresh) wait += text.split(" ").length * 28 + (extra || 120); return node;
   }
@@ -724,7 +751,7 @@ function drawChat() {
   chat.log.forEach(function (one, i) {
     var fresh = i >= chat.shown;
     if (one.me) { parts.push(el("button", { class: "mine" + (fresh ? " in" : ""), type: "button", dir: "auto", title: t("changeIt"), "aria-label": one.me + ". " + t("changeIt"), onclick: function () { backTo(i); } }, one.me)); turn = null; return; }
-    var text = one.say === "gotSteps" ? t("gotSteps", { list: trade(one.steps).stages.join(", ") }) : one.say ? t(one.say) : "";
+    var text = one.say ? t(one.say) : "";
     if (text) { var said = line("line", text, fresh); parts.push(said); turn = turn || said; }
     if (one.ask && i < chat.log.length - 1) { if (one.before) parts.push(el("p", { class: "line", dir: "auto" }, one.before)); parts.push(el("p", { class: "line", dir: "auto" }, one.title)); return; }
     if (one.ask) {
@@ -744,7 +771,7 @@ function drawChat() {
   chat.head.replaceChildren.apply(chat.head, [asking ? el("button", { class: "ans bare", type: "button", onclick: function () { asking = false; chat = null; draw(); } }, t("back"))
         : last >= 0 ? el("button", { class: "ans bare", type: "button", onclick: function () { backTo(last); } }, t("back"))
           : first && cab.film && el("button", { class: "ans bare", type: "button", onclick: watch }, t("watch"))].filter(Boolean));
-  chat.bar.style.transform = "scaleX(" + Math.max(0, order.indexOf(chat.step === "main" ? "own" : chat.step === "known" ? "kind" : chat.step) - 1) / 5 + ")";
+  chat.bar.style.transform = "scaleX(" + ({ name: 1, app: 1.5, number: 2, own: 2.5, main: 2.5 }[chat.step] || 0) / 3 + ")";
   // Cabi stands beside what he says now, and talks for as long as it takes to say it.
   var svg = chat.cabi.firstElementChild, mine = chat;
   svg.setAttribute("data-mood", "speaking"); clearTimeout(chat.hush); chat.hush = setTimeout(function () { svg.setAttribute("data-mood", "idle"); }, wait + 500);
@@ -755,19 +782,21 @@ function drawChat() {
 }
 function about() { return [draft.company, draft.kind || trade(draft.trade).name].filter(Boolean).join(", "); }
 function askSetup(name, business) { return cab.ask(t("askStart", { bot: name, trade: business }) + "\n\n" + t("askEnd")); }
-/* The last press of the setup: on to the number, or to the chat about the business. Both need the press itself, so they go first. */
+/* The last press of the setup. Connecting needs the press itself, so it goes first. Then the
+   bot reads what the company already keeps in Cabinet, by itself: nobody is asked about it. */
 function finish(link) {
   var number = linked() ? (setup().app || "whatsapp") === app() && setup().number || null : draft.number, on = app();
   if (asking) { asking = false; chat = null; if (link) { mark({ app: app(), number: number }).then(null, function () {}); connect("team"); } else draw(); scrollTo(0, 0); return; }
-  var name = draft.name || t("botName"), one = trade(draft.trade), business = about();
-  var asked = link ? Promise.resolve(false) : askSetup(name, business).then(function () { return true; }, function (error) { fail(error); return false; });
+  var name = draft.name || t("botName"), one = trade(draft.trade);
   if (link) connect("team");
   var list = { who: one.who, one: one.one, stages: one.stages.map(function (label, i) { var s = { id: IDS[i], name: label }; if (i === 4) s.done = true; return s; }), fields: one.fields.map(function (label, i) { return { id: "f" + (i + 1), label: label }; }) };
-  save("bot", { name: name, tone: draft.tone, trade: draft.trade, business: business })
+  save("bot", { name: name, tone: draft.tone, trade: draft.trade, business: about() })
     .then(function () { return save("crm", list); })
-    .then(function () { return asked; })
-    .then(function (told) { return save("setup", Object.assign({}, setup(), { done: true, told: told }, draft.app ? { app: on } : {}, link ? { number: number } : {})); })
-    .then(function () { chat = null; draw(); scrollTo(0, 0); }, function () {});
+    .then(function () { return save("setup", Object.assign({}, setup(), { done: true }, draft.app ? { app: on } : {}, link ? { number: number } : {})); })
+    .then(function () {
+      chat = null; view = "activity"; draw(); scrollTo(0, 0);
+      return cab.jobs.run("learn-business").then(null, function () { /* Settings has the empty answers, and a chat to fill them */ });
+    }, function () {});
 }
 
 /* ── The example film ──────────────────────────────────────────────────── */
@@ -838,18 +867,14 @@ function linkState() { return APPS.map(function (id) { return (links[id] || {}).
 function nextStep() {
   var s = setup(), name = bot().name, wa = link();
   if (!can()) return null;
-  var tell = !s.told && { title: t("s1", { bot: name }), why: t("s1p"), button: t("s1b"), press: function () { askSetup(name, bot().business || trade(bot().trade).name).then(function () { mark({ told: true }); }, fail); } };
-  if (tell && here.role !== "owner") return tell;
-  if (!wa) return tell || null;
-  if (!linked()) return owner({ title: ta("s2", { bot: name }), why: ta("s2p", { bot: name }), button: ta("s2b"), press: askNumber });
-  if (!s.team) return owner({ title: t("s3", { bot: name }), why: ta("s3p"), button: t("s3b"), press: function () { connect("team"); } });
-  if (tell) return tell;
+  if (!wa || here.role !== "owner") return null;
+  if (!linked()) return { title: ta("s2", { bot: name }), why: ta("s2p", { bot: name }), button: ta("s2b"), press: askNumber };
+  if (!s.team) return { title: t("s3", { bot: name }), why: ta("s3p"), button: t("s3b"), press: function () { connect("team"); } };
   // A number of its own has no customer chats to read.
-  if (app() === "whatsapp" && wa.state !== "connected" && !s.noChats && s.number !== "own") return owner({ title: t("s4", { bot: name }), why: t("s4p"), button: t("s4b"), press: function () { connect("read-all"); }, no: function () { mark({ noChats: true }); } });
+  if (app() === "whatsapp" && wa.state !== "connected" && !s.noChats && s.number !== "own") return { title: t("s4", { bot: name }), why: t("s4p"), button: t("s4b"), press: function () { connect("read-all"); }, no: function () { mark({ noChats: true }); } };
   return null;
 }
 function askNumber() { draft = { trade: bot().trade, name: bot().name || "", tone: bot().tone, app: setup().app || null, number: setup().number || "own" }; asking = true; chat = null; draw(); scrollTo(0, 0); }
-function owner(one) { if (here.role !== "owner") { one.why = t("ownerOnly"); one.press = null; } return one; }
 function mark(patch) { return save("setup", Object.assign({}, setup(), patch)).then(draw, function () {}); }
 function connect(what) {
   cab.connectors.connect(app(), { step: what }).then(function (how) {
@@ -858,15 +883,14 @@ function connect(what) {
     refresh();
   }, fail);
 }
-function header(step) {
-  var newest = people().filter(function (one) { return one.data.updatedAt && one.data.updatedBy; }).sort(function (a, b) { return a.data.updatedAt < b.data.updatedAt ? 1 : -1; })[0];
+var VIEWS = ["activity", "customers", "settings"];
+function header() {
   return el("header", { class: "head" },
     el("div", { class: "who" }, face(bot().name), el("div", {}, el("h1", { dir: "auto" }, bot().name),
-      el("p", {}, newest ? t("did", { by: newest.data.updatedBy, name: newest.data.name, ago: ago(newest.data.updatedAt) }) : ta("sub")))),
-    el("div", { class: "tabs", role: "tablist" }, ["customers", "bot"].map(function (id) {
-      return el("button", { role: "tab", type: "button", "aria-selected": String(view === id), onclick: function () { view = id; draw(); } }, id === "customers" ? crm().who : t("bot"));
-    })),
-    can() && el("button", { class: "btn" + (step ? "" : " main"), type: "button", onclick: addOne }, icon("plus"), t("add", { one: crm().one })));
+      el("p", {}, learning ? t("learning") : link() && !linked() ? t("waOff") : ta("sub")))),
+    el("div", { class: "tabs", role: "tablist" }, VIEWS.map(function (id) {
+      return el("button", { role: "tab", type: "button", "aria-selected": String(view === id), onclick: function () { view = id; draw(); } }, id === "customers" ? crm().who : t(id));
+    })));
 }
 function strip(one) {
   return one && el("section", { class: "next" }, el("div", {}, el("b", {}, one.title), el("p", {}, one.why)),
@@ -905,17 +929,75 @@ function customers() {
       }))]);
 }
 
+/* ── What the bot did ──────────────────────────────────────────────────── */
+/* Who may text it and what they asked: Cabinet tells only the owner. Undefined for anyone else. */
+function team() { return (link() || {}).team; }
+function thisWeek(at) { return Date.now() - new Date(at).getTime() < 7 * 864e5; }
+function count(key, n) { return n === 1 ? t(key + "One") : t(key + "Many", { n: n }); }
+function report() {
+  var changed = people().filter(function (one) { return one.data.updatedAt && thisWeek(one.data.updatedAt); }).length, all = team();
+  var asked = (all || []).map(function (one) { return one.chats.filter(function (c) { return thisWeek(c.at); }).length; }).filter(Boolean);
+  var lines = [];
+  if (asked.length) lines.push(t("wAsked", { q: count("wQ", asked.reduce(function (a, b) { return a + b; }, 0)), p: count("wP", asked.length) }));
+  if (changed) lines.push(count("wC", changed));
+  return lines.length ? t("week") + " " + lines.join(", ") + "." : t("weekNone");
+}
+function item(top, text, side, press, more) {
+  return el("button", Object.assign({ class: "item", type: "button", onclick: press }, more), el("div", {}, el("b", { dir: "auto" }, top), el("p", { dir: "auto" }, text)), side && el("small", {}, side));
+}
+function invite() {
+  return el("div", { class: "invite" }, el("p", {}, ta(setup().number === "own" ? "inviteOwn" : "inviteLead", { bot: bot().name })), el("div", { class: "quote", id: "tell-text", dir: "auto" }, tellText()), el("button", { class: "btn main", type: "button", onclick: copyTell }, icon("copy"), t("copy")));
+}
+function activity() {
+  var all = team(), mine = here.role === "owner", name = bot().name, list = people();
+  function done(one) { return crm().stages.some(function (s) { return s.id === one.stage && s.done; }); }
+  var due = list.filter(function (one) { var when = (one.data.next || {}).when; return when && !done(one) && dayGap(when.slice(0, 10)) <= 0; });
+  var news = [];
+  list.forEach(function (one) {
+    var notes = (one.data.notes || []).filter(function (n) { return n.at; });
+    if (notes.length) notes.slice(-8).forEach(function (n) { news.push({ key: one.key, name: one.data.name, text: n.text, by: n.by, at: n.at }); });
+    else if (one.data.updatedAt) news.push({ key: one.key, name: one.data.name, text: one.data.about || "", by: one.data.updatedBy, at: one.data.updatedAt });
+  });
+  news.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+  var talked = all && all.slice().sort(function (a, b) { return String((b.chats[0] || {}).at || "").localeCompare(String((a.chats[0] || {}).at || "")); });
+  // Before anything happened there is nothing to report: only who may text it, and what to send them.
+  var quiet = !list.length && !(all || []).some(function (one) { return one.chats.length; });
+  return el("div", {}, quiet ? el("div", { class: "report" }) : el("p", { class: "report" }, report()), el("div", { class: "two-col" + (all && !quiet ? "" : " one") },
+    all && (!quiet || linked()) && el("section", {}, el("h2", {}, t(quiet ? "waTeam" : "talked", { bot: name })),
+      talked.map(function (one) {
+        var last = one.chats[0];
+        return last ? item(one.name, last.asked, ago(last.at), function () { show("p:" + one.name); }) : el("div", { class: "item still" }, el("div", {}, el("b", { dir: "auto" }, one.name), el("p", {}, t("notYet"))));
+      }),
+      !talked.length && el("p", { class: "dim" }, t("nobody", { bot: name })),
+      talked.length > 0 && !talked.some(function (one) { return one.chats.length; }) && linked() && invite(),
+      mine && linked() && setup().team && el("button", { class: "btn", type: "button", onclick: function () { connect("team"); } }, t("s3b"))),
+    quiet ? !(all && linked()) && el("p", { class: "dim" }, t("nobody", { bot: name })) : el("div", {},
+      el("section", {}, el("h2", {}, t("due")), due.length ? due.slice(0, 6).map(function (one) {
+        var next = one.data.next, late = isLate(next.when);
+        return item(one.data.name || "?", next.what || one.data.about || "", late ? t("late") + ", " + whenText(next.when).toLowerCase() : whenText(next.when), function () { show(one.key); }, late && { class: "item is-late" });
+      }) : el("p", { class: "dim" }, t("dueNone"))),
+      el("section", {}, el("h2", {}, t("news")), news.length ? news.slice(0, 7).map(function (n) {
+        return item(n.name || "?", n.text, [n.by, ago(n.at)].filter(Boolean).join(", "), function () { show(n.key); });
+      }) : el("p", { class: "dim" }, t("newsNone", { bot: name }))))));
+}
+/* What one person asked the bot, as they see it on their phone from the other side. */
+function talkPanel(name) {
+  var one = (team() || []).filter(function (p) { return p.name === name; })[0]; if (!one) { open = null; return null; }
+  return el("div", { class: "back", onclick: function (e) { if (e.target === e.currentTarget) hide(); } },
+    el("div", { class: "panel chat-panel", role: "dialog", "aria-modal": "true", "aria-label": name },
+      el("header", {}, el("h2", { dir: "auto" }, name), el("button", { class: "square", type: "button", "aria-label": t("close"), onclick: hide }, icon("x"))),
+      el("div", { class: "talk" }, one.chats.slice().reverse().map(function (c) {
+        return [el("small", {}, whenText(stamp(new Date(c.at)))), el("div", { class: "say", dir: "auto" }, c.asked), el("div", { class: "say me", dir: "auto" }, c.answered || t("typing"))];
+      }))));
+}
+
 /* ── One customer ──────────────────────────────────────────────────────── */
 var cameFrom = null;
-function show(key) { cameFrom = document.activeElement && document.activeElement.id; open = key; sure = false; draw(); var first = document.querySelector(".panel .square"); if (first) first.focus(); }
+function show(key) { cameFrom = document.activeElement && document.activeElement.id; open = key; sure = false; draw(); var first = document.querySelector(".panel .square"); if (first) first.focus();
+  var talk = document.querySelector(".chat-panel"); if (talk) talk.scrollTop = talk.scrollHeight; }
 function hide() { open = null; draw(); }
-function addOne() {
-  var key = "c:" + Math.random().toString(36).slice(2, 8), stage = crm().stages[0];
-  save(key, { name: t("newName", { one: crm().one }), stage: stage && stage.id, createdAt: stamp(), updatedAt: stamp(), updatedBy: me() }).then(function () {
-    view = "customers"; query = ""; show(key); var box = document.getElementById("p-name"); if (box) { box.focus(); box.select(); }
-  }, function () {});
-}
 function panel() {
+  if (open.slice(0, 2) === "p:") return talkPanel(open.slice(2));
   var one = all[open]; if (!one) { open = null; return null; }
   var key = open, off = !can(), next = one.next || {};
   function line(id, label, value, put, more) {
@@ -949,8 +1031,8 @@ function tones(now, pick) {
   }));
 }
 
-/* ── The bot ───────────────────────────────────────────────────────────── */
-function botView() {
+/* ── Settings ───────────────────────────────────────────────────────────── */
+function settings() {
   var off = !can(), about = all.about || {}, name = bot().name, wa = link(), on = linked(), reads = on && wa.state === "connected", mine = here.role === "owner";
   function fact(id, label) {
     return el("label", {}, el("span", { class: "label" }, label), el("textarea", { class: "field", id: "k-" + id, rows: Math.min(6, Math.max(1, Math.ceil(String(about[id] || "").length / 60) + String(about[id] || "").split("\n").length - 1)), dir: "auto", disabled: off, placeholder: t("kEmpty"), value: about[id] || "",
@@ -958,24 +1040,24 @@ function botView() {
   }
   function row(title, why, button) { return el("div", { class: "row" }, el("div", {}, el("b", {}, title), el("p", {}, why)), button); }
   function press(label, fn) { return mine && el("button", { class: "btn", type: "button", onclick: fn }, label); }
-  return el("div", { class: "bot" }, el("div", {},
+  return el("div", { class: "bot" },
     el("section", {}, el("h2", {}, t("talk")), el("label", { style: "display:block;max-width:320px;margin-bottom:14px" }, el("span", { class: "label dim" }, t("name")), el("input", { class: "field", id: "b-name", maxlength: 24, dir: "auto", disabled: off, value: name, onchange: function (e) { var v = e.target.value.trim(); if (v) save("bot", Object.assign({}, bot(), { name: v })).then(draw, function () {}); } })),
       tones(bot().tone, function (tone) { save("bot", Object.assign({}, bot(), { tone: tone })).then(draw, function () {}); })),
     el("section", {}, el("h2", {}, ta("wa")),
       row(ta("waNumber"), wa && wa.problem && !on && wa.state !== "not-added" ? wa.problem.text : on ? ta(setup().number === "own" ? "waOwn" : setup().number === "main" ? "waMain" : "waOn") : t("waOff"), on ? el("span", { class: "ok" }, icon("check")) : press(t("connect"), askNumber)),
       row(t("waTeam", { bot: name }), t("waTeamWhy"), on && press(t("manage"), function () { connect("team"); })),
-      app() === "whatsapp" && row(t("waRead"), reads ? t("waReadOn") : t("waReadOff"), on && (reads ? can() && el("button", { class: "btn", type: "button", disabled: reading, onclick: readNow }, reading ? t("reading") : t("readNow")) : press(t("turnOn"), function () { connect("read-all"); })))),
+      app() === "whatsapp" && row(t("waRead"), reads ? t("waReadOn") : t("waReadOff"), on && (reads ? can() && el("button", { class: "btn", type: "button", disabled: reading, onclick: readNow }, reading ? t("reading") : t("readNow")) : press(t("turnOn"), function () { connect("read-all"); }))),
+      on && row(t("tell"), t("tellWhy"), el("button", { class: "btn", type: "button", onclick: copyTell }, icon("copy"), t("copy")))),
     el("section", {}, el("h2", {}, t("steps")), row(crm().stages.map(function (s) { return s.name; }).join(lang() === "he" ? " ← " : " → "), crm().fields.map(function (f) { return f.label; }).join(", "), !off && el("button", { class: "btn", type: "button", onclick: function () { cab.ask(t("stepsAsk", { who: crm().who }), { send: false }).catch(fail); } }, t("change")))),
-    el("section", {}, el("h2", {}, t("knows")), el("div", { class: "facts" }, fact("sells", t("kSells")), fact("prices", t("kPrices")), fact("hours", t("kHours")), fact("area", t("kArea")), fact("team", t("kTeam")), fact("watch", t("kWatch")), fact("more", t("kMore"))))),
-    el("aside", {}, el("div", { class: "stick" }, el("h2", {}, t("tell")), el("div", { class: "quote", id: "tell-text", dir: "auto", style: "white-space:pre-line" }, tellText()), el("button", { class: "btn", type: "button", onclick: copyTell }, icon("copy"), t("copy")))));
+    el("section", {}, el("h2", {}, t("knows")), row(learning ? t("learning") : t("knowsTitle", { bot: name }), t("knowsWhy"), !off && el("button", { class: "btn", type: "button", onclick: function () { askSetup(name, bot().business || trade(bot().trade).name).catch(fail); } }, t("tellChat"))), el("div", { class: "facts" }, fact("sells", t("kSells")), fact("prices", t("kPrices")), fact("hours", t("kHours")), fact("area", t("kArea")), fact("team", t("kTeam")), fact("watch", t("kWatch")), fact("more", t("kMore")))));
 }
 function readNow() { cab.jobs.run("read-chats").then(function () { reading = true; draw(); }, fail); }
-function tellText() { return ta(setup().number === "own" ? "tellOwn" : "tellMain", { bot: bot().name }) + "\n\n" + t("tellTry"); }
+function tellText() { return ta(setup().number === "own" ? "tellOwn" : "tellMain", { bot: bot().name }) + "\n\n" + t("tellTry") + "\n\n" + t("tellOwner"); }
 function copyTell() {
   var text = tellText();
-  function byHand() { // A sealed frame has no clipboard: select the words and copy the old way.
-    var range = document.createRange(); range.selectNodeContents(document.getElementById("tell-text"));
-    var chosen = getSelection(); chosen.removeAllRanges(); chosen.addRange(range); return document.execCommand("copy");
+  function byHand() { // A sealed frame has no clipboard: put the words in a box, select them and copy the old way.
+    var box = el("textarea", { class: "off", readonly: true, value: text }); document.body.appendChild(box); box.select();
+    var ok = document.execCommand("copy"); box.remove(); return ok;
   }
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast(t("copied")); }, function () { if (byHand()) toast(t("copied")); });
 }
@@ -994,7 +1076,7 @@ function draw() {
     var talk = chatNode(); if (root.firstChild !== talk) { root.replaceChildren(talk); drawChat(); }
     document.body.style.overflow = ""; return;
   }
-  root.replaceChildren(demo ? demoScreen() : ready ? el("main", { class: "page" }, header(next), strip(next), view === "bot" ? botView() : customers()) : el("p", { class: "none" }, t("viewer")));
+  root.replaceChildren(demo ? demoScreen() : ready ? el("main", { class: "page" }, header(), strip(next), view === "settings" ? settings() : view === "customers" ? customers() : activity()) : el("p", { class: "none" }, t("viewer")));
   if (open && ready && !demo) put(root, panel());
   document.body.style.overflow = open ? "hidden" : "";
   board = document.querySelector(".board"); if (board) board.scrollLeft = left;
@@ -1024,7 +1106,10 @@ else cab.ready.then(function () {
   if (!cab.connectors) return;
   refresh();
   cab.connectors.onChange(refresh);
-  cab.jobs.onChange(function (list) { var now = list.some(function (job) { return job.id === "read-chats" && job.running; }); if (now !== reading) { reading = now; draw(); } });
+  cab.jobs.onChange(function (list) {
+    function runs(id) { return list.some(function (job) { return job.id === id && job.running; }); }
+    var chats = runs("read-chats"), pages = runs("learn-business"); if (chats !== reading || pages !== learning) { reading = chats; learning = pages; draw(); }
+  });
   // The language or the colours may have changed while the person was elsewhere.
   addEventListener("focus", function () { cab.here().then(function (place) { var moved = JSON.stringify(place) !== JSON.stringify(here); here = place; if (moved) draw(); }, function () {}); });
   cab.store.onChange(function (now) {
