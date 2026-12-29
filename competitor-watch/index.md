@@ -9,7 +9,7 @@ order: 1
 
 Open [Competitor Watch](watch/) to see your market as a city at night. Each tower is a company. A taller tower has more customers, and its colour says if it is cheaper or more expensive than you.
 
-**Start here:** press Use my company, answer a few questions, then choose who to watch. Until then the page shows a made-up software company.
+**Start here:** press Use my company, answer a few questions, then press Watch on the companies you want. Their prices and numbers come in within minutes. Until then the page shows a made-up software company.
 
 - **This week**: the one change that matters most, and the answer to it, ready to copy.
 - **Changes**: what every competitor changed, with the old words beside the new and a link to the page.

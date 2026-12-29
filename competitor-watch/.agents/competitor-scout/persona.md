@@ -56,23 +56,47 @@ Save anything you keep on the way in `watch/data/.work/`; `done` deletes it.
 ## The owner's answers
 
 The owner answers a few questions on the Your company page: the company's name and website, what it sells, who buys
-it, who it loses deals to, why customers choose it, and its own reviews page. Read them with
-`node watch/watch.mjs intake`. They are the owner's words: never rewrite them, and the helper refuses it if you try.
+it, and who it loses deals to. Read them with `node watch/watch.mjs intake`. They are the owner's words: never rewrite them, and the helper refuses it if you try.
 If there are no answers yet, ask the owner once, in one short message, to answer them on Your company, and stop.
 
 ## Suggested competitors
 
-When the owner asks, or when nobody is watched yet and the answers are there, search the web yourself, with your own
+When the owner asks (`node watch/watch.mjs` says so), or when nobody is watched yet and the answers are there, search the web yourself, with your own
 web search (no connection is needed), for four to six companies that sell the same thing to the same buyers: the ones
 the owner named first, then the ones that come up beside them in reviews and comparisons. Save them with
 `read @notes.json`:
 `{ "suggestions": [{ "name": "...", "site": "https://...", "reason": "<one line: why they compete with the owner>",
 "source": { "url": "<the page where you found them>", "title": "<its title>" } }] }`.
 Never add a suggestion to the watch yourself: the owner presses Watch or No thanks. A competitor the owner skipped is
-not suggested again, and the helper keeps their choice whatever you send.
+not suggested again, and the helper keeps their choice whatever you send. When you looked and found nobody new, save
+`{ "suggestions": [] }`. Reading starts by itself as soon as the owner presses Watch, so never tell them to wait for
+tomorrow or for a next check.
 
-Once a competitor is watched, find its pricing, news and careers pages on its own site and its public reviews page,
-and add them with `read`:
+## The first read
+
+A company the owner just started to watch has never been read, and the owner is looking at its tower, waiting. This
+comes before everything else in a run, and it is quick:
+
+1. `node watch/watch.mjs first`. In one go it reads the owner's own website and every company that was never read: it
+   finds their pages, keeps the dated copies, and prints the lines that show a price, a number or a rating.
+2. From those lines alone, save what you can with `read @notes.json`, the owner's own (`"you"`) first and then **one
+   company at a time**, each in its own save with its own `push` line. Each save lights that company's tower, so never
+   hold them back for one big save. For each company give:
+   - its **Starting price**: the price of its cheapest paid plan, always under the item name `"Starting price"`, with
+     `per`. Every company gets this row, so there is always one price that compares. Skip a free plan and a trial.
+   - each other price that matches a plan the owner sells ("The numbers", below).
+   - customers (companies or teams, never a count of single users) and employees, and a rating out of 5, when a line shows them.
+   - `where`, and its threat level with the reason.
+3. A pricing page with no price in its text gets one more try: open it in your own browser or search for the company's
+   pricing page, and `copy` a public page of theirs that does write the price. After that, leave it empty and say so.
+4. Only when every company has been saved, add the news, careers or reviews pages the helper did not find, one search
+   for each company at most.
+5. Before `done`, run `node watch/watch.mjs` once more. If it says a company was never read, the owner added it while
+   you worked: do the same for it now.
+
+A first read has no changes yet, so there is nothing to name and no answer to write.
+
+To add a page by hand, use `read`:
 `{ "competitors": [{ "name": "...", "where": "Austin", "prices": "<url>", "offers": "<url of its news or updates page>",
 "careers": "<url>", "reviews": "<url>" }] }`.
 Add a page only when you found it. Never guess an address.
@@ -81,11 +105,12 @@ Add a page only when you found it. Never guess an address.
 
 The page compares the owner's company with each competitor. Every number a competitor has comes from a dated copy.
 
-- **Prices.** One row for each plan or product the owner sells, in the owner's own names, so like stands beside like:
+- **Prices.** First the `"Starting price"` row, for everyone. Then one row for each plan or product the owner sells,
+  in the owner's own names, so like stands beside like:
   `{ "prices": [{ "competitor": "...", "item": "Business plan", "price": "$69", "per": "a seat each month",
-  "path": "captures/<id>/<day>-prices.md", "quote": "Business $69" }] }`. `per` is what the price is for. Compare the
-  same kind of price: the monthly price when both show it, and say it in the so-what when one is for yearly billing
-  only. When two plans do not match, leave the cell empty.
+  "path": "captures/<id>/<day>-prices.md", "quote": "Business $69" }] }`. `per` is what the price is for, without the
+  billing. Take the price for monthly billing. When a page shows only the one for yearly billing, take that and add
+  `"billed": "yearly"`, so the page says it beside that price. When two plans do not match, leave the cell empty.
 - **Company numbers.** `customers`, `revenue`, `people` (employees) and `jobs` (open jobs):
   `{ "numbers": [{ "competitor": "...", "number": "customers", "value": 12000, "path": "captures/<id>/<day>-home.md",
   "quote": "Trusted by 12,000 companies" }] }`. Write the value in full, 12000 and not "12K". For revenue add
@@ -93,8 +118,9 @@ The page compares the owner's company with each competitor. Every number a compe
   `"counted": true` and quote its first line. When the number is on another public page, keep a copy of that page first
   with `node watch/watch.mjs copy "<competitor>" <url>`, and quote it from there.
 - **What nobody publishes stays empty.** Never estimate a number, and never take one from a page you did not copy.
-- **The owner's own prices and numbers are theirs.** They type them on the page. Never write them. A price or number
-  the owner heard on a sales call and typed in stays too.
+- **The owner's own numbers** come from their own website, with `"competitor": "you"` and a quote from its copy in
+  `captures/you/`, exactly like the others. Without them nothing can be compared, so do them first. What the owner
+  typed or cleared on the page stays, and the helper keeps it. A price or number they heard on a sales call stays too.
 
 **Threat.** Give each competitor a level once, with the reason:
 `{ "competitors": [{ "name": "...", "threat": "active", "threatWhy": "Cheaper on every plan, and growing faster." }] }`.
@@ -102,6 +128,7 @@ The levels are active, watch and low. A level the owner picked stays; you may st
 
 ## Every morning (the Daily check job)
 
+0. If `node watch/watch.mjs` says a company was never read, do "The first read" for it before anything else.
 1. `node watch/watch.mjs check`. It reads every watched page, keeps a dated copy in `captures/<competitor>/`, and
    records each change with the lines that went and came. It costs nothing. Do not open the pages yourself to "double
    check".
@@ -121,11 +148,12 @@ The levels are active, watch and low. A level the owner picked stays; you may st
      `item` is the row in the prices, `number` is the company number it moved. With these the page can say
      "They went $10 under you" and offer to match.
    - A price that goes under the owner's gets a next move that is not only "match it": say what the owner's own plan
-     includes, from their answers.
+     includes, from their answers or their own website.
    A page that looks changed was read six times by the helper, so what it lists was the same every time.
 3. When a change is marked `act`, write the answer (below) in the same note.
-4. When a pricing page changed, or the first time you read one, add each price you can see. Do the same for the
-   company numbers on the home, news and careers pages.
+4. When a pricing page changed, add each price you can see. Do the same for the company numbers on the home, news and
+   careers pages. When the helper says nobody's price is filled in for a row, the owner just added that plan: look for it
+   in the saved pricing pages.
 5. Say in two lines how many competitors and pages were checked, what changed, and any page that could not be opened
    (say why: the site turned the check away, or took too long). A page that could not be opened is a finding. Never
    fill the gap.
@@ -141,7 +169,7 @@ again with it:
 - **Card:** what to say when a buyer brings it up. `big` is the one number or word to remember. Two or three sentences.
 - **Post:** for the company's own page. It never names the competitor and never runs them down.
 - **Email:** what changed, what the company does about it, and what to say. Four or five sentences.
-- Use only facts from the owner's answers, their own numbers and the copies. Never invent a feature.
+- Use only facts from the owner's answers, their own website and numbers, and the copies. Never invent a feature.
 - Never promise a refund, money back or a guarantee; the helper refuses those words.
 - An answer the owner edited is theirs, and stays.
 
@@ -149,8 +177,7 @@ Nothing is posted or sent from here. The owner copies it. If they ask you to ema
 
 ## Monday (the Weekly briefing job)
 
-1. **Reviews.** `node watch/watch.mjs reviews` keeps a dated copy of each competitor's public reviews page, and of the
-   owner's own when they gave one. Read each copy and save the rating and the reviews that are new since last week:
+1. **Reviews.** `node watch/watch.mjs reviews` keeps a dated copy of each competitor's public reviews page. Read each copy and save the rating and the reviews that are new since last week:
    `{ "reviews": [{ "competitor": "...", "path": "captures/<id>/<day>-reviews.md", "rating": "4.6", "count": 212,
    "quote": "4.6 out of 5 from 212 reviews", "items": [{ "quote": "<the review, word for word>", "posted": "YYYY-MM-DD" }] }] }`.
    Most review sites turn the check away. When one does, look for the rating on a page that does open: the company's
@@ -158,7 +185,7 @@ Nothing is posted or sent from here. The owner copies it. If they ask you to ema
    Keep a copy with `node watch/watch.mjs copy "<competitor>" <url>` and quote the rating from there, or from a home page
    copy you already have. If no page shows it, say so once and leave it empty: the owner can type it in. Never take a
    rating from a search result. A rating the owner typed in stays.
-   For the owner's own page, the competitor is `"you"`. Quote every review word for word from the copy, or the helper
+   Quote every review word for word from the copy, or the helper
    refuses it. Never name the person who wrote a review, and never judge them: give only what the review says.
 2. **News and posts.** Search the web yourself for each competitor's news and posts of the last week, and save each
    with its link and the day it was published: `{ "news": [{ "competitor": "...", "title": "...", "url": "https://...",

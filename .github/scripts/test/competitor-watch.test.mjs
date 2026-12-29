@@ -109,3 +109,27 @@ test("a rating typed in stays until it is cleared", async () => {
     await add("northfield", ""); saved(await d.read(read)); assert.equal(d.now().reviews.northfield.rating, "4.9");
   } finally { s.close(); }
 });
+
+test("companies just added are read at once, with the owner's own website, and nothing done meanwhile is lost", async () => {
+  const d = await desk(), s = await server(d); let during = null;
+  const shop = async (home, more = {}) => { // a website with links to its other pages
+    const links = '<a href="/about">About</a><a href="/pricing?ref=nav">Pricing</a><a href="/careers/">Jobs</a>';
+    const w = http.createServer(async (q, r) => { if (during) { const f = during; during = null; await f(); } const t = q.url === "/" ? links + page(home) : more[q.url]; r.writeHead(t ? 200 : 404); r.end(t || ""); });
+    await new Promise((ok) => w.listen(0, "127.0.0.1", ok)); servers.push(w); return `http://127.0.0.1:${w.address().port}`;
+  };
+  try {
+    const mine = await shop("Harbor Desk", { "/pricing": page("Basic\n$20") }), north = await shop("Northfield\nTrusted by 12,000 companies", { "/pricing": page("Team\n$45\na seat each month"), "/careers/": page("Open roles") });
+    await s.go("own", {}); await s.go("intake", { name: "Harbor Desk", site: mine, sell: "Support software" }); await s.go("track", { name: "Northfield", site: north });
+    assert.match((await d.run()).text, /Never read: Northfield/);
+    during = () => s.go("track", { name: "Late One", site: north }); // the owner adds one more while the first is read
+    const r = saved(await d.run("first")); assert.match(r.text, /\$45/); assert.match(r.text, /12,000 companies/);
+    const w = d.now(), day = w.checks[0].day; assert.deepEqual(w.competitors.map((c) => c.id), ["northfield", "late-one"]); assert.ok(w.competitors[0].pages.prices.endsWith("/pricing") && w.competitors[0].pages.careers);
+    assert.match((await d.run()).text, /Never read: Late One/);
+    const price = (competitor, id, v, quote) => ({ competitor, item: "Starting price", price: v, per: "a seat each month", path: `captures/${id}/${day}-prices.md`, quote });
+    saved(await d.read({ prices: [price("you", "you", "$20", "Basic $20"), price("Northfield", "northfield", "$45", "Team $45")] }));
+    assert.equal(d.now().prices[0].mine.price, "$20"); assert.equal(d.now().prices[0].theirs.northfield.price, "$45");
+    await s.go("mine", { item: "Starting price", price: "$25" }); saved(await d.read({ prices: [price("you", "you", "$20", "Basic $20")] })); assert.equal(d.now().prices[0].mine.price, "$25"); // typed by hand stays
+    saved(await d.read({ prices: [{ ...price("Northfield", "northfield", "$45", "Team $45"), item: "Starting price plan" }] })); assert.equal(d.now().prices.length, 1); // one row, whichever way it is written
+    assert.deepEqual((await Promise.all([s.go("turn", {}), s.go("turn", {})])).map((r) => r.body.go).sort(), [false, true]); // two open tabs, one reading
+  } finally { s.close(); }
+});

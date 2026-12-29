@@ -3,20 +3,21 @@
 // the web and never sends anything: a check and an email are asked of Competitor Scout in the chat.
 //
 //   GET  /ping
-//   POST /intake   { name?, site?, sell?, buyers?, known?, win?, reviews? }  the owner's answers about their company
+//   POST /intake   { name?, site?, sell?, buyers?, known? }  the owner's answers about their company
 //   POST /suggestion { id, action }              keep (watch it from the next morning), skip, or back (from skipped)
 //   POST /status   { change, status }            answered, matched, held, left, wrong, or new again
 //   POST /draft    { change, kind, text }        the owner's own words in an answer (card, post, mail)
 //   POST /threat   { competitor, level }         active, watch or low
 //   POST /note     { competitor, text }          a note about a competitor, "" to clear
 //   POST /heard    { competitor, item|number|rating, value }  a price, number or rating typed in, "" to clear
-//   POST /prefs    { email?, parts? }            what goes in the Monday briefing, and whether to offer it by email
+//   POST /prefs    { email?, parts?, more? }     what goes in the briefing, if it is offered by email, and asking for more suggestions
 //   POST /track    { name, site, prices?, careers?, reviews? }  a competitor added by hand
 //   POST /pause    { competitor, paused }        stop checking for now, or start again
 //   POST /untrack  { competitor, back? }         remove (what was seen stays), or put back
 //   POST /mine     { item, price } or { number, value }  your own price or company number, "" to clear
 //   POST /item     { item, remove? }             a price to compare, or take it off the comparison
 //   POST /news     { id, hidden }                hide a news item, or show it again
+//   POST /turn     {}                            may this tab start the reading? One of the open tabs is told yes
 //   POST /own      {}                            the owner's own watch from here: drops every example item
 // Any change can carry example: true (the page shows its example): with no watch saved yet, it is made on the example.
 import http from "node:http";
@@ -63,13 +64,16 @@ const ROUTES = {
   "/own": (l) => { if (isExample(l)) dropExample(l, ""); return "The example cleared"; },
   "/item": (l, b, me) => { if (b.remove) removeItem(l, b.item, me); else addItem(l, b.item, me); return b.remove ? "Price taken off" : "Price added"; },
 };
+let turn = 0;
 async function handle(req, res) {
   if (!TOKEN || req.headers["x-cabinet-app-token"] !== TOKEN) return json(res, 403, { error: "Not from this cabinet." });
   const route = new URL(req.url || "/", "http://watch").pathname;
   if (req.method === "GET" && route === "/ping") return json(res, 200, { ok: true });
-  if (req.method !== "POST" || !ROUTES[route]) return json(res, 404, { error: "Not found" });
+  if (req.method !== "POST" || (!ROUTES[route] && route !== "/turn")) return json(res, 404, { error: "Not found" });
   const me = who(req);
   if (me.role !== "owner" && me.role !== "editor") return json(res, 403, { error: "Only the cabinet's owner and editors can change this." });
+  // The page starts a reading by itself once a company is added. With the page open twice, only one may.
+  if (route === "/turn") { const go = Date.now() - turn > 20000; if (go) turn = Date.now(); return json(res, 200, { go }); }
   try {
     // On the page's example with no watch saved yet (example: true), the change lands on the example, which is saved with it.
     const b = await body(req), { l } = build(current(b.example === true));
