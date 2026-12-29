@@ -14,7 +14,8 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readExport } from "./parse.mjs";
 import * as Food from "./food.mjs";
-import { isDay, today, addDays, between, line, clone, slug, KINDS, isExample, fmt, records, derive, TYPES, PLANS, CAN, ACTIVE, LIFE, isRun, makePlan, bendPlan, parseGoal, freshExample } from "./numbers.mjs";
+import { isDay, today, addDays, between, line, clone, slug, KINDS, isExample, fmt, records, derive, TYPES, PLANS, ACTIVE, LIFE, isRun, runPlan, nameOf, makePlan, bendPlan, fitPlan, stepBack, parseGoal, freshExample } from "./numbers.mjs";
+import { readGoal, goalText } from "./goal.mjs";
 export { isDay, today, addDays, isExample, records, KINDS };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -87,7 +88,8 @@ export function current() {
 }
 
 /* ── Agent words: no medical advice, no dashes, no record that the numbers do not show ── */
-const MEDICAL = /\byou (?:may |might |probably |likely |could |seem to )?have\b|diagnos\w*|\btreat(?:s|ed|ing|ments?)?\b|\bdos(?:e|es|age|ing)\b|\bshould take\b|\bprescri\w*|\bmedicat\w*|\bsymptoms?\b|\bdisorders?\b|\bdiseases?\b|\binsomnia\b|\bapnea\b|\bdeficien\w*|\bcure[sd]?\b|\bsupplements?\b/i;
+// "on hills if you have them" is about hills, so an if before it is fine.
+const MEDICAL = /(?<!\bif )\byou (?:may |might |probably |likely |could |seem to )?have\b|diagnos\w*|\btreat(?:s|ed|ing|ments?)?\b|\bdos(?:e|es|age|ing)\b|\bshould take\b|\bprescri\w*|\bmedicat\w*|\bsymptoms?\b|\bdisorders?\b|\bdiseases?\b|\binsomnia\b|\bapnea\b|\bdeficien\w*|\bcure[sd]?\b|\bsupplements?\b/i;
 const RECORD = /\bpersonal (?:best|record)s?\b|\bPRs?\b|\bnew (?:best|record)s?\b|\brecords?\b|\b(?:fastest|quickest|longest|farthest|furthest|heaviest|best)\b[^.]*?\b(?:yet|ever|so far)\b/i;
 const BEST = /\b(?:fastest|quickest|longest|farthest|furthest|heaviest|best)\b/gi, EVER = /\b(?:yet|ever|so far)\b/i;
 export function medicalProblem(text) {
@@ -134,13 +136,20 @@ function noteProblems(text, l) {
 const CHECK = { legs: ["fresh", "ok", "sore"], sleep: ["good", "ok", "poor"], stress: ["low", "some", "high"] };
 const TIMES = ["breakfast", "lunch", "train", "dinner", "bed"], HM = /^([01]\d|2[0-3]):[0-5]\d$/, FELT = ["easy", "right", "hard"];
 const meters = (v) => (Number.isFinite(v) && v > 0 && v < 200000 ? Math.round(v) : 0);
+/** What a session may carry beside its type: a name, how to do it, and the kind of workout that counts for it. */
+const NAME = 24, HOW = 160, named = (o, s) => { if (line(s.name, NAME)) o.name = line(s.name, NAME); if (line(s.how, HOW)) o.how = line(s.how, HOW); if (KINDS[s.act]) o.act = s.act; else if (o.type === "practice") o.act = "other"; return o; };
+const exOf = (l) => [...new Set((Array.isArray(l) ? l : []).map((x) => line(x, 40)).filter(Boolean))].slice(0, 5);
+const mins = (v, or) => (Number.isFinite(v) && v >= 5 && v <= 300 ? Math.round(v) : or);
+/** The week a plan repeats: one thing a day, Monday 0 to Sunday 6. */
+const cleanWeek = (w) => { const days = new Set(); return (Array.isArray(w) ? w : []).filter((s) => s && Number.isInteger(s.d) && s.d >= 0 && s.d < 7 && !days.has(s.d) && days.add(s.d) && ["strength", "cardio", "practice"].includes(s.type)).map((s) => named({ d: s.d, type: s.type, min: mins(s.min, 20), ...(mins(s.up) ? { up: mins(s.up) } : {}), ...(mins(s.top) ? { top: mins(s.top) } : {}), ...(exOf(s.ex).length ? { ex: exOf(s.ex) } : {}) }, s)); };
 function cleanSessions(list) {
   const seen = new Set(), out = [];
   for (const s of (list || []).slice(0, MAX.sessions)) {
     if (!s || !ID.test(s.id || "") || seen.has(s.id) || !isDay(s.day) || !TYPES[s.type] || s.type === "rest" || (isRun(s.type) && !meters(s.dist))) continue;
     seen.add(s.id);
     const o = { id: s.id, day: s.day, type: s.type };
-    if (isRun(s.type)) o.dist = meters(s.dist); else o.min = Number.isFinite(s.min) && s.min >= 5 && s.min <= 180 ? Math.round(s.min) : 40;
+    if (isRun(s.type)) o.dist = meters(s.dist); else o.min = mins(s.min, 40);
+    named(o, s);
     if (["done", "skip", "no"].includes(s.st)) o.st = s.st;
     if (FELT.includes(s.felt)) o.felt = s.felt;
     if (s.was && TYPES[s.was.type]) o.was = { type: s.was.type, ...(meters(s.was.dist) ? { dist: meters(s.was.dist) } : {}) };
@@ -151,9 +160,15 @@ function cleanSessions(list) {
 }
 function cleanPlan(p) {
   if (!p || !PLANS[p.kind] || !isDay(p.start) || !Array.isArray(p.sessions)) return null;
-  const o = { kind: p.kind, what: PLANS[p.kind].what, race: isDay(p.race) ? p.race : null, start: p.start, weeks: Math.max(1, Math.min(40, p.weeks | 0)), level: Math.max(0, Math.min(3, p.level | 0)), days: Math.max(3, Math.min(6, p.days | 0)), next: Math.max(1, p.next | 0), sessions: cleanSessions(p.sessions) };
+  // What the plan is: again in prev, because a plan fitted to its goal can be another kind of plan than before.
+  const shape = (x) => ({ kind: PLANS[x.kind] ? x.kind : p.kind, what: line(x.what == null ? PLANS[p.kind].what : x.what, 24), dist: meters(x.dist) || PLANS[x.kind] && PLANS[x.kind].dist || 0, ...(cleanWeek(x.week).length ? { week: cleanWeek(x.week) } : {}) });
+  const o = { goal: goalText(p.goal).slice(0, 120) || PLANS[p.kind].name, ...shape(p), race: isDay(p.race) ? p.race : null, start: p.start, weeks: Math.max(1, Math.min(40, p.weeks | 0)), level: Math.max(0, Math.min(3, p.level | 0)), days: Math.max(2, Math.min(6, p.days | 0)), next: Math.max(1, p.next | 0), sessions: cleanSessions(p.sessions) };
+  if (p.care === true) o.care = true;
+  if (mins(p.cap)) o.cap = mins(p.cap);
+  if (Array.isArray(p.lifts) && p.lifts.length) o.lifts = p.lifts.map((x) => line(x, 40)).filter(Boolean).slice(0, 4);
+  if (p.fit && p.fit.on) o.fit = { on: String(p.fit.on).slice(0, 30) };
   if (p.note && line(p.note.text, 160) && isDay(p.note.on)) o.note = { text: line(p.note.text, 160), on: p.note.on };
-  if (p.prev && Array.isArray(p.prev.sessions)) { o.prev = { sessions: cleanSessions(p.prev.sessions) }; if (p.prev.note && isDay(p.prev.note.on)) o.prev.note = { text: line(p.prev.note.text, 160), on: p.prev.note.on }; }
+  if (p.prev && Array.isArray(p.prev.sessions)) { o.prev = { sessions: cleanSessions(p.prev.sessions), ...shape({ kind: p.kind, what: p.what, dist: p.dist, ...p.prev }) }; if (p.prev.note && isDay(p.prev.note.on)) o.prev.note = { text: line(p.prev.note.text, 160), on: p.prev.note.on }; }
   if (p.asked && p.asked.on) o.asked = { on: p.asked.on, by: line(p.asked.by, 60) };
   return o;
 }
@@ -400,7 +415,7 @@ function change(route, b, by) {
       });
     } else if (!w.dur && !w.dist) throw no(400, "Add the time or the distance.");
     if (theirs) w.mine = true;
-    if (b.session && l.plan) { const s = find(l.plan.sessions, b.session, "session"); if ((s.type === "strength") !== (kind === "strength")) throw no(400, "That session is a different kind of workout."); w.plan = s.id; delete s.st; }
+    if (b.session && l.plan) { const s = find(l.plan.sessions, b.session, "session"); if ((s.type === "strength") !== (kind === "strength")) throw no(400, "That session is a different kind of workout."); w.plan = s.id; if (s.name) w.name = s.name; delete s.st; }
     l.workouts.push(w); item = w; message = `${who} logged a workout`;
   } else if (route === "workout-remove") {
     const w = find(l.workouts, b.id, "workout");
@@ -478,17 +493,49 @@ function change(route, b, by) {
 }
 
 /* ── The plan, the goals and the check-in, by hand ── */
-export const TRAIN = ["plan-new", "plan-undo", "plan-life", "plan-end", "plan-asked", "session", "goal-add", "goal-remove", "goal-tick", "check"];
+/** The week the Training Partner wrote for a goal, checked: { week, note, problems }. It starts where the person is and
+    grows by the same slow rules as every plan, so only how it starts is theirs to say. */
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"], STARTS = [30, 40, 60, 75], TOPS = [60, 90, 150, 240];
+function fitted(j, p) {
+  const problems = [], days = new Set(), note = line(j.note, 400), cap = Math.min(p.cap || 300, STARTS[p.level]), words = (v, where, max) => { const t = line(v, 400); if (!t || t.length > max) problems.push(`${where} is 1 to ${max} characters`); problems.push(...textProblems(t, where)); return t; };
+  if (!j.week.length || j.week.length > p.days) problems.push(`They train ${p.days} days a week: give 1 to ${p.days} sessions`);
+  const week = j.week.slice(0, 7).map((s, i) => {
+    const at = `Session ${i + 1}`, d = WEEKDAYS.indexOf(String((s && s.day) || "").toLowerCase()), min = Math.round(+(s && s.minutes)); if (!s) return {};
+    if (d < 0 || days.has(d)) problems.push(`${at}: "day" is a weekday, Monday to Sunday, each once`); days.add(d);
+    if (!KINDS[s.counts]) problems.push(`${at}: "counts" is the workout that ticks it: ${Object.keys(KINDS).join(", ")}`);
+    if (!(min >= 5 && min <= cap)) problems.push(`${at}: "minutes" in the first week, 5 to ${cap} for someone ${ACTIVE[p.level].toLowerCase()}. It grows from there`);
+    if (!["no", "a little", "long"].includes(s.grows || "a little")) problems.push(`${at}: "grows" is no, a little, or long for the one longer session of the week`);
+    const ex = s.counts === "strength" ? exOf(s.exercises) : []; if (s.counts === "strength" && !ex.length) problems.push(`${at}: strength needs "exercises", 1 to 5 names they log set by set`); for (const x of ex) problems.push(...textProblems(x, `${at}: "exercises"`));
+    return { d, ...(ex.length ? { ex } : {}), type: s.counts === "strength" ? "strength" : "practice", act: s.counts, name: words(s.name, `${at}: "name"`, NAME), how: words(s.how, `${at}: "how"`, HOW), min, ...(s.grows === "no" ? {} : s.grows === "long" ? { top: Math.max(min, TOPS[p.level]) } : { up: 20 }) };
+  });
+  if (week.filter((s) => s.top).length > 1) problems.push('Only one session a week has "grows": "long"');
+  words(note, "The note", 160);
+  return { week, note, problems: [...new Set(problems)] };
+}
+/** A new plan from the goal in their words, on their own page. What the goal also asks for comes with it: a small thing to
+    tick each day, and a time, a distance or a lift that ticks itself. fit waits for the Training Partner when the words
+    say more than the rules could read. */
+function newPlan(own, { goal, race, level, days }, day) {
+  const g = readGoal(goal, day); if (g.problem) throw no(400, g.problem);
+  const longest = Math.max(0, ...own.workouts.filter((w) => w.kind === "run" && w.dist && w.day >= addDays(day, -28)).map((w) => w.dist));
+  const r = makePlan({ ...g, race: race || g.day, level: +level, days: +days, longest }, own.settings.units, day); if (r.problem) throw no(400, r.problem);
+  unlink(own).plan = r.plan; own.goal = r.plan.what && r.plan.race ? { what: r.plan.what, day: r.plan.race } : null;
+  if (!g.sure && !g.care) r.plan.fit = { on: new Date().toISOString() };
+  const has = (list, k, v) => list.some((x) => x[k].toLowerCase() === v.toLowerCase()); let habit = "";
+  if (g.habit && !has(own.habits, "name", g.habit) && own.habits.length < MAX.habits) { own.habits.push({ id: newId("h"), name: g.habit, done: [] }); habit = g.habit; }
+  const t = g.goal.length <= 60 ? parseGoal(g.goal, own.settings.units) : { kind: "own" };
+  if (t.kind !== "own" && !has(own.goals, "text", g.goal) && own.goals.length < MAX.goals) own.goals.push({ id: newId("g"), text: g.goal, ...t });
+  return habit;
+}
+export const TRAIN = ["plan-new", "plan-fit", "plan-undo", "plan-life", "plan-end", "plan-asked", "session", "goal-add", "goal-remove", "goal-tick", "check"];
 function train(route, b, l, who, day, theirs) {
   let note;
   if (route === "plan-new") {
     // The person's own plan is the start of their own page: the example goes, what they added on it stays.
-    const own = ownOf(l), recent = own.workouts.filter((w) => w.kind === "run" && w.dist && w.day >= addDays(day, -28)).map((w) => w.dist);
-    const r = makePlan({ kind: b.kind, race: b.race, level: b.level, days: b.days, longest: Math.max(0, ...recent) }, own.settings.units, day);
-    if (r.problem) throw no(400, r.problem);
-    unlink(own).plan = r.plan; own.goal = r.plan.race ? { what: r.plan.what, day: r.plan.race } : null;
-    return { l: own, message: `${who} started a training plan` };
+    const own = ownOf(l), said = newPlan(own, b, day);
+    return { l: own, note: said, message: `${who} started a training plan` };
   }
+  if (route === "plan-fit") { const p = l.plan; if (!p) throw no(409, "There is no plan yet."); if (b.cancel) delete p.fit; else p.fit = { on: new Date().toISOString() }; return { message: `${who} ${b.cancel ? "kept the plan as it is" : "asked for a plan that fits the goal"}` }; }
   if (route === "goal-add") {
     const text = line(b.text, 80);
     if (!text) throw no(400, "Write the goal first.");
@@ -507,7 +554,7 @@ function train(route, b, l, who, day, theirs) {
   const p = l.plan; if (!p) throw no(409, "There is no plan yet.");
   if (route === "plan-end") { unlink(l).plan = null; l.goal = null; return { message: `${who} ended the plan` }; }
   if (route === "plan-asked") { if (b.cancel) delete p.asked; else p.asked = { on: new Date().toISOString(), by: who }; return { message: `${who} ${b.cancel ? "took back" : "asked for"} the plan on the calendar` }; }
-  if (route === "plan-undo") { if (!p.prev) throw no(409, "There is nothing to take back."); p.sessions = p.prev.sessions; if (p.prev.note) p.note = p.prev.note; else delete p.note; delete p.prev; return { message: `${who} put the plan back` }; }
+  if (route === "plan-undo") { if (!p.prev) throw no(409, "There is nothing to take back."); const { note: n0, ...was } = p.prev; delete p.week; delete p.note; delete p.prev; Object.assign(p, was, n0 ? { note: n0 } : {}); delete p.fit; return { message: `${who} put the plan back` }; }
   if (route === "plan-life") { if (!LIFE[b.why]) throw no(400, "Say what happened."); l.plan = bendPlan(derive(clean(l).l, day).plan, b.why, l.settings.units, day); return { message: `${who} changed the plan after missed days` }; }
   // One session: done, skip, put back, how it felt, an easy one instead, another day.
   const s = find(p.sessions, b.id, "session"), act = b.act;
@@ -534,7 +581,7 @@ function train(route, b, l, who, day, theirs) {
 }
 
 /* ── The Training Partner's write: checkups, the goal and the name. Everything else is the person's ── */
-const THEIRS = { habits: "habits and their ticks", questions: "the questions for the doctor", workouts: "workouts (exports come in through read; the person logs the rest)", days: "steps, sleep and energy (they come from the exports)", exports: "the exports list", note: "the note (it goes through note)", settings: "the settings", plan: "the training plan (it goes through training-new and training-change)", goals: "the goals (goal-add)", checks: "how they said they felt", updated: "the save time", food: "food (estimates go through estimate, the meal plan through plan)" };
+const THEIRS = { habits: "habits and their ticks", questions: "the questions for the doctor", workouts: "workouts (exports come in through read; the person logs the rest)", days: "steps, sleep and energy (they come from the exports)", exports: "the exports list", note: "the note (it goes through note)", settings: "the settings", plan: "the training plan (it goes through training-new, training-fit and training-change)", goals: "the goals (goal-add)", checks: "how they said they felt", updated: "the save time", food: "food (estimates go through estimate, the meal plan through plan)" };
 function merge(cur, inc) {
   const out = clone(cur), kept = [], refused = [];
   for (const k of Object.keys(inc || {})) if (THEIRS[k]) kept.push(`${THEIRS[k]}: left as they are`);
@@ -572,7 +619,7 @@ function merge(cur, inc) {
 const readArg = (v) => (v && v.startsWith("@") ? fs.readFileSync(path.resolve(v.slice(1)), "utf8") : v);
 const out = (o) => console.log(JSON.stringify(o, null, 1));
 const fail = (msg, more) => { out(Object.assign({ ok: false, error: msg }, more || {})); process.exitCode = 1; };
-const USAGE = 'Commands: show, own ["Name"], facts, read <file>, note "<words>" | note @note.txt, check-text "<words>", save @plan.json, goal "<what>" YYYY-MM-DD | goal --clear, booked <checkup-id>, food, training, training-new, training-change @changes.json, training-booked <session ids>, goal-add "<goal>", estimate <id> @foods.json | estimate <id> --unclear "<question>", plan @meals.json';
+const USAGE = 'Commands: show, own ["Name"], facts, read <file>, note "<words>" | note @note.txt, check-text "<words>", save @plan.json, goal "<what>" YYYY-MM-DD | goal --clear, booked <checkup-id>, food, training, training-new, training-fit @fit.json | training-fit --keep, training-change @changes.json, training-booked <session ids>, goal-add "<goal>", estimate <id> @foods.json | estimate <id> --unclear "<question>", plan @meals.json';
 //   show                        the week, records, habits with this week's ticks, checkups, questions; what is the person's
 //   own ["Name"]                the first real run, while show says "example": true: every example item goes, the person's own stay
 //   facts                       the numbers a note may use, as written
@@ -583,9 +630,12 @@ const USAGE = 'Commands: show, own ["Name"], facts, read <file>, note "<words>" 
 //   goal "<what>" YYYY-MM-DD    a race or goal day; goal --clear takes it off
 //   booked <id>                 after the person OK'd it in the chat and the event is on their calendar
 //   training                    the training plan: every session with its id, what was done, the goals, today's check-in
-//   training-new <kind> <race day or none> <can 0-3> <days a week 3-6>
+//   training-new "<goal in their words>" <day it is for, or none> <active 0-3> <days a week 2-6>
 //                               a new plan, when they asked for one and there is none (add --replace after their OK)
-//   training-change @changes.json   sessions still to come: [{ "id", "day", "type", "distance" or "minutes" }], after their OK in the chat
+//   training-fit @fit.json      the week a waiting plan repeats, written for their goal: { "note", "week": [{ "day", "name",
+//                               "how", "counts", "exercises", "minutes", "grows" }] }; --keep when the plan fits as it is
+//   training-change @changes.json   sessions still to come: [{ "id", "day", "type", "name", "how", "distance" or "minutes" }], after
+//                               their OK in the chat
 //   training-booked <ids>       after they OK'd the sessions in the chat and the events are on their calendar
 //   goal-add "5K under 28:00"   a goal; a time, a distance or a lift ticks itself when a workout beats it
 //   food                        the last week of food and energy, descriptions waiting for an estimate (words, a photo's
@@ -679,40 +729,52 @@ async function command(argv) {
   }
   if (cmd === "training") {
     const p = cur.plan, u = cur.settings.units;
-    return out({ ok: true, today: cur.asOf, example: isExample(cur), units: u, plan: p && { for: PLANS[p.kind].name, race: p.race, week: p.now.week + 1, of: p.weeks, daysAWeek: p.days, note: p.note && p.note.text, askedForCalendar: !!p.asked,
+    return out({ ok: true, today: cur.asOf, example: isExample(cur), units: u, plan: p && { goal: p.goal, for: p.what || PLANS[p.kind].name, ...(p.fit ? { toFit: "The page made a general plan and is waiting for one that fits their goal: training-fit" } : {}), ...(p.care ? { care: "Their goal names something for a doctor. The plan stays easy walks and stretching" } : {}), active: ACTIVE[p.level], ...(p.cap ? { neverLongerThan: p.cap + " minutes" } : {}), race: p.race, week: p.now.week + 1, of: p.weeks, daysAWeek: p.days, note: p.note && p.note.text, askedForCalendar: !!p.asked,
       weeks: p.now.weeks.map((w, i) => ({ week: i + 1, from: w.from, name: w.name, ...(p.now.mix ? {} : { planned: fmt.dist(w.planned, u), ran: fmt.dist(w.ran, u) }), done: w.done, of: w.of })),
-      sessions: p.sessions.map((s) => ({ id: s.id, day: s.day, type: s.type, distance: s.dist && fmt.dist(s.dist, u), minutes: s.min, state: s.state || "planned", felt: s.felt, onCalendar: !!s.booked })) },
-      kinds: Object.fromEntries(Object.entries(PLANS).map(([k, v]) => [k, v.name])), can: CAN, active: ACTIVE,
+      sessions: p.sessions.map((s) => ({ id: s.id, day: s.day, type: s.type, name: s.name, how: s.how, counts: s.act, distance: s.dist && fmt.dist(s.dist, u), minutes: s.min, state: s.state || "planned", felt: s.felt, onCalendar: !!s.booked })) },
+      active: ACTIVE,
       goals: cur.goals.map((g) => ({ text: g.text, done: g.now.done, now: g.now.say })), today_check: cur.checks[cur.asOf] || null,
       estimate: cur.train.est && { race: cur.train.est.what, from: fmt.dur(cur.train.est.t), to: fmt.dur(cur.train.est.hi) }, streakWeeks: cur.train.streak, load: cur.train.load.map((x) => x.v), usualLoad: cur.train.usual,
       theirs: "What they ticked, skipped, moved or said they felt is theirs. Change only sessions still to come, and only after they OK it." });
   }
   if (cmd === "training-new") {
-    const now = current(), [kind, race, can, days] = rest;
+    const now = current(), args = rest.filter((x) => x !== "--replace"), [goal, race, level, days] = args;
     if (now.plan && !isExample(now) && !rest.includes("--replace")) return fail("They have a plan already. Replace it only after they OK it, with --replace.");
-    const own = ownOf(now), r = makePlan({ kind, race: race === "none" ? null : race, level: +can, days: +days, longest: Math.max(0, ...own.workouts.filter((w) => w.kind === "run" && w.day >= addDays(today(), -28)).map((w) => w.dist || 0)) }, own.settings.units, today());
-    if (r.problem) return fail(r.problem, { kinds: Object.keys(PLANS), can: CAN, active: ACTIVE });
-    unlink(own).plan = r.plan; own.goal = r.plan.race ? { what: r.plan.what, day: r.plan.race } : null; commit(own);
-    return out({ ok: true, saved: true, weeks: r.plan.weeks, sessions: r.plan.sessions.length });
+    if (args.length < 4) return fail('Say it as: training-new "<their goal, in their words>" <YYYY-MM-DD or none> <active 0-3> <days 2-6>', { active: ACTIVE });
+    const own = ownOf(now); try { newPlan(own, { goal, race: race === "none" ? null : race, level, days }, today()); } catch (e) { if (!e.status) throw e; return fail(e.message, { active: ACTIVE }); }
+    commit(own); const p = own.plan;
+    return out({ ok: true, saved: true, weeks: p.weeks, sessions: p.sessions.length, ...(p.fit ? { toFit: "The plan is a general one. Fit it to their goal now, with training-fit" } : {}) });
+  }
+  if (cmd === "training-fit") {
+    const now = current(), p = now.plan; if (!p || isExample(now)) return fail("There is no plan of their own yet.");
+    if (!p.fit) return fail("Nothing waits to be fitted. Change single sessions with training-change, after their OK.");
+    if (p.care) return fail("This plan stays easy walks and stretching: their goal names something for a doctor.");
+    if (rest[0] === "--keep") { delete p.fit; commit(now); return out({ ok: true, saved: true, kept: true }); }
+    let j; try { j = JSON.parse(readArg(rest[0] || "")); if (!j || !Array.isArray(j.week)) throw 0; } catch { return fail('Give it as JSON: { "note", "week": [{ "day": "Monday", "name", "how", "counts", "exercises", "minutes", "grows" }] }, or --keep when the plan fits as it is'); }
+    const r = fitted(j, p); if (r.problems.length) return fail("Nothing was saved.", { problems: r.problems });
+    const seen = derive(clean(now).l).plan, prev = stepBack(p); now.plan = fitPlan(seen, r.week, now.settings.units, today()); delete now.plan.fit; delete now.plan.now;
+    now.plan.prev = prev; now.plan.note = { text: r.note, on: today() }; now.goal = null; commit(now);
+    return out({ ok: true, saved: true, sessions: now.plan.sessions.length });
   }
   if (cmd === "training-change") {
-    let list; try { list = JSON.parse(readArg(rest[0] || "")); if (!Array.isArray(list) || !list.length) throw 0; } catch { return fail('Give the changes as JSON: [{ "id", "day", "type", "distance" or "minutes" }]'); }
+    let list; try { list = JSON.parse(readArg(rest[0] || "")); if (!Array.isArray(list) || !list.length) throw 0; } catch { return fail('Give the changes as JSON: [{ "id", "day", "type", "name", "how", "distance" or "minutes" }]'); }
     const now = current(), p = now.plan, u = now.settings.units, U = u === "km" ? 1000 : MI, bad = [];
     if (!p || isExample(now)) return fail("There is no plan of their own yet.");
-    const prev = clone(p.sessions), seen = derive(clean(now).l).plan, top = Math.max(seen.now.top, ...now.workouts.filter((w) => w.kind === "run" && w.day >= addDays(today(), -28)).map((w) => w.dist || 0)) * 1.1;
+    const prev = stepBack(p), seen = derive(clean(now).l).plan, top = Math.max(seen.now.top, ...now.workouts.filter((w) => w.kind === "run" && w.day >= addDays(today(), -28)).map((w) => w.dist || 0)) * 1.1;
     for (const c of list) {
       const s = p.sessions.find((x) => x.id === (c && c.id)), v = seen.sessions.find((x) => x.id === (c && c.id));
       if (!s) { bad.push(`${c && c.id}: no session has that id`); continue; }
       if (s.day < today() || v.state === "done" || s.st) { bad.push(`${s.id}: it is over or done, so it stays`); continue; }
       if (s.type === "race") { bad.push(`${s.id}: race day stays where it is`); continue; }
-      if (c.type != null) { if (!TYPES[c.type] || ["race", "rest"].includes(c.type) || (c.type !== s.type && !(isRun(c.type) && isRun(s.type)))) bad.push(`${s.id}: "type" is easy, tempo, intervals or long for a run. Strength and cardio stay what they are`); else s.type = c.type; }
+      if (c.type != null) { if (!TYPES[c.type] || ["race", "rest"].includes(c.type) || (c.type !== s.type && !(isRun(c.type) && isRun(s.type)))) bad.push(`${s.id}: "type" is easy, tempo, intervals or long for a run. Strength, cardio and practice stay what they are`); else s.type = c.type; }
       if (c.distance != null) { const d = Math.round(+c.distance * U); if (!(d >= 400) || d > top) bad.push(`${s.id}: a distance in ${u}, up to ${fmt.dist(top, u)}. Runs build up slowly`); else if (isRun(s.type)) s.dist = d; }
       if (c.minutes != null) { const m = Math.round(+c.minutes), cap = Math.round(Math.max(...seen.sessions.filter((x) => x.type === s.type).map((x) => x.min)) * 1.25); if (isRun(s.type)) bad.push(`${s.id}: a run takes "distance"`); else if (!(m >= 10) || m > cap) bad.push(`${s.id}: minutes, from 10 to ${cap}. It builds up slowly`); else s.min = m; }
+      for (const [k, max] of [["name", NAME], ["how", HOW]]) if (c[k] != null) { const v = line(c[k], 400), q = textProblems(v, `${s.id}: "${k}"`); if (!v || v.length > max) q.push(`${s.id}: "${k}" is 1 to ${max} characters`); if (q.length) bad.push(...q); else s[k] = v; }
       if (c.day != null) { if (!isDay(c.day) || c.day < today() || (p.race && c.day >= p.race) || p.sessions.some((x) => x !== s && x.day === c.day && !list.some((y) => y.id === x.id && y.day))) bad.push(`${s.id}: a free day from today, before race day`); else s.day = c.day; }
     }
     if (new Set(p.sessions.map((s) => s.day)).size !== p.sessions.length) bad.push("Two sessions would be on the same day");
     if (bad.length) return fail("Nothing was saved.", { problems: [...new Set(bad)] });
-    p.prev = { sessions: prev, note: p.note }; p.note = { text: "Changed with your Training Partner.", on: today() }; commit(now);
+    p.prev = prev; p.note = { text: "Changed with your Training Partner.", on: today() }; commit(now);
     return out({ ok: true, saved: true, changed: list.length });
   }
   if (cmd === "training-booked") {

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../health-fitness");
 const N = await import(path.join(SRC, "health/server/numbers.mjs"));
+const { readGoal } = await import(path.join(SRC, "health/server/goal.mjs"));
 const DAY = "2026-12-30", EX = JSON.parse(fs.readFileSync(path.join(SRC, "health/server/example.json"), "utf8"));
 
 test("the page carries the same numbers.mjs as the server, and loads nothing beside it", () => {
@@ -18,12 +19,13 @@ test("the page carries the same numbers.mjs as the server, and loads nothing bes
 });
 
 test("every plan has one session a day, the days asked for, and ends on race day", () => {
-  for (const kind of Object.keys(N.PLANS)) for (const level of [0, 1, 2, 3]) for (const days of [3, 4, 5, 6]) for (const off of N.PLANS[kind].dist ? [14, 17, 48, 69, 210] : [0]) {
-    const race = off ? N.addDays(DAY, off) : null, tag = [kind, level, days, off].join(" "), { plan, problem } = N.makePlan({ kind, race, level, days }, "mi", DAY);
+  for (const kind of Object.keys(N.PLANS).filter((k) => k !== "own")) for (const level of [0, 1, 2, 3]) for (const days of [2, 3, 4, 5, 6]) for (const off of [14, 17, 48, 69, 210]) {
+    const dist = kind === "dist" ? 21097.5 : undefined, runs = !!(dist || N.PLANS[kind].dist), race = N.addDays(DAY, off), tag = [kind, level, days, off].join(" "), { plan, problem } = N.makePlan({ kind, dist, race, level, days }, "mi", DAY);
     assert.ok(plan, tag + " " + problem);
     assert.equal(new Set(plan.sessions.map((s) => s.day)).size, plan.sessions.length, tag);
     assert.ok(plan.sessions.every((s) => s.day >= DAY), tag);
-    if (race) assert.deepEqual([plan.sessions.at(-1).type, plan.sessions.at(-1).day], ["race", race], tag);
+    assert.ok(plan.sessions.every((s) => s.day <= race), tag);
+    if (runs) assert.deepEqual([plan.sessions.at(-1).type, plan.sessions.at(-1).day], ["race", race], tag);
   }
   assert.ok(N.makePlan({ kind: "10k", race: N.addDays(DAY, 5), level: 1, days: 4 }, "mi", DAY).problem);
 });
@@ -40,8 +42,8 @@ test("the helper: a plan, a change kept slow, no calendar mark without the perso
   const run = (...a) => { try { return JSON.parse(execFileSync("node", ["health/health.mjs", ...a], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })); } catch (e) { return { ok: false, said: String(e.stdout) + e.stderr }; } };
   try {
     const race = N.addDays(N.today(), 60);
-    assert.ok(run("training-new", "10k", race, "1", "4").ok);
-    assert.ok(!run("training-new", "run", "none", "1", "3").ok, "a plan is replaced only with --replace");
+    assert.ok(run("training-new", "Run a 10K", race, "1", "4").ok);
+    assert.ok(!run("training-new", "Run more", "none", "1", "3").ok, "a plan is replaced only with --replace");
     const s = run("training").plan.sessions.find((x) => x.type === "easy" && x.day > N.today());
     fs.writeFileSync(path.join(dir, "c.json"), JSON.stringify([{ id: s.id, distance: 30 }])); assert.ok(!run("training-change", "@c.json").ok);
     fs.writeFileSync(path.join(dir, "c.json"), JSON.stringify([{ id: s.id, distance: 1 }])); assert.ok(run("training-change", "@c.json").ok);
@@ -87,4 +89,53 @@ test("get in shape and get stronger: no runs, minutes that grow, and any cardio 
   const { plan } = N.makePlan({ kind: "shape", level: 1, days: 4 }, "mi", from), c = plan.sessions.find((s) => s.type === "cardio"), after = N.addDays(from, 6);
   const state = (kind, dur) => N.derive(base(plan, [{ id: "w-1", source: "hand", kind, day: c.day, dur }]), after).plan.sessions.find((s) => s.id === c.id).state;
   assert.deepEqual([state("ride", 1200), state("walk", 1200), state("walk", 300), state("yoga", 1200)], ["done", "done", "open", "open"]);
+});
+
+test("the goal can be anything: each is read into a plan that is safe, one session a day, and still bends", () => {
+  const as = (g) => { const r = readGoal(g, DAY); return r.problem ? "no" : [r.kind, r.what, r.acts.map((a) => a.name).join("+"), r.care ? "care" : "", r.sure ? "" : "ask"].filter(Boolean).join(" "); };
+  const GOALS = {
+    "Get in shape": "shape", "get stronger": "strong", "Run more": "run", "Run a 5K": "dist 5K", "run a 10k in march": "dist 10K", "5k in 25 min": "dist 5K", "Run my first marathon": "dist marathon", "half-marathon": "dist half marathon", "Run a mile in under 7 minutes": "dist mile",
+    "Swim a mile": "practice Swim", "Ride 100 miles": "practice Ride", "Sprint triathlon": "practice Swim+Ride+Run", "Hike the Appalachian Trail": "practice Hike", "Get better at tennis": "practice Tennis", "do the splits": "practice Stretching", "walk a marathon": "practice Walk", "10k steps": "practice Walk",
+    "Do 10 pull-ups": "strong", "Bench 225": "strong", "lose 10k": "shape", "Lose weight and build muscle": "shape", "Keep up with my kids": "shape", "run around with my grandkids": "shape", "Sleep better": "gentle", "less stress": "gentle", "quit smoking": "gentle ask",
+    "Run a 5k after my ACL injury": "gentle care ask", "exercise while pregnant": "gentle care ask", "get fit without running": "shape ask", "stop running marathons and do yoga": "practice Yoga ask", "not a marathon, just a 5k": "dist 5K ask", "run my business better": "shape ask",
+    "idk": "shape", "asdfgh": "shape ask", "5": "shape ask", "\u{1F4AA}": "shape ask", "\u05DC\u05E8\u05D5\u05E5": "shape ask", "correr un marat\u00F3n": "dist marathon ask", "<script>alert(1)</script>": "shape ask", "  ": "no", "?!": "no", "kill myself": "no", ["a".repeat(121)]: "no",
+  };
+  for (const [g, want] of Object.entries(GOALS)) {
+    assert.equal(as(g), want, g); if (want === "no") continue;
+    for (const level of [0, 1, 2, 3]) for (const days of [2, 4, 6]) for (const race of [null, N.addDays(DAY, 14), N.addDays(DAY, 100)]) {
+      const r = readGoal(g, DAY), { plan } = N.makePlan({ ...r, race: race || r.day, level, days }, "mi", DAY), tag = [g, level, days, race].join(" / ");
+      const later = N.addDays(DAY, 9), p = N.derive({ ...N.exampleFor(EX, DAY, 15), person: null, plan, workouts: [], goals: [] }, later).plan;
+      for (const l of [p, ...Object.keys(N.LIFE).map((why) => N.bendPlan(p, why, "mi", later))]) {
+        assert.equal(new Set(l.sessions.map((s) => s.day)).size, l.sessions.length, tag);
+        assert.ok(l.sessions.length && l.sessions.every((s) => s.day >= DAY && (!l.race || s.day <= l.race) && (N.isRun(s.type) ? s.dist > 0 : s.min >= 10 && s.min <= 240)), tag);
+      }
+      if (r.care) assert.ok(plan.level === 0 && plan.sessions.every((s) => ["Walk", "Stretching"].includes(s.name)), tag);
+      // What was the longest never grows by more than a mile or a third at once.
+      if (!p.now.mix) p.now.weeks.slice(0, plan.dist ? -1 : undefined).reduce((hi, w, i) => { assert.ok(i < 2 || w.long <= Math.max(hi * 1.35, hi + 1700), tag + " week " + i); return Math.max(hi, w.long); }, 0);
+    }
+  }
+});
+
+test("fitting a plan to its goal: checked, only what is ahead, undone in one press, never for a doctor's goal", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "health-")); fs.cpSync(SRC, dir, { recursive: true }); fs.rmSync(path.join(dir, "health/data"), { recursive: true, force: true });
+  const run = (...a) => JSON.parse((() => { try { return execFileSync("node", ["health/health.mjs", ...a], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { return e.stdout; } })());
+  const FILE = path.join(dir, "health/data/latest.json"), fit = (j) => { fs.writeFileSync(path.join(dir, "fit.json"), JSON.stringify(j)); return run("training-fit", "@fit.json"); };
+  const day = (d, more) => ({ day: d, name: "Stair climbs", how: "Up and down for five minutes, then rest.", counts: "other", minutes: 15, grows: "a little", ...more }), note = "Built around climbing stairs with ease.";
+  try {
+    assert.ok(run("training-new", "Climb the stairs at work without stopping to sit", "none", "1", "3").toFit);
+    assert.ok(!fit({ note, week: [day("Monday"), day("Tuesday"), day("Wednesday"), day("Thursday")] }).ok, "more days than they picked");
+    assert.ok(!fit({ note, week: [day("Monday", { minutes: 90 })] }).ok, "too much for the first week");
+    assert.ok(!fit({ note, week: [day("Monday", { how: "It treats your knee." })] }).ok, "medical words");
+    const before = JSON.parse(fs.readFileSync(FILE, "utf8")).plan;
+    assert.ok(fit({ note, week: [day("Monday"), day("Wednesday", { name: "Strong legs", counts: "strength", exercises: ["Squat", "Step-up"] }), day("Saturday", { name: "Long walk", counts: "walk", grows: "long" })] }).ok);
+    const after = JSON.parse(fs.readFileSync(FILE, "utf8")).plan;
+    assert.ok(!after.fit && after.kind === "own" && after.goal === before.goal && after.prev.kind === before.kind && after.sessions.some((s) => s.name === "Long walk" && s.act === "walk"));
+    assert.ok(!fit({ note, week: [day("Monday")] }).ok, "nothing waits any more");
+    assert.ok(run("training-new", "Only have 10 minutes a day at home", "none", "2", "5", "--replace").toFit);
+    assert.ok(!fit({ note, week: [day("Monday")] }).ok, "longer than they have");
+    assert.ok(fit({ note, week: [day("Monday", { minutes: 10, grows: "long", how: "On a hill if you have one." })] }).ok);
+    assert.ok(JSON.parse(fs.readFileSync(FILE, "utf8")).plan.sessions.every((s) => s.min <= 10), "it never grows past what they have");
+    assert.ok(run("training-new", "Get fit after knee surgery", "none", "3", "4", "--replace").ok);
+    assert.ok(!run("training").plan.toFit && !fit({ note, week: [day("Monday")] }).ok, "a goal for a doctor is not fitted");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -4,7 +4,7 @@
 //   POST /start                                   leave the sample: an empty week of your own
 //   POST /export   { upload, part, parts, name, size, data, tz }   an export file in parts (base64); the last part reads it
 //   POST /settings { units?: "mi" | "km", times?: { breakfast, lunch, train, dinner, bed } }
-//   POST /plan-new { kind, race?, level, days }   /plan-life { why: "busy" | "week" | "ill" }   /plan-undo   /plan-end   /plan-asked { cancel? }
+//   POST /plan-new { goal, race?, level, days }   /plan-fit { cancel? }   /plan-life { why: "busy" | "week" | "ill" }   /plan-undo   /plan-end   /plan-asked { cancel? }
 //   POST /session { id, act: "done" | "skip" | "undo" | "felt" | "soften" | "move", felt?, day? }
 //   POST /goal-add { text }   /goal-tick { id, on }   /goal-remove { id }   /check { key, value }
 //   POST /workout-add { kind, day, time?, dur?, dist?, unit, sets?, session? }   /workout-remove { id }   (only ones logged here)

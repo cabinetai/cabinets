@@ -7,10 +7,10 @@ order: 1
 ---
 # Health & Fitness
 
-Open [your day](health/). Press **Start my own**, answer a few questions, and you have a plan.
+Open [your day](health/). Press **Start my own**, write your main goal in your own words, and you have a plan. Any goal works: swim a mile, run a 10K, sleep better, keep up with your kids.
 
 - **Today.** Your day as one line, with your meals and your session on it. Press Done, Move or Skip. Say how your legs, sleep and stress are.
-- **Plan.** Eight weeks, or every week up to your race. Missed some days? Say so, and the plan bends. You never have to catch up.
+- **Plan.** Built around your goal, for eight weeks or as many as it needs, or up to the day it is for. When your goal says more than the page can read, your Training Partner fits the week to it. Missed some days? Say so, and the plan bends. You never have to catch up.
 - **Progress.** Personal records, goals that tick themselves, an estimated race time when you run, your training load and every workout, mile by mile when the file has it.
 - **Food.** Say what you ate, take a photo, scan a barcode or paste a recipe link. Your week of dinners and the shopping list are here too. You can hide the numbers.
 - **Health.** Sleep, resting heart rate, steps, habits, checkups and the questions for your doctor.
