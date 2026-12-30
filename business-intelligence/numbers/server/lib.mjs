@@ -45,25 +45,24 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const slug = (s) => String(s || "").toLowerCase().replace(/\[demo\]/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "other";
 const no = (status, message) => Object.assign(new Error(message), { status });
 
-/* ── The numbers: what each one means, where it comes from, which way is good, and how it splits ── */
+/* ── The numbers: what each one means, where it comes from, and how it splits ── */
 export const METRICS = [
-  { id: "revenue", name: "Revenue", unit: "money", good: "up", splits: ["channel", "product", "store"],
+  { id: "revenue", name: "Revenue", unit: "money", splits: ["channel", "product", "store"],
     def: "What buyers paid online plus what the till took, before refunds. Tax, shipping, tips and gift cards are inside when the export has them inside." },
-  { id: "orders", name: "Orders", unit: "count", good: "up", splits: ["channel", "product", "store"],
+  { id: "orders", name: "Orders", unit: "count", splits: ["channel", "product", "store"],
     def: "Paid online orders plus store receipts. Items on one receipt, and payments for one order, count once. Failed payments and day totals are left out." },
-  { id: "average", name: "Average order", unit: "money", good: "up", splits: ["channel", "store"],
+  { id: "average", name: "Average order", unit: "money", splits: ["channel", "store"],
     def: "Revenue divided by orders, without takings that come as one total for the day." },
-  { id: "new", name: "New online buyers", unit: "count", good: "up", splits: ["channel"],
+  { id: "new", name: "New online buyers", unit: "count", splits: ["channel"],
     def: "Email addresses paying online for the first time in the payments export. An older buyer from before the export starts counts as new. Store buyers are not in it." },
-  { id: "spend", name: "Ad spend", unit: "money", good: "", splits: ["channel", "campaign"],
+  { id: "spend", name: "Ad spend", unit: "money", splits: ["channel", "campaign"],
     def: "What the ad reports say each campaign cost, for the days every ad report covers." },
-  { id: "return", name: "Sales per ad dollar", unit: "ratio", good: "up", splits: ["channel"],
+  { id: "return", name: "Sales per ad dollar", unit: "ratio", splits: ["channel"],
     def: "Online sales tagged Google or Meta, divided by what those ads cost, for the days every ad report and the payments file cover. A tag does not prove the ad made the sale, and what the goods cost is not in it." },
-  { id: "refunds", name: "Refunds", unit: "money", good: "down", splits: ["product", "channel", "store"],
+  { id: "refunds", name: "Refunds", unit: "money", splits: ["product", "channel", "store"],
     def: "Money sent back, online and in store, on the day it was sent back." },
 ];
 export const METRIC = Object.fromEntries(METRICS.map((m) => [m.id, m]));
-export const SPLITS = { channel: "Channel", product: "Product", store: "Store", campaign: "Campaign" };
 const CHANNEL = { store: "In store", google: "Google", meta: "Meta", email: "Email", direct: "No source", other: "Other sources" };
 const SAID = { store: "your stores", email: "email", direct: "orders with no source", other: "other sources" };
 const SOURCE = { stripe: "Stripe", store: "store sales", quickbooks: "QuickBooks", google: "Google Ads", meta: "Meta Ads" };
@@ -553,7 +552,7 @@ function periodOf(p, asOf) {
   return [[from, asOf], [was, end > last ? last : end]];
 }
 
-function segOf(metric, split, x) {
+function segOf(split, x) {
   if (split === "channel") return [x.channel, x.channelName || CHANNEL[x.channel]];
   if (split === "product") return [x.product, x.productName];
   if (split === "store") return [x.store, x.storeName];
@@ -562,7 +561,7 @@ function segOf(metric, split, x) {
 }
 /** The value of a number over a window, for one segment of a split or for all. Ratios are worked out from their parts. */
 function value(F, metric, w, split, seg) {
-  const has = (x) => inW(x.day, w) && (!split || segOf(metric, split, x)[0] === seg);
+  const has = (x) => inW(x.day, w) && (!split || segOf(split, x)[0] === seg);
   if (metric === "revenue") return round2(F.sales.filter(has).reduce((a, x) => a + x.revenue, 0));
   if (metric === "orders") return new Set(F.sales.filter((x) => x.k && has(x)).map((x) => x.g)).size;
   if (metric === "average") { const s = F.sales.filter((x) => !x.total && has(x)), n = new Set(s.filter((x) => x.k).map((x) => x.g)).size; return n ? round2(s.reduce((a, x) => a + x.revenue, 0) / n) : null; }
@@ -583,15 +582,15 @@ function source(F, metric) {
   return metric === "new" ? F.firsts : metric === "spend" ? F.ads : metric === "refunds" ? F.refunds : metric === "return" ? F.ads : F.sales;
 }
 function segments(F, metric, split) {
-  const list = new Map(), src = metric === "return" ? F.ads : source(F, metric);
-  for (const x of src) { const [id, name] = segOf(metric, split, x); if (id && !list.has(id)) list.set(id, name); }
+  const list = new Map(), src = source(F, metric);
+  for (const x of src) { const [id, name] = segOf(split, x); if (id && !list.has(id)) list.set(id, name); }
   if (metric === "new" && split === "channel") list.delete("store");
   return [...list.entries()];
 }
 export const pct = (cur, prev) => (cur != null && prev ? Math.round(((cur - prev) / Math.abs(prev)) * 100) : null);
 const ROWS = 12;
 function rowsFor(F, metric, split, seg, cur, prev) {
-  const src = source(F, metric).filter((x) => segOf(metric, split, x)[0] === seg);
+  const src = source(F, metric).filter((x) => segOf(split, x)[0] === seg);
   const now = src.filter((x) => inW(x.day, cur)), before = src.filter((x) => inW(x.day, prev));
   // Sales for each ad dollar is made of two things: the ad days and the sales they brought.
   if (metric === "return" && split === "channel") now.push(...F.sales.filter((x) => x.channel === seg && inW(x.day, cur)));
@@ -907,7 +906,7 @@ function strayRow(F, asOf, x, r) {
   if (!fit.length) return `${here} is not about ${METRIC[x.metric].name.toLowerCase()}`;
   const [w, b] = periodOf(x.period === "month" ? "month" : "week", asOf);
   if (!fit.some((y) => y.day >= b[0] && y.day <= addDays(w[1], 6))) return `${here} is from outside ${human(b[0])} to ${human(w[1])}`;
-  if (x.split && x.seg && !fit.some((y) => { const id = segOf(x.metric, x.split, y)[0]; return id == null || id === x.seg; })) return `${here} is not from ${x.seg}`;
+  if (x.split && x.seg && !fit.some((y) => { const id = segOf(x.split, y)[0]; return id == null || id === x.seg; })) return `${here} is not from ${x.seg}`;
   return null;
 }
 const newest = (st) => { const b = build(st, true), F = b.facts; return { asOf: b.l.asOf, F, names: [...new Set([...F.sales.flatMap((x) => [x.productName, x.storeName]), ...F.ads.map((x) => x.campaignName)])].filter(Boolean).sort((a, z) => z.length - a.length) }; };

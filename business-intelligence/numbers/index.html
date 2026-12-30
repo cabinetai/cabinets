@@ -742,7 +742,7 @@ html.cabinet-film-on #frame{position:relative;display:flex;flex-direction:column
 </script>
 <script>
 (function(){"use strict";
-const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=(s,e=document)=>e.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const I=(n,s=18)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 /* ---------- what is open on the page. What is kept lives in DB ---------- */
@@ -838,7 +838,7 @@ const proof=(rows,k,f,R)=>{if(!k||noSpend(f)&&ADM(k))return cited(rows);const X=
 let cab=window.cabinet&&window.cabinet.files?window.cabinet:null,HERE=null,ROLE='owner',B=null;const APP=()=>'numbers';
 const sealed=()=>self.origin==='null',canWrite=()=>!!cab&&ROLE!='viewer'&&!sealed(),demo=()=>S.mode!='own',RW=()=>demo()||canWrite(),canAsk=()=>!!cab&&!demo()&&ROLE!='viewer';
 /* ---------- decisions ---------- */
-const item=id=>DB.items.find(i=>i.id==id),fOf=x=>({c:x.c||'',p:x.p||'',s:x.s||''}),plainQ=q=>q.replace(/\?$/,''),segN=x=>NAME[x.p||x.s||x.c];
+const item=id=>DB.items.find(i=>i.id==id),fOf=x=>({c:x.c||'',p:x.p||'',s:x.s||''}),plainQ=q=>q.replace(/\?$/,'');
 /** The week a decision is about: the seven days up to the day it was asked. */
 const dw=x=>{const a=x.asOf?idx(x.asOf):LAST;return a>=6&&a<=LAST?[a-6,a]:wr(0)};
 const what=(k,f)=>METRIC[k][0]+(f.c||f.p||f.s?`, ${NAME[f.p]||NAME[f.s]||NAME[f.c]||'not in your files now'}`:'');
@@ -860,10 +860,10 @@ const h1x=()=>{const w=W(),amt=`<span class="nb">${chip(m0(w.cur),'week:cur','Se
 const NM={store:'your stores',meta:'Meta',google:'Google',email:'email',direct:'orders with no source',other:'other sources'},said=id=>id=='rest'?'everything else':NM[id]&&!(id=='direct'&&NAME.direct=='Online')?NM[id]:SN(id);
 /* the day the numbers end, and why later days are not in them yet */
 const ENDS=()=>{const l=['stripe','store'].filter(k=>COVER[k]&&COVER[k][1]>LAST),t=today();return l.length?`${l.length>1?'Later days are':'Later days in the '+FK[l[0]]+' are'} left out until ${ymd(LAST+1)==t?'the day is over':'every sales file has them'}.`:''};
-const kick=()=>{const[a,b]=wr();return `7 days to ${wd(b,'long')}, ${fd(b)}`};
+const kick=()=>{const b=wr()[1];return `7 days to ${wd(b,'long')}, ${fd(b)}`};
 /* revenue less refunds, beside the headline: the same week, the same comparison */
 const net=()=>{const w=W(),r=V('refunds',...w.R),c=w.cur-r;if(!w.cur)return'';if(!w.P)return`After refunds, ${mn(m0,c)}.`;const p=w.prev-V('refunds',...w.P);if(p<=0||c<0)return`After refunds, ${mn(m0,c)}, from ${mn(m0,p)}.`;return `After refunds, ${m0(c)}, ${pct(c,p)==0?'about level':`${c<p?'down':'up'} ${Math.abs(pct(c,p)).toLocaleString('en-US')}%`}.`};
-const why=()=>{const w=W(),L=stops(shortOf('revenue',w.R));if(L.length)return`${L.join('. ')}, so this week is not complete. ${net()}`;if(!w.prev)return w.cur?`${net()} Your files do not go back a full week before this one.`:'';const l=causes(),t=l[0],c=chg();if(!t||!c)return net();const n=chip(m0(t.d),'cause:'+t.id,`${m0(t.d)}, see what is behind it`),q=said(t.id),nt=noteFor('revenue',{[KEY()]:t.id});
+const why=()=>{const w=W(),L=stops(shortOf('revenue',w.R));if(L.length)return`${L.join('. ')}, so this week is not complete. ${net()}`;if(!w.prev)return w.cur?`${net()} Your files do not go back a full week before this one.`:'';const l=causes(),t=l.filter(x=>x.id!='rest').sort((a,b)=>Math.abs(b.d)-Math.abs(a.d))[0],c=chg();if(!t||!c)return net();const n=chip(m0(t.d),'cause:'+t.id,`${m0(t.d)}, see what is behind it`),q=said(t.id),nt=noteFor('revenue',{[KEY()]:t.id});
 return net()+' '+(l.length<2?'':`The largest change is ${q}, <span class="nb">${t.d<0?'down':'up'} ${n}.</span>`)+(nt?` <span dir="auto">${esc(nt.t)}</span>`:'')};
 const nums=c=>{const w=W();return `<div class="nums ${c}" data-f="numbers">${KS.slice(1).map(k=>{const x=cmp(k,w.R),a=x.c,b=x.p,o=onlyFor(x);return `<button type="button" data-do="metric:${k}"><span class="l">${METRIC[k][0]}</span><b>${fv(k,a)}</b><small>${o?o+'. ':''}${has(a)?(x.short.length&&!o?stops(x.short)[0]:has(b)?`${ar(a,b)?ar(a,b)+', ':''}was ${fv(k,b)}`:''):x.until!=null?stops(x.short)[0]:ADM(k)?COVER.google||COVER.meta?noNum(k,w.R):'Needs an ad report':''}</small></button>`}).join('')}</div>`};
 const rank=(k,rows,act,o={})=>{const mx=Math.max(...rows.map(r=>Math.max(r.c||0,r.p||0)),1e-9);return `<ul class="rk">${rows.map(r=>{const n=r.n?esc(r.n):N(r.id),t=`<i style="width:${Math.max(0,(r.c||0)/mx*100).toFixed(1)}%"></i>${has(r.p)&&!o.nowas?`<u style="left:${Math.min(99.6,r.p/mx*100).toFixed(1)}%"></u>`:''}<span title="${n}"><bdi>${n}</bdi></span><small>${has(r.p)?sg(r.c-r.p,k):''}</small><b>${fv(k,r.c)}</b>`;return `<li>${act?`<button type="button" data-do="${act}:${esc(r.id)}" data-k="rk-${esc(r.id)}" aria-label="${n}, ${fv(k,r.c)}${has(r.p)?', was '+fv(k,r.p):''}">${t}</button>`:`<div>${t}</div>`}</li>`}).join('')}</ul>`};
@@ -1175,7 +1175,7 @@ const key=()=>{const w=W();return w.P?`<p class="key"><span><i class="now"></i>$
 const popup=()=>S.pop?`<div class="popup glass" role="group" aria-label="To decide">${open().length&&S.popn>1?`<small class="cnt" role="status">${Math.max(1,S.popn-open().length+1)} of ${S.popn}</small>`:''}<button type="button" class="x" data-do="pop" aria-label="Close">${I('x',18)}</button>${finding(open()[0])}</div>`:'';
 const decide=()=>{const o=open().length;return `<button type="button" class="dec${o?'':' no'}" data-do="pop" data-k="pop" aria-expanded="${S.pop}">${o?`<em>${o}</em>to decide`:`${I('check',16)}Nothing to decide`}</button>`};
 const bysel=()=>{const l=BYS();return l.length<2?'':`<span class="bys"><select data-by data-k="by" aria-label="Changes by">${l.map(d=>`<option value="${d}"${BY()==d?' selected':''}>By ${DIM[d][0].toLowerCase()}</option>`).join('')}</select>${I('chevron-down',14)}</span>`};
-pages.week=()=>{const v=VIEW(),f=v=='steps'&&cols(v);return `<main class="stage"><div class="hero" data-f="h1"><p class="kick">${kick()}</p><h1>${h1x()}</h1><p class="lead">${v=='numbers'?net():why()}</p></div>
+pages.week=()=>{const v=VIEW();return `<main class="stage"><div class="hero" data-f="h1"><p class="kick">${kick()}</p><h1>${h1x()}</h1><p class="lead">${v=='numbers'?net():why()}</p></div>
 <div class="mid${v=='numbers'?' cards':''}">${v=='numbers'?`<div class="six">${nums('big6')}</div>`:field(v)}${popup()}</div>
 <div class="dock"><div class="glass bar">${seg(V3(),v,'view','Show')}${decide()}</div><div class="cap">${sw()}${ENDS()&&!S.w?`<p>${ENDS()}</p>`:''}${v=='steps'?`${bysel()}`:v=='days'?key():`<button type="button" class="lk" data-do="terms">What these mean</button>`}${GAP().open.length?`<button type="button" class="lk bkl" data-do="books">Your books differ by ${m2(GAP().sum)}</button>`:''}</div></div></main>`};
 
