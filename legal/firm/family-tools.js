@@ -81,7 +81,7 @@
     function can() { var c = cab(); return !!(c && typeof c.ask === "function" && c.files && typeof c.files.list === "function") && t.role() !== "viewer" && canSave(); }
     function shown() { var h = hidden(); return tools.filter(function (x) { return h.indexOf(x.id) < 0; }); }
     function byId(id) { return tools.filter(function (x) { return x.id === id; })[0] || null; }
-    function waiting() { var a = asks(); return Object.keys(a).filter(function (id) { return !byId(id); }).map(function (id) { var r = obj(a[id]); return { id: id, ask: String(r.ask || ""), late: Date.now() - Date.parse(r.at) > LATE }; }); }
+    function waiting() { var a = asks(); return Object.keys(a).filter(function (id) { return !byId(id); }).map(function (id) { var r = obj(a[id]); return { id: id, ask: String(r.ask || ""), sent: r.sent !== false, late: Date.now() - Date.parse(r.at) > LATE }; }); }
     function redraw() { t.render(); paint(); }
 
     /* ── The tools on disk ── */
@@ -91,18 +91,20 @@
       try { c.files.onChange(dir(), load); } catch (e) { /* they show at the next visit */ }
       try { c.store.onChange(function () { redraw(); }); } catch (e) { }
     }
+    var unseen = 0;
     function load() {
       if (reading) { again = true; return; }
       reading = true;
       cab().files.list(dir()).then(function (l) {
-        return Promise.all((l || []).filter(function (f) { return !f.isDir && /^[\w-]+\.html$/i.test(f.name); }).slice(0, MAX).map(function (f) {
+        l = (l || []).filter(function (f) { return !f.isDir && /^[\w-]+\.html$/i.test(f.name); }); unseen = Math.max(0, l.length - MAX);
+        return Promise.all(l.slice(0, MAX).map(function (f) {
           var id = f.name.replace(/\.html$/i, ""), old = seen[id];
           if (old && old.modified === f.modified) return old;
           return cab().files.read(dir() + "/" + f.name).then(function (text) {
             // Half written: it is read again when the file changes.
-            if (!/<\/html>\s*$/i.test(text)) return old || null;
+            if (!/<\/html>\s*(?:<!--[\s\S]*?-->\s*)*$/i.test(text)) return old || null;
             var d = new DOMParser().parseFromString(text, "text/html");
-            return { id: id, modified: f.modified, text: text, name: (d.title || "").trim().slice(0, 60) || id.replace(/-/g, " ") };
+            return { id: id, modified: f.modified, text: text, name: (d.title || "").trim().replace(/^([\s\S]{58})[\s\S]{3,}$/, "$1\u2026") || id.replace(/-/g, " ") };
           }, function () { return old || null; });
         }));
       }, function (e) { if (e && e.code === "not-found") return []; throw e; }).then(function (l) {
@@ -150,7 +152,8 @@
           '<button type="button" class="cft-b go" data-cft="build">Build it</button><p class="cft-s" role="status"></p></div><div class="cft-l"></div>';
         document.body.appendChild(box);
         box.addEventListener("click", function (e) { if (e.target === box) box.close(); });
-        box.addEventListener("input", function (e) { e.stopPropagation(); status(""); });
+        box.addEventListener("input", function (e) { e.stopPropagation(); status(""); draft(e.target.value); });
+        box.querySelector(".cft-w").value = draft();
         // The page's own shortcuts stay quiet while the box is open.
         box.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); box.close(); } });
       }
@@ -158,16 +161,18 @@
       paint(); box.scrollTop = 0;
       if (can() && !window.matchMedia("(pointer: coarse)").matches) box.querySelector(".cft-w").focus();
     }
+    /** What is being typed is kept for this tab, so a reload does not lose it. */
+    function draft(v) { var k = "cft." + dir(); try { if (v == null) return sessionStorage.getItem(k) || ""; if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) { } return ""; }
     function status(s) { box.querySelector(".cft-s").textContent = s; }
     function paint() {
       if (!box || !box.open) return;
       var ok = can(), l = shown();
       box.querySelector("h2").textContent = ok ? "Add a tool" : "Tools"; box.querySelector(".cft-f").hidden = !ok;
       box.querySelector(".cft-l").innerHTML = waiting().map(function (x) {
-        return '<div class="cft-r"><span>' + esc(x.ask.length > 70 ? x.ask.slice(0, 68).trim() + "\u2026" : x.ask) + "<small>" + (x.late ? "Not finished. The chat says why." : "Being built. You can close this.") + "</small></span>" +
+        return '<div class="cft-r"><span>' + esc(x.ask.length > 70 ? x.ask.slice(0, 68).trim() + "\u2026" : x.ask) + "<small>" + (x.late ? "Not finished. The chat says why." : x.sent ? "Being built. You can close this." : "Not started. Press Send in the chat first.") + "</small></span>" +
           (ok ? (x.late ? '<button type="button" class="cft-b" data-cft="retry" data-id="' + esc(x.id) + '">Try again</button>' : "") + '<button type="button" class="cft-b quiet" data-cft="forget" data-id="' + esc(x.id) + '" aria-label="Take this request off the list">Remove</button>' : "") + "</div>";
       }).join("") + l.map(function (x) { return '<div class="cft-r"><span>' + esc(x.name) + (changing[x.id] ? "<small>Being changed</small>" : "") + '</span><button type="button" class="cft-b" data-cft="show" data-id="' + esc(x.id) + '" aria-label="Open ' + esc(x.name) + '">Open</button></div>'; }).join("") +
-        (ok ? tools.filter(function (x) { return l.indexOf(x) < 0; }).map(function (x) { return '<div class="cft-r"><span>' + esc(x.name) + '<small>Removed from this page</small></span><button type="button" class="cft-b quiet" data-cft="back" data-id="' + esc(x.id) + '" aria-label="Put back ' + esc(x.name) + '">Put back</button></div>'; }).join("") : "");
+        (ok ? tools.filter(function (x) { return l.indexOf(x) < 0; }).map(function (x) { return '<div class="cft-r"><span>' + esc(x.name) + '<small>Removed from this page</small></span><button type="button" class="cft-b quiet" data-cft="back" data-id="' + esc(x.id) + '" aria-label="Put back ' + esc(x.name) + '">Put back</button></div>'; }).join("") : "") + (unseen ? '<div class="cft-r"><span><small>' + unseen + " more in " + esc(dir()) + " not shown. This page holds " + MAX + ".</small></span></div>" : "");
     }
     /** The request goes to the agent in the chat, as the person's own message. */
     function ask(text) {
@@ -179,9 +184,9 @@
       if (busy) return; busy = true;
       if (!id) id = (words.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(function (w) { return !/^(a|an|the|to|for|of|and|that|which|with|my|our|me|i|it|make|build)$/.test(w); }).slice(0, 4).join("-").slice(0, 36) || "tool") + "-" + Math.random().toString(36).slice(2, 6);
       ask("Build a new tool for the " + t.name + " page. What it should do:\n\n" + words + "\n\nSave it as " + dir() + "/" + id + ".html. First read " + dir() + "/README.md and follow it: it says what a tool can do and how it is written. The page's data is " + t.dataFile + "; while that file does not exist, the example in " + t.exampleFile + " has the same shape. Change no other file. When it is saved, tell me in one or two plain sentences what it does.").then(function (r) {
-        var a = Object.assign({}, asks()); a[id] = { ask: words, at: new Date().toISOString() };
+        var a = Object.assign({}, asks()); a[id] = { ask: words, at: new Date().toISOString(), sent: !!(r && r.conversationId) };
         return put("toolAsks", a).then(function () {
-          box.querySelector(".cft-w").value = "";
+          box.querySelector(".cft-w").value = ""; draft("");
           status(r && r.conversationId ? "Your " + t.who + " is building it. You can follow along in the chat." : "It is in the chat box. Press Send there to start.");
         });
       }).catch(function (e) { status((e && e.message) || "The chat did not open. Try again."); }).then(function () { busy = false; redraw(); });
@@ -259,13 +264,15 @@
       if (grown > 30 || h > 20000) { f.dataset.long = "1"; h = Math.min(h, Math.max(480, innerHeight - 160)); f.contentWindow.postMessage({ cft: "long" }, "*"); }
       f.style.height = h + "px";
     }
+    var saving = Promise.resolve(), sized = 0;
     addEventListener("message", function (e) {
       var f = view && view.querySelector("iframe"), m = e.data;
       if (!f || !cur || e.source !== f.contentWindow || !m) return;
-      if (m.cft === "size") { tall(f, Number(m.h)); return; }
+      if (m.cft === "size") { if (!sized) requestAnimationFrame(function () { var h = sized; sized = 0; if (f.isConnected) tall(f, h); }); sized = Number(m.h) || 1; return; }
       if (m.cft !== "req") return;
       var id = cur, win = f.contentWindow, a = obj(m.args);
-      Promise.resolve().then(function () {
+      // One at a time: three saves in a row all land, none over another.
+      saving = saving.then(function () {
         if (m.op === "data") return JSON.parse(JSON.stringify(t.data()));
         if (m.op !== "set") throw new Error("A tool cannot do that.");
         if (!canSave() || t.role() === "viewer") throw new Error("Only the owner and editors can save here.");
@@ -277,9 +284,9 @@
     function change() {
       var w = view.querySelector(".cft-w"), words = w.value.trim(), x = byId(cur), s = view.querySelector(".cftv-s"); if (!words) { w.focus(); return; }
       ask("Change the tool " + x.name + " (" + dir() + "/" + x.id + ".html) on the " + t.name + " page:\n\n" + words + "\n\nFollow " + dir() + "/README.md. Keep the file's name and the keys it saves under, so nothing people entered is lost. Change no other file.").then(function (r) {
-        changing[x.id] = true; w.value = ""; view.querySelector(".cftv-c").hidden = true; view.querySelector('[data-cft="change"]').setAttribute("aria-expanded", "false");
+        changing[x.id] = true; if (cur !== x.id) return; if (w.value.trim() === words) w.value = ""; view.querySelector(".cftv-c").hidden = true; view.querySelector('[data-cft="change"]').setAttribute("aria-expanded", "false");
         s.textContent = r && r.conversationId ? "Being changed. This page refreshes when it is done." : "It is in the chat box. Press Send there to start.";
-      }, function (e) { s.textContent = (e && e.message) || "The chat did not open. Try again."; });
+      }, function (e) { if (cur === x.id) s.textContent = (e && e.message) || "The chat did not open. Try again."; });
     }
 
     /* ── One line at the foot of the page, with a button ── */

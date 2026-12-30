@@ -9,7 +9,7 @@ order: 1
 
 Open the [firm's page](firm/). It starts on what is due next.
 
-- **Today**: the next deadline with the exact sentence that sets it and how its date was worked out. Confirm it, and with a calendar connected it is added after your OK. Beside it are the next 14 days, and below it what to do, answer, review and bill.
+- **Today**: the next deadline with the exact sentence that sets it and how its date was worked out. Confirm it, and with a calendar connected that lets Cabinet add events, it is added after your OK. Mark it filed when it is done; until then it stays on the page as late. Beside it are the next 14 days, and below it what to do, answer, review and bill.
 - **Matters**: every open matter with its next step and next date. Each one has the case so far, its messages, papers, tasks, people and money, and an update for the client to approve.
 - **Calendar**: the next five weeks of filings, hearings and mediations, with court holidays.
 - **Inquiries**: people who write to the firm for the first time, each with a conflict check and a reply to approve. Check any name yourself from the top of the page.
@@ -20,7 +20,7 @@ Open the [firm's page](firm/). It starts on what is due next.
 - **Add a tool**: describe a page you need, such as a settlement calculator. The Legal Assistant builds it in the page's own look, and it stays in the menu.
 - **Add a connection**: pick another app for the Legal Assistant to read, such as Slack or Notion.
 
-The Legal Assistant reads and drafts. Nothing is sent or added to a calendar without your OK. Check each date against your court's rules.
+The Legal Assistant reads and drafts. When a newer paper gives another date, it asks you which one holds. Nothing is sent or added to a calendar without your OK. Check each date against your court's rules.
 
 ## Where things are kept
 

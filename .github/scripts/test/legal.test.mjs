@@ -100,3 +100,98 @@ test("a damaged desk is never written over", () => {
   const d = desk(); d.put("firm/data/latest.json", '{"matt');
   assert.equal(d.run(["save"], { matters: [MATTER] }).ok, false); assert.equal(fs.readFileSync(d.file, "utf8"), '{"matt');
 });
+
+const spoken = (day) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+/** A firm whose filing is written as a date in an order, confirmed by the lawyer through the page. */
+async function withOrder(work, day = inDays(10)) {
+  const d = desk(), quote = `The answering brief is due on ${spoken(day)} in this matter.`; d.put("matters/ash/order.txt", quote);
+  const deadline = { id: "ash-brief", matter: "ash", what: "Answering brief", kind: "filing", source: { file: "matters/ash/order.txt", quote } };
+  saved(d.run(["save"], { firm: "Stone Law", matters: [MATTER], deadlines: [deadline] }));
+  const s = await server(d); try { assert.equal((await s.post("deadline", { id: "ash-brief", action: "confirm" })).status, 200); await work(Object.assign(d, { deadline, day }), s); } finally { s.close(); }
+}
+const paper = (d, file, quote) => ({ ...d.deadline, source: { file: d.put("matters/ash/" + file, quote), quote } });
+
+test("a date that belongs to something else, was taken away or is not on the calendar is never a deadline", () => {
+  const d = desk();
+  for (const [words, why] of [
+    ["Any opposition must be served at least 14 days before the hearing on January 20, 2027.", /counts days/],
+    ["A notice of appeal is due within 30 days after entry of the judgment of December 1, 2026.", /counts days/],
+    ["The hearing set for January 12, 2027 is vacated by order of the court.", /takes a date away/],
+    ["The answer is due on or before April 31, 2027 in this court.", /not on the calendar/],
+  ]) refused(d.run(["date", d.put("matters/ash/o.txt", words), words]), why);
+  const moved = "The hearing set for January 12, 2027 is continued to February 9, 2027 at 9:30 a.m.";
+  assert.equal(saved(d.run(["date", d.put("matters/ash/m.txt", moved), moved])).day, "2027-02-09");
+});
+
+test("a newer paper never changes a confirmed date by itself, and the older one never comes back", () => withOrder(async (d, s) => {
+  const later = inDays(24), next = paper(d, "amended.txt", `The answering brief is now due on ${spoken(later)} by agreement.`), get = () => d.read().deadlines[0];
+  assert.match(saved(d.run(["save"], { deadlines: [next] })).kept[0], /asks the lawyer/);
+  assert.equal(get().day, d.day); assert.equal(get().newer.day, later);
+  assert.equal((await s.post("deadline", { id: "ash-brief", action: "newer" })).status, 200); assert.equal(get().day, later);
+  saved(d.run(["save"], { deadlines: [d.deadline] })); assert.equal(get().day, later); assert.ok(!get().newer);
+}));
+
+test("a date called off and set again waits for a new OK", () => withOrder(async (d, s) => {
+  assert.equal((await s.post("deadline", { id: "ash-brief", action: "dismiss" })).status, 200);
+  const later = inDays(31); saved(d.run(["save"], { deadlines: [paper(d, "reset.txt", `The answering brief is reset and is due on ${spoken(later)}.`)] }));
+  const x = d.read().deadlines[0]; assert.equal(x.day, later); assert.equal(x.status, "proposed"); assert.ok(!x.confirmedBy);
+}));
+
+test("a confirmed filing stays late until someone marks it filed, and an open one keeps its matter open", () => withOrder(async (d, s) => {
+  assert.equal(d.run(["counts"]).late, 1); assert.deepEqual(d.run(["review"]).late, ["ash-brief"]);
+  assert.equal((await s.post("matter", { id: "ash", action: "close" })).status, 409);
+  assert.equal((await s.post("deadline", { id: "ash-brief", action: "done" })).status, 200); assert.equal(d.run(["counts"]).late, 0);
+  assert.equal((await s.post("matter", { id: "ash", action: "close" })).status, 200);
+}, inDays(-3)));
+
+test("a proof of service that was moved never stops other saves", () => {
+  const d = withAnswer(), was = d.read().deadlines[0].day; fs.rmSync(path.join(d.root, "matters/ash/service.txt"));
+  saved(d.run(["save"], { tasks: [{ id: "task-call", matter: "ash", text: "Call the clerk" }] })); assert.equal(d.read().deadlines[0].day, was);
+});
+
+test("the conflict check finds a name in any order, any script and inside an encoded email", () => {
+  const d = desk(), people = [{ role: "client", name: "Robert J. Smith" }, { role: "opposing party", name: "משה כהן" }, { role: "other", name: "José Álvarez" }];
+  saved(d.run(["save"], { firm: "Stone Law", matters: [{ ...MATTER, client: "Robert J. Smith", people }] }));
+  d.put("matters/ash/mail.eml", "From: X <x@y.example>\nSubject: Files\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: base64\n\n" + Buffer.from("Tobias Krantz is our witness.").toString("base64"));
+  for (const name of ["Smith, Robert", "Bob Smith", "משה כהן", "Jose Alvarez", "Tobias Krantz"]) assert.ok(saved(d.run(["conflict", name])).hits.length, name);
+  assert.equal(saved(d.run(["conflict", "Dana Pell"])).hits.length, 0);
+});
+
+test("an offer reaches the client with its amount, and a promise does not", () => {
+  const d = withAnswer(), update = "Hi Wren. Reed Holdings offered $40,000 to settle. The offer is open until Friday.";
+  saved(d.run(["save"], { matters: [{ ...MATTER, update }] })); assert.equal(d.read().matters[0].update.text, update);
+  refused(d.run(["save"], { matters: [{ ...MATTER, update: "Hi Wren. You should accept the offer." }] }), /what to decide/);
+});
+
+test("an invoice bills only the time it was drafted from, and archived time never comes back", async () => {
+  const d = withAnswer(), s = await server(d), add = (id, hours, day) => s.post("time", { add: true, id, matter: "ash", hours, text: "Drafting", day });
+  try {
+    await add("time-one", 1); await s.post("matter", { id: "ash", action: "invoice-asked" }); await add("time-two", 3);
+    assert.equal((await s.post("time", { id: "time-one", action: "skip" })).status, 409);
+    assert.equal(saved(d.run(["invoiced", "ash"])).hours, 1);
+    const l = d.read(); l.time.find((t) => t.id === "time-one").day = inDays(-90); fs.writeFileSync(d.file, JSON.stringify(l));
+    await s.post("task", { add: true, id: "task-one", matter: "ash", text: "Call Wren" }); assert.ok(!d.read().time.some((t) => t.id === "time-one"));
+    assert.match(saved(d.run(["save"], { time: [{ id: "time-one", matter: "ash", hours: 1, text: "Drafting", day: inDays(-90) }] })).kept[0], /archived/);
+    assert.ok(!d.read().time.some((t) => t.id === "time-one"));
+  } finally { s.close(); }
+});
+
+test("undoing a changed date moves the calendar event too, and a next step a lawyer cleared stays clear", () => withOrder(async (d, s) => {
+  const post = async (route, body) => assert.equal((await s.post(route, body)).status, 200), get = () => d.read().deadlines[0];
+  await post("deadline", { id: "ash-brief", action: "day", day: inDays(11) });
+  const l = d.read(); l.deadlines[0].calendar = "added"; fs.writeFileSync(d.file, JSON.stringify(l));
+  await post("deadline", { id: "ash-brief", action: "undate" }); assert.equal(get().day, d.day); assert.equal(get().calendar, "old");
+  await post("matter", { id: "ash", next: "" }); saved(d.run(["save"], { matters: [{ ...MATTER, next: "File the brief." }] })); assert.ok(!d.read().matters[0].next);
+}));
+
+test("a matter opened after the check stops a reply to the other side", async () => {
+  const d = withAnswer(), s = await server(d);
+  try {
+    saved(d.run(["save"], { inquiries: [{ id: "in-1", who: "Dana Pell", text: "Marlow Freight owes me wages.", names: ["Marlow Freight"], got: new Date().toISOString(), draft: "Thank you for writing. May we call you?" }] }));
+    assert.equal(d.read().inquiries[0].conflict.hits.length, 0);
+    assert.equal((await s.post("matter", { add: true, id: "marlow", client: "Marlow Freight", lawyer: "Ada Stone" })).status, 200);
+    assert.equal(d.read().inquiries[0].conflict.hits[0].matter, "marlow"); assert.equal((await s.post("inquiry", { id: "in-1", action: "asked" })).status, 409);
+    const l = d.read(); l.inquiries[0].conflict.hits = []; fs.writeFileSync(d.file, JSON.stringify(l));
+    await s.post("inquiry", { id: "in-1", action: "asked" }); assert.notEqual(d.read().inquiries[0].status, "asked"); assert.equal(d.read().inquiries[0].conflict.hits.length, 1);
+  } finally { s.close(); }
+});

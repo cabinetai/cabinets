@@ -65,7 +65,7 @@
       return Promise.resolve().then(function () { return cab().store.set(KEY, list); }).then(redraw, function () { local = before; status = "That was not saved. Try again."; redraw(); });
     }
     /** What the list offers: not the AI providers, and nothing this Cabinet cannot connect or use. */
-    function rows() { return conns().filter(function (c) { return state(c) !== "na" && (mine(c.id) || NOT_SOURCES.indexOf(c.id) < 0); }); }
+    function rows() { return conns().filter(function (c) { return (state(c) !== "na" || picks().indexOf(c.id) >= 0) && (mine(c.id) || NOT_SOURCES.indexOf(c.id) < 0); }); }
     function can() {
       var c = cab();
       return !!(c && c.store && typeof c.store.set === "function" && c.connectors) && !(typeof c.canWrite === "function" && !c.canWrite()) && t.role() !== "viewer" && rows().some(function (x) { return !mine(x.id); });
@@ -90,7 +90,9 @@
       if (busy === c.id) words = "Connecting";
       var img = typeof c.logo === "string" && /^data:image\//.test(c.logo) ? '<img src="' + esc(c.logo) + '" alt="" />' : '<i aria-hidden="true">' + esc(n.charAt(0).toUpperCase()) + "</i>";
       return '<div class="cxn-r" data-row="' + esc(c.id) + '">' + img + "<span>" + esc(n) + (note ? " <small>" + note + "</small>" : "") + "</span>" +
-        (act ? '<button type="button" class="' + cls + '" data-cxn="' + act + '" data-id="' + esc(c.id) + '" aria-label="' + words + " " + esc(n) + '"' + (busy ? " disabled" : "") + ">" + words + "</button>" : "") + "</div>";
+        (act ? '<button type="button" class="' + cls + '" data-cxn="' + act + '" data-id="' + esc(c.id) + '" aria-label="' + words + " " + esc(n) + '"' + (busy ? " disabled" : "") + ">" + words + "</button>" : "") +
+        // One added here and lost in Cabinet can still be taken off the list the routines read.
+        (act !== "remove" && !mine(c.id) && picks().indexOf(c.id) >= 0 ? '<button type="button" class="quiet" data-cxn="remove" data-id="' + esc(c.id) + '" aria-label="Remove ' + esc(n) + '">Remove</button>' : "") + "</div>";
     }
     function paint() {
       if (!box || !box.open) return;
@@ -127,7 +129,7 @@
         // The page's own shortcuts stay quiet while the list is open.
         box.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); box.close(); } });
       }
-      q = ""; status = ""; box.querySelector(".cxn-q").value = "";
+      q = ""; status = ""; busy = ""; box.querySelector(".cxn-q").value = "";
       if (!box.open) box.showModal();
       paint(); box.querySelector(".cxn-b").scrollTop = 0;
       // On a phone the keyboard would cover the list.
@@ -152,7 +154,7 @@
       if (act === "open") open();
       else if (act === "close") box.close();
       else if (act === "connect") connect(id);
-      else if (act === "add") save(picks().concat(id), n + " is added. It is read on the next update.");
+      else if (act === "add") save(picks().filter(function (x) { return x !== id; }).concat(id), n + " is added. It is read on the next update.");
       else if (act === "remove") save(picks().filter(function (x) { return x !== id; }), n + " is no longer read here. It stays connected in Cabinet.");
     }, true);
     return { button: button, open: open, picks: picks, paint: paint, mark: mark };

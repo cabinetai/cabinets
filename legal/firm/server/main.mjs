@@ -4,9 +4,11 @@
 //   POST /deadline { id, action: "day", day }             the date changed by hand; an agent never puts it back
 //   POST /deadline { id, action: "dismiss" | "restore" | "unask" }   not a deadline, back again, or the calendar request taken back
 //   POST /deadline { id, action: "unconfirm" | "undate" }  Undo: waiting for an OK again, or the date the paper gives
+//   POST /deadline { id, action: "done" | "undone" }       filed or done, or back on the list
+//   POST /deadline { id, action: "newer" | "keep" }       a newer paper gives another date: take it, or keep the lawyer's
 //   POST /task     { id, text?, done? }                    a task ticked or reworded
 //   POST /inquiry  { id, draft } | { id, action: "asked" | "elsewhere" | "reopen" | "clear" | "unclear" }   a reply edited, sent for an OK or closed; a name the check found, cleared
-//   POST /matter   { id, next } | { id, update } | { id, action: "update-asked" | "update-reopen" | "invoice-asked" | "invoice-reopen" }
+//   POST /matter   { id, next } | { id, update } | { id, action: "update-asked" | "update-reopen" | "invoice-asked" | "invoice-reopen" | "close" | "open" }
 //   POST /message  { id, action: "asked" | "answered" | "reopen" }   a client's message
 //   POST /document { id, action: "reviewed" | "unreviewed" }
 //   POST /time     { id, action: "approve" | "skip" | "reopen" }
