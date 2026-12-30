@@ -11,7 +11,7 @@
 // build() reads and writes nothing; commit() writes watch/data/latest.json. What the person did by hand (the answers
 // about their company, a suggestion kept or skipped, what they decided about a change, a competitor added, paused or
 // removed, a threat level, a note, their own numbers, a number they heard on a call, an answer they edited, a news
-// item hidden) is kept whatever an agent run gives: the rules are in the functions below, not only in the persona.
+// item or a word from the team hidden) is kept whatever an agent run gives: the rules are in the functions below, not only in the persona.
 //
 //   node watch/watch.mjs                              where things stand: who is watched, changes this week
 //   node watch/watch.mjs own ["<business name>"]      the first real run: drops every example item (they carry [DEMO])
@@ -26,8 +26,9 @@
 //   node watch/watch.mjs copy <competitor|you> <url>  keep a dated copy of one more public page, to quote a number from
 //   node watch/watch.mjs suggestions                  the suggested competitors and what the owner chose
 //   node watch/watch.mjs read @notes.json             what the agent read: { business, suggestions, competitors,
-//                                                     changes, prices, facts, numbers, reviews, news, files }
+//                                                     changes, prices, facts, numbers, reviews, news, files, mentions }
 //   node watch/watch.mjs words "<file>" @words.txt   the words of a file the owner added, when the helper could not read them
+//   node watch/watch.mjs app <app id> "<title>" @words.txt   the owner's own price list or product page, from an app they added
 //   node watch/watch.mjs brief @briefing.json         the weekly briefing: { week, headline, moves: [{ change, sowhat }], reviews, news, todo }
 //   node watch/watch.mjs briefing [YYYY-MM-DD]        a briefing as plain text, for an email
 //   node watch/watch.mjs prices                       every price and company number side by side, with where each was read
@@ -104,7 +105,7 @@ function exampleNow() {
 }
 /** The watch on disk. With no file yet: an empty watch, or with example, the example the page shows. */
 export function current(example) {
-  const base = { schema: 2, business: null, intake: null, suggestions: [], competitors: [], checks: [], changes: [], prices: [], facts: [], files: [], numbers: {}, reviews: {}, news: [], briefings: [], prefs: {}, last: {} };
+  const base = { schema: 2, business: null, intake: null, suggestions: [], competitors: [], checks: [], changes: [], prices: [], facts: [], files: [], mentions: [], numbers: {}, reviews: {}, news: [], briefings: [], prefs: {}, last: {} };
   let l;
   try { l = JSON.parse(fs.readFileSync(LATEST, "utf8")); }
   catch (error) {
@@ -112,12 +113,21 @@ export function current(example) {
     else no(409, "Can't read the saved watchlist. Restore a readable copy before saving changes.");
   }
   if (!l || !Array.isArray(l.competitors)
-      || ["suggestions", "checks", "changes", "prices", "facts", "files", "news", "briefings"].some(key => l[key] != null && !Array.isArray(l[key]))
+      || ["suggestions", "checks", "changes", "prices", "facts", "files", "mentions", "news", "briefings"].some(key => l[key] != null && !Array.isArray(l[key]))
       || ["last", "reviews", "numbers", "prefs"].some(key => l[key] != null && (typeof l[key] !== "object" || Array.isArray(l[key])))) {
     no(409, "The saved watchlist has an invalid format. Restore a valid copy before saving changes.");
   }
   for (const k of Object.keys(base)) if (l[k] == null) l[k] = base[k];
   return l;
+}
+/** The apps the owner added on the page with "Add a connection". Only these are read. */
+function addedApps() {
+  const v = (readJson(path.join(appDir, ".data", "shared.json")) || {}).addedApps;
+  return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+}
+function appOf(v) {
+  const id = line(v, 60); if (!addedApps().includes(id)) no(403, `"${id}" is not an app the owner added on the page. Read only: ${addedApps().join(", ") || "none"}.`);
+  return id;
 }
 const hasIntake = (l) => !!(l.intake && Object.keys(INTAKE).some((k) => l.intake[k]));
 /** The made-up example: its files carry [DEMO] in the business's or a competitor's name. */
@@ -149,7 +159,7 @@ function ownWatch(data, example) {
   const own = { ...data, numbers, business: tagged(data.business?.name) ? null : data.business,
     intake: tagged(data.intake?.by) ? null : data.intake, competitors, suggestions, prices, facts,
     files: (data.files || []).filter(f => !tagged(f.by)),
-    checks: (data.checks || []).filter(keep), changes: (data.changes || []).filter(keep), news: (data.news || []).filter(keep),
+    checks: (data.checks || []).filter(keep), changes: (data.changes || []).filter(keep), news: (data.news || []).filter(keep), mentions: (data.mentions || []).filter(keep),
     reviews: entries(data.reviews, id => !demoIds.has(id) && !(id === "you" && tagged(data.business?.name))), last: entries(data.last, key => !demoIds.has(key.split("/")[0]) && !(key === "you/reviews" && tagged(data.business?.name))),
     briefings: (data.briefings || []).filter(b => !examples.has(b.headline)) };
   delete own.totals; delete own.sample;
@@ -576,7 +586,7 @@ const replaced = ({ was, ...reading }) => reading;
 
 /** What the agent read. Never touches what the person set by hand. Refuses anything it cannot trace to a copy. */
 function read(l, given) {
-  const g = given || {}, out = { competitors: 0, changes: 0, prices: 0, facts: 0, numbers: 0, reviews: 0, news: 0, suggestions: null };
+  const g = given || {}, out = { competitors: 0, changes: 0, prices: 0, facts: 0, numbers: 0, reviews: 0, news: 0, mentions: 0, suggestions: null };
   if (g.intake) no(403, "The answers on Your company are the owner's. An agent never writes them.");
   if (g.business) {
     const name = line(g.business.name, 80); if (!name) no(400, "business: give the name.");
@@ -719,6 +729,18 @@ function read(l, given) {
     else { l.news.push(item); out.news++; }
   }
   sortNews(l);
+  // What the owner's own team or customers said about a competitor, in an app the owner added. Never anyone's name.
+  for (const m of g.mentions || []) {
+    const c = competitorOf(l, m.competitor); if (!c || c.id === "you") no(404, `${line(m.competitor)} is not watched.`);
+    const what = `${line(c.name)}, from ${line(m.app)}`, app = appOf(m.app), q = line(m.quote, 240);
+    if (q.split(" ").length < 3) no(400, `${what}: quote at least a few words of the message.`);
+    if (["author", "name", "by", "user", "who"].some((k) => m[k] != null)) no(400, `${what}: nobody is named here. Give only the words and where they were said.`);
+    if (!isDay(m.day) || m.day > today()) no(400, `${what}: give the day it was said, YYYY-MM-DD, not later than today.`);
+    const id = hash(c.id + " " + plain(q)); if (l.mentions.some((x) => x.id === id)) continue; // hidden by hand stays hidden
+    const url = urlOf(m.url, what), where = line(m.where, 60);
+    l.mentions.push({ id, competitor: c.id, app, quote: q, day: m.day, ...(where && { where }), ...(url && { url }) }); out.mentions++;
+  }
+  l.mentions = l.mentions.sort((a, b) => (b.day > a.day ? 1 : -1)).slice(0, 200);
   return out;
 }
 
@@ -896,6 +918,18 @@ function fileCopy(f, text) {
   const file = capturePath("you", today(), f.id + "-file"); fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `---\ncompetitor: you\npage: ${f.name}\ncaptured: ${now()}\n---\n${text}\n`); return rel(file);
 }
+/** The owner's own price list or product page, kept in an app they added. It stands with their files, and a newer text takes its place. */
+function appPage(l, app, title, text) {
+  const id = appOf(app), name = line(title, 120); if (!name) no(400, "Give the page's title.");
+  const f = l.files.find((x) => x.app === id && x.name === name);
+  if (f && f.removed) no(409, `The owner took "${name}" off. Leave it.`);
+  if (f && plain(captureBody(f.copy)) === plain(text)) return { f, same: true };
+  if (!f && l.files.filter((x) => !x.removed).length >= 12) no(409, "Twelve files is the most, and the owner has twelve.");
+  const x = f || { id: hash(id + "/" + name), name, app: id, at: now() }, old = x.copy; x.copy = fileCopy(x, text); x.at = now(); delete x.read;
+  // What still stands in the newer text is quoted from it now.
+  for (const r of [...l.prices, ...l.facts, ...Object.values(l.numbers)]) if (old && r.mine && r.mine.path === old && quoteIn(text, r.mine.quote)) r.mine.path = x.copy;
+  if (!f) l.files.push(x); return { f: x };
+}
 // Taking a file off takes the numbers it gave with it. The file itself stays in your-files/, so it can be put back.
 export function removeFile(l, id, back, by) {
   const f = l.files.find((x) => x.id === id); if (!f || !!f.removed !== !!back) no(404, "That file is not here any more. Reload and try again.");
@@ -921,6 +955,12 @@ export function setNewsHidden(l, id, hidden, by) {
   if (!!n.hidden === !!hidden) no(409, hidden ? "It is hidden already." : "It is showing already.");
   if (hidden) n.hidden = { by, at: now() }; else delete n.hidden;
   return n;
+}
+
+export function setMentionHidden(l, id, hidden, by) {
+  const m = l.mentions.find((x) => x.id === id); if (!m) no(404, "That is not here any more. Reload and try again.");
+  if (hidden) m.hidden = { by, at: now() }; else delete m.hidden;
+  return m;
 }
 
 // ---- Counting: what the page shows, counted here and never typed ----
@@ -983,6 +1023,7 @@ function say(l, args) {
     if (l.prefs.more) console.log("The owner asked for more companies to watch. Search the web and suggest them (persona, \"Suggested competitors\").");
     const fresh = unread(l); if (fresh.length) console.log(`Never read: ${fresh.map((c) => nm(c.name)).join(", ")}. The owner is waiting to see them. Run node watch/watch.mjs first now (persona, "The first read").`);
     for (const f of l.files.filter((x) => !x.removed && !x.read)) console.log(f.copy ? `The owner added a file you have not read: "${f.name}". Its words are in ${f.copy} (persona, "The owner's files").` : `The owner added a file the helper could not read: "${f.name}". Open ${f.path} yourself, write its words as they stand to a text file, and run node watch/watch.mjs words "${f.name}" @<that file>.`);
+    if (started(l) && addedApps().length) console.log(`The owner added these apps to read: ${addedApps().join(", ")} (persona, "The owner's apps").`);
     const shown = l.facts.filter((r) => !r.removed), thin = l.competitors.filter((c) => !c.removed && !c.paused && !shown.some((r) => r.theirs[c.id])); if (thin.length && !fresh.length) console.log(`Nothing under What you get yet for: ${thin.map((c) => nm(c.name)).join(", ")}. Look in the saved pages (persona, "What you get").`);
     const still = l.competitors.filter((c) => !c.removed && !c.paused && c.past && c.past >= addDays(today(), -2) && !l.news.some((x) => x.competitor === c.id)); if (still.length) console.log(`No dated news from before the watch for: ${still.map((c) => nm(c.name)).join(", ")}. The Changes page shows it until something changes. One search each (persona, "Before the watch").`);
     const empty = shown.filter((r) => r.addedBy && !Object.keys(r.theirs).length); if (empty.length) console.log(`The owner wants to compare: ${empty.map((r) => r.item).join(", ")}. Look for it in the saved pages, their own website and files too.`);
@@ -1050,7 +1091,7 @@ export async function cli(argv) {
     const [cmd, ...rest] = argv, flag = (k) => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
     if (cmd === "help" || cmd === "--help") { console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\nimport ")[0].replace(/^\/\/ ?/gm, "")); return; }
     const { l } = build();
-    if (["check", "first", "reviews", "read", "track", "brief"].includes(cmd) && !started(l)) no(409, NOT_STARTED);
+    if (["check", "first", "reviews", "read", "track", "brief", "app"].includes(cmd) && !started(l)) no(409, NOT_STARTED);
     if (cmd === "check") {
       const r = await check(l, { only: rest[0] ? (competitorOf(l, rest[0]) || { id: rest[0] }).id : null });
       saveReading(l);
@@ -1079,10 +1120,15 @@ export async function cli(argv) {
       let t = ""; try { t = fs.readFileSync(path.resolve(String(rest[1] || "").replace(/^@/, "")), "utf8").trim(); } catch { } if (!t) no(400, "Give its words as @file.txt.");
       f.copy = fileCopy(f, t); commit(l); console.log("copy: " + f.copy); return;
     }
+    if (cmd === "app") {
+      let t = ""; try { t = fs.readFileSync(path.resolve(String(rest[2] || "").replace(/^@/, "")), "utf8").trim(); } catch { } if (!t) no(400, "Give its words as @file.txt.");
+      const { f, same } = appPage(l, rest[0], rest[1], t); if (same) { console.log(`Nothing new in ${f.name}: ${f.copy}`); return; }
+      commit(l); console.log("copy: " + f.copy); return;
+    }
     if (cmd === "read") {
       const r = read(l, fileArg(rest[0])); commit(l);
       const s = r.suggestions;
-      console.log(`Read: ${r.competitors} competitors, ${r.changes} changes named, ${r.prices} prices, ${r.facts} under What you get, ${r.numbers} company numbers, ${r.reviews} new reviews, ${r.news} news items.` +
+      console.log(`Read: ${r.competitors} competitors, ${r.changes} changes named, ${r.prices} prices, ${r.facts} under What you get, ${r.numbers} company numbers, ${r.reviews} new reviews, ${r.news} news items${r.mentions ? `, ${r.mentions} from the owner's apps` : ""}.` +
         (s ? ` Suggestions: ${s.added} new, ${s.updated} updated${s.kept ? `, ${s.kept} left as the owner chose` : ""}${s.watched ? `, ${s.watched} already watched` : ""}.` : ""));
       return;
     }

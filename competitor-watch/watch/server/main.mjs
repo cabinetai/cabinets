@@ -19,11 +19,12 @@
 //   POST /file?name=...  the file itself         your own price list or deck, for Competitor Scout to read
 //   POST /filegone { id, back? }                 take a file off, with the numbers it gave, or put it back
 //   POST /news     { id, hidden }                hide a news item, or show it again
+//   POST /mention  { id, hidden }                hide something the team heard, or show it again
 //   POST /turn     {}                            may this tab start the reading? One of the open tabs is told yes
 //   POST /own      {}                            the owner's own watch from here: drops every example item
 // Any change can carry example: true (the page shows its example): with no watch saved yet, it is made on the example.
 import http from "node:http";
-import { build, commit, current, setIntake, decide, setStatus, track, setPaused, untrack, setMine, setMyFact, addFile, removeFile, MAX_FILE, addItem, removeItem, setNewsHidden, setMyNumber, setHeard, setThreat, setNote, setDraft, setPrefs, isExample, dropExample, Refused } from "./lib.mjs";
+import { build, commit, current, setIntake, decide, setStatus, track, setPaused, untrack, setMine, setMyFact, addFile, removeFile, MAX_FILE, addItem, removeItem, setNewsHidden, setMentionHidden, setMyNumber, setHeard, setThreat, setNote, setDraft, setPrefs, isExample, dropExample, Refused } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -57,6 +58,7 @@ const ROUTES = {
   "/intake": (l, b, me) => { setIntake(l, b, me); return "Your answers saved"; },
   "/suggestion": (l, b, me) => { const s = decide(l, b.id, b.action, me); return s.status === "kept" ? "Suggestion kept and watched" : s.status === "skipped" ? "Suggestion skipped" : "Suggestion put back"; },
   "/news": (l, b, me) => { setNewsHidden(l, b.id, b.hidden !== false, me); return b.hidden !== false ? "News item hidden" : "News item shown again"; },
+  "/mention": (l, b, me) => { setMentionHidden(l, b.id, b.hidden !== false, me); return b.hidden !== false ? "Quote hidden" : "Quote shown again"; },
   "/status": (l, b, me) => { const x = setStatus(l, b.change, b.status, me); return { answered: "Change answered", matched: "Price matched", held: "Price held", left: "Change left alone", wrong: "Change taken out as wrong" }[x.status] || "Change marked new again"; },
   "/draft": (l, b, me) => { setDraft(l, b.change, b.kind, b.text, me); return "Answer edited"; },
   "/threat": (l, b, me) => { setThreat(l, b.competitor, b.level, me); return "Threat level set"; },

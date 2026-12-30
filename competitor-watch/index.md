@@ -18,4 +18,6 @@ Open [Competitor Watch](watch/) to see your market as a city at night. Each towe
 - **Market**: everyone placed by price and rating, once enough of them show a rating.
 - **Briefing**: one page every Monday, and by email if you want it.
 
+Press **Add** at the top for more. **Add a tool** builds a page you describe, like a price calculator or a log of deals won and lost. **Add a connection** lets Competitor Scout read another app, like Slack or Notion, for what your team heard about a competitor.
+
 Competitor Scout reads their public pages every weekday at 7:00. Nothing is posted or emailed without your OK.

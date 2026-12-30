@@ -95,7 +95,7 @@ test("every quote in the example is in the example's pages", () => {
 });
 
 test("the page is one file, so people who are not the owner can open it on Cabinet Cloud", () => {
-  const html = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
+  const html = fs.readFileSync(path.join(SRC, "index.html"), "utf8").replace(/(<script[^>]*>)[^]*?<\/script>/g, "$1"); // the markup itself: a built tool's own frame is written by the script
   assert.equal(/<(script|link|img)[^>]+(src|href)="(?!data:)/.test(html), false); assert.equal(/fonts\.googleapis|<link/.test(html), false);
 });
 
@@ -171,6 +171,23 @@ test("what a buyer gets needs its words on the page, and the owner's own file co
     await s.go("mine", { fact: "Support", value: "Chat and phone" }); saved(await d.read(own("Phone", f.copy, "phone support"))); assert.equal(d.now().facts[0].mine.value, "Chat and phone"); // typed by hand stays
     await send("scan.pdf", "%PDF-1.4 no words in it"); assert.match((await d.run()).text, /could not read: "scan.pdf"/);
     fs.writeFileSync(path.join(d.root, "w.txt"), "Starter $19"); saved(await d.run("words", "scan.pdf", "@w.txt")); assert.ok(d.now().files[1].copy);
+  } finally { s.close(); }
+});
+
+test("only apps the owner added are read, nobody is named, and what was hidden stays hidden", async () => {
+  const d = await watching(), s = await server(d), day = d.now().checks[0].day;
+  const said = (over) => ({ mentions: [{ competitor: "Northfield", app: "slack", quote: "They offered us sixty a seat", day, where: "#sales", ...over }] });
+  const add = (...apps) => { fs.mkdirSync(path.join(d.dir, ".data"), { recursive: true }); fs.writeFileSync(path.join(d.dir, ".data/shared.json"), JSON.stringify({ addedApps: apps })); };
+  fs.writeFileSync(path.join(d.root, "p.txt"), "Business plan $79 a seat"); const page = () => d.run("app", "notion", "Our prices", "@p.txt");
+  try {
+    const r = await d.read(said()); assert.equal(r.ok, false); assert.match(r.text, /not an app the owner added/); assert.equal((await page()).ok, false);
+    add("slack", "notion"); assert.match((await d.run()).text, /added these apps to read: slack, notion/);
+    for (const over of [{ author: "Dana" }, { quote: "Too short" }, { day: "2999-01-01" }, { competitor: "Nobody" }]) assert.equal((await d.read(said(over))).ok, false, JSON.stringify(over));
+    saved(await d.read(said())); const m = d.now().mentions[0]; assert.equal(m.where, "#sales");
+    assert.ok((await s.go("mention", { id: m.id, hidden: true })).body.latest.mentions[0].hidden);
+    saved(await d.read(said())); assert.equal(d.now().mentions.length, 1); assert.ok(d.now().mentions[0].hidden);
+    saved(await page()); const f = d.now().files[0]; assert.equal(f.app, "notion"); assert.match((await page()).text, /Nothing new/); assert.equal(d.now().files.length, 1);
+    await s.go("filegone", { id: f.id }); assert.match((await page()).text, /took "Our prices" off/);
   } finally { s.close(); }
 });
 
