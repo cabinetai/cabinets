@@ -140,7 +140,9 @@
   var B = FamilyB({
     S: updateState, cab: function () { return HERE ? cab : null; }, app: function () { return APP; }, role: function () { return ROLE; },
     ownKey: "online-store-own@1", job: "morning-shop", ownAfterAnyRun: true, say: say,
-    tabs: [["today", "Today"], ["sent", "Shipments"], ["stock", "Stock"], ["customers", "Customers"], ["money", "Money"]], page: function () { return S.page === "pack" ? "today" : S.page; },
+    tabs: [["today", "Today"], ["sent", "Shipments"], ["stock", "Stock"], ["customers", "Customers"], ["money", "Money"]], page: function () { return TOOLS.on() ? "" : S.page === "pack" ? "today" : S.page; },
+    // The strip has its own "Add a connection"; once it is hidden, the button is under More instead of in the top row.
+    add: function () { return Object.assign({}, ADD, { button: function (kind) { return kind === "mini" ? "" : ADD.button(kind); } }); },
     connect: [
       { key: "gmail", ids: ["gmail"] },
       { key: "google-drive", ids: ["google-drive"] }
@@ -150,6 +152,86 @@
     load: load, render: function () { render(); },
     reading: { title: "Checking your shop", fine: "Nothing is sent." }
   });
+  /* ── Add a connection, Add a tool (family-add.js, family-tools.js) ─────────── */
+  var ADD = FamilyAdd({
+    cab: function () { return HERE ? cab : null; }, role: function () { return ROLE; }, conns: function () { return updateState.conns; },
+    declared: ["gmail", "google-drive"], name: function (id) { return { gmail: "Gmail", "google-drive": "Google Drive" }[id] || ""; },
+    connect: function (id) { B.connect(id); }, render: function () { render(); },
+    lead: "Shop Assistant reads what you add here every morning, for new order and stock files and news about your orders and suppliers. Emails to answer come from Gmail."
+  });
+  // Counts each page asked for from outside the menu, so a tool steps aside even for the page it was opened from.
+  var asked = 0;
+  // What a tool looks like beyond the shared parts: this page's serif figures, on the same coloured tiles as Today.
+  var TOOL_CSS = ":focus-visible{outline-color:var(--text)}input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{padding-left:14px}h2,h3{letter-spacing:-.015em}h3{font-size:18px}.stats{gap:14px}.stat{display:flex;flex-direction:column;justify-content:space-between;gap:14px}.stat small{color:inherit;font-size:14px}.stat b{font:500 40px/1 Lora,Georgia,serif;letter-spacing:-.035em;font-variant-numeric:lining-nums}" +
+    ".stat:nth-child(1){background:linear-gradient(155deg,#ff9670d9,#ff6b43d1 65%);color:#260b02}.stat:nth-child(1) *{color:inherit}.stat:nth-child(2){background:light-dark(#ffe7ab99,#6b53208c)}.stat:nth-child(3){background:light-dark(#cdf3bf8c,#2f5a3a8c)}.stat:nth-child(4){background:light-dark(#d3ccff8c,#4038808c)}" +
+    ".tag{padding:4px 10px}label{color:var(--muted);font-size:13px}label input,label select,label textarea{color:var(--text)}button:not(.primary):hover{filter:none;background:light-dark(#fff,#ffffff29)}" +
+    // Fields and buttons sit on a tile, as everything on this page does.
+    "body>.row:has(label){padding:var(--card-p);border-radius:var(--card-r);background:var(--card);box-shadow:var(--card-sh);margin-bottom:14px}@media (max-width:700px){body{padding-inline:14px}.stat b{font-size:32px}}";
+  var TOOLS = FamilyTools({
+    cab: function () { return HERE ? cab : null; }, role: function () { return ROLE; }, app: function () { return APP; }, agent: AGENT, who: "Shop Assistant", name: "Online Store", render: function () { render(); },
+    dataFile: "shop/data/latest.json", exampleFile: "shop/sample.js", data: function () { return { example: S.sample || isDemo(), data: JSON.parse(undemo(JSON.stringify(S.d || {}))) }; },
+    accent: ["--mark", "--onmark"], css: TOOL_CSS, leave: function () { closeSheet(); closeSugg(); },
+    page: { main: "#view", hide: "#view > *", box: [], btn: "btn q sm", nav: "#pages [data-page]",
+      // Change stays beside the title; Remove is under More.
+      head: function (name, buttons) { return '<div class="hi"><h1>' + name + '</h1><div class="row">' + buttons.replace(/<button[^>]*data-cft="remove"[^>]*>.*?<\/button>/, "") + "</div></div>"; },
+      at: function () { return S.page + asked; } },
+    ideas: [
+      ["Price calculator", "A price calculator. I pick an item, or type what it costs me, the postage and the profit I want, and it shows the price to ask on Shopify and on Etsy after fees."],
+      ["Craft fair packing list", "A packing list for a craft fair. It lists my items with what is free on the shelf, I say how many of each I take, and it adds up what the table is worth if it all sells."],
+      ["Discount check", "A discount check. I pick an item and a discount, and it shows the new price, what I still earn on each one and how many I must sell to earn the same as now."]]
+  });
+  var CARET = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"></path></svg>';
+  /** The menu ends in one entry however many tools there are: "Add a tool", then "Tools" with a list under it.
+      While the example plays as a film it stays out. */
+  function paintTools() {
+    var bar = $("pages"), list = $("tool-list"), html = cab && !(S.sample && cab.film) ? TOOLS.tabs("") : "", some = TOOLS.list().length > 0 && !!html;
+    if (html !== paintTools.last) { list.innerHTML = some ? html : ""; paintTools.last = html; }
+    var btnHtml = some ? '<button type="button" class="tools" id="tools-btn" data-k="tools-menu" aria-controls="tool-list" aria-expanded="' + !list.hidden + '"' + (TOOLS.on() ? ' aria-current="true"' : "") + ">Tools" + CARET + "</button>" : html.replace("cft-tab", "tools cft-tab");
+    var old = bar.querySelector(".tools"); if (old ? old.outerHTML === btnHtml : !btnHtml) return;
+    var had = old && old === document.activeElement; if (old) old.remove();
+    bar.insertAdjacentHTML("beforeend", btnHtml); if (!some) openMenu("tools", false);
+    if (had && bar.querySelector(".tools")) bar.querySelector(".tools").focus({ preventScroll: true });
+  }
+  /** One top row for as long as it fits: the search box folds, then the page's name, then Update now goes under More.
+      Only a phone gives the menu a row of its own, where it slides sideways. */
+  var FITS = ["", "find-round", "find-round no-name", "find-round no-name small", "menu-below", "menu-below find-round", "menu-below find-round no-name"];
+  function fitMenu() {
+    var bar = $("pages"), row = bar.parentNode, name = $("logo"), rest = row.querySelector(".header-actions");
+    if (row.querySelector(".gsearch").contains(document.activeElement)) return;
+    for (var i = 0; i < FITS.length; i++) {
+      row.className = "gbar " + FITS[i];
+      if ((i > 3 || bar.scrollWidth <= bar.clientWidth + 1) && row.scrollWidth <= row.clientWidth + 1 && (!name.offsetHeight || rest.offsetTop < name.offsetTop + name.offsetHeight)) break;
+    }
+    paintMore();
+  }
+  $("q").addEventListener("blur", function () { setTimeout(fitMenu, 0); });
+  /* ── More: what is needed now and then, out of the way of the day's work ───── */
+  function paintMore() {
+    var when = $("runbox").querySelector(".when"), run = $("runbox").querySelector(".upd"), list = $("more-list"), can = !!ADD.button();
+    var html = (run && /small/.test($("pages").parentNode.className) ? '<button type="button" data-act="run"' + (run.disabled ? " disabled" : "") + ">" + icon("i-refresh") + (run.disabled ? "Updating\u2026" : "Update now") + "</button>" : "") +
+      '<button type="button" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button>" + (can ? '<button type="button" data-cxn="open" aria-haspopup="dialog">' + icon("i-plus") + "Add a connection</button>" : "") +
+      (can && TOOLS.on() ? '<button type="button" data-cft="remove">' + icon("i-x") + "Remove this tool</button>" : "") + (when ? "<p>" + when.innerHTML + "</p>" : "");
+    if (html !== paintMore.last) { list.innerHTML = html; paintMore.last = html; }
+  }
+  // The two lists that drop from the top row: Tools and More.
+  var MENUS = { tools: ["tools-btn", "tool-list"], more: ["more-btn", "more-list"] };
+  function openMenu(k, on, back) {
+    var b = $(MENUS[k][0]), l = $(MENUS[k][1]); l.hidden = !on; if (!b) return; b.setAttribute("aria-expanded", String(on));
+    if (on && k === "tools") { var bar = l.parentNode, x = b.getBoundingClientRect(), box = bar.getBoundingClientRect(); l.style.left = Math.max(0, Math.min(x.left - box.left, box.width - l.offsetWidth)) + "px"; l.style.top = x.bottom - box.top + 10 + "px"; }
+    if (back) b.focus();
+  }
+  function menuOf(t) { return !t || !t.closest ? "" : t.closest("#tools-btn, #tool-list") ? "tools" : t.closest("#more") ? "more" : ""; }
+  // On window, so first in line: the button gets the focus back before anything opens, and closing that returns there.
+  addEventListener("click", function (e) {
+    var k = menuOf(e.target), b = k && e.target.closest("button"); if (!b) return;
+    if (b.id === MENUS[k][0]) openMenu(k, $(MENUS[k][1]).hidden); else openMenu(k, false, true);
+  }, true);
+  document.addEventListener("keydown", function (e) { var k = menuOf(e.target); if (k && e.key === "Escape" && !$(MENUS[k][1]).hidden) { e.stopPropagation(); openMenu(k, false, true); } }, true);
+  document.addEventListener("focusin", function (e) { Object.keys(MENUS).forEach(function (k) { if (menuOf(e.target) !== k) openMenu(k, false); }); });
+  document.addEventListener("pointerdown", function (e) { Object.keys(MENUS).forEach(function (k) { if (menuOf(e.target) !== k) openMenu(k, false); }); });
+  addEventListener("blur", function () { openMenu("tools", false); openMenu("more", false); });
+  addEventListener("resize", fitMenu);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitMenu);
   function syncLayout() {
     updateState.sample = S.sample;
     updateState.exampleData = !!(isDemo());
@@ -264,7 +346,7 @@
       spot = '<div><div class="row sp" style="align-items:start"><h2>' + esc(top.name) + "</h2>" + stockTag(top) + '</div><p style="margin-top:8px;font-weight:500">' + esc(num(top.onHand) + " on the shelf, " + num(top.promised) + " ordered") + "</p></div>" + pieces(top) +
         '<div class="row sp wrapx"><span class="x">' + esc(ro ? ro.charAt(0).toUpperCase() + ro.slice(1) : "Nothing on order") + "</span>" + (top.reorder && top.reorder.late ? btn("ask-late", "Ask the supplier", { id: top.key, i: "mail", c: "sm" }) : btn("item", top.reorder ? "Open" : "Reorder", { id: top.key, c: "sm", view: 1 })) + "</div>";
     }
-    return '<div class="hi"><div><h1>' + esc(headline()) + '</h1></div><div class="row wrapx" data-cabinet-pdf="skip">' + btn("ideas", "Ideas", { c: "q", i: "bulb" }) + (ts.length ? btn("pick", "Pick list", { c: "q", i: "list", view: 1 }) + btn("order", !toPack().length ? "Send the packed" : ts.length === 1 ? "Pack the order" : "Start packing", { id: (toPack().filter(function (o) { return !lack(o); })[0] || toPack()[0] || ts[0]).id, i: "box", view: 1 }) : "") + "</div></div>" +
+    return '<div class="hi"><div><h1>' + esc(headline()) + '</h1></div><div class="row wrapx" data-cabinet-pdf="skip">' + (ts.length ? btn("pick", "Pick list", { c: "q", i: "list", view: 1 }) + btn("order", !toPack().length ? "Send the packed" : ts.length === 1 ? "Pack the order" : "Start packing", { id: (toPack().filter(function (o) { return !lack(o); })[0] || toPack()[0] || ts[0]).id, i: "box", view: 1 }) : "") + "</div></div>" +
       '<div class="bento"><section class="glass sales"><div class="row sp wrapx" style="align-items:start"><div><p style="font-weight:600;margin-bottom:12px">Sold in 7 days</p><span class="big">' + esc(round(t.last7)) + "</span></div>" + changeTag() + "</div>" + salesChart() + "</section>" +
       '<section class="glass topk"><div class="row sp"><h2>To pack</h2>' + (ts.length ? tag(ready + " can go", ready ? "good" : "bad") : "") + "</div>" + (ts.length ? ts.slice(0, 8).map(orderRow).join("") : '<p class="none">Nothing to pack. New orders show here with your next export.</p>') +
       (ts.length > 8 || late.length ? '<div class="ft">' + (ts.length > 8 ? '<div>' + go("pack", "All " + ts.length + " orders") + "</div>" : "") + (late.length ? btn("delay-note", late.length === 1 ? "Write to the one due or late" : "Write to the " + late.length + " due or late", { c: "q sm", i: "mail" }) : "") + "</div>" : "") + "</section>" +
@@ -417,7 +499,7 @@
     syncLayout();
     document.documentElement.setAttribute("data-role", ROLE === "viewer" ? "viewer" : "editor");
     $("logo").textContent = shopName() || "Online Store";
-    B.paint();
+    TOOLS.sync(); B.paint(); paintTools(); fitMenu();
     // On a narrow phone the open page's name is slid into sight.
     var bar = $("pages"), on = bar.querySelector("[aria-current]"); if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
     var a = document.activeElement, v = $("view"), inside = a && v.contains(a), html = (previewingSample && S.sample && !filming() ? '<div class="row" style="padding-top:8px">' + btn("own", "Back to my shop", { c: "q sm", view: 1 }) + "</div>" : "") + undemo(hasAny() ? VIEWS[S.page]() : emptyView());
@@ -435,7 +517,7 @@
   function show(page) {
     if (!VIEWS[page]) page = "today";
     var moved = S.page !== page, from = document.activeElement, bar = from && $("pages").contains(from);
-    if (moved) { S.shown = 20; S.page = page; }
+    asked++; if (moved) { S.shown = 20; S.page = page; }
     if (location.hash !== "#sample" && !filming()) try { history.replaceState(null, "", "#" + page); } catch (e) { }
     render(true); toTop();
     // The button that was pressed went with its page, so reading goes on from the new page's heading.
@@ -680,6 +762,8 @@
   function closeSugg() { $("q").value = ""; S.hit = 0; paintSugg(); }
   function openHit(h) {
     closeSugg(); if (!h) return;
+    // The folded search closes as it opens a result; the form keeps the place for whoever uses the keyboard.
+    if (/find-round/.test($("pages").parentNode.className)) $("findform").focus();
     if (h.act === "order") openOrder(h.id); else if (h.act === "item") openSheet("item", { item: h.id }); else toEmail(h.id);
   }
   function toEmail(id) { closeSheet(); show("customers"); var c = document.querySelector('[data-email="' + cssq(id) + '"]'); if (c) { c.scrollIntoView({ block: "center" }); var t = c.querySelector("textarea"); if (t) t.focus({ preventScroll: true }); } }

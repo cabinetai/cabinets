@@ -21,6 +21,11 @@ For a small shop that sells on Shopify, Etsy or both. Open the [store page](shop
 - **Customers:** emails with a reply ready, beside the order it is about, and your returns counted by reason. When an order has shipped, one press puts its tracking number in the reply.
 - **Money:** sales by day, and profit per shop and per item after costs and fees.
 
+Two buttons make the page yours:
+
+- **Add a tool:** describe a page you need, such as a price calculator. Shop Assistant builds it, and it stays in the menu, under Tools.
+- **Add a connection:** pick another app for Shop Assistant to read every morning, such as Dropbox for your export files. It is under the three dots at the top, with Ideas.
+
 Shop Assistant reads your mail and drafts replies. Nothing reaches a customer or a supplier without your OK.
 
 ## Where the facts live
