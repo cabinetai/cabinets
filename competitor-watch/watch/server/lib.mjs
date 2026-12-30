@@ -36,20 +36,21 @@
 // found, word for word, in a dated copy of that competitor's page, or the helper refuses it. No line the owner reads
 // may promise a refund, money back or a guarantee: the helper refuses that wording too.
 import fs from "node:fs";
-import ownWatch from "./own-data.js";
 import path from "node:path";
 import { wordsIn, FILE_TYPES } from "./files.mjs";
 import os from "node:os";
+import net from "node:net";
+import dns from "node:dns/promises";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 // The server runs from a read-only copy of this code, so the host names the app folder in the data tree.
 const fromEnv = process.env.CABINET_APP_DIR;
-export const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-export const root = path.dirname(appDir);
-export const dataDir = path.join(appDir, "data");
-export const capturesDir = path.join(root, "captures");
+const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const root = path.dirname(appDir);
+const dataDir = path.join(appDir, "data");
+const capturesDir = path.join(root, "captures");
 const LATEST = path.join(dataDir, "latest.json");
 
 export class Refused extends Error { constructor(code, msg) { super(msg); this.code = code; } }
@@ -57,33 +58,31 @@ const no = (code, msg) => { throw new Refused(code, msg); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const rel = (abs) => path.relative(root, abs).split(path.sep).join("/");
 const pad = (n) => String(n).padStart(2, "0");
-export function today(d = new Date()) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
-export function now() { return new Date().toISOString(); }
+function today(d = new Date()) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function now() { return new Date().toISOString(); }
 // One line of plain text, with no dash used as a sentence break.
-export const line = (v, max = 300) => String(v == null ? "" : v).replace(/\s+/g, " ").replace(/\s[\u2013\u2014-]\s/g, ", ").replace(/[\u2013\u2014]/g, ", ").trim().slice(0, max);
+const line = (v, max = 300) => String(v == null ? "" : v).replace(/\s+/g, " ").replace(/\s[\u2013\u2014-]\s/g, ", ").replace(/[\u2013\u2014]/g, ", ").trim().slice(0, max);
 // A sentence the owner reads: too long, it ends at its last whole sentence, or at a whole word with "…". Never half way.
-export const whole = (v, max) => {
+const whole = (v, max) => {
   const t = line(v, 5000); if (t.length <= max) return t;
   const head = t.slice(0, max), end = Math.max(...[...head.matchAll(/[.!?](?=\s)/g)].map((m) => m.index), -1);
   return end > max * .3 ? head.slice(0, end + 1) : t.slice(0, max - 1).replace(/\s+\S*$/, "").replace(/[,;:]$/, "") + "…";
 };
-export const slug = (s) => String(s).replace(/^\[demo\]\s*/i, "").replace(/\s*\[demo\]$/i, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "competitor";
+const slug = (s) => String(s).replace(/^\[demo\]\s*/i, "").replace(/\s*\[demo\]$/i, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "competitor";
 const DAY = /^(\d{4})-(\d\d)-(\d\d)$/;
-export const isDay = (s) => { const m = DAY.exec(String(s || "")); if (!m) return false; const d = new Date(+m[1], m[2] - 1, +m[3]); return d.getDate() === +m[3] && d.getMonth() === m[2] - 1; };
+const isDay = (s) => { const m = DAY.exec(String(s || "")); if (!m) return false; const d = new Date(+m[1], m[2] - 1, +m[3]); return d.getDate() === +m[3] && d.getMonth() === m[2] - 1; };
 const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); return today(new Date(y, m - 1, d + n, 12)); };
 
-export const PAGES = { home: "Home page", prices: "Pricing page", offers: "News page", careers: "Careers page", reviews: "Reviews page", source: "Other page" };
+const PAGES = { home: "Home page", prices: "Pricing page", offers: "News page", careers: "Careers page", reviews: "Reviews page", source: "Other page" };
 const DAILY = ["home", "prices", "offers", "careers"]; // the pages the daily check reads; reviews are read on Mondays
 const EXTRA = ["prices", "offers", "careers", "reviews"];
-export const KINDS = { price: "Price", offer: "Offer", product: "Product", jobs: "Hiring", growth: "Growth", funding: "Funding", message: "Message", hours: "Hours", news: "News", other: "Other" };
-// where and range are from before version 0.2.0: kept when they are there, never asked.
-export const INTAKE = { name: "What is your company called?", site: "Your website", sell: "What do you sell?", buyers: "Who buys it?", known: "Who do buyers choose instead of you?", where: "Where do you sell?", range: "What do your prices run, low to high?" };
+const KINDS = { price: "Price", offer: "Offer", product: "Product", jobs: "Hiring", growth: "Growth", funding: "Funding", message: "Message", hours: "Hours", news: "News", other: "Other" };
+const INTAKE = { name: "What is your company called?", site: "Your website", sell: "What do you sell?", buyers: "Who buys it?", known: "Who do buyers choose instead of you?" };
 /** What some companies publish about themselves. Shown on that company's own sheet, only when it was found. */
-export const NUMBERS = { customers: "Customers", people: "Employees", jobs: "Open jobs" };
-export const THREATS = { active: "Active threat", watch: "Monitoring", low: "Low priority" };
-// What the owner decided about a change. kept and ignored are from before version 0.2.0 and still read.
-const STATUS = ["new", "answered", "matched", "held", "left", "wrong", "kept", "ignored"];
-const OUT = ["wrong", "ignored"]; // taken out: not counted, not in the briefing
+const NUMBERS = { customers: "Customers", people: "Employees", jobs: "Open jobs" };
+const THREATS = { active: "Active threat", watch: "Monitoring", low: "Low priority" };
+// What the owner decided about a change. A wrong one is taken out: not counted, not in the briefing.
+const STATUS = ["new", "answered", "matched", "held", "left", "wrong"];
 const MARKS = ["act", "good", "know"]; // worth acting on, good for the owner, good to know
 const PARTS = ["prices", "product", "company", "reviews", "news"]; // what the owner wants in the briefing
 const KEEP_DAYS = 120, MAX_OPEN = 8, MAX_FACTS = 8;
@@ -120,9 +119,42 @@ export function current(example) {
   for (const k of Object.keys(base)) if (l[k] == null) l[k] = base[k];
   return l;
 }
-export const hasIntake = (l) => !!(l.intake && Object.keys(INTAKE).some((k) => l.intake[k]));
+const hasIntake = (l) => !!(l.intake && Object.keys(INTAKE).some((k) => l.intake[k]));
 /** The made-up example: its files carry [DEMO] in the business's or a competitor's name. */
 export const isExample = (l) => [l.business && l.business.name, ...(l.competitors || []).map((c) => c.name), ...(l.suggestions || []).map((s) => s.name)].some((n) => /\[DEMO\]/.test(n || ""));
+/** Without the example's items. The owner's own records stay when a watch holds both; null when there is nothing to drop. */
+function ownWatch(data, example) {
+  const tagged = value => typeof value === "string" && /\[DEMO\]/i.test(value);
+  const competitors = (data.competitors || []).filter(c => !tagged(c.name));
+  const demoIds = new Set((data.competitors || []).filter(c => tagged(c.name)).map(c => c.id));
+  const suggestions = (data.suggestions || []).filter(s => !tagged(s.name));
+  if (!demoIds.size && suggestions.length === (data.suggestions || []).length && !tagged(data.business?.name)) return null;
+  const keep = row => !demoIds.has(row.competitor);
+  const entries = (dict, allowed) => Object.fromEntries(Object.entries(dict || {}).filter(([key]) => allowed(key)));
+  const live = rows => (rows || []).map(row => {
+    const theirs = entries(row.theirs, id => !demoIds.has(id));
+    const mine = row.mine && !tagged(row.mine.by) ? row.mine : null;
+    if (!mine && !Object.keys(theirs).length && (!row.addedBy || tagged(row.addedBy))) return null;
+    const result = { ...row, theirs };
+    if (!mine) delete result.mine;
+    return result;
+  }).filter(Boolean);
+  const prices = live(data.prices), facts = live(data.facts);
+  const examples = new Set((example.briefings || []).map(b => b.headline));
+  const numbers = {};
+  for (const [key, row] of Object.entries(data.numbers || {})) {
+    const theirs = entries(row.theirs, id => !demoIds.has(id)), mine = row.mine && !tagged(row.mine.by) ? row.mine : null;
+    if (mine || Object.keys(theirs).length) numbers[key] = mine ? { theirs, mine } : { theirs };
+  }
+  const own = { ...data, numbers, business: tagged(data.business?.name) ? null : data.business,
+    intake: tagged(data.intake?.by) ? null : data.intake, competitors, suggestions, prices, facts,
+    files: (data.files || []).filter(f => !tagged(f.by)),
+    checks: (data.checks || []).filter(keep), changes: (data.changes || []).filter(keep), news: (data.news || []).filter(keep),
+    reviews: entries(data.reviews, id => !demoIds.has(id) && !(id === "you" && tagged(data.business?.name))), last: entries(data.last, key => !demoIds.has(key.split("/")[0]) && !(key === "you/reviews" && tagged(data.business?.name))),
+    briefings: (data.briefings || []).filter(b => !examples.has(b.headline)) };
+  delete own.totals; delete own.sample;
+  return own;
+}
 /** The first real run: every example item goes, so the page never mixes the example with the owner's own. */
 export function dropExample(l, name) {
   const own = ownWatch(l, readJson(path.join(dataDir, "EXAMPLE-latest.json")) || {});
@@ -135,7 +167,7 @@ export function dropExample(l, name) {
 
 // ---- Web pages as text ----
 // Deliberately plain (no browser, no AI): enough to see that "$65" became "$75", not to draw the page.
-export function htmlToText(html) {
+function htmlToText(html) {
   return String(html)
     .replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<noscript[\s\S]*?<\/noscript>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|section|article|tr|td|th|header|footer|nav|ul|ol|table|main|blockquote)>/gi, "\n")
@@ -148,7 +180,7 @@ const comparisonText = text => text.replace(/^[^\n]*\nThis field is for validati
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
 // Line by line, the lines that went and the lines that came. Pages here are a few hundred lines at most.
-export function diffLines(before, after) {
+function diffLines(before, after) {
   const a = before.split("\n").filter(Boolean), b = after.split("\n").filter(Boolean);
   const t = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) t[i][j] = a[i - 1] === b[j - 1] ? t[i - 1][j - 1] + 1 : Math.max(t[i - 1][j], t[i][j - 1]);
@@ -163,12 +195,35 @@ export function diffLines(before, after) {
 }
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36";
+// Only public pages are read: an address on this computer or its own network is refused, also when a public page sends
+// the check there, and a page over the size cap is not kept in memory.
+const MAX_PAGE = 10 * 1024 * 1024, HOPS = 5;
+const PRIVATE = new net.BlockList();
+for (const [ip, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3]]) PRIVATE.addSubnet(ip, bits, "ipv4");
+for (const [ip, bits] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]]) PRIVATE.addSubnet(ip, bits, "ipv6");
+const isPrivate = (ip) => PRIVATE.check(ip, net.isIPv6(ip) ? "ipv6" : "ipv4");
+const hostOf = (u) => u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+const isLocal = (u) => { const h = hostOf(u); return net.isIP(h) ? isPrivate(h) : !h.includes(".") || /\.(localhost|local|internal)$/.test(h); };
+const leadsInside = async (u) => isLocal(u) || (!net.isIP(hostOf(u)) && (await dns.lookup(hostOf(u), { all: true })).some((x) => isPrivate(x.address)));
+async function textOf(res) {
+  let size = 0; const parts = [];
+  for await (const part of res.body || []) { size += part.length; if (size > MAX_PAGE) return null; parts.push(part); }
+  return new TextDecoder().decode(Buffer.concat(parts));
+}
 async function fetchPage(url) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
   try {
-    const res = await fetch(url, { signal: ctl.signal, headers: { "user-agent": UA, accept: "text/html,*/*" }, redirect: "follow" });
-    if (!res.ok) return { ok: false, reason: res.status === 403 || res.status === 429 ? "the site turned the check away" : `the site answered ${res.status}` };
-    return { ok: true, html: await res.text() };
+    let u = new URL(url);
+    for (let hop = 0; hop <= HOPS; hop++) {
+      if (!/^https?:$/.test(u.protocol) || await leadsInside(u)) return { ok: false, reason: "its address is not on the public web" };
+      const res = await fetch(u, { signal: ctl.signal, headers: { "user-agent": UA, accept: "text/html,*/*" }, redirect: "manual" });
+      const to = res.status >= 300 && res.status < 400 && res.headers.get("location");
+      if (to) { await res.body?.cancel(); u = new URL(to, u); continue; }
+      if (!res.ok) { await res.body?.cancel(); return { ok: false, reason: res.status === 403 || res.status === 429 ? "the site turned the check away" : `the site answered ${res.status}` }; }
+      const html = await textOf(res);
+      return html == null ? { ok: false, reason: "the page is too big to read" } : { ok: true, html };
+    }
+    return { ok: false, reason: "the site kept sending the check to another address" };
   } catch (e) {
     return { ok: false, reason: e && e.name === "AbortError" ? "the site took too long" : "the site could not be reached" };
   } finally { clearTimeout(timer); }
@@ -180,20 +235,20 @@ const CHROMES = {
   linux: ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/snap/bin/chromium"],
   win32: ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"],
 };
-export function findChrome() {
+function findChrome() {
   const o = process.env.CABINET_CHROME_PATH;
   if (o === "none") return null;
   if (o && fs.existsSync(o)) return o;
   return (CHROMES[process.platform] || []).find((p) => fs.existsSync(p)) || null;
 }
 // The picture is drawn from the very page that was read (its own pictures and styles still come from its site), so
-// the text and the picture are one reading, never two. Its scripts are left out: run from a saved file, many sites'
-// scripts stop with an error page, and that would be the picture.
-const still = (html) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "").replace(/<link\b[^>]*\bas=["']?script[^>]*>/gi, "");
+// the text and the picture are one reading, never two. None of its code runs: JavaScript is off in the profile Chrome
+// opens (its --blink-settings switch would stop the picture too), and the page's own policy stops scripts and frames.
+const NO_CODE = `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'">`;
 function picture(chrome, page, url, out) {
-  const html = still(page), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-pic-")), file = path.join(tmp, "page.html");
-  const base = `<base href="${String(url).replace(/"/g, "%22")}">`;
-  fs.writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + base) : base + html);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "watch-pic-")), file = path.join(tmp, "page.html"), prefs = path.join(tmp, "profile", "Default");
+  fs.writeFileSync(file, `${NO_CODE}<base href="${String(url).replace(/"/g, "%22")}">${page}`);
+  fs.mkdirSync(prefs, { recursive: true }); fs.writeFileSync(path.join(prefs, "Preferences"), JSON.stringify({ profile: { default_content_setting_values: { javascript: 2 } } }));
   return new Promise((resolve) => {
     execFile(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${path.join(tmp, "profile")}`, "--window-size=1280,1000", `--screenshot=${out}`, "file://" + file], { timeout: 45000 }, () => {
       fs.rmSync(tmp, { recursive: true, force: true }); resolve(fs.existsSync(out));
@@ -203,7 +258,7 @@ function picture(chrome, page, url, out) {
 
 // ---- Captures: the dated copies ----
 function capturePath(id, day, page, ext = "md") { return path.join(capturesDir, id, `${day}-${page}.${ext}`); }
-export function captureBody(relPath) {
+function captureBody(relPath) {
   const r = safeRel(relPath); if (!r || !r.startsWith("captures/")) return null;
   try { const t = fs.readFileSync(path.join(root, r), "utf8"); const m = /^---\n[\s\S]*?\n---\n/.exec(t); return m ? t.slice(m[0].length) : t; } catch { return null; }
 }
@@ -241,7 +296,7 @@ const linesOf = (t) => new Set(t.split("\n"));
  * page is new or changed, and records a change with the lines that went and came. A page that could not be opened is
  * kept as such, with the reason. Run twice on one day, it replaces that day's reading of a page, never adds a second.
  */
-export async function check(l, { only = null, pictures = true } = {}) {
+async function check(l, { only = null, pictures = true } = {}) {
   const day = today();
   if (only && !l.competitors.some((c) => c.id === only && !c.removed)) no(404, `${only} is not watched. Run node watch/watch.mjs for the names.`);
   const chrome = pictures ? findChrome() : null, at = now(), out = { day, competitors: 0, pages: 0, changed: [], first: 0, blocked: [], pictures: !!chrome };
@@ -296,10 +351,10 @@ export async function check(l, { only = null, pictures = true } = {}) {
       if (prev) l.last[key].prev = { day: prev.day, hash: prev.hash, path: prev.path, ...(prev.versions && { versions: prev.versions }), ...(prev.waiting && { waiting: prev.waiting }) };
       if (!prev) { l.checks.push({ day, at, competitor: c.id, page, url, result: "first", capture: rel(file) }); out.first++; continue; }
       const id = `${key}/${day}`, was = l.changes.find((x) => x.id === id) || {};
-      const change = { id, competitor: c.id, page, url, day, at, before: prev.path, beforeDay: prev.day, after: rel(file), added: d.added.slice(0, 40), removed: d.removed.slice(0, 40), addedCount: d.added.length, removedCount: d.removed.length, picture: shot ? rel(file.replace(/\.md$/, ".png")) : null, status: was.status || "new" };
-      for (const k of ["statusBy", "statusAt"]) if (was[k] != null) change[k] = was[k];
+      const change = { id, competitor: c.id, page, url, day, at, before: prev.path, beforeDay: prev.day, after: rel(file), added: d.added.slice(0, 40), removed: d.removed.slice(0, 40), addedCount: d.added.length, removedCount: d.removed.length, picture: shot ? rel(file.replace(/\.md$/, ".png")) : null, status: "new" };
+      if (was.id) keepByHand(was, change);
       if (was.quote && (quoteIn(text, was.quote) || quoteIn(previousText, was.quote)) && JSON.stringify(d.added.slice(0, 40)) === JSON.stringify(was.added) && JSON.stringify(d.removed.slice(0, 40)) === JSON.stringify(was.removed)) {
-        for (const k of ["title", "kind", "weight", "sowhat", "next", "quote", "readAt", "mark", "from", "to", "item", "number", "draft", "mine"]) if (was[k] != null) change[k] = was[k];
+        for (const k of ["title", "kind", "weight", "sowhat", "next", "quote", "readAt", "mark", "from", "to", "item", "number", "draft"]) if (was[k] != null) change[k] = was[k];
       }
       l.changes = l.changes.filter((x) => x.id !== id).concat(change);
       l.checks.push({ day, at, competitor: c.id, page, url, result: "changed", change: id, capture: rel(file) });
@@ -319,7 +374,7 @@ const FIND = { prices: /\/(pricing|plans|prices|plans-(and-)?pricing)(\/|$|\?|\.
 // The page that says what is new in the product says more than a blog or a press page, so it wins when both are linked.
 const UPDATES = /\/(changelog|whats-new|what-is-new|release-notes|releases|updates)(\/|$|\?|\.)/i;
 const site = (h) => h.replace(/^www\./, "").split(".").slice(-2).join(".");
-export function linksIn(html, base) {
+function linksIn(html, base) {
   const out = {}, home = new URL(base);
   for (const m of String(html).matchAll(/<a\b[^>]*\bhref=["']([^"'#]+)/gi)) {
     let u; try { u = new URL(m[1].replace(/&amp;/g, "&"), base); } catch { continue; }
@@ -337,14 +392,14 @@ export function linksIn(html, base) {
 const PAST_DAYS = 60, PAST_MAX = 5;
 const bare = (s) => line(htmlToText(String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16))).replace(/^v?\d+(\.\d+)+:\s+/i, ""), 300);
 const dayOf = (s) => { const t = Date.parse(String(s || "").trim()); return isNaN(t) ? null : new Date(t).toISOString().slice(0, 10); };
-export function feedItems(xml) {
+function feedItems(xml) {
   return [...String(xml).matchAll(/<(item|entry)\b[\s\S]*?<\/\1>/gi)].map(([x]) => {
     const t = x.replace(/<(description|content:encoded|content|summary)\b[\s\S]*?<\/\1>/gi, ""), of = (k) => (new RegExp(`<${k}\\b[^>]*>([\\s\\S]*?)</${k}>`, "i").exec(t) || [])[1];
     return { title: bare(of("title")), url: bare(of("link")) || ((/<link\b[^>]*\bhref=["']([^"']+)/i.exec(t) || [])[1] || "").replace(/&amp;/g, "&"), date: dayOf(bare(of("pubDate") || of("published") || of("dc:date") || of("updated"))) };
   });
 }
 const DATED = /^((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{4}|\d{4}-\d\d-\d\d)$/i;
-export function datedLines(text, url) {
+function datedLines(text, url) {
   const L = text.split("\n");
   return L.flatMap((x, n) => DATED.test(x) && L[n + 1] && !DATED.test(L[n + 1]) && /\S\s+\S/.test(L[n + 1]) && L[n + 1].length <= 120 ? [{ title: bare(L[n + 1]), url, date: dayOf(isDay(x) ? x : x + " UTC") }] : []);
 }
@@ -377,13 +432,13 @@ async function findPages(home, have = {}) {
 const COUNT = /\d[\d,.]*\s?(k|m|million|thousand|\+)?\+?\s+(\w+\s+){0,3}(customers|companies|teams|businesses|organi[sz]ations|users|people|employees|teammates|countries)\b|\b[1-5]\.\d\b.{0,30}(stars?|out of|\/\s?5|g2|capterra|reviews)/i;
 // and the lines that say what a buyer gets: free or a trial, paying yearly, AI, company login, support
 const GET = /\bfree\b|\btrial\b|yearly|annual|\bSSO\b|\bSAML\b|single sign|\bAI\b|support/i;
-export function telling(text, re, before, also) {
+function telling(text, re, before, also) {
   const L = text.split("\n"), keep = new Set(); L.forEach((x, n) => { if (also && x.length < 160 && also.test(x)) keep.add(n); if (re.test(x)) for (let k = Math.max(0, n - before); k <= n + 1 && k < L.length; k++) keep.add(k); });
   return [...keep].sort((a, b) => a - b).slice(0, 110).map((n) => L[n].slice(0, 200));
 }
-export const unread = (l) => l.competitors.filter((c) => !c.removed && !c.paused && !l.checks.some((k) => k.competitor === c.id));
+const unread = (l) => l.competitors.filter((c) => !c.removed && !c.paused && !l.checks.some((k) => k.competitor === c.id));
 /** Everything never read, at once: the owner's own website first, then each company. save() keeps each one as it is read. */
-export async function firstRead(l, save, say) {
+async function firstRead(l, save, say) {
   const show = (id, name, files) => { say(`\n== ${name} (${id})`); for (const [page, f] of files) { const t = captureBody(f) || "", x = page === "prices" ? telling(t, AMOUNT, 3, GET) : telling(t, COUNT, 0); say(`${page}: ${f}${x.length ? "\n  " + x.join("\n  ") : "\n  no numbers on it"}`); } };
   const you = competitorOf(l, "you"), list = unread(l);
   if (you.pages.home && !(l.last["you/home"] && l.last["you/home"].day === today())) {
@@ -406,7 +461,7 @@ export async function firstRead(l, save, say) {
 }
 
 /** Mondays: a dated copy of each watched competitor's public reviews page, for the agent to read. Never a diff. */
-export async function readReviews(l) {
+async function readReviews(l) {
   const day = today(), at = now(), out = { day, read: [], blocked: [], none: [] };
   for (const c of l.competitors) {
     if (c.paused || c.removed) continue;
@@ -423,7 +478,7 @@ export async function readReviews(l) {
 }
 
 /** One more public page kept as a dated copy, so a number can be quoted from it. Not compared from day to day. */
-export async function keepCopy(l, who, address) {
+async function keepCopy(l, who, address) {
   const c = competitorOf(l, who); if (!c) no(404, `${line(who)} is not watched.`);
   const url = urlOf(address, "the page"); if (!url) no(400, "Give the page's address.");
   const got = await fetchPage(url); if (!got.ok) no(409, `${url} could not be opened: ${got.reason}.`);
@@ -434,7 +489,7 @@ export async function keepCopy(l, who, address) {
 const plain = (s) => String(s || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 // The numbers written in a line: "12,000 companies" is 12000, "$88 million" is 88000000.
 const UNIT = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 };
-export function numbersIn(s) {
+function numbersIn(s) {
   const out = [];
   for (const m of String(s).matchAll(/(\d[\d,. ]*\d|\d)\s?(k|thousand|mn|m|million|bn|b|billion)?(?![a-z])/gi)) {
     let d = m[1].replace(/ /g, "");
@@ -449,7 +504,7 @@ const PRICE = /^[^\d]{0,4}\d[\d,.]*( ?[a-z€£$%]{0,6})?( ?(\/|a|an|per) ?[a-z]
 
 // A competitor by its id or its name, "Spoke & Chain" finds "[DEMO] Spoke & Chain".
 // "you" is the owner's own company, for its own website and its rating.
-export function competitorOf(l, v) {
+function competitorOf(l, v) {
   const s = slug(v || "");
   if (v === "you") return { id: "you", name: (l.business && l.business.name) || "You", pages: { home: (l.intake && l.intake.site) || null } };
   return l.competitors.find((c) => c.id === v || c.id === s || slug(c.name) === s) || null;
@@ -457,7 +512,7 @@ export function competitorOf(l, v) {
 function urlOf(v, label) {
   const u = line(v, 400); if (!u) return null;
   let p; try { p = new URL(/^https?:\/\//i.test(u) ? u : "https://" + u); } catch { no(400, `${label}: "${u}" is not a web address.`); }
-  if (!/^https?:$/.test(p.protocol) || !(p.hostname.includes(".") || p.hostname === "localhost" || /^\d+\.\d+\.\d+\.\d+$/.test(p.hostname))) no(400, `${label}: "${u}" is not a web address.`);
+  if (!/^https?:$/.test(p.protocol) || isLocal(p)) no(400, `${label}: "${u}" is not a public web address.`);
   return p.href;
 }
 function copyOf(c, p, what, page) {
@@ -484,7 +539,7 @@ export function track(l, g, by) {
  * Suggested competitors, from the agent's web search. Each needs a reason and the link it was found at. The owner's
  * Keep or Skip stands: a suggestion they decided is never opened again, and one already watched is not suggested.
  */
-export function suggest(l, list) {
+function suggest(l, list) {
   if (!hasIntake(l)) no(409, "The owner has not answered the questions on Your company yet. Suggestions come from those answers.");
   if (!Array.isArray(list)) no(400, "suggestions: give a list.");
   if (list.length > MAX_OPEN) no(400, `suggestions: ${MAX_OPEN} at most at a time.`);
@@ -516,8 +571,11 @@ const rowOf = (l, item, rows = l.prices) => rows.find((x) => x.item.toLowerCase(
 const fromFile = (p) => /-file\.md$/.test(p || "");
 const mineStays = (row, p) => !!(row.mineOff || (row.mine && (row.mine.by || (fromFile(row.mine.path) && !fromFile(p)))));
 
+// The whole reading a new one replaces, so marking the new one wrong brings it back with its own page and quote.
+const replaced = ({ was, ...reading }) => reading;
+
 /** What the agent read. Never touches what the person set by hand. Refuses anything it cannot trace to a copy. */
-export function read(l, given) {
+function read(l, given) {
   const g = given || {}, out = { competitors: 0, changes: 0, prices: 0, facts: 0, numbers: 0, reviews: 0, news: 0, suggestions: null };
   if (g.intake) no(403, "The answers on Your company are the owner's. An agent never writes them.");
   if (g.business) {
@@ -576,7 +634,7 @@ export function read(l, given) {
     if (old && (old.heard || old.day > cp.day)) continue; // what the owner added stays, and an older copy never replaces a newer one
     const next = { value, day: cp.day, path: cp.r, quote: q }; if (counted) next.counted = true;
     if (c.id === "you") { row.mine = next; out.numbers++; continue; }
-    if (old && old.value !== value) next.was = { value: old.value, day: old.day }; else if (old && old.was) next.was = old.was;
+    if (old && old.value !== value) next.was = replaced(old); else if (old && old.was) next.was = old.was;
     row.theirs[c.id] = next; out.numbers++;
   }
   for (const p of g.prices || []) {
@@ -599,7 +657,7 @@ export function read(l, given) {
     const old = row.theirs[c.id];
     if (old && (old.heard || old.day > cp.day)) continue; // what the owner added stays, and an older copy never replaces a newer price
     row.theirs[c.id] = { price, day: cp.day, path: cp.r, quote: q, ...yearly };
-    if (old && old.price !== price) row.theirs[c.id].was = { price: old.price, day: old.day };
+    if (old && old.price !== price) row.theirs[c.id].was = replaced(old);
     else if (old && old.was) row.theirs[c.id].was = old.was;
     out.prices++;
   }
@@ -665,7 +723,7 @@ export function read(l, given) {
 }
 
 /** The weekly briefing. Every move points at a change; what to do is the agent's advice, in a line each. */
-export function brief(l, g) {
+function brief(l, g) {
   const week = String((g && g.week) || today());
   if (!isDay(week)) no(400, `"${week}" is not a day. Use YYYY-MM-DD.`);
   if (week > today()) no(400, `${week} is later than today.`);
@@ -673,7 +731,7 @@ export function brief(l, g) {
   const moves = (Array.isArray(g.moves) ? g.moves : []).map((m) => {
     const x = l.changes.find((y) => y.id === (m && m.change)); if (!x) no(404, `There is no change ${m && m.change}. A move points at a change.`);
     if (x.day > week) no(400, `${x.id} is after the week of ${week}.`);
-    if (OUT.includes(x.status)) no(400, `${x.id} was taken out by the owner. Leave it out.`);
+    if (x.status === "wrong") no(400, `${x.id} was taken out by the owner. Leave it out.`);
     return { change: x.id, sowhat: noMoney(whole(m.sowhat, 260), x.id) || x.sowhat || "" };
   });
   const todo = (Array.isArray(g.todo) ? g.todo : []).map((t) => noMoney(whole(t, 200), "todo")).filter(Boolean).slice(0, 5);
@@ -738,7 +796,7 @@ export function setStatus(l, id, status, by) {
     x.mineWas = row.mine || null; row.mine = { price: x.to, by, at: now() };
   }
   // A wrong reading takes the number it brought back to the one before.
-  if (status === "wrong") { const box = row || num, cur = box && box.theirs[x.competitor]; if (cur && cur.day === x.day && cur.was) { x.theirsWas = cur; const { was, ...rest } = cur; box.theirs[x.competitor] = { ...rest, ...was }; } }
+  if (status === "wrong") { const box = row || num, cur = box && box.theirs[x.competitor]; if (cur && cur.day === x.day && cur.was) { x.theirsWas = cur; box.theirs[x.competitor] = cur.was; } }
   x.status = status;
   if (status === "new") { delete x.statusBy; delete x.statusAt; } else { x.statusBy = by; x.statusAt = now(); }
   return x;
@@ -866,21 +924,21 @@ export function setNewsHidden(l, id, hidden, by) {
 }
 
 // ---- Counting: what the page shows, counted here and never typed ----
-export function lastWeek(l, day = today()) {
+function lastWeek(l, day = today()) {
   const from = addDays(day, -6), n = { changed: 0, same: 0, blocked: 0, first: 0, all: 0, from, to: day };
   for (const k of l.checks) if (k.day >= from && k.day <= day) { n[k.result]++; n.all++; }
   return n;
 }
-export function tally(l) {
+function tally(l) {
   const day = today(), from = addDays(day, -6);
   const live = l.competitors.filter((c) => !c.removed), liveIds = new Set(live.map((c) => c.id));
   for (const c of l.competitors) {
     const ks = l.checks.filter((k) => k.competitor === c.id), lastDay = ks.map((k) => k.day).sort().pop() || null;
     const latest = lastDay ? ks.filter((k) => k.day === lastDay) : [];
     c.tally = { lastDay, lastAt: latest.map((k) => k.at).sort().pop() || null, pages: Object.keys(c.pages || {}).length,
-      week: l.changes.filter((x) => x.competitor === c.id && x.day >= from && !OUT.includes(x.status)).length, blocked: latest.filter((k) => k.result === "blocked").map((k) => k.page) };
+      week: l.changes.filter((x) => x.competitor === c.id && x.day >= from && x.status !== "wrong").length, blocked: latest.filter((k) => k.result === "blocked").map((k) => k.page) };
   }
-  const mine = l.changes.filter((x) => liveIds.has(x.competitor)), week = mine.filter((x) => x.day >= from && !OUT.includes(x.status));
+  const mine = l.changes.filter((x) => liveIds.has(x.competitor)), week = mine.filter((x) => x.day >= from && x.status !== "wrong");
   l.totals = { competitors: live.length, paused: live.filter((c) => c.paused).length, week: week.length, weekPrices: week.filter((x) => x.kind === "price").length,
     unread: mine.filter((x) => x.status === "new").length, decided: mine.filter((x) => x.status !== "new").length, lastWeek: lastWeek(l, day),
     suggestions: l.suggestions.filter((s) => s.status === "new").length,
@@ -900,7 +958,7 @@ export function commit(l) {
 
 // ---- Words for the command line and the email ----
 const nm = (s) => line(s).replace(/\s*\[DEMO\]\s*/gi, " ").trim();
-export function briefingText(l, week) {
+function briefingText(l, week) {
   const b = week ? l.briefings.find((x) => x.week === week) : l.briefings[0];
   if (!b) return null;
   const who = (id) => { const x = l.changes.find((y) => y.id === id) || {}; const c = l.competitors.find((y) => y.id === x.competitor) || {}; return { x, c }; };
@@ -910,14 +968,16 @@ export function briefingText(l, week) {
   if (b.todo.length) { out.push("What to do:"); for (const t of b.todo) out.push(`- ${t}`); }
   return out.join("\n").trim();
 }
+// The owner starts their own watch on the page (Use my company). Until then a scheduled run leaves everything as it is.
+const started = (l) => fs.existsSync(LATEST) && !isExample(l);
+const NOT_STARTED = "The owner has not started their own watch yet, so the page shows the made-up example. In a scheduled run, stop here and write nothing. Only when the owner asks you in the chat to start: node watch/watch.mjs own.";
 function say(l, args) {
   const [cmd, ...rest] = args;
   if (!cmd) {
     tally(l);
     const t = l.totals;
     const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
-    if (isExample(l)) console.log("This watch is the made-up example. Run node watch/watch.mjs own first: it drops every example item. Then add only what you found yourself.");
-    else if (!fs.existsSync(LATEST)) console.log("There is no watch yet. Run node watch/watch.mjs own first: it starts the owner's own.");
+    if (!started(l)) console.log(NOT_STARTED);
     console.log(`${l.business ? nm(l.business.name) + ": " : ""}${n(t.competitors, "competitor", "competitors")} watched${t.paused ? `, ${t.paused} paused` : ""}. ${n(t.week, "change", "changes")} in the last 7 days, ${t.unread} not looked at yet.${t.suggestions ? ` ${n(t.suggestions, "suggestion waits", "suggestions wait")} for the owner.` : ""}${hasIntake(l) ? "" : " The owner has not answered the questions on Your company yet."}`);
     if (l.prefs.email === false) console.log("The owner turned the Monday email off.");
     if (l.prefs.more) console.log("The owner asked for more companies to watch. Search the web and suggest them (persona, \"Suggested competitors\").");
@@ -966,12 +1026,17 @@ const fileArg = (a) => { if (!a || !a.startsWith("@")) no(400, "Give the file as
 // A web check can take minutes, and the owner may add a company, type a price or decide something meanwhile. All of that
 // is kept: the check adds only what it read to the watch as it is now.
 const THEIRS = ["status", "statusBy", "statusAt", "mine", "mineWas", "theirsWas"];
+function keepByHand(from, to) {
+  for (const k of THEIRS) if (from[k] !== undefined) to[k] = from[k]; else delete to[k];
+  // Taking a decision back needs the row it was made on.
+  if (from.mineWas !== undefined || from.theirsWas) for (const k of ["item", "number"]) if (from[k] && !to[k]) to[k] = from[k];
+}
 function saveReading(l) {
   const { l: cur } = build();
   if (cur.generatedAt === l.generatedAt) { commit(l); return build().l; }
   if (isExample(cur) !== isExample(l)) no(409, "The watch was started again during this check. Run the check again.");
   const was = new Map(cur.changes.map((x) => [x.id, x]));
-  for (const x of l.changes) { const o = was.get(x.id); if (o) for (const k of THEIRS) if (o[k] !== undefined) x[k] = o[k]; else delete x[k]; }
+  for (const x of l.changes) { const o = was.get(x.id); if (o) keepByHand(o, x); }
   Object.assign(cur, { checks: l.checks, last: l.last, changes: l.changes });
   for (const c of cur.competitors) { const m = l.competitors.find((x) => x.id === c.id); if (m) { c.pages = { ...m.pages, ...c.pages }; if (m.past) c.past = m.past; } }
   for (const n of l.news) if (!cur.news.some((x) => x.id === n.id) && cur.competitors.some((c) => c.id === n.competitor)) cur.news.push(n);
@@ -985,6 +1050,7 @@ export async function cli(argv) {
     const [cmd, ...rest] = argv, flag = (k) => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };
     if (cmd === "help" || cmd === "--help") { console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\nimport ")[0].replace(/^\/\/ ?/gm, "")); return; }
     const { l } = build();
+    if (["check", "first", "reviews", "read", "track", "brief"].includes(cmd) && !started(l)) no(409, NOT_STARTED);
     if (cmd === "check") {
       const r = await check(l, { only: rest[0] ? (competitorOf(l, rest[0]) || { id: rest[0] }).id : null });
       saveReading(l);

@@ -42,7 +42,7 @@ Each top-level directory in this repo is a complete cabinet template you can ins
 | [book-factory](./book-factory) | Media | 1 | 2 | 0 | A complete book-writing OS in a directory |
 | [career-ops](./career-ops) | Operations | 2 | 5 | 0 | AI-powered job search command center |
 | [competitive-intelligence](./competitive-intelligence) | Operations | 3 | 4 | 0 | Cross-company competitive intelligence command center |
-| [competitor-watch](./competitor-watch) | Product | 1 | 1 | 0 | Daily competitor watch for your product |
+| [competitor-watch](./competitor-watch) | Operations | 1 | 2 | 0 | Your company beside its competitors. Their prices and what they include against yours, what changed this week with proof, and the answer re… |
 | [confluence-digest](./confluence-digest) | Operations | 1 | 1 | 0 | Every morning, what changed in your team's wiki and which of it you need to read |
 | [cooking](./cooking) | Lifestyle | 1 | 1 | 0 | A cabinet for cooking at home — what's in the fridge, what's about to expire, what to make tonight |
 | [course-factory](./course-factory) | Education | 1 | 2 | 0 | A complete online-course OS in a directory |

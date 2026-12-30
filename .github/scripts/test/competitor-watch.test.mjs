@@ -6,20 +6,28 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fork, spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../competitor-watch/watch");
 const dirs = [], servers = [];
 after(() => { servers.forEach((s) => s.close()); dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })); });
 
+// The helper reads public addresses only, so in these tests http://p<port>.site.test stands for a server on this computer.
+const NET = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "watch-net-")), "net.mjs"); dirs.push(path.dirname(NET));
+fs.writeFileSync(NET, `import dns from "node:dns/promises";
+const real = globalThis.fetch, look = dns.lookup;
+dns.lookup = async (h, o) => /\\.site\\.test$/.test(h) ? [{ address: h.startsWith("inside.") ? "192.168.1.1" : "93.184.215.14", family: 4 }] : look(h, o);
+globalThis.fetch = (u, o) => real(String(u).replace(/^http:\\/\\/p(\\d+)\\.site\\.test/, "http://127.0.0.1:$1"), o);`);
+const open = (s) => `http://p${s.address().port}.site.test`;
+
 const page = (t) => `<html><body>${t.split("\n").map((l) => `<p>${l}</p>`).join("")}</body></html>`;
 async function site(pages) { // a competitor's website that the test can change
   const s = http.createServer((q, r) => { const p = pages[q.url], t = typeof p === "function" ? p() : p; r.writeHead(t ? 200 : 404, { "content-type": "text/html" }); r.end(t ? page(t) : ""); });
-  await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); servers.push(s); return `http://127.0.0.1:${s.address().port}`;
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); servers.push(s); return open(s);
 }
 async function desk() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "watch-")), dir = path.join(root, "watch"); dirs.push(root); fs.cpSync(SRC, dir, { recursive: true });
-  const env = { ...process.env, CABINET_APP_DIR: dir, CABINET_WORKSPACE_DIR: root };
+  const env = { ...process.env, CABINET_APP_DIR: dir, CABINET_WORKSPACE_DIR: root, NODE_OPTIONS: `--import ${pathToFileURL(NET)}`, CABINET_CHROME_PATH: "none" };
   const run = (...args) => new Promise((done) => { const k = spawn(process.execPath, [path.join(dir, "watch.mjs"), ...args], { env, cwd: root }); let text = ""; k.stdout.on("data", (b) => text += b); k.stderr.on("data", (b) => text += b); k.on("close", (c) => done({ ok: c === 0, text })); });
   const read = (json, cmd = "read") => { fs.writeFileSync(path.join(root, "in.json"), JSON.stringify(json)); return run(cmd, "@in.json"); };
   return { root, dir, env, run, read, now: () => JSON.parse(fs.readFileSync(path.join(dir, "data/latest.json"), "utf8")) };
@@ -128,7 +136,7 @@ test("companies just added are read at once, with the owner's own website, and n
   const shop = async (home, more = {}) => { // a website with links to its other pages
     const links = '<a href="/about">About</a><a href="/pricing?ref=nav">Pricing</a><a href="/careers/">Jobs</a>';
     const w = http.createServer(async (q, r) => { if (during) { const f = during; during = null; await f(); } const t = q.url === "/" ? links + page(home) : more[q.url]; r.writeHead(t ? 200 : 404); r.end(t || ""); });
-    await new Promise((ok) => w.listen(0, "127.0.0.1", ok)); servers.push(w); return `http://127.0.0.1:${w.address().port}`;
+    await new Promise((ok) => w.listen(0, "127.0.0.1", ok)); servers.push(w); return open(w);
   };
   try {
     const mine = await shop("Harbor Desk", { "/pricing": page("Basic\n$20") }), north = await shop("Northfield\nTrusted by 12,000 companies", { "/pricing": page("Team\n$45\na seat each month"), "/careers/": page("Open roles") });
@@ -163,5 +171,52 @@ test("what a buyer gets needs its words on the page, and the owner's own file co
     await s.go("mine", { fact: "Support", value: "Chat and phone" }); saved(await d.read(own("Phone", f.copy, "phone support"))); assert.equal(d.now().facts[0].mine.value, "Chat and phone"); // typed by hand stays
     await send("scan.pdf", "%PDF-1.4 no words in it"); assert.match((await d.run()).text, /could not read: "scan.pdf"/);
     fs.writeFileSync(path.join(d.root, "w.txt"), "Starter $19"); saved(await d.run("words", "scan.pdf", "@w.txt")); assert.ok(d.now().files[1].copy);
+  } finally { s.close(); }
+});
+
+test("nothing is read or written until the owner has started", async () => {
+  const d = await desk(), files = () => fs.readdirSync(d.dir, { recursive: true }).sort().join(), before = files();
+  for (const cmd of [["check"], ["first"], ["reviews"], ["track", "Northfield", "northfield.com"]]) { const r = await d.run(...cmd); assert.equal(r.ok, false, cmd[0]); assert.match(r.text, /has not started/); }
+  assert.match((await d.run()).text, /has not started/); assert.equal(files(), before);
+});
+
+test("only public pages of a sensible size are read", async () => {
+  const d = await desk(); saved(await d.run("own", "Harbor Desk"));
+  for (const u of ["localhost:3000", "http://127.0.0.1", "10.0.0.8", "192.168.1.1", "169.254.169.254/latest", "http://2130706433", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "printer.local", "localhost."]) assert.match((await d.run("track", "Inside", u)).text, /not a public web address/, u);
+  let hits = 0; const inner = http.createServer((q, r) => { hits++; r.end("secret"); }); await new Promise((ok) => inner.listen(0, "127.0.0.1", ok)); servers.push(inner);
+  const s = http.createServer((q, r) => {
+    const to = { "/in": `http://127.0.0.1:${inner.address().port}/`, "/name": "http://inside.site.test/", "/file": "file:///etc/hosts", "/loop": "/loop", "/moved": "/fine" }[q.url];
+    if (to) { r.writeHead(302, { location: to }); return r.end(); }
+    r.writeHead(200, { "content-type": "text/html" }); r.end(q.url === "/big" ? "x".repeat(11 * 1024 * 1024) : page("Northfield"));
+  });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); servers.push(s); saved(await d.run("track", "Northfield", open(s)));
+  const copy = (p) => d.run("copy", "Northfield", open(s) + p);
+  for (const p of ["/in", "/name", "/file"]) assert.match((await copy(p)).text, /not on the public web/, p);
+  assert.match((await copy("/loop")).text, /another address/); assert.match((await copy("/big")).text, /too big/); saved(await copy("/moved")); assert.equal(hits, 0);
+});
+
+test("a page's own code never runs when its picture is taken", { skip: process.platform === "win32" }, async () => {
+  const d = await watching(), chrome = path.join(d.root, "chrome"), seen = path.join(d.root, "seen.json");
+  fs.writeFileSync(chrome, `#!${process.execPath}\nconst fs = require("fs"), a = process.argv, of = (k) => a.find((x) => x.startsWith(k)).slice(k.length);
+fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ html: fs.readFileSync(a.at(-1).replace("file://", ""), "utf8"), prefs: JSON.parse(fs.readFileSync(of("--user-data-dir=") + "/Default/Preferences", "utf8")) })); fs.writeFileSync(of("--screenshot="), "png");`, { mode: 0o755 });
+  d.env.CABINET_CHROME_PATH = chrome; d.yesterday(); d.pages["/pricing"] = d.pages["/pricing"].replace("$85", "$69") + '<img src="x" onerror="alert(1)">'; saved(await d.run("check"));
+  const { html, prefs } = JSON.parse(fs.readFileSync(seen, "utf8")); assert.ok(d.now().changes[0].picture);
+  assert.equal(prefs.profile.default_content_setting_values.javascript, 2); assert.match(html, /^<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'/);
+});
+
+test("a change marked wrong brings the whole earlier reading back, and a second check that day keeps what was decided", async () => {
+  const d = await watching(), price = (v) => ({ prices: [{ competitor: "Northfield", item: "Business plan", price: v, path: d.copy("prices"), quote: "Business " + v }] });
+  saved(await d.read(price("$85"))); d.yesterday(); d.pages["/pricing"] = d.pages["/pricing"].replace("$85", "$69"); saved(await d.run("check"));
+  const first = d.now().prices[0].theirs.northfield, id = d.now().changes[0].id;
+  saved(await d.read({ ...price("$69"), changes: [{ id, title: "Business plan is down to $69", kind: "price", to: "$69", item: "Business plan", quote: "Business $69" }] }));
+  const now = d.now().prices[0].theirs.northfield, s = await server(d), set = async (status) => { const r = await s.go("status", { change: id, status }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.latest.prices[0]; };
+  try {
+    assert.deepEqual((await set("wrong")).theirs.northfield, first); assert.deepEqual((await set("new")).theirs.northfield, now);
+    await s.go("mine", { item: "Business plan", price: "$79" }); await s.go("draft", { change: id, kind: "post", text: "Our own words." });
+    assert.equal((await set("matched")).mine.price, "$69");
+    d.pages["/pricing"] += "\nStart free"; saved(await d.run("check")); // the same day's change is built again, with one more line
+    const x = d.now().changes[0]; assert.ok(x.added.includes("Start free")); assert.equal(x.title, undefined); assert.equal(x.status, "matched"); assert.equal(x.mine.post.text, "Our own words.");
+    assert.equal((await set("new")).mine.price, "$79"); await set("wrong");
+    d.pages["/pricing"] += "\nCall us"; saved(await d.run("check")); assert.deepEqual((await set("new")).theirs.northfield, now);
   } finally { s.close(); }
 });

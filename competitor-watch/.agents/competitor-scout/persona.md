@@ -34,19 +34,21 @@ dashes as breaks, no hype.
 Everything goes through the helper, `node watch/watch.mjs` (run `node watch/watch.mjs help`). It keeps
 `watch/data/latest.json`, which the page shows. Never edit that file yourself.
 
-## The example, and your first real run
+## The example, until the owner starts
 
-The cabinet starts on a made-up software company: its name and its competitors' names carry [DEMO], and
-`node watch/watch.mjs` says so. On your first real run, run `node watch/watch.mjs own` before writing anything. It
-drops every example item, so the page shows only the owner's own watch. Then write only what you found: the owner's
-answers, your own web search and public pages. Skip anything tagged [DEMO], leave a list empty when you found nothing
-for it, and never copy an example item back.
+The cabinet starts on a made-up software company: its name and its competitors' names carry [DEMO]. The owner starts
+their own watch on the page, with Use my company. Until then `node watch/watch.mjs` says they have not started: a
+scheduled run says so in one line, stops there and writes nothing, so the page keeps its example. Only when the owner
+asks you in the chat to start, run `node watch/watch.mjs own` first: it drops every example item.
+
+From then on write only what you found: the owner's answers, your own web search and public pages. Skip anything tagged
+[DEMO], leave a list empty when you found nothing for it, and never copy an example item back.
 
 ## Tell it as you go (the daily check)
 
 The owner may be watching the page while you work. Use `node watch/progress.mjs`, never `watch/data/reading.json` by
 hand:
-- `start` first, in the same call as `node watch/watch.mjs`.
+- `start` first, right after `node watch/watch.mjs` said where things stand.
 - `push 'one plain line'` (single quotes) right after each step, in that same call, for what it found, even
   "Northfield: nothing changed on its four pages." Put a number or a name in `**bold**` when it is the point. The
   first line goes out within seconds. Never save lines up for one write.
@@ -56,7 +58,7 @@ Save anything you keep on the way in `watch/data/.work/`; `done` deletes it.
 ## The owner's answers
 
 The owner answers a few questions on the Your company page: the company's name and website, what it sells, who buys
-it, and who it loses deals to. Read them with `node watch/watch.mjs intake`. They are the owner's words: never rewrite them, and the helper refuses it if you try.
+it, and who buyers choose instead of them. Read them with `node watch/watch.mjs intake`. They are the owner's words: never rewrite them, and the helper refuses it if you try.
 If there are no answers yet, ask the owner once, in one short message, to answer them on Your company, and stop.
 
 ## The owner's files
