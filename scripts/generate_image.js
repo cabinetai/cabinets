@@ -53,7 +53,6 @@ const CABINET_ICONS = {
   'biology-experiments':      { object: 'a single butterfly with delicate symmetrical wings, mid-flutter, very simplified shapes',                                bgHex: '#BFDDC4', bgName: 'soft mint green' },
   'book-factory':             { object: 'a single elegant origami paper crane folded with clean creases',                                                          bgHex: '#F2E8D5', bgName: 'soft warm cream' },
   'career-ops':               { object: 'a single minimalist lighthouse silhouette with a soft beam of light fanning out from the top',                            bgHex: '#B7D3E5', bgName: 'soft sky blue' },
-  'content-creator':          { object: 'a single stylized paper megaphone with three soft sound-wave ripples curling outward',                                    bgHex: '#FAD6B7', bgName: 'soft peach' },
   'cooking':                  { object: 'a single sprig of rosemary with a few delicate leaves arching gracefully',                                                bgHex: '#C8D5B9', bgName: 'soft sage green' },
   'course-factory':           { object: 'a single open paper umbrella catching three small falling stars',                                                         bgHex: '#F5E6A8', bgName: 'soft butter yellow' },
   'ecommerce':                { object: 'a single small parcel tied with a delicate ribbon bow on top',                                                            bgHex: '#F2D2D5', bgName: 'soft blush pink' },

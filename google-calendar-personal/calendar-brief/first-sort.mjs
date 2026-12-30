@@ -93,6 +93,18 @@ function pagesOf(name) {
     return raw.split(/\r?\n/).filter((l) => l.trim()).map((l) => { try { return JSON.parse(l); } catch { return fail(`${name} is not JSON: check the command that saved it`); } });
   }
 }
+/** An event as the Google Calendar skill gives it (a secret address) in gws's shape, so both
+ *  ways in count the same. The skill gives a secret address's events no id: theirs is
+ *  "<startsAt>|<title>". */
+function asGws(e) {
+  if (!e || typeof e !== "object" || e.start || typeof e.startsAt !== "string") return e;
+  const when = (t) => (e.allDay ? { date: t } : { dateTime: t });
+  return {
+    id: e.id || e.startsAt + "|" + (e.title || ""), summary: e.title, location: e.location || undefined,
+    start: when(e.startsAt), end: when(e.endsAt || e.startsAt),
+    attendees: (e.guests || []).map((g) => g && { email: g.email, displayName: g.name || undefined, responseStatus: g.response, self: g.self }),
+  };
+}
 const declined = (e) => Array.isArray(e.attendees) && e.attendees.some((a) => a && a.self && a.responseStatus === "declined");
 const allDay = (e) => !!(e.start && e.start.date && !e.start.dateTime);
 /** Shown as free in the calendar (and birthdays, working places): it takes no time. An
@@ -105,7 +117,7 @@ function localDay(s) {
 }
 /** Calendar events that count: not cancelled, not declined. */
 function eventsOf(name) {
-  return pagesOf(name).flatMap((p) => p.items || p.events || []).filter((e) => e && e.status !== "cancelled" && !declined(e));
+  return pagesOf(name).flatMap((p) => p.items || p.events || []).map(asGws).filter((e) => e && e.status !== "cancelled" && !declined(e));
 }
 function timeZoneOf(name) { for (const p of pagesOf(name)) if (p && typeof p.timeZone === "string") return p.timeZone; return ""; }
 
@@ -118,6 +130,7 @@ function countFile(spec) {
   for (const p of pagesOf(name)) {
     let list = Array.isArray(p) ? p : p.messages || p.items || p.threads || p.events || [];
     if (!Array.isArray(list)) fail(`${name} has no list in it`);
+    list = list.map(asGws);
     // Calendar events: cancelled ones, the ones they declined and all-day ones do not count.
     list = list.filter((e) => !(e && typeof e === "object" && (e.status === "cancelled" || allDay(e) || declined(e))));
     n += list.length;
@@ -503,7 +516,7 @@ if (cmd === "window") {
     // the place filled in, and the names only the ones the calendar gives.
     if (hasEvents && Array.isArray(l.events)) {
       const byId = new Map(eventsOf("events.json").map((e) => [e.id, e]));
-      const raw = new Map(pagesOf("events.json").flatMap((p) => p.items || p.events || []).map((e) => [e && e.id, e]));
+      const raw = new Map(pagesOf("events.json").flatMap((p) => p.items || p.events || []).map(asGws).map((e) => [e && e.id, e]));
       l.events = l.events.filter((ev) => !ev || !ev.id || !raw.has(ev.id) || byId.has(ev.id)).map((ev) => {
         const e = ev && ev.id ? byId.get(ev.id) : null;
         if (!e) return ev;
