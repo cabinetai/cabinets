@@ -682,7 +682,7 @@ function finish(link) {
   var name = draft.name || t("botName"), one = trade(draft.trade);
   if (link && inCloud()) toNumber(name);
   var list = { who: one.who, one: one.one, stages: one.stages.map(function (label, i) { var s = { id: IDS[i], name: label }; if (i === 4) s.done = true; return s; }), fields: one.fields.map(function (label, i) { return { id: "f" + (i + 1), label: label }; }) };
-  save("bot", { name: name, tone: draft.tone, trade: draft.trade, business: about() })
+  save("houseVoice", draft.tone).then(function () { return save("bot", { name: name, trade: draft.trade, business: about() }); })
     .then(function () { return save("crm", list); })
     .then(function () { return save("setup", Object.assign({}, setup(), { done: true })); })
     .then(function () {
@@ -915,19 +915,20 @@ function panel() {
 
 /* ── Settings ───────────────────────────────────────────────────────────── */
 function settings() {
-  var off = !can(), about = all.about || {}, name = bot().name, reads = !!wa && wa.state === "connected", mine = here.role === "owner";
+  var off = !can(), about = all.about || {}, name = bot().name, reads = !!wa && wa.state === "connected", mine = here.role === "owner", voice = all.houseVoice || "warm";
   function fact(id, label) {
     return el("label", {}, el("span", { class: "label" }, label), el("textarea", { class: "box", id: "k-" + id, rows: Math.min(6, Math.max(1, Math.ceil(String(about[id] || "").length / 60) + String(about[id] || "").split("\n").length - 1)), dir: "auto", disabled: off, placeholder: t("kEmpty"), value: about[id] || "",
       onchange: function (e) { var set = {}; set[id] = e.target.value.trim(); save("about", Object.assign({}, cab.store.get("about"), set)).catch(function () {}); } }));
   }
   function row(title, why, go) { return el("div", { class: "row" }, el("div", {}, el("b", {}, title), el("p", {}, why)), go); }
   function rows(title, all) { return el("section", {}, el("h2", {}, title), el("div", { class: "panel" }, all)); }
+  function sounds(tone) { save("houseVoice", tone).then(draw, function () {}); }
   function talks(patch) { save("bot", Object.assign({}, bot(), patch)).then(draw, function () {}); }
   function press(label, fn) { return mine && el("button", { class: "btn", type: "button", onclick: fn }, label); }
   return [hero({ title: t("setTitle", { bot: name }) }), el("div", { class: "bot under" },
-    el("section", {}, el("h2", {}, t("talk")), voices(bot().tone, function (tone) { talks({ tone: tone }); }), el("div", { class: "named" },
+    el("section", {}, el("h2", {}, t("talk")), voices(voice, sounds), el("div", { class: "named" },
       el("label", {}, el("span", { class: "label" }, t("name")), el("input", { class: "box", id: "b-name", maxlength: 24, dir: "auto", disabled: off, value: name, onchange: function (e) { var v = e.target.value.trim(); if (v) talks({ name: v }); } })),
-      el("label", {}, el("span", { class: "label" }, t("toneField")), el("input", { class: "box", id: "b-tone", maxlength: 200, dir: "auto", disabled: off, value: TONES.indexOf(bot().tone) < 0 ? bot().tone || "" : "", onchange: function (e) { talks({ tone: e.target.value.trim() || "warm" }); } })))),
+      el("label", {}, el("span", { class: "label" }, t("toneField")), el("input", { class: "box", id: "b-tone", maxlength: 200, dir: "auto", disabled: off, value: TONES.indexOf(voice) < 0 ? voice : "", onchange: function (e) { sounds(e.target.value.trim() || "warm"); } })))),
     el("section", {}, el("h2", {}, t("rules")), el("p", { class: "why" }, t("rulesWhy", { bot: name })), el("textarea", { class: "box rules", id: "b-rules", rows: 6, maxlength: 2000, dir: "auto", disabled: off, "aria-label": t("rules"), placeholder: t("rulesHint"), value: all.houseRules || "",
       onchange: function (e) { save("houseRules", e.target.value.trim()).catch(function () {}); } })),
     rows(t("wa"), !mine ? el("p", { class: "row dim" }, t("ownerOnly")) : [
