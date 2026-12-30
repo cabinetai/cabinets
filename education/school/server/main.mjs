@@ -3,16 +3,17 @@
 //   GET  /note?id=<note id>                              the text of one of the student's notes, to read beside a card
 //   POST /due    { id, action: "confirm" | "reject" | "reopen" }   a due date found in a syllabus: right, not a due date, or back to check
 //   POST /due    { id, action: "change", due: "YYYY-MM-DD" }      the right day, when it differs from the syllabus
-//   POST /due    { action: "asked", ids: [...] }                  the page asked for the OK to add these dates to the calendar
+//   POST /due    { action: "asked" | "unasked", ids: [...] }      the page asked for the OK to add these dates to the calendar, or stops waiting
+//   POST /undo   { key }                                         puts back what one press changed (every answer to a change gives its key)
 //   POST /due    { id, action: "done", done }  { id, action: "step", step: 0, done }   work marked done, or one step of it
 //   POST /due    { action: "add", class, title, kind, due, time? }  { id, action: "remove" }   a due date the student writes in
 //   POST /plan   { action: "add", for, day, start, minutes }  { id, action: "done", done }  { id, action: "remove" }   study time
 //   POST /class  { id, set: { colour?, picture?, hours?, email? } }   POST /look { picture?, accent? }
 //   POST /file?name=<file name>&class=<id>&kind=<kind>   a class file or syllabus itself as the body, kept in this cabinet
-//   POST /files  { id, set: { name?, class?, kind? } } | { id, action: "off" | "on" }   off the page; the file itself stays
+//   POST /files  { id, set: { name?, class?, kind? } } | { id, action: "off" | "on" | "again" }   off the page (the file itself stays), or read it once more
 //   POST /review { id, grade: "again" | "hard" | "good" | "easy" } one card reviewed; the helper schedules the next review
 //   POST /card   { id, set: { front?, back? } }                  the student's own words on a card
-//   POST /quiz   { id, question, choice } | { id, action: "reset" } a practice answer, or start the quiz over
+//   POST /quiz   { id, question, choice } | { id, action: "reset", missed? } a practice answer, or start the quiz over (missed: only those)
 //   POST /plan   { id, day, start }                              a study block moved by hand (it keeps its length)
 //   POST /plan   { action: "asked", ids: [...] }                  the page asked for the OK to put these blocks on the calendar
 //   POST /example { example }                                   the page's example, stored before the first change to it (never over a desk)
@@ -20,7 +21,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { current, save, Damaged, Busy, locked, isExample, withoutExample, FILE_KINDS, FILE_TYPES, KINDS, COLOURS, PICTURES, today, addDays, isDay, isClock, mins, clock, schedule, clash, textProblem, root, GRADES_OF_RECALL, keepExample, commit } from "./lib.mjs";
+import { current, save, Damaged, Busy, locked, isExample, withoutExample, FILE_KINDS, FILE_TYPES, KINDS, COLOURS, PICTURES, today, addDays, isDay, isClock, mins, clock, schedule, clash, textProblem, root, GRADES_OF_RECALL, keepExample, commit, keepSteps, remember, putBack } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -54,6 +55,19 @@ const clean = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
 const find = (list, id, what) => list.find((x) => x.id === id) || no(404, `That ${what} is not here any more. Reload and try again.`);
 const ids = (b) => (Array.isArray(b.ids) && b.ids.length && b.ids.length <= 200 && b.ids.every((x) => typeof x === "string") ? b.ids : no(400, "Say which ones."));
 
+/** A date that replaces another (an email moved it): the old day goes, and its study time and finished work move over. */
+function takeOver(l, d, person) {
+  const was = d.moves && l.dates.find((x) => x.id === d.moves); if (!was || was.status === "rejected") return;
+  if (was.calendar === "added") d.oldOnCalendar = true;
+  Object.assign(was, { status: "rejected", movedTo: d.id, decidedBy: person.name, decidedOn: today() }); delete was.calendar; delete was.askedOn; delete was.addedOn;
+  l.plan.forEach((p) => { if (p.for === was.id) p.for = d.id; });
+  if (was.steps) d.steps = d.steps ? keepSteps(d.steps, was.steps) : was.steps;
+  for (const k of ["covers", "worth"]) if (was[k] && !d[k]) d[k] = was[k];
+  if (was.done) Object.assign(d, { done: true, doneOn: was.doneOn });
+}
+/** Work whose day or time has passed and that is not done: the student may still plan time to catch up. */
+const overdue = (d) => { const n = new Date(); return !d.done && (d.due < today() || (d.due === today() && !!d.time && mins(d.time) <= n.getHours() * 60 + n.getMinutes())); };
+
 const ROUTES = {
   due(l, b, person) {
     if (b.action === "asked") {
@@ -63,6 +77,7 @@ const ROUTES = {
       const at = new Date().toISOString(); list.forEach((d) => { d.calendar = "asked"; d.askedOn = at; });
       return `${person.name} asked for the OK to add ${list.length === 1 ? "a due date" : list.length + " due dates"} to the calendar`;
     }
+    if (b.action === "unasked") { const list = ids(b).map((id) => find(l.dates, id, "due date")).filter((d) => d.calendar === "asked"); list.forEach((d) => { delete d.calendar; delete d.askedOn; }); return list.length ? `${person.name} stopped waiting for the calendar` : null; }
     if (b.action === "add") {
       find(l.classes, b.class, "class"); const title = clean(b.title);
       if (!title || title.length > 70) no(400, "Give it a short name, up to 70 characters.");
@@ -89,13 +104,7 @@ const ROUTES = {
     }
     if (b.action === "confirm") {
       if (d.status === "confirmed") return null; decide("confirmed");
-      // An email moved it: the old day goes, its study time and finished steps move over.
-      const was = d.moves && l.dates.find((x) => x.id === d.moves);
-      if (was && was.status !== "rejected") {
-        if (was.calendar === "added") d.oldOnCalendar = true;
-        Object.assign(was, { status: "rejected", movedTo: d.id, decidedBy: person.name, decidedOn: today() }); delete was.calendar; delete was.askedOn; delete was.addedOn;
-        l.plan.forEach((p) => { if (p.for === was.id) p.for = d.id; }); for (const k of ["steps", "covers", "worth"]) if (was[k] && !d[k]) d[k] = was[k];
-      }
+      takeOver(l, d, person);
       return `${person.name} confirmed a due date`;
     }
     if (b.action === "reject") {
@@ -111,6 +120,7 @@ const ROUTES = {
       if (d.due === b.due && d.status === "confirmed") return null;
       if (d.calendar === "added" && d.due !== b.due) { delete d.calendar; delete d.addedOn; }
       Object.assign(d, { due: b.due, hand: { due: true }, handBy: person.name }); decide("confirmed"); delete d.askedOn; if (d.calendar === "asked") delete d.calendar;
+      takeOver(l, d, person);
       return `${person.name} changed a due date`;
     }
     no(400, "A due date is confirmed, changed, marked not a due date or put back to check.");
@@ -141,7 +151,7 @@ const ROUTES = {
   },
   quiz(l, b, person) {
     const z = find(l.quizzes, b.id, "quiz");
-    if (b.action === "reset") { if (!z.questions.some((q) => q.picked != null)) return null; z.questions.forEach((q) => { delete q.picked; delete q.pickedOn; }); return `${person.name} started a practice quiz over`; }
+    if (b.action === "reset") { if (!z.questions.some((q) => q.picked != null)) return null; z.questions.forEach((q) => { if (b.missed && q.picked === q.answer) return; delete q.picked; delete q.pickedOn; }); return `${person.name} started a practice quiz over`; }
     const q = z.questions.find((x) => x.id === b.question) || no(404, "That question is not in the quiz any more. Reload and try again.");
     if (!Number.isInteger(b.choice) || b.choice < 0 || b.choice >= q.choices.length) no(400, "Pick one of the choices.");
     if (q.picked != null) no(409, "You answered that one. Press Start over to try the quiz again.");
@@ -159,13 +169,13 @@ const ROUTES = {
     const free = (d, day, start, end, skip) => {
       if (!isDay(day) || !isClock(start) || day < today()) no(400, "Pick today or a later day, and a start time.");
       if (mins(start) < 6 * 60 || end > 23 * 60) no(400, "Keep study time between 6:00 and 23:00.");
-      if (d && (day > d.due || (day === d.due && d.time && end > mins(d.time)))) no(400, `That is after ${d.title} is due. Pick an earlier time.`);
+      if (d && !overdue(d) && (day > d.due || (day === d.due && d.time && end > mins(d.time)))) no(400, `That is after ${d.title} is due. Pick an earlier time.`);
       const c = clash(l, day, start, clock(end), skip); if (c) no(409, `That time is taken: ${c}.`);
     };
     if (b.action === "add") {
       const d = find(l.dates, b.for, "due date"), len = [30, 45, 60, 90, 120].includes(b.minutes) ? b.minutes : 60;
       if (!isClock(b.start)) no(400, "Pick a start time."); free(d, b.day, b.start, mins(b.start) + len);
-      l.plan.push({ id: newId(l.plan, "study " + d.id), class: d.class, for: d.id, title: d.title.slice(0, 70), day: b.day, start: b.start, end: clock(mins(b.start) + len), hand: true, handBy: person.name, by: person.name });
+      l.plan.push({ id: newId(l.plan, "study " + d.id), class: d.class, for: d.id, title: d.title.slice(0, 70), day: b.day, start: b.start, end: clock(mins(b.start) + len), hand: true, handBy: person.name, by: person.name, ...(overdue(d) ? { late: true } : {}) });
       return `${person.name} planned study time`;
     }
     const p = find(l.plan, b.id, "study block");
@@ -174,9 +184,9 @@ const ROUTES = {
     if (p.calendar === "added") no(409, "That block is on your calendar. Move it there, and the Study Buddy brings the new time in.");
     if (!isClock(b.start)) no(400, "Pick a day and a start time.");
     const end = mins(b.start) + mins(p.end) - mins(p.start);
-    free(l.dates.find((x) => x.id === p.for), b.day, b.start, end, p.id);
+    const d = l.dates.find((x) => x.id === p.for); free(d, b.day, b.start, end, p.id);
     if (p.day === b.day && p.start === b.start) return null;
-    Object.assign(p, { day: b.day, start: b.start, end: clock(end), hand: true, handBy: person.name }); if (p.calendar === "asked") { delete p.calendar; delete p.askedOn; }
+    Object.assign(p, { day: b.day, start: b.start, end: clock(end), hand: true, handBy: person.name }); if (d && overdue(d)) p.late = true; if (p.calendar === "asked") { delete p.calendar; delete p.askedOn; }
     return `${person.name} moved a study block`;
   },
   class(l, b, person) {
@@ -193,6 +203,7 @@ const ROUTES = {
   files(l, b, person) {
     const f = find(l.files, b.id, "file");
     if (b.action === "off" || b.action === "on") { if (b.action === "off") f.off = true; else delete f.off; return `${person.name} ${b.action === "off" ? "took a file off" : "put a file back on"} the page`; }
+    if (b.action === "again") { if (!f.result) return null; delete f.result; return `${person.name} asked to read a file again`; }
     const set = b.set && typeof b.set === "object" ? b.set : no(400, "Say what to change.");
     if (set.name != null) { const n = clean(set.name); if (!n || n.length > 120) no(400, "Give the file a name, up to 120 characters."); f.name = n; }
     if (set.kind != null) { if (!FILE_KINDS.includes(set.kind)) no(400, "Pick what kind of file it is."); f.kind = set.kind; }
@@ -211,11 +222,14 @@ function keepFile(l, q, buf, person) {
   const cid = q.get("class") || null, kind = FILE_KINDS.includes(q.get("kind")) ? q.get("kind") : "syllabus"; if (cid) find(l.classes, cid, "class");
   if (!cid && kind !== "syllabus" && ext !== "ics") no(400, "Pick the class this file belongs to.");
   const dir = ext === "ics" ? "calendar" : kind === "syllabus" ? "syllabi" : `files/${cid}`, base = slug(path.basename(name, path.extname(name))) || "file";
+  // The same file twice is one file: the copy that is here already counts.
+  const same = l.files.find((f) => !f.off && f.file && (f.class || null) === (f.kind === "syllabus" && !cid ? f.class || null : cid) && f.file.endsWith("." + ext) && equal(f.file, buf)); if (same) return { same: same.name };
   fs.mkdirSync(path.join(root, dir), { recursive: true });
   let file; for (let n = 1; ; n++) { file = `${dir}/${base}${n > 1 ? "-" + n : ""}.${ext}`; try { fs.writeFileSync(path.join(root, file), buf, { flag: "wx" }); break; } catch (e) { if (e.code !== "EEXIST" || n > 500) throw e; } }
   if (ext !== "ics") l.files.push(Object.assign({ id: newId(l.files, base), class: cid, name, kind, file, added: today(), by: person.name }, ["txt", "md"].includes(ext) ? { text: file } : {}));
-  return file;
+  return { file };
 }
+const equal = (file, buf) => { try { const p = path.join(root, file); return fs.statSync(p).size === buf.length && fs.readFileSync(p).equals(buf); } catch { return false; } };
 
 async function handle(req, res) {
   if (!TOKEN || req.headers["x-cabinet-app-token"] !== TOKEN) return json(res, 403, { error: "Not from this cabinet." });
@@ -227,14 +241,15 @@ async function handle(req, res) {
     if (!n) return json(res, 404, { error: "That note is not here any more." });
     try { return json(res, 200, { ok: true, text: fs.readFileSync(path.join(root, n.file), "utf8").slice(0, 60000) }); } catch { return json(res, 404, { error: "That note's file is not in the cabinet any more." }); }
   }
-  if (req.method !== "POST" || (route !== "example" && route !== "file" && !Object.prototype.hasOwnProperty.call(ROUTES, route))) return json(res, 404, { error: "Not found." });
+  if (req.method !== "POST" || (route !== "example" && route !== "file" && route !== "undo" && !Object.prototype.hasOwnProperty.call(ROUTES, route))) return json(res, 404, { error: "Not found." });
   const person = who(req);
   if (person.role !== "owner" && person.role !== "editor") return json(res, 403, { error: "Only the cabinet's owner and editors can change this." });
   if (route === "file") {
     const buf = await bytes(req);
     return locked(() => {
       let l = current(); const own = isExample(l); if (own) l = withoutExample(l, "");
-      const file = keepFile(l, url.searchParams, buf, person), r = save(l, own ? null : current());
+      const kept = keepFile(l, url.searchParams, buf, person); if (kept.same) return json(res, 200, { ok: true, latest: l, same: kept.same });
+      const file = kept.file, r = save(l, own ? null : current());
       if (!r.ok) { fs.rmSync(path.join(root, file), { force: true }); no(409, "That could not be saved: " + r.problems[0]); }
       if (typeof process.send === "function") process.send({ type: "changed", paths: [`${APP}/data/latest.json`, `${APP.split("/").slice(0, -1).concat(file).join("/")}`], message: `${person.name} added a class file` });
       return json(res, 200, { ok: true, latest: r.l, file });
@@ -251,17 +266,17 @@ function change(res, route, b, person) {
     return json(res, 200, { ok: true, latest: k.latest });
   }
   let l; try { l = current(); } catch (e) { if (e instanceof Damaged) return json(res, 409, { error: "Your desk file cannot be read right now, so nothing was saved. Try again in a moment." }); throw e; }
-  let message;
-  try { message = ROUTES[route](l, b, person); } catch (e) { if (e instanceof Refusal) return json(res, e.status, { error: e.message }); throw e; }
+  const before = structuredClone(l); let message;
+  try { if (route === "undo") { if (!putBack(l, b.key)) no(409, "This changed again after that, so nothing was taken back."); message = `${person.name} took a change back`; } else message = ROUTES[route](l, b, person); } catch (e) { if (e instanceof Refusal) return json(res, e.status, { error: e.message }); throw e; }
   if (!message) return json(res, 200, { ok: true, latest: l, note: "unchanged" });
   // The page's example has its notes and syllabi in the page, not in files, so the file checks cannot run on it; each
   // route above checks what it changes.
   const r = l.sample ? { ok: true, l: commit(l) } : save(l, current());
   if (!r.ok) return json(res, 409, { error: "That could not be saved: " + r.problems.slice(0, 3).join("; ") });
   if (typeof process.send === "function") process.send({ type: "changed", paths: [`${APP}/data/latest.json`], message });
-  return json(res, 200, { ok: true, latest: r.l });
+  return json(res, 200, { ok: true, latest: r.l, undo: route === "undo" ? null : remember(before, r.l) });
 }
 
-const server = http.createServer((req, res) => { handle(req, res).catch((e) => { if (res.headersSent) return; if (e instanceof Refusal) return json(res, e.status, { error: e.message }); if (e instanceof Busy) return json(res, 409, { error: e.message }); if (e instanceof Damaged) return json(res, 409, { error: "Your desk file cannot be read right now, so nothing was saved. Try again in a moment." }); json(res, 500, { error: "Something went wrong. Try again." }); }); });
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => { if (res.headersSent) return; if (e instanceof Refusal) return json(res, e.status, { error: e.message }); if (e instanceof Busy) return json(res, 409, { error: e.message }); if (e instanceof Damaged) return json(res, 409, { error: "Your desk file cannot be read right now, so nothing was saved. Try again in a moment." }); json(res, 500, { error: "That did not save. Try again." }); }); });
 server.listen(0, "127.0.0.1", () => { if (typeof process.send === "function") process.send({ type: "ready", port: server.address().port }); });
 process.on("SIGTERM", () => server.close(() => process.exit(0)));

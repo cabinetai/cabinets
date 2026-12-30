@@ -17,6 +17,11 @@ To start with your own classes, open Classes and add each syllabus, or connect G
 - **Classes**: one page for each class, with its open work, its syllabus and files to open and read, and your notes by lecture.
 - **Study**: cards and practice quizzes made from your own notes.
 
+Press Add at the top to make the page yours:
+
+- **Add a tool**: describe a page you need, such as a reading planner. The Study Buddy builds it, and it stays in the menu.
+- **Add a connection**: pick another app for the Study Buddy to read, such as Notion for your class notes.
+
 Press the picture button at the top to choose your own background and colour. Each class has its own picture and colour too.
 
 The Study Buddy reads your syllabi, notes, calendar and mail from your teachers. It never writes work you hand in, and never talks about grades. Nothing goes on your calendar or to a teacher without your OK.

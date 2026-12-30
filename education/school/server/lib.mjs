@@ -27,10 +27,10 @@ export const GRADED = /\b(?:here(?:'s| is) (?:your|the|a|my) (?:finished |final 
 export const GRADES = /\b(?:gpa|grade point|letter grade|class rank|ranked|ranking|percentile|dean'?s list|honou?r roll|on the curve|(?:your|my|his|her|their|jordan'?s|the student'?s) (?:grades?|scores?|marks|standing|average)|scored? \d+|\d+ ?(?:%|percent) (?:on|in) (?:the|your|my|this)|top \d+ ?(?:%|percent)|(?:better|worse) than (?:the |your |most )?(?:class|classmates|others|average|rest))\b/i;
 const LETTER = /\b(?:get|earn|got|earned|receive|received|make|made|pull) (?:an?|the) [A-DF][+-]?(?=[\s.,!?]|$)/;
 const NOSCORE = ["grade", "grades", "gpa", "score", "scores", "rank", "ranking", "percentile", "rating", "points", "standing", "streak"];
-export const SOURCES = { "apple-notes": "Apple Notes", "voice-memos": "Voice Memos", "google-drive": "Google Drive", file: "a file you added" };
-export const KINDS = ["exam", "paper", "project", "lab", "quiz", "homework", "reading", "post", "other"];
-// Where a due date was read. "own" is one the student wrote in, so it has no sentence.
-export const FROM = ["syllabus", "email", "calendar"];
+export const SOURCES = { "apple-notes": "Apple Notes", "voice-memos": "Voice Memos", "google-drive": "Google Drive", file: "a file you added", app: "another app" };
+export const KINDS = ["exam", "paper", "project", "lab", "quiz", "homework", "reading", "post", "reminder", "other"];
+// Where a due date was read. "message" is one in another app the student added, such as Slack. "own" is one the student wrote in, so it has no sentence.
+export const FROM = ["syllabus", "email", "calendar", "message"];
 // The page's own pictures and class colours. school/index.html holds the same names.
 export const PICTURES = ["sunset", "mist", "peak", "shore", "meadow", "forest", "lake", "clouds", "ridges", "ink", "arches", "glass", "book", "pier"];
 export const COLOURS = ["teal", "rust", "indigo", "ochre", "plum", "blue", "moss", "slate"];
@@ -154,6 +154,16 @@ export function daysNamed(text) {
   return out;
 }
 
+const MONTH = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)", TH = "(?:st|nd|rd|th)?";
+/** The years a sentence writes out next to one day (MM-DD): "December 20, 2026", "20 December 2026", "12/20/26". */
+export function yearsNamed(text, md) {
+  const out = new Set(), t = String(text || ""), hit = (day, y) => { if (daysNamed(day).has(md)) out.add(y.length === 2 ? "20" + y : y); };
+  for (const m of t.matchAll(new RegExp(`\\b(${MONTH}\\.? \\d{1,2}${TH}(?: ?(?:[-–—]|to|through|thru|until) ?\\d{1,2}${TH})?),? (20\\d\\d)\\b`, "gi"))) hit(m[1], m[3]);
+  for (const m of t.matchAll(new RegExp(`\\b(\\d{1,2}${TH} ${MONTH})\\.?,? (20\\d\\d)\\b`, "gi"))) hit(m[1], m[3]);
+  for (const m of t.matchAll(/\b(\d{1,2}\/\d{1,2})\/(20\d\d|\d\d)\b/g)) hit(m[1], m[2]);
+  return out;
+}
+
 /** The spaced repetition rule, in whole days. A new card: Again 1 day, Hard 1, Good 2, Easy 4. After that, Hard
  *  stretches the gap by 1.2, Good by the card's ease (2.5 to start) and Easy by the ease times 1.3, always at least a
  *  day longer than before. Again starts the card over (1 day). Hard and Again lower the ease, Easy raises it, between
@@ -218,7 +228,6 @@ export function build(given) {
       if (!m || !WEEKDAYS.includes(m.day) || !isClock(m.start) || !isClock(m.end) || mins(m.end) <= mins(m.start)) { problems.push(`${name}: each meeting has a day (mon to sun), a start and an end like 09:00`); continue; }
       o.meets.push({ day: m.day, start: m.start, end: m.end, where: line(m.where, 60) });
     }
-    if (!o.meets.length && !x.online) problems.push(`${name}: a class meets at least once a week, or is online`);
     if (x.online) o.online = true;
     if (x.syllabus) { const bad = fileProblem(x.syllabus); if (bad) problems.push(`${name}: the syllabus ${x.syllabus} ${bad}`); o.syllabus = x.syllabus; }
     l.classes.push(o);
@@ -237,6 +246,7 @@ export function build(given) {
   for (const x of g.notes || []) {
     const name = note(x); if (!name) continue; noScore(name, x); inClass(name, x.class);
     const o = { id: x.id, class: x.class, title: need(name, x.title, "the title", 80), source: SOURCES[x.source] ? x.source : (problems.push(`${name}: the source is one of ${Object.keys(SOURCES).join(", ")}`), x.source) };
+    if (x.source === "app") o.from = need(name, x.from, "the name of the app it is from (from)", 40, false);
     const bad = fileProblem(x.file); if (bad) problems.push(`${name}: the file ${x.file} ${bad}`); o.file = x.file;
     o.taken = isDay(x.taken) ? x.taken : (problems.push(`${name}: taken is the day of the note, like 2026-11-24`), x.taken);
     if (x.lecture != null) { if (Number.isInteger(x.lecture) && x.lecture > 0 && x.lecture < 300) o.lecture = x.lecture; else problems.push(`${name}: lecture is the number of the lecture, like 12`); }
@@ -259,7 +269,7 @@ export function build(given) {
     if (x.time != null && x.time !== "") { if (isClock(x.time)) o.time = x.time; else problems.push(`${name}: the time is like 23:59`); }
     if (x.own) o.own = true;
     const bad = x.own ? "own" : fileProblem(x.file); if (bad && !x.own) problems.push(`${name}: the source ${x.file} ${bad}`); if (!x.own) o.file = x.file;
-    if (!x.own) { o.source = x.source == null ? "syllabus" : FROM.includes(x.source) ? x.source : (problems.push(`${name}: the source is one of ${FROM.join(", ")}`), "syllabus"); if (line(x.from, 200)) o.from = need(name, x.from, "who it is from", 90, false); o.quote = need(name, x.quote, "the quote", 400, false); }
+    if (!x.own) { o.source = x.source == null ? "syllabus" : FROM.includes(x.source) ? x.source : (problems.push(`${name}: the source is one of ${FROM.join(", ")}`), "syllabus"); if (line(x.from, 200)) o.from = need(name, x.from, "who it is from", 90, false); else if (o.source === "message") problems.push(`${name}: a message needs from, like "Dr. Calder in (the app), December 28"`); o.quote = need(name, x.quote, "the quote", 400, false); }
     if (x.worth != null) { if (Number.isInteger(x.worth) && x.worth > 0 && x.worth <= 100) o.worth = x.worth; else problems.push(`${name}: worth is the whole percent the syllabus gives this work, 1 to 100`); }
     if (x.steps != null && !Array.isArray(x.steps)) problems.push(`${name}: steps is a list`);
     else if ((x.steps || []).length) { if (x.steps.length > 8) problems.push(`${name}: at most 8 steps`); o.steps = x.steps.slice(0, 8).map((p, i) => Object.assign({ text: need(name, p && p.text, "step " + (i + 1), 80) }, p && p.done ? { done: true } : {})); }
@@ -275,6 +285,7 @@ export function build(given) {
       else {
         o.page = pageOf(o.file, o.quote);
         if (isDay(o.said) && !daysNamed(o.quote).has(o.said.slice(5))) problems.push(`${name}: the quote does not name ${o.said}. Quote the sentence that gives this due date`);
+        const years = isDay(o.said) ? yearsNamed(o.quote, o.said.slice(5)) : new Set(); if (years.size && !years.has(o.said.slice(0, 4))) problems.push(`${name}: the quote says ${[...years].join(" or ")}, not ${o.said.slice(0, 4)}`);
       }
     }
     const hand = !!(x.hand && x.hand.due);
@@ -343,7 +354,8 @@ export function build(given) {
     const len = mins(x.end) - mins(x.start);
     if (len < 15 || len > 240) problems.push(`${name}: a study block is 15 minutes to 4 hours`);
     if (mins(x.start) < 6 * 60 || mins(x.end) > 23 * 60) problems.push(`${name}: a study block sits between 6:00 and 23:00`);
-    if (d && (x.day > d.due || (x.day === d.due && d.time && mins(x.end) > mins(d.time)))) problems.push(`${name}: it ends after ${d.title} is due`);
+    if (x.late) o.late = true; // catching up on work that was overdue when the student planned this
+    if (d && !x.late && (x.day > d.due || (x.day === d.due && d.time && mins(x.end) > mins(d.time)))) problems.push(`${name}: it ends after ${d.title} is due`);
     o.by = by(x, "Study Buddy"); if (line(x.what, 200)) o.what = need(name, x.what, "what to do", 90); if (x.done) { o.done = true; o.doneOn = isDay(x.doneOn) && x.doneOn <= T ? x.doneOn : T; }
     if (x.hand) { o.hand = true; o.handBy = line(x.handBy || "you", 60); }
     if (x.calendar === "asked" || x.calendar === "added") { o.calendar = x.calendar; if (x.askedOn) o.askedOn = String(x.askedOn).slice(0, 30); if (x.calendar === "added") o.addedOn = isDay(x.addedOn) && x.addedOn <= T ? x.addedOn : T; }
@@ -360,6 +372,7 @@ export function build(given) {
     if (!o.file && !o.url) problems.push(`${name}: give the file in this cabinet, or its link in Google Drive`);
     if (x.text) { const bad = fileProblem(x.text); if (bad) problems.push(`${name}: the text ${x.text} ${bad}`); o.text = x.text; }
     o.added = isDay(x.added) && x.added <= T ? x.added : T; o.by = by(x, "Study Buddy"); if (x.off) o.off = true;
+    if (line(x.result, 200)) o.result = need(name, x.result, "the result", 90); // what reading it gave, when nothing came out of it
     l.files.push(o);
   }
   // A study block never sits on a class, a busy time or another block. A block moved by hand wins: the other one is named.
@@ -378,7 +391,7 @@ export function build(given) {
   return { l, problems, counts: counts(l) };
 }
 
-const RANK = { exam: 0, paper: 1, project: 2, lab: 3, quiz: 4, homework: 5, reading: 6, post: 7, other: 8 };
+const RANK = { exam: 0, paper: 1, project: 2, lab: 3, quiz: 4, homework: 5, reading: 6, post: 7, other: 8, reminder: 9 };
 /** The numbers the page and the morning job both use. "This week" is today and the six days after it. */
 export function counts(l, day = today()) {
   const end = addDays(day, 6), live = l.dates.filter((d) => d.status !== "rejected" && !d.done);
@@ -415,14 +428,19 @@ export function save(l, was) {
 }
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
+/** Steps the student finished stay finished, and stay on the list when a newer list leaves them out. At most 8 in all. */
+export function keepSteps(steps, had) {
+  const done = (had || []).filter((o) => o.done), gone = done.filter((o) => !steps.some((p) => p.text === o.text));
+  return [...gone.map((o) => ({ ...o })), ...steps.map((p) => (done.some((o) => o.text === p.text) ? { ...p, done: true } : p))].slice(0, 8);
+}
 /** Lays the agent's items over what is on disk now, by id. What the student decided or changed stays theirs. */
 export function merge(cur, incoming, list) {
   const next = copy(cur), kept = [];
   for (const g of (incoming && incoming[list]) || []) {
     if (!g || typeof g !== "object") continue;
     const e = next[list].find((x) => x.id === g.id), n = copy(g);
-    for (const k of ["hand", "handBy", "decidedBy", "decidedOn", "calendar", "askedOn", "addedOn", "done", "doneOn", "own", "colour", "picture", "off", "movedTo", "oldOnCalendar"]) delete n[k];
-    if (list === "dates" && Array.isArray(n.steps)) n.steps = n.steps.map((p) => ({ text: p && p.text, ...(e && (e.steps || []).some((o) => o.done && o.text === (p && p.text)) ? { done: true } : {}) }));
+    for (const k of ["hand", "handBy", "decidedBy", "decidedOn", "calendar", "askedOn", "addedOn", "done", "doneOn", "own", "colour", "picture", "off", "movedTo", "oldOnCalendar", "late"]) delete n[k];
+    if (list === "dates" && Array.isArray(n.steps)) n.steps = keepSteps(n.steps.map((p) => ({ text: p && p.text })), e && e.steps);
     if (list === "dates") { delete n.said; delete n.page; }
     if (!e) {
       if (list === "dates") { n.status = "found"; n.foundOn = today(); }
@@ -440,9 +458,10 @@ export function merge(cur, incoming, list) {
       if (e.status !== "found") {
         if (g.status && g.status !== e.status) kept.push(`${e.id}: ${e.decidedBy || "the student"} already checked it, left as it is`);
         if (g.due && g.due !== e.due) kept.push(`${e.id}: kept the date ${e.decidedBy || "the student"} checked (${e.due}). If the syllabus changed, add the new sentence as a new date`);
-        delete n.status; delete n.due; delete n.quote; delete n.file;
+        else if (g.time != null && g.time !== (e.time || "")) kept.push(`${e.id}: kept the time ${e.decidedBy || "the student"} checked (${e.time || "none"}). If it changed, add the new sentence as a new date with moves`);
+        delete n.status; delete n.due; delete n.time; delete n.quote; delete n.file;
       } else delete n.status;
-      if (e.hand && e.hand.due) { delete n.due; delete n.quote; delete n.file; }
+      if (e.hand && e.hand.due) { delete n.due; delete n.time; delete n.quote; delete n.file; }
       else if (n.due) e.said = n.due;
       Object.assign(e, n);
     } else if (list === "cards") {
@@ -498,11 +517,34 @@ export function withoutExample(cur, name) {
   // Busy times came from the example's calendar; the next calendar read brings the student's own.
   return next;
 }
+const UNDO = path.join(appDir, "data", "undo.json");
+/** Keeps what one press on the page changed, so Undo can put exactly that back. was and now: the desk before and after. */
+export function remember(was, now) {
+  const items = [];
+  for (const list of ["dates", "plan", "files"]) for (const id of new Set([...was[list], ...now[list]].map((x) => x.id))) {
+    const a = was[list].find((x) => x.id === id) || null, b = now[list].find((x) => x.id === id) || null;
+    if (JSON.stringify(a) !== JSON.stringify(b)) items.push({ list, id, was: a, now: b });
+  }
+  if (!items.length) return null;
+  let all = []; try { all = JSON.parse(fs.readFileSync(UNDO, "utf8")); } catch { all = []; }
+  const key = randomUUID().slice(0, 8);
+  fs.writeFileSync(UNDO, JSON.stringify([{ key, items }, ...(Array.isArray(all) ? all : [])].slice(0, 6)));
+  return key;
+}
+/** Puts back what a press changed. False when any of it was changed again after that, or it is too long ago. */
+export function putBack(l, key) {
+  let all = []; try { all = JSON.parse(fs.readFileSync(UNDO, "utf8")); } catch { return false; }
+  const u = Array.isArray(all) && all.find((x) => x.key === key); if (!u) return false;
+  const at = (i) => l[i.list].findIndex((x) => x.id === i.id);
+  if (u.items.some((i) => JSON.stringify(l[i.list][at(i)] || null) !== JSON.stringify(i.now))) return false;
+  for (const i of u.items) { const n = at(i); if (n < 0) l[i.list].push(i.was); else if (i.was) l[i.list][n] = i.was; else l[i.list].splice(n, 1); }
+  return true;
+}
 /** The example as the page shows it, stored on the first save made on it so that save has a desk to land on. Its notes
     and syllabi live in the page, not in files, so it is kept as given and marked sample; own drops all of it. A desk
-    file that is there is never replaced. Answers { latest, made }, or null when it is not the example. */
+    file that holds anything is never replaced. Answers { latest, made }, or null when it is not the example. */
 export function keepExample(given) {
-  if (fs.existsSync(FILE)) return { latest: current() };
+  if (fs.existsSync(FILE)) { const l = current(); if (LISTS.some((k) => l[k].length)) return { latest: l }; }
   if (!given || !isExample(given) || !Array.isArray(given.classes)) return null;
   const l = EMPTY();
   for (const k of Object.keys(l)) if (k !== "updated" && given[k] != null) l[k] = given[k];
@@ -510,11 +552,12 @@ export function keepExample(given) {
   // Its sentences name days counted from the day it was kept.
   return { latest: commit(Object.assign(l, { sample: true, sampleDay: today() })), made: true };
 }
-const HELP = 'Commands: show [--all], own ["Name"], student "Name" [--school "School"] [--term "Fall term"], classes @classes.json, busy @busy.json, notes @notes.json, dates @dates.json, cards @cards.json, quiz @quiz.json, plan @plan.json, files @files.json, calendar added <date ids...>, plan added <block ids...>';
+const HELP = 'Commands: show [--all], own ["Name"], student "Name" [--school "School"] [--term "Fall term"], classes @classes.json, busy @busy.json, notes @notes.json, dates @dates.json, cards @cards.json, quiz @quiz.json, plan @plan.json, files @files.json, week @week.json, calendar added|removed <date ids...>, plan added|removed <block ids...>, plan moved @plan.json';
 
 export function cli(argv) {
   try { locked(() => command(argv)); } catch (e) { if (!(e instanceof Busy)) throw e; fail(e.message); }
 }
+const mark = (x, how) => { if (how === "added") Object.assign(x, { calendar: "added", addedOn: today() }); else for (const k of ["calendar", "addedOn", "askedOn"]) delete x[k]; };
 function command(argv) {
   const [cmd, ...rest] = argv;
   let cur;
@@ -525,8 +568,8 @@ function command(argv) {
     const all = rest.includes("--all"), T = today();
     return out({ ok: true, today: T, example: isExample(cur), student: cur.student, school: cur.school, term: cur.term, counts: counts(cur), classes: cur.classes, busy: cur.busy.filter((b) => all || b.day >= T), notes: cur.notes,
       dates: all ? cur.dates : cur.dates.filter((d) => d.due >= addDays(T, -7)), cards: all ? cur.cards : cur.cards.filter((c) => c.review.due <= addDays(T, 7)), quizzes: cur.quizzes, plan: all ? cur.plan : cur.plan.filter((p) => p.day >= T), files: cur.files.filter((f) => !f.off),
-      toRead: cur.files.filter((f) => !f.off && f.kind === "syllabus" && f.file && (!f.text || f.class == null)).map((f) => f.file),
-      note: (isExample(cur) ? "This desk is the made-up example. Run own first: it drops every example item, then add only what you found. " : "") + "toRead lists syllabi the student added that nobody has read yet. A date with status confirmed or rejected, hand.due, done or own is the student's. A card's hand fields, its review, a block with hand or calendar, and a quiz's picked answers are theirs too. The helper keeps them; leave them. Never write graded work, grades, GPA, scores or rankings: the helper refuses them." });
+      toRead: cur.files.filter((f) => !f.off && f.kind === "syllabus" && f.file && (!f.text || f.class == null) && !f.result).map((f) => f.file),
+      note: (isExample(cur) ? "This desk is the made-up example. Run own first: it drops every example item, then add only what you found. " : "") + "toRead lists syllabi the student added that nobody has read yet: give each one its class, or a result when nothing came out of it. A date with status confirmed or rejected, hand.due, done or own is the student's. A card's hand fields, its review, a block with hand or calendar, and a quiz's picked answers are theirs too. The helper keeps them; leave them. Never write graded work, grades, GPA, scores or rankings: the helper refuses them." });
   }
   // The first real run: every example item goes, so the page never mixes the example with the student's own.
   if (cmd === "own") {
@@ -541,11 +584,19 @@ function command(argv) {
   if (cmd === "busy") { const v = json(rest[0], "busy"); if (!v) return fail("Give the busy times as JSON: busy @busy.json, shaped { \"busy\": [{ id, day, start, end, what }] }. It replaces the list."); return done(Object.assign(copy(cur), { busy: v.busy })); }
   if (["classes", "notes", "dates", "cards", "plan", "files"].includes(cmd)) {
     const v = json(rest[0], cmd);
-    if (cmd === "plan" && rest[0] === "added") {
+    if (cmd === "plan" && (rest[0] === "added" || rest[0] === "removed")) {
       const next = copy(cur), ids = rest.slice(1), miss = ids.filter((id) => !next.plan.some((p) => p.id === id));
-      if (!ids.length || miss.length) return fail("Name the study blocks you added: plan added <id> <id>" + (miss.length ? ". Not on the list: " + miss.join(", ") : ""));
-      for (const p of next.plan) if (ids.includes(p.id)) Object.assign(p, { calendar: "added", addedOn: today() });
-      return done(next, { note: "Marked on the calendar. Only mark them after the student said yes and you added them." });
+      if (!ids.length || miss.length) return fail(`Name the study blocks: plan ${rest[0]} <id> <id>` + (miss.length ? ". Not on the list: " + miss.join(", ") : ""));
+      for (const p of next.plan) if (ids.includes(p.id)) mark(p, rest[0]);
+      return done(next, { note: rest[0] === "added" ? "Marked on the calendar. Only mark them after the student said yes and you added them." : "No longer marked as on the calendar. Only do this when the event is not there any more." });
+    }
+    // An event the student moved in their calendar: the block follows it. Only for blocks that are on the calendar.
+    if (cmd === "plan" && rest[0] === "moved") {
+      const m = json(rest[1], "plan"); if (!m) return fail('Give the times the calendar has now: plan moved @plan.json, shaped { "plan": [{ id, day, start, end }] }');
+      const next = copy(cur), bad = m.plan.filter((g) => !next.plan.some((p) => p.id === (g && g.id) && p.calendar === "added" && !p.done));
+      if (bad.length) return fail("Only a block that is on the calendar moves this way: " + bad.map((g) => (g && g.id) || "(no id)").join(", "));
+      for (const g of m.plan) { const p = next.plan.find((x) => x.id === g.id); for (const k of ["day", "start", "end"]) if (g[k]) p[k] = g[k]; }
+      return done(next, { note: "The blocks sit where the calendar has them." });
     }
     if (!v) return fail(`Give them as JSON: ${cmd} @${cmd}.json, shaped { "${cmd}": [...] }`);
     const m = merge(cur, v, cmd);
@@ -557,12 +608,18 @@ function command(argv) {
     const m = merge(cur, { quizzes: [q] }, "quizzes");
     return done(m.next, { kept: m.kept, note: "It is a practice quiz on the Study page. It is never graded or scored." });
   }
+  // The week's busy times and the study blocks that move because of them, checked together: one alone could never be saved.
+  if (cmd === "week") {
+    const v = json(rest[0], "busy"); if (!v || !Array.isArray(v.plan)) return fail('Give both as JSON: week @week.json, shaped { "busy": [{ id, day, start, end, what }], "plan": [{ id, class, for, title, what, day, start, end }] }. busy replaces the list; plan adds or moves blocks.');
+    const m = merge(Object.assign(copy(cur), { busy: v.busy }), v, "plan");
+    return done(m.next, { kept: m.kept });
+  }
   if (cmd === "calendar") {
-    if (rest[0] !== "added") return fail("calendar added <date ids...>, after the student said yes and you added them.");
+    if (rest[0] !== "added" && rest[0] !== "removed") return fail("calendar added <date ids...>, after the student said yes and you added them, or calendar removed <date ids...> when the events are not there any more.");
     const next = copy(cur), ids = rest.slice(1), bad = ids.filter((id) => { const d = next.dates.find((x) => x.id === id); return !d || d.status !== "confirmed"; });
-    if (!ids.length || bad.length) return fail("Name the confirmed due dates you added" + (bad.length ? ". Not confirmed or not on the list: " + bad.join(", ") : ""));
-    for (const d of next.dates) if (ids.includes(d.id)) Object.assign(d, { calendar: "added", addedOn: today() });
-    return done(next, { note: "Marked on the calendar. Only mark them after the student said yes and you added them." });
+    if (!ids.length || bad.length) return fail("Name the confirmed due dates" + (bad.length ? ". Not confirmed or not on the list: " + bad.join(", ") : ""));
+    for (const d of next.dates) if (ids.includes(d.id)) mark(d, rest[0]);
+    return done(next, { note: rest[0] === "added" ? "Marked on the calendar. Only mark them after the student said yes and you added them." : "No longer marked as on the calendar." });
   }
   fail(HELP);
 }
