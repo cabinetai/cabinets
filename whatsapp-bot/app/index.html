@@ -74,6 +74,8 @@ button:disabled { opacity: .5; cursor: default; }
 .box { width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 10px; border: 0; background: var(--well); }
 .box:hover:not(:disabled) { background: var(--hover); }
 textarea.box { resize: vertical; line-height: 1.5; }
+/* An empty box has no words to take its side from, so its hint would sit on the wrong one. */
+[dir="rtl"] .box:placeholder-shown { direction: rtl; }
 .write input:focus-visible, .box:focus-visible, .find input:focus-visible { outline: 2px solid color-mix(in srgb, var(--text) 40%, transparent); outline-offset: 0; }
 ::placeholder { color: var(--faint); opacity: 1; }
 .face { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--c); color: var(--k, #111b21); font: 500 20px/1 var(--head); }
@@ -241,6 +243,8 @@ button.card:hover { transform: translateY(-2px); }
 .bot { display: grid; gap: 28px; }
 .bot .wall { min-height: 164px; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 4px 22px 22px; }
+.why { margin: -6px 0 12px; }
+.bot .rules { padding: 14px 16px; background: var(--surface); box-shadow: var(--lift); color: var(--text); }
 .named { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; margin-top: 16px; }
 .named .label { color: var(--quiet); }
 .named .box { background: var(--surface); box-shadow: var(--lift); min-height: 48px; padding-inline: 16px; }
@@ -376,6 +380,7 @@ var WORDS = {
     nameTitle: "Give it a name.", nameField: "Or another name", nameIdeas: ["Moti", "Ruby", "Leo"],
     watch: "Watch the example",
     name: "Name", talk: "How it talks",
+    rules: "How we work", rulesWhy: "{bot} follows these in every answer.", rulesHint: "One rule on each line, in your own words. For example:\nFor every new customer, ask for the phone number and address.\nNever give a price before we have a photo.",
     toneTitle: "How should {bot} talk?", toneField: "Or in your own words",
     warm: "Warm", warmWhy: "Sure! Dana is booked for Thursday at 10.", straight: "Straight", straightWhy: "Dana. Thursday, 10:00.", cheeky: "Witty", cheekyWhy: "Done. Dana, Thursday at 10. Coffee before that, please.",
     ready: "{bot} is ready.", later: "Do it later", done: "Done",
@@ -422,6 +427,7 @@ var WORDS = {
     nameTitle: "איך קוראים לו?", nameField: "או שם אחר", nameIdeas: ["מוטי", "רותי", "נועם"],
     watch: "לצפות בדוגמה",
     name: "שם", talk: "איך הוא מדבר",
+    rules: "ככה עובדים אצלנו", rulesWhy: "{bot} פועל לפי זה בכל תשובה.", rulesHint: "כלל אחד בכל שורה, במילים שלכם. למשל:\nלכל לקוח חדש לבקש טלפון וכתובת.\nלא לתת מחיר לפני שיש תמונה.",
     toneTitle: "איך {bot} ידבר?", toneField: "או במילים שלכם",
     warm: "חם", warmWhy: "בשמחה! לדנה נקבע תור ליום חמישי ב־10.", straight: "ישיר", straightWhy: "דנה. חמישי, 10:00.", cheeky: "שנון", cheekyWhy: "סגור. דנה, חמישי ב־10. קפה לפני, בבקשה.",
     ready: "{bot} מוכן.", later: "אחר כך", done: "סיום",
@@ -922,6 +928,8 @@ function settings() {
     el("section", {}, el("h2", {}, t("talk")), voices(bot().tone, function (tone) { talks({ tone: tone }); }), el("div", { class: "named" },
       el("label", {}, el("span", { class: "label" }, t("name")), el("input", { class: "box", id: "b-name", maxlength: 24, dir: "auto", disabled: off, value: name, onchange: function (e) { var v = e.target.value.trim(); if (v) talks({ name: v }); } })),
       el("label", {}, el("span", { class: "label" }, t("toneField")), el("input", { class: "box", id: "b-tone", maxlength: 200, dir: "auto", disabled: off, value: TONES.indexOf(bot().tone) < 0 ? bot().tone || "" : "", onchange: function (e) { talks({ tone: e.target.value.trim() || "warm" }); } })))),
+    el("section", {}, el("h2", {}, t("rules")), el("p", { class: "why" }, t("rulesWhy", { bot: name })), el("textarea", { class: "box rules", id: "b-rules", rows: 6, maxlength: 2000, dir: "auto", disabled: off, "aria-label": t("rules"), placeholder: t("rulesHint"), value: all.houseRules || "",
+      onchange: function (e) { save("houseRules", e.target.value.trim()).catch(function () {}); } })),
     rows(t("wa"), !mine ? el("p", { class: "row dim" }, t("ownerOnly")) : [
       !inCloud() ? row(t("cloudTitle", { bot: name }), t("cloudWhy"), press(t("cloudGo"), managePeople))
         : [row(t("waTeam", { bot: name }), !number() ? t("cantReach") : live() ? t("waTeamWhy") : t("waOff"), press(live() ? t("manage") : t("connect"), managePeople)),

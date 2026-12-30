@@ -16,7 +16,7 @@ The cabinet opens on the bot:
 
 - **Activity**: who texted it and what they asked, what to do today, and what changed.
 - **Customers**: the customer list, step by step.
-- **Settings**: its name, how it talks, who may text it, and what it knows about the business.
+- **Settings**: its name, how it talks, how you work, who may text it, and what it knows about the business.
 
 ## Set it up
 
@@ -25,7 +25,10 @@ The cabinet opens on the bot:
 3. **Say hi from your phone.** Scan one code and press send.
 4. **Add your team.** Each person gets a link. They tap it, press send, and they are in.
 
-That is all. The bot then reads what your company already keeps in Cabinet, by itself. To add
+That is all. To make it work your way, write your rules in Settings, under **How we work**, such as
+"For every new customer, ask for the address". The bot then follows them in every answer.
+
+The bot also reads what your company already keeps in Cabinet, by itself. To add
 to what it knows, open Settings, or tell it in a chat.
 
 ## Which number it uses
