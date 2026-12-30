@@ -57,9 +57,10 @@
 //                                        material is saved. Does nothing to an index that is already the company's own
 //   node brain/brain.mjs questions [days]  every message of the last days (seven) in the chat and mail files that asks
 //                                        something: NEW ones, with what colleagues wrote next, and how many are saved
-//   node brain/brain.mjs keep <service> <file>...   a copy of a file from a connected account under read/<service>/,
+//   node brain/brain.mjs keep <service> [--id <id>] <file>...   a copy of a file from a connected account under read/<service>/,
 //                                        made by the helper so its words are the file's own: text as it is, a Word file's
 //                                        text, a PDF's text when it can be read out. The same text under two names is kept once.
+//                                        A download needs --id before it: the document's id or link in the account
 //                                        --date YYYY-MM-DD: the day the account says the file was last changed
 import fs from "node:fs";
 import os from "node:os";
@@ -894,11 +895,12 @@ export function viewFor(full, who = {}) {
     l.roles = l.roles.filter((x) => !priv(x.path));
     l.handbook = (l.handbook || []).map((t) => ({ topic: t.topic, items: t.items.filter((i) => !R.has(i.id)) })).filter((t) => t.items.length);
     l.unused = (l.unused || []).filter((u) => !priv(u.path)); l.unusedCount = l.unused.length; l.docs = (l.docs || []).filter((d) => !priv(d.path)); l.rights = l.rights.filter((x) => !priv(x.path));
-    l.flags = l.flags.filter((f) => !R.has(f.target));
+    // A flag that quotes a document they may not open says only that the answer is being checked.
+    l.flags = l.flags.filter((f) => !R.has(f.target)).map((f) => { if (!allPaths(f).some(priv)) return f; const { path: p, paths, quote, title, ...rest } = f; return { ...rest, text: "This answer is being checked." }; });
     for (const k of l.asks) { if (k.also) k.also = k.also.filter((x) => !R.has(x)); if (R.has(k.found)) { k.found = null; k.managers = true; } }
     for (const v of Object.values(l.siteViews || {})) {
       for (const k of ["access", "rules", "files", "asked"]) v[k] = v[k].filter((x) => !priv(x.path) && !R.has(x.answer));
-      v.flags = v.flags.filter((f) => !R.has(f.target));
+      v.flags = v.flags.filter((f) => !R.has(f.target)).map((f) => { const x = l.flags.find((y) => y.id === f.id); return x ? { ...f, text: x.text } : f; });
     }
     for (const sh of l.sites) { sh.links = sh.links.filter((p) => !priv(p)); sh.rules = sh.rules.filter((id) => !R.has(id)); }
     l.private = viewer ? [] : l.private.filter((x) => x.level !== "owner"); l.held = viewer ? [] : l.held.filter((x) => !x.why);
@@ -1024,6 +1026,9 @@ export function sitesNamed(l, text) { return l.sites.filter((s) => [s.name].conc
 // ── What the owner does with a change on the page (the page's server calls these, then commits). ───────
 // update: each answer that used the old words moves onto the new quote. Its wording changes only where the one
 // changed number or the words Brain named can be swapped; otherwise it is marked for Brain to redo.
+// A figure counts only when it stands whole: "5 days" is not in "15 days", and "$78" is not in "$780" or "$78.50".
+const wholeOf = (w) => new RegExp("(?<![\\p{L}\\p{N}])(?<!\\d[.,:/–-])" + String(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])(?![.,:/]\\d)", "gu");
+const says = (t, w) => wholeOf(w).test(t), swapIn = (t, s) => t.replace(wholeOf(s.from), () => s.to);
 export function changeAct(l, c, act, person) {
   if (act === "update") {
     if (c.status !== "open") return "This one is already decided. Undo it first.";
@@ -1036,13 +1041,13 @@ export function changeAct(l, c, act, person) {
       // The page shows the team's correction, not the answer under it. The one changed figure is swapped there too; a
       // correction that says neither figure waits in Needs you for a person, in its own words.
       const n = a.note && l.notes.find((x) => x.id === a.note);
-      if (n && c.swap && n.text.includes(c.swap.from)) { c.before[c.before.length - 1].note = { id: n.id, text: n.text, changed: n.changed || null }; n.text = n.text.split(c.swap.from).join(c.swap.to); n.changed = { by: person, at: now() }; delete n.checked; }
-      else if (n && !(c.swap && n.text.includes(c.swap.to)) && !openFlag(l, id)) {
-        const f = { id: "f-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), target: id, kind: "answer", q: a.q, text: line("The rule behind this changed. The newer document says: " + c.new.quote, 300), by: person, where: "page", at: now(), status: "open" };
+      if (n && c.swap && says(n.text, c.swap.from)) { c.before[c.before.length - 1].note = { id: n.id, text: n.text, changed: n.changed || null }; n.text = swapIn(n.text, c.swap); n.changed = { by: person, at: now() }; delete n.checked; }
+      else if (n && !(c.swap && says(n.text, c.swap.to)) && !openFlag(l, id)) {
+        const f = { id: "f-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), target: id, kind: "answer", q: a.q, text: line("The rule behind this changed. The newer document says: " + c.new.quote, 300), by: person, where: "page", at: now(), status: "open", paths: [c.new.path] };
         l.flags.push(f); c.before[c.before.length - 1].flag = f.id;
       }
-      if (c.swap && a.a.includes(c.swap.from)) {
-        a.a = a.a.split(c.swap.from).join(c.swap.to); a.at = now(); delete a.approved;
+      if (c.swap && says(a.a, c.swap.from)) {
+        a.a = swapIn(a.a, c.swap); a.at = now(); delete a.approved;
         a.sources = a.sources.map((s) => overlaps(s, c.old) ? { path: c.new.path, quote: c.new.quote, title: c.new.title, date: c.new.date } : s);
         if (!a.sources.some((s) => s.path === c.new.path && s.quote === c.new.quote)) a.sources = [{ path: c.new.path, quote: c.new.quote, title: c.new.title, date: c.new.date }].concat(a.sources).slice(0, 3);
       } else { a.redo = c.id; redo.push(id); }
@@ -1241,7 +1246,7 @@ export const lastEdit = (l, key, kinds) => l.edits.slice().reverse().find((e) =>
 // The whole index goes to brain/.data/full.json (no page can read a hidden folder), and the staff copy to latest.json.
 // Something people did while the example was open: the whole index is set aside first, so it can be put back by hand.
 function setAside(l) {
-  const ex = readJson(path.join(appDir, "data", "EXAMPLE-latest.json")) || {}, own = ["edits", "asks", "checks", "flags", "notes"].some((k) => { const known = new Set((ex[k] || []).map((x) => x.id)); return (l[k] || []).some((x) => !known.has(x.id)); });
+  const ex = readJson(path.join(appDir, "data", "EXAMPLE-latest.json")) || {}, own = ["edits", "asks", "checks", "flags", "notes", "answers", "staff", "gaps", "changes", "sheets", "sites"].some((k) => { const known = new Set((ex[k] || []).map((x) => x.id)); return (l[k] || []).some((x) => !known.has(x.id)); });
   if (!own) return "";
   const to = `${appName}/.data/example-${Date.now().toString(36)}.json`; stage(path.join(root, to), l)(); return to;
 }
@@ -1381,51 +1386,57 @@ export function keep(args, out, fail) {
   const di = args.indexOf("--date"), dated = di >= 0 ? String(args[di + 1]) : ""; if (di >= 0) args = args.slice(0, di).concat(args.slice(di + 2));
   if (dated && !/^20\d\d-\d\d-\d\d$/.test(dated)) fail("--date is the day the file was last changed, as YYYY-MM-DD, copied from the account");
   const ti = args.indexOf("--text"), typed = ti >= 0 ? args[ti + 1] : null; if (ti >= 0) args = args.slice(0, ti).concat(args.slice(ti + 2));
-  const service = String(args[0] || ""), files = args.slice(1);
+  // --id goes before the file it names: what the account calls that document, the same on every read.
+  const service = String(args[0] || ""), files = [], ids = new Map(); let id = "";
+  for (let i = 1; i < args.length; i++) if (args[i] === "--id") { id = line(args[++i] || "", 300); if (!id) fail("--id is the document's own id or link in the account"); } else { files.push(args[i]); if (id) ids.set(args[i], "id:" + id); id = ""; }
+  if (id) fail("--id goes before the file it names");
   if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(service) || !files.length) fail('say the account and the file: node brain/brain.mjs keep google-drive "<path to the file>"');
   if (typed && files.length !== 1) fail("--text goes with one file");
   const base0 = "read/" + service;
   const body = (t) => t.replace(/^Source: [^\n]*\n(?:Typed out by Brain[^\n]*\n)?(?:Changed: [^\n]*\n)?\n/, ""), sum = (t) => crypto.createHash("sha1").update(t.replace(/\r\n/g, "\n").trim()).digest("hex");
   const have = () => ls(base0).filter((e) => e.isFile() && !e.name.startsWith(".")).map(({ name: f }) => { let t = ""; try { t = fs.readFileSync(at(base0 + "/" + f), "utf8"); } catch { } return { f, sum: sum(body(t)) }; });
   let bad = 0;
-  // Which file each copy was made from. Two different files with one name each keep a copy; the same file read again
-  // replaces its own. A file under a temporary folder is a download, whose folder says nothing about which document it is.
-  const keptFile = path.join(appDir, ".data", "kept.json"), from = readJson(keptFile) || {}, now1 = new Set(), temp = (p) => /\/(tmp|T|\.work)\//.test(p), there = (rel) => fs.existsSync(at(rel));
-  // Two downloads with one name, both from the last hour, are two files. An older one is the same file from an earlier read.
-  const fresh = (p) => { try { return Date.now() - fs.statSync(p).mtimeMs < 36e5; } catch { return false; } };
+  // Which document each copy was made from: its id in the account, or the path of a file that has a place of its own.
+  // Two documents with one name each keep a copy, and one read again replaces its own. A download has no place of its
+  // own, so it needs its id: its folder and name do not say which document it is.
+  const keptFile = path.join(appDir, ".data", "kept.json"), from = readJson(keptFile) || {}, there = (rel) => fs.existsSync(at(rel));
+  const homes = [root, (() => { try { return fs.realpathSync(root); } catch { return root; } })()];
+  const temp = (p) => { const h = homes.find((x) => p.startsWith(x + path.sep)); return /\/(tmp|T|\.work|tool-results)\//.test(h ? p.slice(h.length) : p); };
   const nameFor = (abs, name) => {
     const own = Object.keys(from).find((k) => k.startsWith(base0 + "/") && from[k] === abs && there(k)); if (own) return own.slice(base0.length + 1);
-    const other = (rel) => there(rel) && (now1.has(rel) || (from[rel] && from[rel] !== abs && !temp(abs) && !temp(from[rel]) && fs.existsSync(from[rel])) || (from[rel] && from[rel] !== abs && temp(abs) && temp(from[rel]) && fresh(from[rel])));
+    const other = (rel) => there(rel) && from[rel] && (/^id:/.test(from[rel]) || /^id:/.test(abs) || fs.existsSync(from[rel]));
     const dot = name.search(/(\.[a-z0-9]{1,5}){1,2}$/i), a = dot > 0 ? name.slice(0, dot) : name, z = dot > 0 ? name.slice(dot) : ""; let as = name, n = 2; if (other(base0 + "/" + as)) do as = `${a} ${n++}${z}`; while (there(base0 + "/" + as));
     return as;
   };
-  const note1 = (rel, abs) => { now1.add(rel); if (from[rel] !== abs) { from[rel] = abs; fs.mkdirSync(path.dirname(keptFile), { recursive: true }); fs.writeFileSync(keptFile, JSON.stringify(from) + "\n"); } };
+  const note1 = (rel, abs) => { if (from[rel] !== abs) { from[rel] = abs; fs.mkdirSync(path.dirname(keptFile), { recursive: true }); fs.writeFileSync(keptFile, JSON.stringify(from) + "\n"); } };
   // A copy ("Copy of ...", "... (1)", "... copy") comes after the file it copies, so the original's name is the one kept.
-  const isCopy = (f) => /^copy of |\bcopy\b|\(\d+\)/i.test(path.basename(f));
+  const id0 = (k) => k.slice(3), isCopy = (f) => /^copy of |\bcopy\b|\(\d+\)/i.test(path.basename(f));
   files.sort((x, y) => isCopy(x) - isCopy(y));
   for (const given of files) {
     const abs = path.resolve(given), base = path.basename(abs); let st;
     try { st = fs.statSync(abs); } catch { out(`MISSING ${given} is not there`); bad++; continue; }
     if (!st.isFile()) { out(`SKIPPED ${base} is a folder: name its files`); continue; }
     if (st.size > 20 * 1024 * 1024) { out(`TOO_BIG ${base} is over 20 MB. Leave it out and say so`); bad++; continue; }
+    const key = ids.get(given) || abs;
+    if (key === abs && temp(abs)) { out(`NEEDS_ID ${base} is a download. Run it again with the document's own id or link from the account, the same one on every read: node ${appName}/brain.mjs keep ${service} --id "<id>" "${given}"`); bad++; continue; }
     if (/\[DEMO\]/.test(base) && !isExample(current())) { out(`SKIPPED ${base} belongs to the made-up example company`); continue; }
     const buf = fs.readFileSync(abs); let text = null, how = "";
     if (typed) { try { text = fs.readFileSync(path.resolve(typed), "utf8"); } catch { fail(`${typed} is not there`); } how = `Typed out by Brain from ${base}, which could not be copied word for word. Check the file itself before relying on a figure.`; }
     else if (/\.docx$/i.test(base)) text = docxText(buf);
     else if (/\.pdf$/i.test(base) || buf.slice(0, 5).toString("latin1") === "%PDF-") text = pdfText(buf);
     else if (!buf.includes(0) && (TEXTY.test(base) || !/\.[a-z0-9]{1,5}$/i.test(base))) text = buf.toString("utf8").replace(/^\uFEFF/, "");
-    if (text == null || !text.trim()) { out(`READ_IT_YOURSELF ${base} cannot be copied word for word here. Open it with your Read tool, write its text exactly as it reads to a file under ${appName}/data/.work/, then run: node ${appName}/brain.mjs keep ${service} "${given}" --text <that file>`); bad++; continue; }
+    if (text == null || !text.trim()) { out(`READ_IT_YOURSELF ${base} cannot be copied word for word here. Open it with your Read tool, write its text exactly as it reads to a file under ${appName}/data/.work/, then run: node ${appName}/brain.mjs keep ${service} ${ids.has(given) ? `--id "${id0(key)}" ` : ""}"${given}" --text <that file>`); bad++; continue; }
     if (Buffer.byteLength(text) > 2 * 1024 * 1024) { out(`TOO_BIG ${base} holds over 2 MB of text. Leave it out and say so`); bad++; continue; }
-    const name = nameFor(abs, /\.(md|txt|eml|csv)$/i.test(base) ? base : base + ".md"), rel = base0 + "/" + name, s1 = sum(text);
+    const name = nameFor(key, /\.(md|txt|eml|csv)$/i.test(base) ? base : base + ".md"), rel = base0 + "/" + name, s1 = sum(text);
     const twin = have().find((x) => x.sum === s1 && x.f !== name);
     if (twin) { out(`SAME_AS read/${service}/${twin.f} ${base} holds the same text: kept once, quote that one`); continue; }
     const was = have().find((x) => x.f === name);
-    if (was && was.sum === s1) { note1(rel, abs); out(`UNCHANGED ${rel}`); continue; }
+    if (was && was.sum === s1) { note1(rel, key); out(`UNCHANGED ${rel}`); continue; }
     // A new copy starts in the vault: nobody has said yet who may see it. The staff chats' own words are staff's.
     if (was) { const b = path.join(beforeDir, rel); fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(at(rel), b); }
     const to = was || isExample(current()) || /^(slack|whatsapp)$/.test(service) ? at(rel) : path.join(vault, rel); fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `Source: ${SERVICE_NAMES[service] || service}, ${base}\n${how ? how + "\n" : ""}${dated ? "Changed: " + dated + "\n" : ""}\n${text.replace(/\r\n/g, "\n").replace(/\s+$/, "")}\n`);
-    note1(rel, abs);
+    note1(rel, key);
     out(`${was ? "UPDATED" : "KEPT"} ${rel} (${count(text)} words)${where(rel) !== rel ? `. Open it at ${where(rel)}, and quote it as ${rel}` : ""}${was ? ". Run node " + appName + "/brain.mjs check: answers that quoted the old words are stale. Run node " + appName + `/brain.mjs compare "${rel}": the lines that changed` : ""}`);
   }
   if (bad) process.exitCode = 2;
@@ -1461,7 +1472,7 @@ export function cli(argv) {
     if (l.sheets.length) out("SHEETS " + l.sheets.map((s) => `${s.id} (${s.role})`).join(", "));
     return;
   }
-  if (cmd === "help") return out("node brain/brain.mjs | find [--staff] <words> | site <name> | check | changes | who <gap id> | put @file.json | show <list> [id] | compare <old> [<new>] | own | keep <service> <file>... | questions [days]   (see the top of brain/server/lib.mjs)");
+  if (cmd === "help") return out("node brain/brain.mjs | find [--staff] <words> | site <name> | check | changes | who <gap id> | put @file.json | show <list> [id] | compare <old> [<new>] | own | keep <service> [--id <id>] <file>... | questions [days]   (see the top of brain/server/lib.mjs)");
   if (cmd === "own") {
     if (!isExample(l)) return out("NOT_EXAMPLE The index is already the company's own. Nothing was cleared.");
     const aside = setAside(l), r = build({}, empty()); commit(r.l, true);

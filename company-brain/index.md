@@ -1,7 +1,7 @@
 ---
 title: Company Brain
 created: '2026-11-23T00:00:00Z'
-modified: '2026-12-28T00:00:00Z'
+modified: '2026-12-30T00:00:00Z'
 tags: [company-knowledge, team, answers, policies, single-source-of-truth]
 order: 1
 ---
@@ -15,6 +15,11 @@ The page has four parts, side by side. Press one and it opens wide.
 - **Needs you**: new documents and who may see them, answers someone says are wrong, rules a newer document changed, two documents that disagree, replies ready to send, questions nobody has written an answer to, and documents nobody looked at for a while. One at a time, both sides next to each other. When you correct an answer, you also see who got the old one, with a message ready for them.
 - **Handbook**: every answer as a page, by topic. Customers, starter sheets for new hires and recent changes are here too.
 - **Documents**: everything Brain read, which ones are getting old, and which no answer uses. Next to each line you see the questions it answers.
+
+Add, at the top of the page, is for the owner and editors:
+
+- **Add a tool**: describe a page you need, such as a log of who has which key. Brain builds it in the look of this page, and it stays under Tools. Everyone who opens the page can use it and sees what is typed in it.
+- **Add a connection**: pick another app for Brain to read, such as Outlook or Dropbox. It only reads there.
 
 When Brain does not know, it says so, and the question goes to the owner. It stays in Needs you, with who has it and for how long, until it has an answer.
 
