@@ -1,7 +1,7 @@
 ---
 title: Legal
 created: '2026-11-26T00:00:00Z'
-modified: '2026-12-27T00:00:00Z'
+modified: '2026-12-30T00:00:00Z'
 tags: [legal, law firm, lawyers, deadlines, docket, conflict check, matters, intake, billing]
 order: 1
 ---
@@ -15,7 +15,10 @@ Open the [firm's page](firm/). It starts on what is due next.
 - **Inquiries**: people who write to the firm for the first time, each with a conflict check and a reply to approve. Check any name yourself from the top of the page.
 - **Money**: trust balances, what is ready to bill, what is unpaid, and time to approve.
 
-**Update now** reads new mail and filings. **+** adds time, a call, a date, a matter or an inquiry by hand.
+**Update now** reads new mail and filings. **Add** puts in time, a call, a date, a matter or an inquiry by hand. It also has:
+
+- **Add a tool**: describe a page you need, such as a settlement calculator. The Legal Assistant builds it in the page's own look, and it stays in the menu.
+- **Add a connection**: pick another app for the Legal Assistant to read, such as Slack or Notion.
 
 The Legal Assistant reads and drafts. Nothing is sent or added to a calendar without your OK. Check each date against your court's rules.
 

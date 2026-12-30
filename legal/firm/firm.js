@@ -197,7 +197,7 @@
   const footer = () => `<p class="ft">${lk(`${readLine()}${S.unread.length ? ` ${nw(S.unread.length, "paper")} could not be read.` : ""}`, "sheet", "read")}</p>`;
   const chips = () => B.canConnect() ? B.toConnect().map((g) => { const id = B.chipId(g); return btn("Connect " + esc(B.name(id)), "connect", id, "q"); }).join("") : "";
   /** The firm's own desk before anything is on it: what fills it, and the ways to start. */
-  const start = () => `<div class="hd"><h1>No matters yet</h1></div><section class="gz nt"><h2>Bring in your matters</h2><p>Each deadline in your court mail and filings shows here with the sentence that sets it. Connect where they are, or put the files in this cabinet's matters folder.</p><div class="ha">${w(btn("Set up my matters", "setup", "", "pri") + btn("Add a matter", "new", "matter", "q", "plus") + chips())}</div></section>${footer()}`;
+  const start = () => `<div class="hd"><h1>No matters yet</h1></div><section class="gz nt"><h2>Bring in your matters</h2><p>Each deadline in your court mail and filings shows here with the sentence that sets it. Connect where they are, or put the files in this cabinet's matters folder.</p><div class="ha">${w(btn("Set up my matters", "setup", "", "pri") + btn("Add a matter", "new", "matter", "q", "plus") + chips() + addConn("btn q"))}</div></section>${footer()}`;
   /** The five days a week row shows; a weekend date sits on its Friday. */
   const onDay = (x) => mine(live()).filter((d) => d.day === x || (wday(x) === 4 && (d.day === add(x, 1) || d.day === add(x, 2))));
   const calSpan = () => { const a = wday(today()) > 4 ? add(monday(today()), 7) : monday(today()); return [a, add(a, 34)]; };
@@ -330,8 +330,8 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
       return `<h2>Monday review</h2><div class="ls">${checks().map((c) => `<button type="button" class="pr" ${c[3] ? attrs(c[3], c[4]) : "disabled"}><span class="fl2 ${c[2] ? "w" : ""}">${ic(c[2] ? "alert" : "check")}</span><span><b>${c[0]}</b><small>${c[1]}</small></span>${c[3] ? ic("next") : ""}</button>`).join("")}</div>${r ? yes(`Reviewed by ${e(r.by)}, ${low(ago(r.on))}`) : w(btn("Mark reviewed", "review", "", "pri", "check"))}`;
     },
     read() {
-      const c = B.toConnect(), on = ["mail", "files", "cal"].map(B.group).filter(B.groupOn).map((g) => B.name(g.ids.find((id) => B.state(id) === "on")));
-      return `<h2>What was read</h2><p class="s">${readLine()}</p><ul class="rl">${S.lines.map((l) => `<li>${ic("check")}<span>${e(l)}</span></li>`).join("")}${S.unread.map((u) => `<li class="bad">${ic("alert")}<span><b>${e(u.label)}</b><small>${e(u.why)}</small>${u.file ? file(u.file, "Open it") : ""}</span></li>`).join("")}</ul>${on.length && !demo() ? `<p class="s">Connected: ${esc(some(on))}.</p>` : ""}${c.length && B.canConnect() ? `<div class="two">${chips()}</div>` : ""}<p class="s">Nothing is sent or added to a calendar without your OK.</p>${B.canRun() ? btn(S.running ? "Updating" : "Update now", "run", "", "pri", "refresh", S.running ? "disabled" : "") : ""}`;
+      const on = ["mail", "files", "cal"].map(B.group).filter(B.groupOn).map((g) => B.name(g.ids.find((id) => B.state(id) === "on"))).concat(added());
+      return `<h2>What was read</h2><p class="s">${readLine()}</p><ul class="rl">${S.lines.map((l) => `<li>${ic("check")}<span>${e(l)}</span></li>`).join("")}${S.unread.map((u) => `<li class="bad">${ic("alert")}<span><b>${e(u.label)}</b><small>${e(u.why)}</small>${u.file ? file(u.file, "Open it") : ""}</span></li>`).join("")}</ul>${on.length && !demo() ? `<p class="s">Connected: ${esc(some(on))}.</p>` : ""}${chips() || addConn() ? `<div class="two">${chips()}${addConn("btn q")}</div>` : ""}<p class="s">Nothing is sent or added to a calendar without your OK.</p>${B.canRun() ? btn(S.running ? "Updating" : "Update now", "run", "", "pri", "refresh", S.running ? "disabled" : "") : ""}`;
     },
     next() { const m = matterOf(S.mid); return `<h2>Next step</h2><form class="g" id="next-form">${area("next:" + m.id, plain(m.next), "Next step", 3)}${btn("Save", "", "", "pri", "check")}</form>`; },
     new(k) {
@@ -339,9 +339,15 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
       const law = `<label class="fld">Lawyer<input data-k="n-lawyer" list="lawyers" value="${esc(typed("n-lawyer", lawyers().length === 1 ? lawyers()[0] : ""))}" required><datalist id="lawyers">${lawyers().map((l) => `<option value="${esc(l)}">`).join("")}</datalist></label>`;
       const f = { time: pick + field("n-a", "What you did", "text", "", 'maxlength="160"') + field("n-hours", "Hours", "number", "0.5", 'min="0.1" max="24" step="any"'), call: pick + field("n-a", "Who it was with", "text", "", 'maxlength="80"') + field("n-b", "What it was about", "text", "", 'maxlength="160"'), date: pick + field("n-a", "What is due", "text", "", 'maxlength="120"') + field("n-day", "Date", "date", "") + `<label class="fld">Type<select data-k="n-kind">${["filing", "hearing", "mediation", "discovery", "limitation", "other"].map((t) => `<option value="${t}" ${typed("n-kind") === t ? "selected" : ""}>${TY[t][1]}</option>`).join("")}</select></label>`, matter: field("n-a", "Client", "text", "", 'maxlength="60"') + field("n-b", "Other side, if there is one", "text", "", 'maxlength="60"').replace(" required", "") + law, inquiry: field("n-a", "Name", "text", "", 'maxlength="80"') + field("n-b", "What they need", "text", "", 'maxlength="300"') + field("n-email", "Email, if you have it", "email", "", 'maxlength="120"').replace(" required", "") }[k];
       const none = !ms.length && k !== "matter" && k !== "inquiry";
-      return `<h2>Add something</h2><div class="fl" role="group" aria-label="What to add">${NEWS.map((x) => `<button type="button" ${attrs("new", x[0])} aria-pressed="${k === x[0]}">${x[1]}</button>`).join("")}</div>${none ? '<p class="s">Add a matter first.</p>' : `<form class="g" id="new-form" data-kind="${k}">${f}${demo() ? '<p class="s">This is the example. What you add here goes away when your own page starts.</p>' : ""}${btn("Save", "", "", "pri", "check")}${demo() && cab ? btn("Start my own page instead", "own", "", "q") : ""}</form>`}`;
+      return `<h2>Add something</h2><div class="fl" role="group" aria-label="What to add">${NEWS.map((x) => `<button type="button" ${attrs("new", x[0])} aria-pressed="${k === x[0]}">${x[1]}</button>`).join("")}</div>${none ? '<p class="s">Add a matter first.</p>' : `<form class="g" id="new-form" data-kind="${k}">${f}${demo() ? '<p class="s">This is the example. What you add here goes away when your own page starts.</p>' : ""}${btn("Save", "", "", "pri", "check")}${demo() && cab ? btn("Start my own page instead", "own", "", "q") : ""}</form>`}${more()}`;
     },
     ask() { return `<h2>Ask the Legal Assistant</h2><form id="ask-form" class="g">${area("ask", "", "Your question", 4).replace("<textarea", '<textarea placeholder="Ask about a matter, a date or a name" maxlength="2000"')}${btn("Ask", "", "", "pri", "send")}</form><div class="g ideas">${ideas().map((x) => btn(esc(x), "idea", x, "q")).join("")}</div>`; },
+  };
+  /** Under the things a lawyer adds: a page of their own, and another app to read. */
+  const more = () => {
+    const line = (at, icon, name, words) => `<button type="button" class="pr" ${at} aria-haspopup="dialog"><span class="av">${ic(icon)}</span><span><b>${name}</b><small>${words}</small></span>${ic("next")}</button>`;
+    const l = (mayTool() ? line('data-cft="open"', "grid", "Add a tool", "Describe a page you need, and it is built for you") : "") + (addConn() ? line('data-cxn="open"', "plug", "Add a connection", "Another app for the Legal Assistant to read") : "");
+    return l && `<div><h3>For this page</h3><div class="ls">${l}</div></div>`;
   };
   const ideas = () => { const d = need()[0] || live()[0], c = live().find(isCourt); return ["What is due on each matter in the next 30 days?", d ? `Draft the ${low(plain(d.what))} in ${mshort(d.matter)}` : "Look for deadlines in every matter's files", c ? `Gather the papers for the ${low(plain(c.what))} in ${mshort(c.matter)}` : "Which matters have been quiet for 10 days?"]; };
 
@@ -370,7 +376,7 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
     if (sp.to !== 0 || sp.p !== 0) spring(0);
     if (k === "date" && !demo() && cab && !S.around[id]) { S.around[id] = { before: [], after: [] }; call("source", { id }).then((j) => { if (j) { S.around[id] = j; drawSheet(); } }); }
   }
-  const drawSheet = () => { if (!S.sheet) return; put($("sheet-body"), `<button type="button" class="ib cx" data-act="close" aria-label="Close">${ic("x")}</button>${SH[S.sheet[0]](S.sheet[1])}`); const h = $("sheet-body").querySelector("h2"); if (h) h.id = "sheet-name"; };
+  const drawSheet = () => { if (!S.sheet) return; requestAnimationFrame(fades); put($("sheet-body"), `<button type="button" class="ib cx" data-act="close" aria-label="Close">${ic("x")}</button>${SH[S.sheet[0]](S.sheet[1])}`); const h = $("sheet-body").querySelector("h2"); if (h) h.id = "sheet-name"; };
   /** The control on the page that does the same thing, after the page was drawn again. */
   const again = (k) => k && [...document.querySelectorAll(".main [data-act]")].find((x) => x.dataset.act === k[0] && keyOf(x) === k[1]), keyOf = (x) => x.dataset.day || x.dataset.id || x.dataset.page || x.dataset.law || "";
   {
@@ -385,15 +391,71 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
 
   /* ── The strip, example or own, and Update now (family-b.js) ── */
   const TABS = [["today", "Today"], ["matters", "Matters"], ["calendar", "Calendar"], ["inquiries", "Inquiries"], ["money", "Money"]];
+  const CONNECT = [{ key: "mail", ids: ["gmail", "outlook"] }, { key: "cal", ids: ["google-calendar", "outlook-calendar"] }, { key: "files", ids: ["google-drive", "dropbox", "sharepoint"] }];
+  const NAMES = { gmail: "Gmail", outlook: "Outlook", "google-calendar": "Google Calendar", "outlook-calendar": "Outlook Calendar", "google-drive": "Google Drive", dropbox: "Dropbox", sharepoint: "SharePoint" };
   const B = window.FamilyB({
-    S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => S.page === "matter" ? "matters" : S.page, render: () => render(), say, tabs: TABS, preferNames: true,
+    S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => TOOLS.on() ? "" : S.page === "matter" ? "matters" : S.page, render: () => render(), say, tabs: TABS, preferNames: true,
     ownKey: "legal-own@1", job: "read-new-filings", needs: [],
-    connect: [{ key: "mail", ids: ["gmail", "outlook"] }, { key: "cal", ids: ["google-calendar", "outlook-calendar"] }, { key: "files", ids: ["google-drive", "dropbox", "sharepoint"] }],
-    names: { gmail: "Gmail", outlook: "Outlook", "google-calendar": "Google Calendar", "outlook-calendar": "Outlook Calendar", "google-drive": "Google Drive", dropbox: "Dropbox", sharepoint: "SharePoint" },
+    connect: CONNECT, names: NAMES,
+    add: () => ({ paint: ADD.paint, button: (kind) => kind === "mini" || !addable() ? "" : ADD.button(kind) }), // once the strip is closed, it is under Add in the bar
     exampleName: () => plain(S.firm), exampleWords: "a made-up law firm.", load: () => load(),
     readingWhenEmpty: () => !S.matters.length && !S.inquiries.length,
     reading: { title: "Reading your court mail and filings", lead: "Deadlines, matters and new inquiries from what you connected. A few minutes. You don't need to do anything." },
   });
+
+  /* ── Add a connection (family-add.js), and Add a tool (family-tools.js): a page the lawyers describe and the Legal Assistant
+     builds in firm/tools/. A tool lies on one sheet of this page's glass and is drawn from its type, figures, fields and
+     buttons: --tl-... in index.html, and TOOL_CSS for what those do not cover ── */
+  const ADD = window.FamilyAdd({
+    cab: () => HERE ? cab : null, role: () => ROLE, conns: () => S.conns, declared: CONNECT.flatMap((g) => g.ids), name: (id) => NAMES[id] || "", connect: (id) => B.connect(id), render: () => render(),
+    lead: "The Legal Assistant reads what you add here every weekday morning, for news about your matters. It only reads.",
+  });
+  const TICK = (c) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23${c}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")`;
+  const TOOL_CSS = "body{padding:28px 30px}body>:last-child{margin-bottom:0}h2,h3{margin:30px 0 12px;line-height:1.2}small,.muted{font-size:13.5px}.row{gap:14px}.row>label{flex-basis:230px}label{color:var(--muted);font-weight:400;font-size:14px}label :is(input,select,textarea){margin-top:6px}input:not([type=checkbox],[type=radio],[type=range]),select,textarea{padding-inline:16px}select{padding-inline-end:36px;text-overflow:ellipsis}input,select{font-size:16px}" +
+    ".stats{gap:16px;margin:4px 0 22px}.stat{padding:0;background:none;box-shadow:none}.stat small{font-size:14px}.stat b{font:500 38px/1.15 Lora,Georgia,serif;letter-spacing:-.025em}" +
+    "th{font-size:13.5px}th,td{overflow-wrap:break-word}.scroll,body>table{margin-inline:-12px;width:auto}body>table{width:calc(100% + 24px)}" +
+    "button{transition:transform .15s ease-out,background-color .15s,filter .15s}button:not(.primary):hover,html[data-dark] button:not(.primary):hover{filter:none;background:light-dark(#fff,#ffffff30)}button.primary:hover{filter:brightness(1.1)}button:active{transform:none}button:not(:disabled):active{transform:scale(.96)}:focus-visible{outline-color:var(--text);outline-offset:3px}" +
+    `input[type=checkbox]{appearance:none;width:24px;height:24px;margin:0 13px 0 0;border:1.5px solid var(--muted);border-radius:8px;background:center/15px no-repeat;vertical-align:-6px;cursor:pointer}input[type=checkbox]:checked{border-color:var(--text);background-color:var(--text);background-image:${TICK("fff")}}html[data-dark] input[type=checkbox]:checked{background-image:${TICK("0a1528")}}ul,ol{margin:0 0 16px;padding:0;list-style:none}li{padding:10px 0}li label{margin:0;color:var(--text);font-size:15px;font-weight:500}` +
+    ".tag{padding:4px 11px}.warn,.bad{font-weight:600}@media(max-width:600px){body{padding:22px}.stat b{font-size:32px}h2,h3{margin-top:24px}th,td{padding-inline:7px}th:first-child,td:first-child{padding-inline-start:12px}th:last-child,td:last-child{padding-inline-end:12px}}@media(prefers-reduced-motion:reduce){button{transition:background-color .15s}button:not(:disabled):active{transform:none}}@media(forced-colors:active){input[type=checkbox]{appearance:auto}}";
+  let asked = 0; // counts each page asked for, so an open tool steps aside even for the page it was opened from
+  const TOOLS = window.FamilyTools({
+    cab: () => HERE ? cab : null, role: () => ROLE, app: () => APP, agent: AGENT, who: "Legal Assistant", name: "Legal", render: () => render(), leave: () => offer(),
+    dataFile: "firm/data/latest.json", exampleFile: "firm/sample.js",
+    data: () => ({ example: demo(), data: JSON.parse(JSON.stringify(Object.assign({ firm: S.firm, updated: S.updated || "" }, ...LISTS.concat("reviews", "unread").map((k) => ({ [k]: S[k] })))).replace(/ ?\[DEMO\] ?/g, " ")) }),
+    accent: ["--acc", "--on"], css: TOOL_CSS,
+    page: { main: "#page", hide: "#page > *", box: ["wrap"], btn: "btn q", nav: "#pages [data-act=go]", at: () => [where(), asked, document.documentElement.classList.contains("first-read")].join(), head: (name, buttons) => `<div class="hd"><h1>${name}</h1><div class="row">${buttons}</div></div>` },
+    ideas: [
+      ["Settlement calculator", "A settlement calculator. I type the offer, our fee as a percent, the case costs and any liens, and it shows what the client would take home. I can put two offers side by side."],
+      ["Hearing checklist", "A checklist for each hearing. I pick one of our court dates, tick off what we bring and prepare, and add lines of my own. It keeps a list for each date."],
+      ["Matter budget", "A budget for a matter. I pick a matter and type how many hours we planned for each stage, and it shows the hours logged so far and what is left."]],
+  });
+  /** While the made-up firm plays as a film, the page stays as the film shows it. */
+  const addable = () => !!cab && !(cab.film && demo()), mayTool = () => addable() && TOOLS.tabs("").includes('data-cft="open"');
+  const addConn = (cls) => addable() && ADD.button("mini") ? `<button type="button" class="${cls || ""}" data-cxn="open" aria-haspopup="dialog">${ic("plug")}Add a connection</button>` : "";
+  const added = () => ADD.picks().map((id) => (S.conns || []).find((c) => c.id === id)).filter((c) => c && c.state === "connected" && !c.problem).map((c) => c.name || c.id);
+  // The sheet closes at once under a window of these two, so the keyboard returns to the button the sheet came from.
+  addEventListener("click", (x) => { if (D.open && x.target.closest && x.target.closest("#sheet [data-cft],#sheet [data-cxn]")) { cancelAnimationFrame(sp.raf); S.sheet = null; closing = false; D.close(); } }, true);
+
+  /* ── The top row stays one row beside Cabinet's own panels: each step folds a little more, and the first one that fits stays.
+     Each tool has its tab in it; when they no longer fit, one Tools button holds them. A phone has its own row for the tabs ── */
+  const BAR = document.querySelector(".bar"), FITS = ["", "ic", "ic snug", "ic snug fold", "ic snug fold bare"];
+  function fitBar() {
+    const nav = $("pages"), logo = $("firm"), all = addable() ? TOOLS.tabs("") && TOOLS.list().map((x) => `<button type="button" class="tool" data-cft="show" data-id="${esc(x.id)}" title="${esc(x.name)}"${(TOOLS.on() || {}).id === x.id ? ' aria-current="page"' : ""}><span>${esc(x.name)}</span></button>`).join("") : "";
+    const key = [all, nav.firstChild && nav.innerText.length, BAR.clientWidth, $("runbox").offsetHeight, logo.textContent].join("|"); if (key === BAR._key && !!all === !!nav.querySelector("[data-cft]")) return;
+    const a = document.activeElement, was = a && nav.contains(a) && a.dataset.cft && a.dataset.id, set = (h) => { nav.querySelectorAll("[data-cft]").forEach((x) => x.remove()); nav.insertAdjacentHTML("beforeend", h); };
+    for (const f of FITS) {
+      BAR.classList.remove("ic", "snug", "fold", "bare"); if (f) BAR.classList.add(...f.split(" ")); set(f.includes("fold") && all ? TOOLS.add("").replace("<button", `<button${TOOLS.on() ? ' aria-current="page"' : ""}`) : all);
+      if (phone.matches || (nav.scrollWidth <= nav.clientWidth + 1 && BAR.scrollWidth <= BAR.clientWidth && logo.clientWidth >= Math.min(logo.scrollWidth, 150))) break;
+    }
+    BAR._key = [all, nav.innerText.length, BAR.clientWidth, $("runbox").offsetHeight, logo.textContent].join("|");
+    if (was) { const b = [...nav.querySelectorAll("[data-cft]")].find((x) => x.dataset.id === was) || nav.querySelector("[data-cft]"); if (b) b.focus({ preventScroll: true }); }
+  }
+  /** A row that scrolls sideways fades at the edge where there is more of it. */
+  const ROWS = "#pages,.fl,.tabs,.st-chips";
+  function fade(el) { const n = el.scrollWidth - el.clientWidth, x = Math.abs(el.scrollLeft); el.dataset.more = n < 3 ? "" : (x > 2 ? "s" : "") + (x < n - 2 ? "e" : ""); }
+  const fades = () => document.querySelectorAll(ROWS).forEach(fade);
+  document.addEventListener("scroll", (x) => { if (x.target.matches && x.target.matches(ROWS)) fade(x.target); }, true);
+  { const again = () => { if (S.loaded) { BAR._key = ""; fitBar(); fades(); } }; new ResizeObserver(again).observe(BAR); if (document.fonts && document.fonts.ready) document.fonts.ready.then(again); }
 
   /* ── Loading. A read that fails, or a file that is not a desk (half written, damaged), never turns the firm's page into
      the example or an empty desk: the last one loaded stays, with Try again ── */
@@ -458,16 +520,17 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
     if (!S.loaded) return;
     const film = filmOn();
     const n = inq().length; TABS[3][1] = `Inquiries${n ? `<i>${n}</i>` : ""}`;
-    B.paint();
+    TOOLS.sync(); B.paint();
     $("firm").title = $("firm").textContent = (!document.documentElement.classList.contains("first-read") && plain(S.firm)) || "Legal"; $("ex").hidden = !demo() || !$("strip").hidden;
     document.querySelectorAll("header [data-w]").forEach((x) => { x.hidden = viewer(); });
     $("read-problem").hidden = !readFailed; $("read-problem-text").textContent = readFailed ? "Your matters could not be loaded." + (hadDesk ? " This is the last copy." : "") : "";
     if (readFailed && !hadDesk) { put($("page"), ""); return; }
-    put($("page"), PG[S.page]()); drawSheet();
-    const now = [S.page, S.mid, S.tab, S.page === "today" && heroD() ? heroD().id : ""].join(), on = $("pages").querySelector("[aria-current]");
+    fitBar();
+    put($("page"), PG[S.page]()); drawSheet(); fades();
+    const tool = TOOLS.on(), now = [tool ? tool.id : "", S.page, S.mid, S.tab, S.page === "today" && heroD() ? heroD().id : ""].join(), on = $("pages").querySelector("[aria-current]");
     // A new page shows at once. Fading #page would switch off the blur of the glass inside it until the fade ends.
-    document.title = [{ today: "Today", matters: "Matters", matter: plain(matterOf(S.mid).name) || "Matter", calendar: "Calendar", inquiries: "Inquiries", money: "Money" }[S.page], $("firm").textContent].join(", ");
-    if (seen !== now && on) $("pages").scrollLeft = on.offsetLeft + on.offsetWidth - $("pages").offsetLeft - $("pages").clientWidth + 16;
+    document.title = [tool ? tool.name : { today: "Today", matters: "Matters", matter: plain(matterOf(S.mid).name) || "Matter", calendar: "Calendar", inquiries: "Inquiries", money: "Money" }[S.page], $("firm").textContent].join(", ");
+    if (seen !== now && on) on.scrollIntoView({ block: "nearest", inline: "center" });
     seen = now;
     if (film) window.legalFilm(cab, viewer() ? { press: FILM.press, again: FILM.again } : FILM);
   }
@@ -481,12 +544,13 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
   /** The page's own scroll is the window's, or the film's window while it shows. */
   const roll = () => document.querySelector(".cabinet-film-inner") || document.scrollingElement;
   function visit(change, stay) {
+    asked++;
     if (!playing) try { history.replaceState({ y: roll().scrollTop }, ""); } catch (x) { }
     if (change.page) { S.sel = ""; S.allHist = S.allMsg = S.allMat = false; offer(); } Object.assign(S, change); shut(); const r = where();
     if (!playing) try { history.pushState({ y: 0 }, "", location.pathname + location.search + "#" + r); sessionStorage.setItem(PLACE, r); } catch (x) { }
     render(); if (stay) return; roll().scrollTop = 0; if (playing) return; if (D.open) toHead = true; else heading();
   }
-  addEventListener("popstate", (x) => { fromHash(location.hash); try { sessionStorage.setItem(PLACE, where()); } catch (y) { } shut(); render(); roll().scrollTop = (x.state && x.state.y) || 0; if (D.open) toHead = true; else heading(); });
+  addEventListener("popstate", (x) => { asked++; fromHash(location.hash); try { sessionStorage.setItem(PLACE, where()); } catch (y) { } shut(); render(); roll().scrollTop = (x.state && x.state.y) || 0; if (D.open) toHead = true; else heading(); });
   let begin = location.hash; if (!begin) try { begin = sessionStorage.getItem(PLACE) || ""; } catch (x) { } fromHash(begin);
 
   /* ── What each press does ── */
