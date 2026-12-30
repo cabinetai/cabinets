@@ -20,6 +20,11 @@ It is made for shops that sell in one currency, online, in stores or both, with 
 - **Decisions**: what waits for a yes from you, what you said yes to, and the full weeks before and after it. The Monday email is here too.
 - **Files**: your exports, your online payments against your books day by day, and what is connected.
 
+**Add** in the bar holds two more things:
+
+- **Add a tool**: describe a page you need, such as a break-even calculator, and the Numbers Analyst builds it. It stays here as its own page, in the same look, and counts from your numbers.
+- **Add a connection**: any other app Cabinet connects, for the Numbers Analyst to read each weekday morning. It only reads.
+
 ## Good to know
 
 - The Numbers Analyst reads your files each weekday morning, says what moved, with the lines that show it, and suggests what to decide.

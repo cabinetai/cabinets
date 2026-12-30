@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { fork, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -35,16 +36,17 @@ function shop(files = { "stripe.csv": STRIPE, "books.csv": BOOKS }) {
   return d;
 }
 /** A small Excel workbook: { "Sheet name": [[cells], ...] }, zipped without compression. */
-function workbook(tabs, change = (x) => x) {
+function workbook(tabs, change = (x) => x, { deflate = false, old = false } = {}) {
   const x = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), names = Object.keys(tabs), files = {
-    "xl/workbook.xml": `<workbook><sheets>${names.map((n, i) => `<sheet name="${x(n)}" sheetId="${i + 1}" r:id="r${i + 1}"/>`).join("")}</sheets></workbook>`,
+    "xl/workbook.xml": `<workbook>${old ? '<workbookPr date1904="1"/>' : ""}<sheets>${names.map((n, i) => `<sheet name="${x(n)}" sheetId="${i + 1}" r:id="r${i + 1}"/>`).join("")}</sheets></workbook>`,
+    "xl/styles.xml": '<styleSheet><cellXfs><xf numFmtId="14"/></cellXfs></styleSheet>', // the first cell style is a date
     "xl/_rels/workbook.xml.rels": `<Relationships>${names.map((n, i) => `<Relationship Id="r${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>` };
   names.forEach((n, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = change(`<worksheet><sheetData>${tabs[n].map((r, j) => `<row r="${j + 1}">${r.map((c) => `<c t="inlineStr"><is><t>${x(c)}</t></is></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`); });
   const local = [], central = []; let at = 0;
   for (const [n, t] of Object.entries(files)) {
-    const name = Buffer.from(n), body = Buffer.from(t), l = Buffer.alloc(30), c = Buffer.alloc(46);
+    const name = Buffer.from(n), body = deflate ? zlib.deflateRawSync(t) : Buffer.from(t), l = Buffer.alloc(30), c = Buffer.alloc(46);
     l.writeUInt32LE(0x04034b50, 0); l.writeUInt32LE(body.length, 18); l.writeUInt32LE(body.length, 22); l.writeUInt16LE(name.length, 26);
-    c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(body.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(at, 42);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(deflate ? 8 : 0, 10); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(body.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(at, 42);
     local.push(l, name, body); central.push(c, name); at += 30 + name.length + body.length;
   }
   const dir = Buffer.concat(central), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
@@ -261,8 +263,9 @@ test("a damaged file is never written over", async () => {
 });
 
 test("the page is one file: it loads nothing beside it", () => {
-  const html = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
-  assert.equal((html.match(/<script[^>]+src=|<img[^>]+src="[^"'d]|<link[^>]+href=|https?:\/\/(?!www\.w3\.org)/) || [null])[0], null);
+  // The frame of a tool the owner added (family-tools.js) takes its fonts from Google Fonts. The page itself does not. An app's logo is shown only when it is data:image, checked right before.
+  const html = fs.readFileSync(path.join(SRC, "index.html"), "utf8").replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>|https:\/\/fonts\.(googleapis|gstatic)\.com/g, "");
+  assert.equal((html.match(/<script[^>]+src=|<img[^>]+src="(?!data:|'|\$\{esc\(c\.logo\)\})|<link[^>]+href=|https?:\/\/(?!www\.w3\.org)/) || [null])[0], null);
 });
 
 test("the owner picks which sheets of a workbook count, and a sheet can be a store", async () => {
@@ -378,3 +381,128 @@ test("undo gives a decision its day back, and the assistant leaves what the owne
   await s("decide", { id: "meta", st: "open" }); const r = saved(d.run(["save"], { decisions: [{ ...DECISION, draft: "Agent draft" }] }));
   assert.equal(get().draft, "Owner draft"); assert.match(JSON.stringify(r), /owner wrote in it/);
 });
+
+test("a picked sheet that is gone is said, and another sheet is never counted in its place", async () => {
+  const head = TILL_HEAD.split(","), row = (id, v) => ["2026-03-10", "10:00", "", id, "Mugs", v, "Card"], d = shop({}), s = await server(d);
+  const add = (book, map) => s(`file?name=t.xlsx${map ? "&map=" + encodeURIComponent(JSON.stringify(map)) : ""}`, book, true);
+  assert.equal((await add(workbook({ A: [head, row("1", "25.00")], B: [head, row("1", "75.00")], C: [head, row("1", "9.00")] }), { sheets: ["A", "B"] })).status, 200);
+  assert.equal(thisWeek(d).revenue, 100);
+  fs.writeFileSync(d.export("t.xlsx"), workbook({ B: [head, row("1", "75.00")], Other: [head, row("1", "900.00")] })); saved(d.run(["build"]));
+  assert.equal(thisWeek(d).revenue, 75); assert.match(d.read().problems.join(), /picked sheet A is not in it any more/);
+  fs.writeFileSync(d.export("t.xlsx"), workbook({ Other: [head, row("1", "900.00")], More: [head, row("1", "1.00")] })); saved(d.run(["build"]));
+  assert.equal(d.read().asOf, null); assert.match(d.read().problems.join(), /Nothing in it is counted/); assert.equal(d.read().sources[0].sheets, "gone");
+  assert.equal((await s("map", { file: "t.xlsx#A", map: { sheets: ["Other"] } })).status, 200); assert.equal(thisWeek(d).revenue, 900);
+  fs.writeFileSync(d.export("t.xlsx"), workbook({ Only: [head, row("1", "5.00")] })); saved(d.run(["build"])); assert.equal(d.read().asOf, null);
+  assert.equal((await s("map", { file: "t.xlsx#Other", map: {} })).status, 200); assert.equal(thisWeek(d).revenue, 5, "a workbook with one sheet left counts once the owner says so");
+});
+
+test("how dates are written is kept for every sheet, whatever the order of its columns", async () => {
+  const a = TILL_HEAD.split(","), b = ["Time", "Date", "Location", "Transaction ID", "Category", "Net Sales", "Payment"], d = shop({}), s = await server(d);
+  const book = workbook({ A: [a, ["05/12/2025", "10:00", "", "1", "Mugs", "10.00", "Card"]], B: [b, ["10:00", "05/12/2025", "", "2", "Mugs", "10.00", "Card"]] });
+  assert.equal((await s(`file?name=t.xlsx&map=${encodeURIComponent(JSON.stringify({ sheets: ["A", "B"], dates: "dmy" }))}`, book, true)).status, 200);
+  assert.deepEqual(d.read().sources.map((x) => [x.from, x.dates]), [["2025-12-05", ""], ["2025-12-05", ""]]);
+});
+
+test("a workbook that counts its days from 1904 keeps its dates, and one that unpacks too large is refused", async () => {
+  const d = shop({}), s = await server(d), head = TILL_HEAD.split(","), { workbookText } = await import(path.join(d.dir, "server/lib.mjs"));
+  const dated = (old) => workbookText(workbook({ A: [head, ["DAY", "10:00"]] }, (x) => x.replace('<c t="inlineStr"><is><t>DAY</t></is></c>', "<c><v>44000</v></c>"), { old })).split("\n")[1].slice(0, 10);
+  assert.deepEqual([dated(false), dated(true)], ["2020-06-18", "2024-06-19"]);
+  const bomb = workbook({ A: [head] }, (x) => x + " ".repeat(121e6), { deflate: true }); assert.ok(bomb.length < 1e6);
+  const r = await s(`peek?name=b.xlsx`, bomb, true); assert.equal(r.status, 400); assert.match(JSON.stringify(r), /too big to read/);
+});
+
+test("a line in another currency is never the twin of one in the shop's own", async () => {
+  const map = { kind: "store", date: "Day", amount: "Money", each: "sale" }, d = shop({}), s = await server(d);
+  const add = (n, t) => s(`file?name=${n}&map=${encodeURIComponent(JSON.stringify(map))}`, t, true);
+  assert.equal((await add("a.csv", csv("Day,Money", "2026-03-09,$10.00", "2026-03-09,$10.00"))).status, 200);
+  assert.equal((await add("b.csv", csv("Day,Money", "2026-03-09,$10.00", "2026-03-09,EUR 10.00"))).status, 200);
+  assert.match(JSON.stringify(d.read()), /"currency":1/);
+});
+
+test("ads: a channel's own report sets its window, and sales with no ad report are not held against another's cost", () => {
+  const days = ["03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15"], pay = csv(PAY_HEAD, ...days.flatMap((x, i) => [`ch_g${i},2026-03-${x} 09:00:00,20.00,0,usd,Paid,Order #G-${i},g${i}@example.com,,google,Mugs`, `ch_m${i},2026-03-${x} 09:00:00,30.00,0,usd,Paid,Order #M-${i},m${i}@example.com,,meta,Mugs`]));
+  const google = csv("Day,Campaign,Clicks,Cost", ...days.map((x) => `2026-03-${x},Brand,1,10.00`)), meta = (l) => csv("Reporting starts,Reporting ends,Campaign name,Link clicks,Amount spent (USD)", ...l.map((x) => `2026-03-${x},2026-03-${x},Fall,1,10.00`));
+  assert.equal(thisWeek(shop({ "s.csv": pay, "g.csv": google })).return, 2, "Meta has no report, so its sales are left out");
+  const d = shop({ "s.csv": pay, "g.csv": google, "m.csv": meta(days.slice(0, 8)) }), seg = (id) => d.run(["why", "spend", "week", "channel", id]).cur;
+  assert.equal(seg("google"), 70); assert.equal(seg("meta"), 20);
+});
+
+/* What a session that tried to break the template found (Dec 30, 2026) */
+const EACH = (kind, name) => ({ kind, date: "Day", amount: "Money", ...(name ? { name } : {}), ...(kind === "store" ? { each: "sale" } : {}) });
+const adding = async (d) => { const s = await server(d); return (n, t, map) => s(`file?name=${encodeURIComponent(n)}${map ? "&map=" + encodeURIComponent(JSON.stringify(map)) : ""}`, t, true); };
+const paid1 = (id, day, v, more = {}) => `${id},2026-03-${day} 09:00:00,${v},0,usd,Paid,${more.about ?? "Order #" + (id || "x")},${more.email ?? id + "@example.com"},,google,${more.what || "Mugs"}`;
+
+test("an amount is read the way its file writes it", async () => {
+  const d = shop({}), add = await adding(d), day = (n) => `2026-03-0${n}`;
+  assert.equal((await add("eu.csv", ["Day;Money", `${day(4)};1.250`, `${day(5)};980,50`, `${day(6)};1.250.000`].join("\n"), EACH("store"))).status, 200);
+  assert.equal(thisWeek(d).revenue, 1252230.5);
+  const e = shop({}), put = await adding(e);
+  assert.equal((await put("us.csv", csv("Day,Money", `${day(4)},Rs. 1250.00`, `${day(5)},kr. 500`, `${day(6)},"1,250.00"`, `${day(6)},\u221242.00`, `${day(6)},8.00-`), EACH("store"))).status, 200);
+  assert.deepEqual([thisWeek(e).revenue, thisWeek(e).refunds], [3000, 50]);
+});
+
+test("a file name or a dead shortcut never stops the others from being read", async () => {
+  const d = shop({ "stripe.csv": STRIPE }), add = await adding(d);
+  assert.equal((await add("till.xlsx#1.csv", csv(TILL_HEAD, "2026-03-10,10:00,Shop,1,Mugs,5.00,Card"))).status, 200); assert.ok(fs.existsSync(d.export("till.xlsx 1.csv")));
+  fs.writeFileSync(d.export("a.xlsx#b.csv"), "x"); fs.symlinkSync("/nowhere/at/all.csv", d.export("dead.csv"));
+  const r = saved(d.run(["build"])); assert.match(JSON.stringify(r.problems), /cannot have .xlsx# in it/); assert.match(JSON.stringify(r.problems), /dead\.csv/);
+  assert.equal((await add("n".repeat(200) + ".csv", csv(TILL_HEAD, "2026-03-10,10:00,Shop,2,Mugs,5.00,Card"))).status, 200);
+});
+
+test("the same two lines on one receipt are two items, and the export pasted in twice is not", () => {
+  const cup = "2026-03-10,10:00,Shop,1,Coffee,5.00,Card", cake = "2026-03-10,10:05,Shop,2,Cake,7.00,Card";
+  assert.equal(thisWeek(shop({ "t.csv": csv(TILL_HEAD, cup, cup, cake) })).revenue, 17);
+  assert.equal(thisWeek(shop({ "t.csv": csv(TILL_HEAD, cup, cup, cake, cup, cup, cake) })).revenue, 17);
+  const entry = "03/10/2026,Sales Receipt,,Stripe,Online sales,50.00", d = shop({ "s.csv": csv(PAY_HEAD, paid1("ch_1", "10", "100.00")), "b.csv": csv("Date,Transaction Type,Num,Name,Account,Amount", entry, entry) });
+  assert.equal(d.run(["show"]).books.off, 0);
+});
+
+test("payments: no id twice is counted once, a product number is no order, and a line below zero is a refund", async () => {
+  const d = shop({}), add = await adding(d), t = csv("Day,Money", "2026-03-08,10.00", "2026-03-09,20.00", "2026-03-10,30.00");
+  assert.equal((await add("a.csv", t, EACH("stripe"))).status, 200); assert.equal((await add("b.csv", t, EACH("stripe"))).status, 200); assert.equal(thisWeek(d).revenue, 60);
+  const box = ["1", "2", "3"].map((n) => paid1("ch_" + n, "10", "20.00", { about: "Gift box #3", email: "" }));
+  assert.equal(thisWeek(shop({ "s.csv": csv(PAY_HEAD, ...box) })).orders, 3);
+  const deposit = ["1", "2"].map((n) => paid1("ch_" + n, "10", "20.00", { about: "Order #3", email: "a@example.com" })); assert.equal(thisWeek(shop({ "s.csv": csv(PAY_HEAD, ...deposit) })).orders, 1);
+  const w = thisWeek(shop({ "s.csv": csv(PAY_HEAD, paid1("ch_1", "10", "100.00"), paid1("ch_2", "10", "-40.00")) })); assert.deepEqual([w.revenue, w.orders, w.refunds], [100, 1, 40]);
+});
+
+test("books are held only against the days the payments file covers", () => {
+  const books = csv("Date,Transaction Type,Num,Name,Account,Amount", ...["08", "09", "10"].map((x, i) => `03/${x}/2026,Sales Receipt,${i},Stripe,Online sales,50.00`)), till = csv(TILL_HEAD, ...["08", "09", "10"].map((x, i) => `2026-03-${x},10:00,Shop,${i},Mugs,5.00,Card`));
+  assert.equal(shop({ "t.csv": till, "b.csv": books }).run(["show"]).books, null);
+  assert.equal(shop({ "t.csv": till, "b.csv": books, "s.csv": csv(PAY_HEAD, paid1("ch_1", "08", "50.00")) }).run(["show"]).books.off, 0);
+});
+
+test("ad cost in another currency is left out, and a word from a file is never looked up as code", () => {
+  const d = shop({ "s.csv": csv(PAY_HEAD, paid1("ch_1", "10", "50.00").replace("google", "constructor")), "g.csv": csv("Day,Campaign,Clicks,Currency code,Cost", "2026-03-10,Brand,1,EUR,10.00", "2026-03-10,Fall,1,USD,4.00") });
+  assert.equal(thisWeek(d).spend, 4); assert.deepEqual(d.run(["show"]).numbers.revenue.moved.channel.map((x) => x.split(":")[0]), ["other"]);
+});
+
+test("reports with a title line, old line endings, a Windows accent, an open quote and two pictures for names are read whole", () => {
+  assert.equal(thisWeek(shop({ "g.csv": ["Campaign report", "Mar 1 to 10", "Day;Campaign;Clicks;Cost", "2026-03-10;Brand;1;12,50"].join("\n"), "s.csv": csv(PAY_HEAD, paid1("ch_1", "10", "5.00")) })).spend, 12.5);
+  assert.equal(thisWeek(shop({ "t.csv": csv(TILL_HEAD, "2026-03-10,10:00,Shop,1,Mugs,5.00,Card").replace(/\n/g, "\r") })).revenue, 5);
+  const names = (d) => d.run(["show"]).numbers.revenue.moved.product.map((x) => x.split(":")[0]).sort();
+  const d = shop({}); fs.writeFileSync(d.export("t.csv"), Buffer.from(csv(TILL_HEAD, "2026-03-10,10:00,Shop,1,Caf\u00e9,5.00,Card"), "latin1")); assert.deepEqual(names(d), ["caf\u00e9"]);
+  const open = csv(TILL_HEAD, '2026-03-10,10:00,Shop,1,"Mugs,5.00,Card', "2026-03-10,10:01,Shop,2,Mugs,6.00,Card", '2026-03-10,10:02,Shop,3,"Mugs",7.00,Card'); assert.equal(thisWeek(shop({ "t.csv": open })).revenue, 13);
+  assert.equal(names(shop({ "t.csv": csv(TILL_HEAD, "2026-03-10,10:00,Shop,1,\u{1F381},5.00,Card", "2026-03-10,10:00,Shop,2,\u2615,6.00,Card") })).length, 2);
+});
+
+test("the row Excel shows is the line cited, with blank rows above it", async () => {
+  const d = shop({}), { workbookText } = await import(path.join(d.dir, "server/lib.mjs"));
+  const text = workbookText(workbook({ A: [["Date"], ["x"]] }, (x) => x.replace(/r="1"/, 'r="3"').replace(/r="2"/, 'r="4"').replace("<sheetData>", '<sheetData><row r="1" ht="15"/><row r="2"/>')));
+  assert.deepEqual(text.split("\n"), ["", "", "Date", "x"]);
+});
+
+test("the owner answers for a Drive file, and nonsense is not saved", async () => {
+  const d = shop({ "stripe.csv": STRIPE }), s = await server(d); fs.mkdirSync(d.export("drive")); fs.writeFileSync(d.export("drive/fair.csv"), FAIR); saved(d.run(["build"]));
+  assert.equal((await s("map", { file: "drive/fair.csv", map: FAIR_MAP })).status, 200); assert.equal(d.read().sources.find((x) => x.file === "drive/fair.csv").counted, 2);
+  for (const [r, b] of [["goal", { metric: "constructor", target: 5 }], ["goal", { metric: "revenue", target: 0.001 }], ["name", { name: { a: 1 } }]]) assert.equal((await s(r, b)).status, 400, r);
+  assert.equal((await s("decide", { add: "Hire help", id: "mine", st: "done", did: "Hired one", doneOn: "2026-03-10" })).status, 200);
+  const x = d.read().decisions[0]; assert.deepEqual([x.st, x.did, x.doneOn], ["done", "Hired one", "2026-03-10"]);
+});
+
+test("the email names only files with lines in its two weeks", () => {
+  const days = ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15"], d = shop({ "s.csv": csv(PAY_HEAD, ...days.map((x, i) => paid1("ch_" + i, x, "20.00"))), "t.csv": csv(TILL_HEAD, "2026-01-05,10:00,Shop,1,Mugs,5.00,Card") });
+  saved(d.run(["save"], { digest: { week: "2026-03-09", changes: [{ metric: "orders", note: "" }] } })); const t = d.run(["digest"]).text; assert.match(t, /the payments export you added/); assert.doesNotMatch(t, /till/);
+});
+
+test("no frame in the page may leave for another address", () => { assert.match(fs.readFileSync(path.join(SRC, "index.html"), "utf8"), /<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" \/>/); });
