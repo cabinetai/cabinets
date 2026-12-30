@@ -108,3 +108,10 @@ test("a bill and its receipt, counted once, are one paid cost", () => {
   const l = ledger({ bills: [{ ...x, id: "b", due: "2026-12-20" }], receipts: [{ ...x, id: "r", date: "2026-12-29" }] }), r = press(l, "twin", { id: "r", other: "b", same: true });
   assert.equal(r.profit.thisMonth.out, 900); assert.equal(r.billsSum.open, 0);
 });
+
+test("the server refuses everything when Cabinet gave it no token", async () => {
+  const d = desk(), env = { ...d.env }; delete env.CABINET_APP_TOKEN;
+  const kid = fork(path.join(d.dir, "server/main.mjs"), { env }), port = await new Promise((r) => kid.on("message", (m) => m.type === "ready" && r(m.port)));
+  const code = async (headers) => (await fetch(`http://127.0.0.1:${port}/ping`, { headers })).status;
+  try { assert.equal(await code({}), 403); assert.equal(await code({ "x-cabinet-app-token": "" }), 403); } finally { kid.kill(); }
+});

@@ -140,7 +140,7 @@ export function taxSum(tax, invoices, bills, receipts, now, cur) {
 // Monthly: three or more, each 26 to 35 days after the last. Yearly: two or more, 350 to 380 days apart. The amount
 // stays the same, or changes once (a price rise is flagged with the old and the new amount). An amount that changes
 // more often (power, a supplier's account) is a running cost, not a subscription, and is not listed.
-export function recurring(bills, receipts, now, cur, notRecurring) {
+export function recurring(bills, receipts, cur, notRecurring) {
   const by = Object.create(null); // a payee can be called "Constructor"
   for (const b of bills) if (!b.notBill && !b.sameAs && b.currency === cur) (by[payeeKey(b.vendor)] = by[payeeKey(b.vendor)] || []).push({ day: b.due, c: cents(b.amount), vendor: b.vendor, category: b.category, kind: "bill", id: b.id });
   for (const r of receipts) if (!r.personal && !r.refund && !r.sameAs && r.currency === cur) (by[payeeKey(r.vendor)] = by[payeeKey(r.vendor)] || []).push({ day: r.date, c: cents(r.amount), vendor: r.vendor, category: r.category, kind: "receipt", id: r.id });

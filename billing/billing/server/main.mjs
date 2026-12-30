@@ -59,7 +59,7 @@ function savePhoto(res, buf) {
 }
 
 async function handle(req, res) {
-  if (TOKEN && req.headers["x-cabinet-app-token"] !== TOKEN) return refuse(res, 403, "Not from this cabinet.");
+  if (!TOKEN || req.headers["x-cabinet-app-token"] !== TOKEN) return refuse(res, 403, "Not from this cabinet.");
   const url = new URL(req.url || "/", "http://billing"), name = url.pathname.slice(1);
   if (req.method === "GET" && name === "ping") return json(res, 200, { ok: true });
   if (req.method === "GET" && name === "ledger") return M.hasList() ? json(res, 200, M.current()) : refuse(res, 404, "There is no saved list yet.");

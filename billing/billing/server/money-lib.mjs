@@ -30,7 +30,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cell, amountIn, buildSpend, profit, cash, billsSum, upsertSpend, setBillPaid, markTwins, ins, outs, twice, netOf, leftOf, fold, freeId, CAT_LABEL } from "./spend-lib.mjs";
 import { buildJobs, jobsText } from "./jobs-lib.mjs";
-import { checkPlan, budget, taxSum, recurring, recurringSum, expected, forecast, years, yearEnd, byKind, yearCsv } from "./plan-lib.mjs";
+import { checkPlan, budget, taxSum, recurring, recurringSum, expected, forecast, years, byKind, yearCsv } from "./plan-lib.mjs";
 
 const fromEnv = process.env.CABINET_APP_DIR;
 const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -227,7 +227,7 @@ export function build(given, now = today()) {
     if (first > 0) l.totals.unshift(...l.totals.splice(first, 1));
     l.stats = stats(l.invoices, now, cur);
     l.profit = profit(l.invoices, l.bills, l.receipts, now, cur);
-    l.recurring = recurring(l.bills, l.receipts, now, cur, l.notRecurring);
+    l.recurring = recurring(l.bills, l.receipts, cur, l.notRecurring);
     markTwins(l.bills, l.receipts, l.recurring.filter((r) => !r.not));
     l.recurringSum = recurringSum(l.recurring);
     const exp = expected(l.invoices, l.bills, l.recurring, now, cur, stateOf);
@@ -487,7 +487,7 @@ export function setRefund(l, id, amount, on, by, now = today()) {
   return { note: `${inv.number}: ${money(n, inv.currency)} given back` };
 }
 /** The owner corrects an invoice. What they set stays, whatever a later read of the mail or an export says. */
-export function fixInvoice(l, id, g, by, now = today()) {
+export function fixInvoice(l, id, g) {
   const inv = find(l, id); if (!inv) return { error: "no such invoice", missing: true };
   const next = { client: line(g.client, 80), number: line(g.number, 60), due: String(g.due || ""), amount: dollars(g.amount) };
   if (!next.client) return { error: "Who is the invoice for? Type the client's name." };
@@ -824,7 +824,7 @@ function profitText(l) {
 }
 
 // Budgets, the tax set-aside, the costs that come back and the next 90 days, as the agent reads them.
-function planText(l, now = today()) {
+function planText(l) {
   const out = [], b = l.budget, m = (n, c) => money(n, c || (b && b.currency) || "USD");
   if (b && b.rows.length) {
     out.push(`Budgets for ${new Date(Date.UTC(+b.month.slice(0, 4), +b.month.slice(5, 7) - 1, 1)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" })} (${b.daysLeft === 1 ? "1 day" : b.daysLeft + " days"} left):`);
@@ -939,7 +939,7 @@ export function cli(argv) {
   }
   if (cmd === "plan") {
     const { l: b, problems } = build(l, now); if (problems.length) fail("problems:\n- " + problems.join("\n- "));
-    return console.log(planText(b, now));
+    return console.log(planText(b));
   }
   if (cmd === "year-end") {
     const year = String(args[0] || now.slice(0, 4));
