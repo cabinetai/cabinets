@@ -201,7 +201,7 @@ export const TYPES = { easy: "Easy run", tempo: "Tempo run", intervals: "Interva
 /** The kinds a goal is read into (goal.mjs). 5k and 10k are plans made before the goal was in the person's words. */
 export const PLANS = { shape: { name: "Get in shape" }, strong: { name: "Get stronger" }, practice: { name: "Your goal" }, gentle: { name: "Move gently" }, own: { name: "Your goal" }, run: { name: "Run more" }, dist: { name: "Run a distance" }, "5k": { name: "Run a 5K", what: "5K", dist: 5000 }, "10k": { name: "Run a 10K", what: "10K", dist: 10000 } };
 export const runPlan = (p) => ["run", "dist", "5k", "10k"].includes(p.kind);
-export const distOf = (p) => p.dist || PLANS[p.kind].dist || 0;
+const distOf = (p) => p.dist || PLANS[p.kind].dist || 0;
 /** What a session is called: its own name (Swim, Rock climbing), or its type's. */
 export const nameOf = (s) => s.name || TYPES[s.type];
 export const ACTIVE = ["Just starting out", "A little active", "Active most weeks", "Very active"];

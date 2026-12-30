@@ -16,7 +16,7 @@ import { readExport } from "./parse.mjs";
 import * as Food from "./food.mjs";
 import { isDay, today, addDays, between, line, clone, slug, KINDS, isExample, fmt, records, derive, TYPES, PLANS, ACTIVE, LIFE, isRun, runPlan, nameOf, makePlan, bendPlan, fitPlan, stepBack, parseGoal, freshExample } from "./numbers.mjs";
 import { readGoal, goalText } from "./goal.mjs";
-export { isDay, today, addDays, isExample, records, KINDS };
+export { isExample };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -286,8 +286,6 @@ function commit(l) {
   fs.renameSync(tmp, FILE);
   return derive(keep, day);
 }
-/** Writes a list as given, when it has no problems. */
-export const save = (l) => locked(() => { const b = build(l); if (!b.problems.length) b.l = commit(b.l); return b; });
 
 /* ── An export, added: its days and workouts laid over what is there ── */
 // A workout seen in both apps (Strava sends its runs to the Health app too) is kept once: same kind, within 15 minutes.

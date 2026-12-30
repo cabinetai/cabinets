@@ -16,8 +16,8 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { appDir, medicalProblem, current } from "./lib.mjs";
-import { isDay, addDays, today, isExample, monday, line, clone, MEALS, blankFood, deriveFood } from "./numbers.mjs";
-export { MEALS, blankFood, deriveFood };
+import { isDay, addDays, today, isExample, monday, line, clone, MEALS, blankFood } from "./numbers.mjs";
+export { blankFood };
 
 const MEAL_NAMES = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks" };
 const DIETS = { any: "Anything", vegetarian: "Vegetarian", vegan: "Vegan", pescatarian: "Pescatarian", keto: "Keto", "low-carb": "Low carb", mediterranean: "Mediterranean", "gluten-free": "Gluten free", "dairy-free": "Dairy free" };
@@ -138,7 +138,7 @@ export async function lookup(code) {
 
 /* ── The starter list: common foods, one serving each (server/foods.json; the page carries the same list) ── */
 let FOODS = null;
-export function foods() {
+function foods() {
   if (FOODS) return FOODS;
   try { FOODS = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "foods.json"), "utf8")).foods.filter((f) => f && f.key && f.name && Number.isFinite(f.kcal)); }
   catch { FOODS = []; }
