@@ -273,3 +273,67 @@ test("the team's changes keep nothing of a private document in the staff copy or
     assert.equal(/\$39|\$41/.test(d.staff()), false); assert.equal(/\$39|\$41/.test((await asOf(s, "editor", "full")).text), false); assert.ok(/\$39/.test((await asOf(s, "owner", "full")).text));
   } finally { s.close(); }
 });
+
+const asEditor = async (s, route, body) => { const r = await fetch(`http://127.0.0.1:${s.port}/${route}`, { method: body ? "POST" : "GET", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Eli", role: "editor" })) }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+
+test("a rule that starts later leaves today's answer as it is, takes effect on its day, and undo puts all of it back", async () => {
+  const day = (n) => { const x = new Date(Date.now() + n * 864e5), p = (v) => String(v).padStart(2, "0"); return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`; }, d = filled(), s = await server(d), file = path.join(d.dir, ".data/full.json");
+  try {
+    fs.writeFileSync(path.join(d.root, "files/miles-old.md"), "Mileage is 58 cents a mile."); fs.writeFileSync(path.join(d.root, "files/miles-new.md"), "Mileage is now 67 cents a mile.");
+    const old = { path: "files/miles-old.md", quote: "Mileage is 58 cents a mile.", date: "2026-01-01" };
+    saved(d.put({ answers: [{ id: "a-mile", q: "What is the mileage rate?", a: "58 cents a mile.", topic: "Money", sources: [old] }] })); await share(d, s); assert.equal((await fetchAs(s, "Eli", "ask", { q: "What is the mileage rate?" })).status, 200);
+    saved(d.put({ changes: [{ id: "c-mile", title: "Mileage: 58 to 67 cents", topic: "Money", q: "What is the mileage rate?", from: day(9), old, new: { path: "files/miles-new.md", quote: "Mileage is now 67 cents a mile.", date: "2026-11-01" } }] }));
+    const r = await s.go("change", { id: "c-mile", do: "update" }), text = () => full(d).answers.find((a) => a.id === "a-mile").a; assert.equal(r.body.from, day(9)); assert.equal(text(), "58 cents a mile."); assert.equal(full(d).fixes.length, 0);
+    const says = async (t) => (await s.go("check", { text: t, save: false })).body.findings[0].state; assert.equal(await says("Mileage is 58 cents a mile."), "match");
+    const l = full(d); l.changes[0].from = day(0); for (const e of l.edits) for (const x of [e.before, e.after]) if (x["changes/c-mile"]) x["changes/c-mile"].from = day(0); fs.writeFileSync(file, JSON.stringify(l)); // its day
+    assert.equal((await s.go("full")).status, 200); assert.equal(text(), "67 cents a mile."); assert.equal(await says("Mileage is 67 cents a mile."), "match"); assert.deepEqual(full(d).fixes.flatMap((f) => f.people.map((p) => p.who)), ["Eli"]);
+    assert.equal((await s.go("change", { id: "c-mile", do: "undo" })).status, 200); assert.equal(text(), "58 cents a mile."); assert.equal(full(d).changes[0].status, "open"); await s.go("full"); assert.equal(text(), "58 cents a mile.");
+  } finally { s.close(); }
+});
+
+test("a private rule never takes the place of a rule an editor can read in a checked text", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/rate.md"), "Labor for a roof repair is $78 an hour."); fs.writeFileSync(path.join(d.root, "files/secret.md"), "Labor for a roof repair is $900 an hour.");
+    const a = (id, q, f, n) => ({ id, q, a: `$${n} an hour.`, topic: "Prices", sources: [{ path: f, quote: `Labor for a roof repair is $${n} an hour.` }] });
+    saved(d.put({ answers: [a("a-rate", "What is labor for a roof repair?", "files/rate.md", 78), a("a-big", "What do we bill the airport?", "files/secret.md", 900)] })); await share(d, s); assert.equal((await s.go("private", { path: "files/secret.md", who: "owner" })).status, 200);
+    const now = await asEditor(s, "check", { text: "Labor for a roof repair is $900 an hour." }); assert.equal(now.body.findings[0].state, "clash");
+    const kept = (await asEditor(s, "full")).body.latest.checks[0].findings[0]; assert.deepEqual([kept.state, kept.to], ["clash", "$78"]);
+  } finally { s.close(); }
+});
+
+test("a correction reaches a person who asked two things at once", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/fees.md"), "A lost key is $35.\n\nThe late rent fee is $85."); const a = (id, q, x, quote) => ({ id, q, a: x, topic: "Fees", sources: [{ path: "files/fees.md", quote }] });
+    saved(d.put({ answers: [a("a-key", "How much is a lost key?", "$35.", "A lost key is $35."), a("a-late", "What is the late rent fee?", "$85.", "The late rent fee is $85.")] })); await share(d, s);
+    await fetchAs(s, "Eli", "ask", { q: "How much is a lost key and what is the late rent fee?" }); assert.equal((await s.go("note", { answer: "a-late", text: "It is $95." })).status, 200);
+    assert.deepEqual(full(d).fixes.map((f) => [f.answer, f.people[0].who]), [["a-late", "Eli"]]);
+  } finally { s.close(); }
+});
+
+test("a document stands behind an answer only when it says every figure in it", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/crew.md"), "The crew starts at 7am and the lead earns $39 an hour."); const go = (text) => s.go("note", { q: "When does the crew start and what does the lead earn?", text, from: "files/crew.md" });
+    assert.equal((await go("The crew starts at 7am and the lead earns $49 an hour.")).status, 409); assert.equal((await go("The crew starts at 7am and the lead earns $39 an hour.")).status, 200);
+  } finally { s.close(); }
+});
+
+test("a newer copy is compared with the one it replaced, figures and rows with one name included", () => {
+  const d = filled(), f = path.join(d.root, "drive", "prices.md"), g = path.join(d.root, "drive", "parts.csv"), w = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); };
+  w(f, "Roof survey: $1,200\nGutter clean: $90"); w(g, 'Item,Price\n"Bolt, long",2\nNail,1\nNail,3'); saved(d.run("keep", "google-drive", f, g)); assert.equal(d.run("compare", "read/google-drive/prices.md").ok, false);
+  w(f, "Roof survey: $1,350\nGutter clean: $90"); w(g, 'Item,Price\n"Bolt, long",4\nNail,1\nNail,5'); assert.match(saved(d.run("keep", "google-drive", f, g)).text, /compare "read\/google-drive\/prices\.md"/);
+  const a = saved(d.run("compare", "read/google-drive/prices.md")).text; assert.match(a, /DIFFERS old "Roof survey: \$1,200" \| new "Roof survey: \$1,350"/); assert.match(a, /^1 lines differ/m);
+  const b = saved(d.run("compare", "read/google-drive/parts.csv")).text; assert.match(b, /DIFFERS old "Nail,3" \| new "Nail,5"/); assert.match(b, /DIFFERS old ""Bolt, long",2" \| new/); assert.match(b, /^2 lines differ/m);
+});
+
+test("a file the Brain cannot read never becomes one staff can open, and a mark a person set is said to stay", async () => {
+  const d = filled(), s = await server(d), up = (name, body) => s.go("file?name=" + name, body);
+  try {
+    assert.equal((await up("big.txt", "a line of text\n".repeat(150000))).status, 413); assert.equal(fs.existsSync(path.join(d.root, "files/big.txt")), false);
+    assert.equal((await up("scan.pdf", "%PDF-1.4 no words in here")).status, 200); saved(d.put({ company: "Harbor Roofing" })); assert.equal(fs.existsSync(path.join(d.root, "files/scan.pdf")), false); assert.ok((await asOf(s, "viewer", "original?path=files/scan.pdf")).status >= 400);
+    assert.equal((await s.go("private", { path: "files\\pay.md", who: "managers" })).status, 200); assert.match(saved(d.put({ personal: [{ path: "files/pay.md", why: "about one person" }] })).text, /files\/pay\.md was set by a person/);
+    assert.equal((await s.go("private", { path: "files/pay.md", who: "owner" })).status, 200); for (const p of ["files\\pay.md", "files/x/../pay.md"]) assert.ok((await asEditor(s, "private", { path: p, who: "everyone" })).status >= 400, p);
+  } finally { s.close(); }
+});

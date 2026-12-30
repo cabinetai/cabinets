@@ -57,7 +57,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
+import { startDue, seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -123,6 +123,8 @@ async function addFile(req, res, url) {
   if (!name || !KINDS.test(name)) return refuse(res, 400, "Add a PDF, Word, text, Markdown, CSV or email file.");
   if (!size) return refuse(res, 400, "That file is empty.");
   if (size > FILE_LIMIT) return refuse(res, 413, "That file is over 20 MB.");
+  // More text than Brain can read would be on no list, so nobody could say who sees it.
+  if (size > 2 * 1024 * 1024 && !/\.(pdf|docx)$/i.test(name)) return refuse(res, 413, "That file holds over 2 MB of text. Split it into smaller files.");
   lock(); // the caller lets go
   // It goes where staff cannot open it, until a manager says who sees it. Its path is files/<name> either way.
   const dir = path.join(vault, "files"); fs.mkdirSync(dir, { recursive: true });
@@ -156,6 +158,8 @@ async function handle(req, res) {
   const url = new URL(req.url || "/", "http://brain");
   if (req.method === "GET" && url.pathname === "/ping") return json(res, 200, { ok: true });
   const person = who(req), me = line(url.searchParams.get("me"), 60); if (!person.named && me) person.name = me;
+  // An approved rule that starts today takes effect with the first visit of the day.
+  if (current().changes.some((c) => c.due)) { lock(); try { const l1 = startDue(current()); if (l1) commit(l1); } finally { unlock(); } }
   // May this person open that file? Staff: only one on the list they see, so a new file is not open before it is listed.
   const open = (rel, l0) => !privatePath(l0, rel, person.role) && (!isStaff(person) || isExample(l0) || (l0.docs || []).some((d) => canon(d.path) === canon(rel)));
   // A source's text, for the page to show the quoted words in place. Mail saved as .eml is text the page cannot read itself.
@@ -231,7 +235,7 @@ function change(res, url, person, b) {
     // "Not what you asked?": the question waits for a person though a saved answer matched it.
     if (b.missed) {
       const g = wait(q, true), k = l.asks.slice().reverse().find((x) => x.who === by && low(x.q) === low(q));
-      if (k) { k.found = null; if (g) k.gap = g; }
+      if (k) { k.found = null; delete k.also; if (g) k.gap = g; }
       return save(res, l, "Question sent to the owner from the Brain", { found: null, gap: g });
     }
     // The answers this person may see, looked up the way the page does it. What only managers see is never told to staff.
@@ -241,7 +245,7 @@ function change(res, url, person, b) {
     // The same person asking the same thing again within ten minutes counts once.
     const dup = l.asks.slice().reverse().find((k) => k.who === by && low(k.q) === low(q) && Date.now() - Date.parse(k.at) < 600000);
     const gaps = mgr || mine.which ? [] : rows.filter((x) => !x.hit && !hidden(x.q)).map((x) => wait(x.q)).filter(Boolean);
-    if (!dup) { const k = { id: "k-" + rnd(), q, who: by, role: person.role, at: now(), found: foundId || null }; if (gaps[0]) k.gap = gaps[0]; l.asks.push(k); }
+    if (!dup) { const k = { id: "k-" + rnd(), q, who: by, role: person.role, at: now(), found: foundId || null }; if (gaps[0]) k.gap = gaps[0]; const also = [...new Set(rows.map((x) => x.hit && x.hit.id))].filter((x) => x && x !== foundId); if (also.length) k.also = also; l.asks.push(k); }
     return save(res, l, "Question asked on the Brain", mgr ? { found: null, managers: { owner: ownerName(l), text: forManagers(l) }, gap: null } : { found: foundId || null, gap: gaps[0] || null, gaps });
   }
 
@@ -302,7 +306,7 @@ function change(res, url, person, b) {
     if (Buffer.byteLength(text) > LIMIT - 1024) return refuse(res, 400, "That text is over 64 KB. Check a shorter part.");
     const findings = ruleCheck(viewFor(l, person), text);
     if (b.save === false || isStaff(person)) return json(res, 200, { ok: true, findings, saved: false });
-    const c = { id: "ck-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, by, at: now(), findings };
+    const c = { id: "ck-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, by, role: person.role, at: now(), findings };
     l.checks.push(c);
     // The message names nothing: a check is that person's own.
     return save(res, l, "The Brain was used", { id: c.id, findings });
@@ -358,7 +362,7 @@ function change(res, url, person, b) {
       for (const y of tied) { if (b.on) y.managers = { by, at: now() }; else delete y.managers; }
       return save(res, l, b.on ? "Answer made managers only on the Brain" : "Answer shown to everyone on the Brain", null, { by, kind: b.on ? "private" : "public", q: x.q }, was);
     }
-    const rel = canon(String(b.path || "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "")), who1 = b.who || (b.on ? "managers" : "everyone");
+    const rel = canon(norm(b.path).replace(/\/+$/, "")), who1 = b.who || (b.on ? "managers" : "everyone");
     if (!rel || rel.startsWith("..") || rel.split("/").some((p) => p.startsWith(".")) || rel.startsWith(appName + "/") || (!fs.existsSync(at(rel)) && !(l.docs || []).some((d) => d.path === rel || d.path.startsWith(rel + "/"))))
       return refuse(res, 404, "That file or folder is not in the cabinet.");
     const no = sees(l, rel, who1, person); if (no) return refuse(res, no[0], no[1]);
@@ -468,7 +472,7 @@ function change(res, url, person, b) {
     if (b.do === "undo") { const e = lastEdit(l, "changes/" + c.id, ["update", "keep"]); if (e) return undo(res, l, was, by, e, { redo: [] }); }
     const r = changeAct(l, c, b.do, by);
     if (typeof r === "string") return refuse(res, 409, r);
-    return save(res, l, b.do === "update" ? "Answers moved to the new rule on the Brain" : b.do === "keep" ? "Old rule kept on the Brain" : "Rule change undone on the Brain", { redo: r.redo },
+    return save(res, l, b.do === "update" ? c.due ? "New rule approved on the Brain" : "Answers moved to the new rule on the Brain" : b.do === "keep" ? "Old rule kept on the Brain" : "Rule change undone on the Brain", c.due ? { redo: r.redo, from: c.from } : { redo: r.redo },
       { by, kind: b.do, q: rule, text: b.do === "update" ? c.new.quote : b.do === "keep" ? c.old.quote : "" }, was);
   }
   if (url.pathname === "/colleague") {

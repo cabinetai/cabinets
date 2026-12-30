@@ -47,6 +47,7 @@
 //   node brain/brain.mjs check           saved answers whose quote is no longer in its file
 //   node brain/brain.mjs show <list> [id]  a list of the whole index as JSON: staff, asked, asks, gaps, checks, answers
 //   node brain/brain.mjs compare <old> <new>  the lines two versions of a list or price file say differently
+//   node brain/brain.mjs compare <file>       the same, for a copy keep has just replaced: the earlier copy against it
 //   node brain/brain.mjs check <file>    a text checked against the saved rules: what clashes, matches or is out of date
 //   node brain/brain.mjs changes         open rule changes, and answers waiting to be redone
 //   node brain/brain.mjs who <gap id>    the colleague who probably knows, with what shows it
@@ -557,7 +558,7 @@ function build0(given, cur) {
     for (const [gid, x] of gaps) if (x.kind === "conflict" && x.status === "open" && x.sides.some((s) => overlaps(s, o)) && x.sides.some((s) => overlaps(s, n))) { gaps.delete(gid); also.push(`the disagreement ${gid} is the change ${id} now`); }
   }
 
-  const doneChange = (aid) => [...changes.values()].find((c) => c.status === "updated" && (c.answers || []).includes(aid));
+  const doneChange = (aid) => [...changes.values()].find((c) => c.status === "updated" && !c.due && (c.answers || []).includes(aid));
   const answeredGaps = [];
   for (const g of Array.isArray(given.answers) ? given.answers : []) {
     const label = "answer " + (g.id || g.q || "?"), id = idOf(g, "a-", label), old = answers.get(id);
@@ -598,7 +599,7 @@ function build0(given, cur) {
   // A document Brain sees is about one person, though nothing in its name says so: only the owner sees it.
   for (const g of Array.isArray(given.personal) ? given.personal : []) {
     const rel = String((g && g.path) || g || ""), why = line(g && g.why, 80) || "Brain says it is personal"; if (sourceText(rel) == null) { problems.push(`personal: ${rel} is not a file in this cabinet`); continue; }
-    if (marked(l, rel).length) continue; const h = l.held.find((x) => canon(x.path) === canon(rel)); if (h) h.why = h.why || why; else l.held.push({ id: idFor("h-", canon(rel)), path: rel, at, why });
+    if (marked(l, rel).length) { kept.push(`who sees ${rel} was set by a person, so personal changes nothing there`); continue; } const h = l.held.find((x) => canon(x.path) === canon(rel)); if (h) h.why = h.why || why; else l.held.push({ id: idFor("h-", canon(rel)), path: rel, at, why });
   }
 
   const sofar = () => ({ notes: l.notes, answers: [...answers.values()], changes: [...changes.values()], private: l.private, held: l.held, flags: l.flags, settings: l.settings });
@@ -772,7 +773,7 @@ function build0(given, cur) {
 // quote is no longer in its file is stale. The page says so on both, and the weekly read fixes them.
 function marks(l) {
   const ids = new Set(l.answers.map((a) => a.id));
-  for (const c of l.changes) if (c.status === "open") c.answers = [...new Set((c.answers || []).filter((id) => ids.has(id)).concat(l.answers.filter((a) => a.sources.some((s) => overlaps(s, c.old))).map((a) => a.id)))];
+  for (const c of l.changes) if (c.status === "open" || c.due) c.answers = [...new Set((c.answers || []).filter((id) => ids.has(id)).concat(l.answers.filter((a) => a.sources.some((s) => overlaps(s, c.old))).map((a) => a.id)))];
   for (const a of l.answers) {
     if (stillThere(a.sources)) delete a.stale; else a.stale = true;
     const c = l.changes.find((x) => x.status === "open" && x.answers.includes(a.id));
@@ -788,10 +789,16 @@ function marks(l) {
 }
 // A checked text is compared again on every write, so an old "matches" never outlives the answer it matched. What Brain
 // added on its close read stays while its quote is still there.
+// The rules one person may read, so a private one never takes the place of one they can.
+function seenBy(l, role) {
+  if (!role || role === "owner") return l;
+  const R = managersOnly(l, role), ok = (p) => !privatePath(l, p, role);
+  return { answers: l.answers.filter((a) => !R.has(a.id)), notes: l.notes.filter((n) => !R.has(n.id)), gaps: l.gaps.filter((g) => (g.sides || []).every((s) => ok(s.path))), changes: l.changes.filter((c) => ok(c.old.path) && ok(c.new.path)) };
+}
 function recheck(l) {
   const own = {}; l.checks = l.checks.slice().reverse().filter((c) => (own[c.by] = (own[c.by] || 0) + 1) <= MAX.checks).reverse();
   for (const c of l.checks) {
-    const f = ruleCheck(l, c.text).concat(c.findings.filter((x) => x.by === "brain" && x.rule && typeof source(x.rule) !== "string"));
+    const f = ruleCheck(seenBy(l, c.role), c.text).concat(c.findings.filter((x) => x.by === "brain" && x.rule && typeof source(x.rule) !== "string"));
     if (JSON.stringify(f) !== JSON.stringify(c.findings)) { c.findings = f; c.again = now(); }
   }
 }
@@ -811,7 +818,7 @@ export function corrections(was, l, o = {}) {
     const before = textOf(was, id), text = textOf(l, id); if (before === text || (before && text && plain(before) === plain(text))) continue;
     let f = l.fixes.find((x) => x.answer === id); const people = f ? f.people : [], item = was.answers.find((a) => a.id === id) || was.notes.find((n) => n.id === id);
     const told = before == null ? [] : was.staff.filter((s) => s.status === "sent" && !s.managers && (s.answer ? rootOf(was, s.answer) === id : score(s.q, item) >= GOOD)).map((s) => ({ who: s.who, where: s.where, channel: s.channel, q: s.q, asked: s.asked, at: s.sentAt || s.asked }))
-      .concat(was.asks.filter((k) => k.found && rootOf(was, k.found) === id && !(R.has(id) && k.role === "viewer")).map((k) => ({ who: k.who, where: "page", q: k.q, asked: k.at, at: k.at })))
+      .concat(was.asks.filter((k) => [k.found].concat(k.also || []).some((x) => x && rootOf(was, x) === id) && !(R.has(id) && k.role === "viewer")).map((k) => ({ who: k.who, where: "page", q: k.q, asked: k.at, at: k.at })))
       .filter((p) => !(o.by && same(p.who, o.by)) && (!o.since || after(p.at, o.since)) && (isExample(l) || Date.now() - new Date(p.at) < 90 * 864e5));
     for (const p of told) {
       const old = people.find((x) => same(x.who, p.who) && x.where === p.where);
@@ -888,7 +895,7 @@ export function viewFor(full, who = {}) {
     l.handbook = (l.handbook || []).map((t) => ({ topic: t.topic, items: t.items.filter((i) => !R.has(i.id)) })).filter((t) => t.items.length);
     l.unused = (l.unused || []).filter((u) => !priv(u.path)); l.unusedCount = l.unused.length; l.docs = (l.docs || []).filter((d) => !priv(d.path)); l.rights = l.rights.filter((x) => !priv(x.path));
     l.flags = l.flags.filter((f) => !R.has(f.target));
-    for (const k of l.asks) if (R.has(k.found)) { k.found = null; k.managers = true; }
+    for (const k of l.asks) { if (k.also) k.also = k.also.filter((x) => !R.has(x)); if (R.has(k.found)) { k.found = null; k.managers = true; } }
     for (const v of Object.values(l.siteViews || {})) {
       for (const k of ["access", "rules", "files", "asked"]) v[k] = v[k].filter((x) => !priv(x.path) && !R.has(x.answer));
       v.flags = v.flags.filter((f) => !R.has(f.target));
@@ -1020,6 +1027,8 @@ export function sitesNamed(l, text) { return l.sites.filter((s) => [s.name].conc
 export function changeAct(l, c, act, person) {
   if (act === "update") {
     if (c.status !== "open") return "This one is already decided. Undo it first.";
+    // A rule that starts later: the answers keep the rule that stands today, and startDue moves them on the day.
+    if (c.from && c.from > localDay()) { Object.assign(c, { status: "updated", due: true, doneAt: now(), doneBy: person }); return { redo: [] }; }
     c.before = []; const redo = [];
     for (const id of c.answers) {
       const a = l.answers.find((x) => x.id === id); if (!a) continue;
@@ -1052,10 +1061,26 @@ export function changeAct(l, c, act, person) {
       for (const b of c.before || []) { const a = l.answers.find((x) => x.id === b.id); if (!a) continue; a.a = b.a; a.sources = b.sources; a.at = b.at; if (b.approved) a.approved = b.approved; else delete a.approved; delete a.redo; const n = b.note && l.notes.find((x) => x.id === b.note.id); if (n) { n.text = b.note.text; if (b.note.changed) n.changed = b.note.changed; else delete n.changed; } if (b.flag) l.flags = l.flags.filter((f) => f.id !== b.flag || f.status !== "open"); }
     } else if (c.status === "kept") l.notes = l.notes.filter((n) => n.id !== c.note);
     else return "There is nothing to undo here.";
-    c.status = "open"; for (const k of ["before", "redo", "note", "doneAt", "doneBy"]) delete c[k];
+    c.status = "open"; for (const k of ["before", "redo", "note", "doneAt", "doneBy", "due"]) delete c[k];
     return { redo: [] };
   }
   return "A change is updated, kept or undone.";
+}
+
+// The approved changes that start today or earlier take effect. Returns the new index, or null when there is none.
+// The press that approved one keeps what moved, so its Undo puts all of it back.
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export function startDue(l) {
+  let out = null;
+  for (const id of l.changes.filter((c) => c.due && c.from <= localDay()).map((c) => c.id)) {
+    const was = out || l, next = copy(was), c = next.changes.find((x) => x.id === id), by = c.doneBy, doneAt = c.doneAt;
+    delete c.due; c.status = "open"; changeAct(next, c, "update", by); c.doneAt = doneAt;
+    out = build({}, next).l;
+    const x = logEdit(was, out, { by, kind: "update", q: c.q }), e = out.edits.slice().reverse().find((y) => y !== x && !y.undone && y.kind === "update" && y.after["changes/" + id]);
+    if (x) { out.edits = out.edits.filter((y) => y !== x); if (e) { for (const k of Object.keys(x.after)) { if (!(k in e.after)) e.before[k] = x.before[k]; e.after[k] = x.after[k]; } } undoable(out); }
+    corrections(was, out, { by });
+  }
+  return out;
 }
 
 // ── Check it against our rules: the instant check. No agent, nothing guessed. ─────────────────────────
@@ -1158,13 +1183,13 @@ export function audioFile(given) {
   try { const f = path.join(root, rel), st = fs.statSync(f); return st.isFile() ? { file: f, size: st.size } : null; } catch { return null; }
 }
 
-// The line of a document that says what a person wrote as an answer, or null. A line with another figure never does.
+// The line of a document that says what a person wrote as an answer, or null. It holds every figure they wrote.
 export function lineFor(rel, text) {
   const t = sourceText(rel); if (t == null) return null; const w = tokens(text), F = sentences(text).flatMap(figures); let best = null;
   const body = /\.eml$/i.test(rel) ? t.slice(Math.max(0, t.search(/\r?\n\r?\n/))) : t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").replace(/^Source: [^\n]*\n/, "");
   for (const raw of body.split(/\r?\n/).flatMap((x) => /\.csv$/i.test(rel) ? [x] : sentences(x))) {
     const q = lineQuote(raw); if (!q || /^>/.test(raw.trim())) continue; const b = tokens(q.quote), n = w.filter((x) => b.includes(x)).length, G = sentences(q.quote).flatMap(figures);
-    if (n < Math.min(2, w.length) || !n || (F.length && G.some((x) => F.some((y) => y.kind === x.kind)) && !G.some((x) => F.some((y) => y.kind === x.kind && y.value === x.value)))) continue;
+    if (n < Math.min(2, w.length) || !n || F.some((x) => !G.some((y) => y.kind === x.kind && y.value === x.value))) continue;
     if (!best || n > best.n) best = { n, quote: q.quote };
   }
   const r = best && source({ path: rel, quote: best.quote }); return r && typeof r !== "string" ? r : null;
@@ -1342,6 +1367,8 @@ function pdfText(buf) {
   return text;
 }
 const SERVICE_NAMES = { files: "Your files", "google-drive": "Google Drive", gmail: "Gmail", notion: "Notion", slack: "Slack", dropbox: "Dropbox", onedrive: "OneDrive", sharepoint: "SharePoint", "microsoft-365": "Microsoft 365", outlook: "Outlook" };
+// The copy keep replaced last, for compare. A hidden folder: no page can open it.
+const beforeDir = path.join(appDir, ".data", "before");
 export function keep(args, out, fail) {
   const di = args.indexOf("--date"), dated = di >= 0 ? String(args[di + 1]) : ""; if (di >= 0) args = args.slice(0, di).concat(args.slice(di + 2));
   if (dated && !/^20\d\d-\d\d-\d\d$/.test(dated)) fail("--date is the day the file was last changed, as YYYY-MM-DD, copied from the account");
@@ -1385,10 +1412,11 @@ export function keep(args, out, fail) {
     const was = have().find((x) => x.f === name);
     if (was && was.sum === s1) { note1(rel, abs); out(`UNCHANGED ${rel}`); continue; }
     // A new copy starts in the vault: nobody has said yet who may see it. The staff chats' own words are staff's.
+    if (was) { const b = path.join(beforeDir, rel); fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(at(rel), b); }
     const to = was || isExample(current()) || /^(slack|whatsapp)$/.test(service) ? at(rel) : path.join(vault, rel); fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(to, `Source: ${SERVICE_NAMES[service] || service}, ${base}\n${how ? how + "\n" : ""}${dated ? "Changed: " + dated + "\n" : ""}\n${text.replace(/\r\n/g, "\n").replace(/\s+$/, "")}\n`);
     note1(rel, abs);
-    out(`${was ? "UPDATED" : "KEPT"} ${rel} (${count(text)} words)${where(rel) !== rel ? `. Open it at ${where(rel)}, and quote it as ${rel}` : ""}${was ? ". Run node " + appName + "/brain.mjs check: answers that quoted the old words are stale" : ""}`);
+    out(`${was ? "UPDATED" : "KEPT"} ${rel} (${count(text)} words)${where(rel) !== rel ? `. Open it at ${where(rel)}, and quote it as ${rel}` : ""}${was ? ". Run node " + appName + "/brain.mjs check: answers that quoted the old words are stale. Run node " + appName + `/brain.mjs compare "${rel}": the lines that changed` : ""}`);
   }
   if (bad) process.exitCode = 2;
 }
@@ -1399,6 +1427,7 @@ export function cli(argv) {
   const fail = (m) => { console.error("brain: " + m); process.exit(1); };
   let l; if (cmd === "put" || cmd === "own") { process.on("exit", unlock); try { lock(30000); } catch (e) { if (e && e.code === "busy") fail(e.message); if (!e || e.code !== "unreadable-index") throw e; } }
   try { l = current(); } catch (e) { if (e && e.code === "unreadable-index") fail(e.message + ". Tell the owner in plain words and stop: do not write a new index"); throw e; }
+  l = startDue(l) || l;
   if (!cmd) {
     const c = counts(l), d = new Date();
     out(`TODAY ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} (${d.toLocaleDateString("en-US", { weekday: "long" })})`);
@@ -1422,7 +1451,7 @@ export function cli(argv) {
     if (l.sheets.length) out("SHEETS " + l.sheets.map((s) => `${s.id} (${s.role})`).join(", "));
     return;
   }
-  if (cmd === "help") return out("node brain/brain.mjs | find [--staff] <words> | site <name> | check | changes | who <gap id> | put @file.json | show <list> [id] | compare <old> <new> | own | keep <service> <file>... | questions [days]   (see the top of brain/server/lib.mjs)");
+  if (cmd === "help") return out("node brain/brain.mjs | find [--staff] <words> | site <name> | check | changes | who <gap id> | put @file.json | show <list> [id] | compare <old> [<new>] | own | keep <service> <file>... | questions [days]   (see the top of brain/server/lib.mjs)");
   if (cmd === "own") {
     if (!isExample(l)) return out("NOT_EXAMPLE The index is already the company's own. Nothing was cleared.");
     // Something people did while the example was open: the whole index is set aside first, so it can be put back by hand.
@@ -1485,10 +1514,17 @@ export function cli(argv) {
     return out(JSON.stringify(rest[1] ? l[k].filter((x) => x.id === rest[1]) : l[k], null, 1));
   }
   if (cmd === "compare") {
-    const [o, n] = [rest[0], rest[1]].map((f) => { const t = sourceText(f); if (t == null) fail(`${f || "the second file"} is not a text file in this cabinet`); return t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean); });
-    const key = (t) => /,/.test(t) ? plain(t.split(",")[0]) : plain(t).replace(/[\d$\u20ac\u00a3%.,\s]+/g, " ").trim(), m = new Map(o.map((x) => [key(x), x])); let d = 0;
-    for (const x of n) { const y = m.get(key(x)); if (!y) { out(`ONLY_NEW "${x}"`); d++; } else if (!same(x, y)) { out(`DIFFERS old "${y}" | new "${x}"`); d++; } m.delete(key(x)); }
-    for (const y of m.values()) { out(`ONLY_OLD "${y}"`); d++; }
+    // One file: the copy keep replaced last, against the copy there now.
+    const linesOf = (t) => t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), rel0 = norm(rest[0]), old = rest.length === 1 ? (() => { try { return fs.readFileSync(path.join(beforeDir, rel0), "utf8"); } catch { return null; } })() : null;
+    if (rest.length === 1 && old == null) fail(`there is no earlier copy of ${rest[0]}. Name two files: compare <old> <new>`);
+    const text = (f) => { const t = sourceText(f); if (t == null) fail(`${f || "the second file"} is not a text file in this cabinet`); return t; };
+    const head = (t) => t.replace(/^Source: [^\n]*\n(?:Typed out by Brain[^\n]*\n)?(?:Changed: [^\n]*\n)?\n/, ""), [o, n] = (old == null ? [text(rest[0]), text(rest[1])] : [old, text(rest[0])]).map((t) => linesOf(head(t)));
+    // A row of a CSV file goes by its first cell; any other line by its words, so $1,200 is a figure and not two cells.
+    const csv = /\.csv$/i.test(rel0), cell = (t) => { const q = /^"((?:[^"]|"")*)"/.exec(t); return q ? q[1] : t.split(",")[0]; }, key = (t) => csv && /,/.test(t) ? plain(cell(t)) : plain(t).replace(/[\d$\u20ac\u00a3%.,\s]+/g, " ").trim();
+    // Lines that read the same go first, so of two rows with one name the one that changed is told.
+    let d = 0; const left = o.slice(), rows = n.filter((x) => { const i = left.findIndex((y) => same(x, y)); if (i >= 0) left.splice(i, 1); return i < 0; });
+    for (const x of rows) { const i = left.findIndex((y) => key(y) === key(x)); d++; if (i < 0) out(`ONLY_NEW "${x}"`); else out(`DIFFERS old "${left.splice(i, 1)[0]}" | new "${x}"`); }
+    for (const y of left) { out(`ONLY_OLD "${y}"`); d++; }
     return out(d ? `${d} lines differ. Put one change for each DIFFERS line whose old and new words are both rules, then look again at every answer that quotes the old file.` : "Both say the same.");
   }
   if (cmd === "check" && rest[0]) {
