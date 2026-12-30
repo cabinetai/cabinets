@@ -1,7 +1,7 @@
 // The Venture Capital page's own server: what a person does by hand on the page.
 //   GET  /ping
 //   POST /move     { id, stage }                         a deal moved on the pipeline; an agent's later write keeps it there
-//   POST /decide   { id, v: "go" | "again" | "pass" | null }   what the partners decided about a deal; null takes it back
+//   POST /decide   { id, v: "offer" | "go" | "again" | "pass" | null }   what the partners decided about a deal; null takes it back
 //   POST /status   { id, status }                        how a company stands for money, as a partner sets it
 //   POST /news     { id, on }                            a piece of news put in the LP letter, or taken out
 //   POST /dates    { due }                               the day the next LP letter is due
@@ -58,8 +58,8 @@ const ROUTES = {
       Object.assign(d, { stage: d.decision.was, moved: today() }); delete d.decision;
       return `${person.name} took back the decision on ${d.company}`;
     }
-    if (!Object.prototype.hasOwnProperty.call(DECISIONS, b.v)) no(400, "Go to diligence, meet again or pass.");
-    if (d.stage !== "partner" && !d.decision) no(409, `${d.company} is not on the partner meeting any more.`);
+    if (!Object.prototype.hasOwnProperty.call(DECISIONS, b.v)) no(400, "Offer a term sheet, go to diligence, meet again or pass.");
+    if (!["partner", "ic"].includes(d.stage) && !d.decision) no(409, `${d.company} is not on the partner meeting any more.`);
     const was = d.decision ? d.decision.was : d.stage;
     Object.assign(d, { stage: DECISIONS[b.v], decision: { v: b.v, for: decisionDay(l), was, by: person.name }, moved: today(), hand: { stage: true }, handBy: person.name });
     return `${person.name} decided on ${d.company}`;
@@ -97,7 +97,7 @@ const ROUTES = {
       if (i.status !== "new") no(409, `${i.company} was passed on. Undo the pass first.`);
       const id = "deal-" + i.id.replace(/^intro-/, "");
       if (l.deals.some((d) => d.id === id)) no(409, `${i.company} is already in the pipeline.`);
-      l.deals.push({ id, company: i.company, what: i.what, round: i.round || "Seed", stage: "first-call", next: "Set up the first call", ...(i.logo ? { logo: i.logo } : {}), ...(i.raising ? { raising: i.raising } : {}), introBy: i.from, broughtBy: person.name, added: today(), from: "From New intros, " + i.day, ...(i.via ? { via: i.via } : {}) });
+      l.deals.push({ id, company: i.company, what: i.what, ...(i.round ? { round: i.round } : {}), stage: "first-call", next: "Set up the first call", ...(i.logo ? { logo: i.logo } : {}), ...(i.raising ? { raising: i.raising } : {}), introBy: i.from, broughtBy: person.name, added: today(), from: "From New intros, " + i.day, ...(i.via ? { via: i.via } : {}) });
       Object.assign(i, { status: "added", deal: id, handBy: person.name });
       return `${person.name} added ${i.company} to the pipeline`;
     }

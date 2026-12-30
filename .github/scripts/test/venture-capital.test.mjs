@@ -90,3 +90,56 @@ test("a damaged desk is never written over, by an agent or from the page", async
   } finally { s.close(); }
   assert.equal(fs.readFileSync(f.file, "utf8"), '{"dea');
 });
+
+test("a value is the whole number in its quote, with its unit, and a runway may be written in words", () => {
+  const f = fund(), save = (cash, quote, months, said) => f.run(["companies"], { companies: [{ id: "rye", name: "Rye", update: { month: "2026-11", received: inDays(-5), file: "mail/nov.eml", via: "gmail", cash: { value: cash, quote }, runway: { months, quote: said } } }] });
+  f.put("mail/nov.eml", "We have $700K in the bank. That gives us 5.5 months of runway. We have five months of cash. Net burn \u2014 $12K.");
+  const five = "We have five months of cash.", bank = "We have $700K in the bank.";
+  refused(save("$700", bank, 5, five), /not in its quote/); refused(save("$700K", bank, 5, "That gives us 5.5 months of runway."), /does not say 5/);
+  saved(save("$700K", bank, 5, five)); saved(save("$12K", "Net burn \u2014 $12K.", 5.5, "That gives us 5.5 months of runway."));
+});
+
+test("a company's own figures stay out of the letter, and a fund's own number that is the same amount does not count", () => {
+  const f = fund(); f.put("mail/nov.eml", MAIL); saved(f.run(["companies"], company("$700K", "We have $700K in the bank.")));
+  const letter = (text, more) => f.run(["letter"], { quarter: "Q4 2026", drafted: inDays(0), paras: [{ id: "news", text, ...more }] });
+  for (const t of ["Rye has $700K in the bank.", "Rye has five months of cash left.", "Rye needs a bridge.", "Rye burns $55K each month."]) { refused(letter(t), /Fund-level figures only/); refused(letter(t, { hand: true }), /Fund-level figures only/); }
+  saved(letter("Our fees fell by $700K."));
+});
+
+test("an OK to send the letter holds only for the words the person saw", async () => {
+  const f = fund(), draft = (text) => ({ quarter: "Q4 2026", drafted: inDays(0), paras: [{ id: "open", text }] }); saved(f.run(["letter"], draft("A good quarter."))); const s = await server(f);
+  try {
+    assert.equal((await s.post("letter", { action: "asked" })).status, 200); saved(f.run(["letter"], draft("A good quarter."))); assert.ok(f.read().letter.askedOn);
+    saved(f.run(["letter"], draft("A great quarter."))); refused(f.run(["letter", "sent"]), /as it reads now/);
+    assert.equal((await s.post("letter", { action: "asked" })).status, 200); saved(f.run(["letter", "sent"]));
+  } finally { s.close(); }
+});
+
+test("a deal at IC is offered a term sheet, and an intro with no round gets none", async () => {
+  const f = fund(); saved(f.run(["deals"], { deals: [deal("oat", { stage: "ic" })] })); saved(f.run(["intros"], { intros: [{ id: "intro-nib", company: "Nib", from: "Ann Lee", day: inDays(-1), subject: "Nib", via: "gmail" }] })); const s = await server(f);
+  try {
+    assert.equal((await s.post("decide", { id: "oat", v: "offer" })).status, 200); assert.equal(f.read().deals[0].stage, "term-sheet");
+    assert.equal((await s.post("intro", { id: "intro-nib", action: "add" })).status, 200); assert.equal(f.read().deals[1].round, undefined);
+  } finally { s.close(); }
+});
+
+test("a board brief keeps the update it quotes, and a source stays valid after its app is taken off", () => {
+  const f = fund(); f.put("mail/nov.eml", MAIL + " We need an intro to Millbrook."); f.put("mail/dec.eml", "MRR is $60K."); f.put("fund/.data/shared.json", '{"addedApps":["slack"]}');
+  saved(f.run(["companies"], company("$700K", "We have $700K in the bank."))); saved(f.run(["deals"], { deals: [deal("oat", { via: "slack" })] }));
+  saved(f.run(["boards"], { boards: [{ id: "rye-board", company: "rye", asks: [{ id: "intro", text: "We need an intro to Millbrook." }], changed: [] }] }));
+  f.put("fund/.data/shared.json", '{"addedApps":[]}');
+  saved(f.run(["companies"], { companies: [{ id: "rye", name: "Rye", update: { month: "2026-12", received: inDays(0), file: "mail/dec.eml", via: "gmail", revenue: { value: "$60K", quote: "MRR is $60K." } } }] }));
+  assert.equal(f.read().boards[0].asks[0].file, "mail/nov.eml"); refused(f.run(["deals"], { deals: [deal("nib", { via: "slack" })] }), /via is one of/);
+});
+
+test("a changed document never stands beside the words of the one before", () => {
+  const f = fund(), root = path.dirname(f.dir), src = path.join(root, "in/deck.pdf"), old = "One line only the first deck has in it"; f.put("in/deck.pdf", "one"); f.put("in/one.txt", old);
+  saved(f.run(["keep", "oat", src, "--text", path.join(root, "in/one.txt")])); saved(f.run(["quote", "data-room/oat/deck.pdf", old]));
+  f.put("in/deck.pdf", "two"); refused(f.run(["keep", "oat", src, "--text", path.join(root, "in/none.txt")]), /Nothing was changed/); assert.equal(fs.readFileSync(path.join(root, "data-room/oat/deck.pdf"), "utf8"), "one");
+  saved(f.run(["keep", "oat", src])); refused(f.run(["quote", "data-room/oat/deck.pdf", old]), /no text beside it/);
+});
+
+test("a desk with one damaged list is not saved over", () => {
+  const f = fund(), text = '{"deals":[],"companies":{"bad":"damaged"}}'; f.put("fund/data/latest.json", text);
+  refused(f.run(["business", "Birch Lane"]), /damaged at companies/); assert.equal(fs.readFileSync(f.file, "utf8"), text);
+});

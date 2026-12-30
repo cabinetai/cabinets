@@ -22,23 +22,25 @@ const FILE = path.join(appDir, "data", "latest.json");
 const ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
 const DASH = /[–—]|\s-\s/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const SOURCE = /\.(md|txt|eml|ics|csv|json)$/i;
+const SOURCE = /\.(md|txt|eml|vtt|ics|csv|json)$/i;
 // A deck or a data room document can be any file a founder sends. Its words are quoted from the text kept beside it
 // (<file>.txt, written by keep), so a PDF deck is quoted the same way as a mail.
-const DOCUMENT = /\.(md|txt|eml|ics|csv|json|pdf|docx|doc|pptx|ppt|key|xlsx|xls|numbers|pages|rtf)$/i;
-export const STAGES = ["new", "first-call", "partner", "diligence", "ic", "term-sheet", "passed"];
-export const STAGE_NAMES = { new: "New", "first-call": "First call", partner: "Partner meeting", diligence: "Diligence", ic: "Memo", "term-sheet": "Term sheet", passed: "Passed" };
+const DOCUMENT = /\.(md|txt|eml|vtt|ics|csv|json|pdf|docx|doc|pptx|ppt|key|xlsx|xls|numbers|pages|rtf)$/i;
+export const STAGES = ["new", "first-call", "partner", "diligence", "ic", "term-sheet", "invested", "passed"];
+export const STAGE_NAMES = { new: "New", "first-call": "First call", partner: "Partner meeting", diligence: "Diligence", ic: "IC", "term-sheet": "Term sheet", invested: "Invested", passed: "Passed" };
 export const AREAS = ["financial", "legal", "team", "market"];
-export const ROUNDS = ["Pre-seed", "Seed", "Series A", "Series B"];
+export const ROUNDS = ["Pre-seed", "Seed", "Series A", "Series B", "Series C", "Later", "Bridge", "Extension", "SAFE"];
+/** A deal that is over: passed on, or invested in. It leaves the open deals. */
+export const closed = (d) => d.stage === "passed" || d.stage === "invested";
 export const METRICS = ["tvpi", "dpi", "irr"];
-/** What the partners can decide about a deal at the partner meeting, and the stage each one leads to. */
-export const DECISIONS = { go: "diligence", again: "partner", pass: "passed" };
+/** What the partners can decide about a deal at the partner meeting, and the stage each one leads to. offer is for a deal at IC. */
+export const DECISIONS = { offer: "term-sheet", go: "diligence", again: "partner", pass: "passed" };
 /** How a company stands for money: the founder's own words, or what a partner set on the page. Never worked out. */
 export const FUNDING = { funded: "Well funded", looking: "Looking for funding", bridge: "Need bridge", out: "Out of cash" };
 export const LP_TYPES = ["Endowment", "Family office", "Fund of funds", "Foundation", "Individual", "Pension", "Company", "Other"];
 const IMAGE = /\.(png|jpe?g|webp|svg)$/i;
 const TOUCH_DAYS = 70;
-const SECTIONS = ["what", "why-now", "believe", "risks"];
+const SECTIONS = ["what", "why-now", "believe", "risks"], EXTRA = "deal", ORDER = ["what", EXTRA, "why-now", "believe", "risks"];
 // Where a record came from: the connection it was read from, "file" for a file saved in this cabinet (mail/, calendar/,
 // data-room/), or "hand" for what a person added on the page. The page names exactly that, never a service it did not use.
 export const VIAS = ["gmail", "outlook", "google-calendar", "outlook-calendar", "google-drive", "dropbox", "onedrive", "file", "hand"];
@@ -56,7 +58,7 @@ const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().
 // Word for word means the same words in the same order. Line breaks, extra spaces and curly quotes do not count.
 export const words = (v) => String(v || "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 const EMPTY = () => ({ business: "", updated: null, meetings: [], deals: [], intros: [], checks: [], memo: null, companies: [], boards: [], metrics: null, letter: null, prospects: [], lps: [], news: [], letterPlan: null });
-const LISTS = ["meetings", "deals", "intros", "checks", "companies", "boards", "prospects", "lps", "news"];
+const LISTS = ["meetings", "deals", "intros", "checks", "companies", "boards", "prospects", "lps", "news"], ONES = ["memo", "metrics", "letter", "letterPlan"];
 
 const no = (status, message) => Object.assign(new Error(message), { status });
 
@@ -96,8 +98,11 @@ export function current() {
   // A damaged file is never taken for an empty desk: the next save would write over everything in it.
   let l; try { l = JSON.parse(raw); } catch { l = null; }
   if (!l || typeof l !== "object" || !Array.isArray(l.deals)) throw no(409, "The desk file fund/data/latest.json cannot be read. Nothing was changed. Put back an earlier version of it.");
-  for (const k of LISTS) if (!Array.isArray(l[k])) l[k] = [];
-  for (const k of ["memo", "metrics", "letter", "letterPlan"]) if (!l[k] || typeof l[k] !== "object") l[k] = null;
+  // A field that is not there yet is empty. One that is there in another shape is damaged, and is never replaced by an empty one.
+  const bad = LISTS.filter((k) => l[k] != null && !Array.isArray(l[k])).concat(ONES.filter((k) => l[k] != null && (typeof l[k] !== "object" || Array.isArray(l[k]))));
+  if (bad.length) throw no(409, `The desk file fund/data/latest.json is damaged at ${bad.join(", ")}. Nothing was changed. Put back an earlier version of it.`);
+  for (const k of LISTS) if (!l[k]) l[k] = [];
+  for (const k of ONES) if (!l[k]) l[k] = null;
   return l;
 }
 
@@ -105,7 +110,7 @@ export function current() {
 export function fileProblem(p, any) {
   const clean = path.posix.normalize(String(p || "").replace(/\\/g, "/"));
   if (!p || clean !== p || clean.startsWith("../") || clean.startsWith("/") || clean.split("/").some((s) => s.startsWith("."))) return "is not a path inside this cabinet. Copy a file from a connected drive in first: node fund/fund.mjs keep <company-id> \"<path>\"";
-  if (!(any ? DOCUMENT : SOURCE).test(clean)) return any ? "is not a document (pdf, Word, PowerPoint, Excel, Keynote or a text file)" : "is not a text file (md, txt, eml, ics, csv or json)";
+  if (!(any ? DOCUMENT : SOURCE).test(clean)) return any ? "is not a document (pdf, Word, PowerPoint, Excel, Keynote or a text file)" : "is not a text file (md, txt, eml, vtt, ics, csv or json)";
   if (!fs.existsSync(path.join(root, clean))) return "is not there";
   return null;
 }
@@ -137,13 +142,31 @@ export function quoteProblem(file, quote) {
   if (!words(t).includes(q)) return `the quote "${q.slice(0, 80)}" is not word for word in ${file}. Copy it from the file exactly`;
   return null;
 }
-const numberIn = (value, quote) => { const v = words(value).replace(/^about /i, ""); return !!v && words(quote).toLowerCase().includes(v.toLowerCase()); };
+const NUMBERS = /[$€£]?\d[\d.,]*\d?\s?(?:%|(?:k|m|bn|thousand|million|billion)\b)?/gi;
+const rx = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whether a value stands in a text as a whole: "$700" is not in "$700K", and "1.4" is not in "11.4" or "1.45". */
+const numberIn = (value, quote) => {
+  const v = words(value).replace(/^about /i, ""); if (!v) return false;
+  const unit = /\d$/.test(v) ? "(?!\\s*(?:%|(?:k|m|mm|bn?|x|thousand|million|billion)\\b))" : "";
+  return new RegExp("(?<![\\p{L}\\d]|\\d\\.|\\d,(?=\\d{3}(?!\\d)))" + rx(v) + "(?![\\p{L}\\d]|\\.\\d|,\\d{3}(?!\\d))" + unit, "iu").test(words(quote));
+};
+const COUNT = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen".split(" ");
+/** Whether a quote says this many months, in figures or in words: 5 is not in "5.5 months". */
+const saysMonths = (n, quote) => new RegExp("(?<![\\d.,])" + rx(String(n)) + "(?![\\d]|[.,]\\d)").test(quote) || (!!COUNT[n] && new RegExp("\\b" + COUNT[n] + "\\b(?! and a half)", "i").test(quote));
+/** Where each saved record came from. A record keeps its source after the person takes that app off the page. */
+const cameFrom = () => {
+  const m = new Map(); let l; try { l = JSON.parse(fs.readFileSync(FILE, "utf8")); } catch { return m; }
+  for (const [k, n] of [["meetings", "Meeting"], ["deals", "Deal"], ["intros", "Intro"], ["checks", "Diligence item"], ["prospects", "Prospect"], ["lps", "LP"], ["news", "News"]]) for (const x of Array.isArray(l && l[k]) ? l[k] : []) if (x && x.via) m.set(`${n} ${x.id}`, x.via);
+  for (const x of Array.isArray(l && l.companies) ? l.companies : []) if (x && x.update && x.update.via) m.set(`Company ${x.id} update`, x.update.via);
+  if (l && l.metrics && l.metrics.via) m.set("The fund metrics", l.metrics.via);
+  return m;
+};
 
 // Checks a whole desk and counts it. Writes nothing. The page's made-up example has no files behind its quotes, so on
 // the example (loose) quotes and files are not looked up; the agents' CLI never saves loose.
 export function build(given, loose) {
   textCache.clear();
-  const g = given || {}, problems = [], l = EMPTY();
+  const g = given || {}, problems = [], l = EMPTY(), was = cameFrom();
   l.business = line(g.business, 80); l.updated = g.updated || null;
   if (loose && g.sample) l.sample = true;
   const seen = (kind) => { const ids = new Set(); return (x) => { const name = `${kind} ${x && x.id ? x.id : "(no id)"}`; if (!x || !ID.test(x.id || "")) { problems.push(`${name}: the id is lower case letters, numbers and hyphens`); return null; } if (ids.has(x.id)) { problems.push(`${name}: the id is used twice`); return null; } ids.add(x.id); return name; }; };
@@ -152,13 +175,13 @@ export function build(given, loose) {
   const day = (name, v, what) => (isDay(v) ? v : (problems.push(`${name}: ${what} is YYYY-MM-DD`), v));
   const quote = (name, q, what) => {
     if (!q || typeof q !== "object") { problems.push(`${name}: ${what} needs { text, file }`); return null; }
-    const o = { text: need(name, q.text, what, 400), file: q.file };
+    const o = { text: need(name, q.text, what, 400, true), file: q.file };
     if (q.at) o.at = line(q.at, 40);
     if (o.text && !loose) { const bad = quoteProblem(q.file, o.text); if (bad) problems.push(`${name}: ${bad}`); }
     return o;
   };
   const stamp = (v) => String(v).slice(0, 30);
-  const via = (name, o, v) => { if (v == null || v === "") return; if (VIAS.includes(v) || OLD_VIAS.includes(v) || added().includes(v)) o.via = v; else problems.push(`${name}: via is one of ${VIAS.concat(added()).join(", ")}`); };
+  const via = (name, o, v) => { if (v == null || v === "") return; if (VIAS.includes(v) || OLD_VIAS.includes(v) || added().includes(v) || was.get(name) === v) o.via = v; else problems.push(`${name}: via is one of ${VIAS.concat(added()).join(", ")}`); };
 
   // A company's own logo: a picture kept in this cabinet with the logo command. The page draws the initials without one.
   const logo = (name, o, v) => { if (!v) return; const why = !IMAGE.test(v) ? "is not a png, jpg, webp or svg" : loose ? "" : imageProblem(v); if (why) problems.push(`${name}: the logo ${v} ${why}`); else o.logo = v; };
@@ -179,7 +202,7 @@ export function build(given, loose) {
   for (const x of g.deals || []) {
     const name = deal(x); if (!name) continue;
     const o = { id: x.id, company: need(name, x.company, "the company", 60), ...(x.what ? { what: need(name, x.what, "what they do", 90) } : {}),
-      round: ROUNDS.includes(x.round) ? x.round : (problems.push(`${name}: the round is one of ${ROUNDS.join(", ")}`), x.round),
+      ...(x.round ? { round: ROUNDS.includes(x.round) ? x.round : (problems.push(`${name}: the round is one of ${ROUNDS.join(", ")}. Leave it out when nothing says it`), x.round) } : {}),
       stage: STAGES.includes(x.stage) ? x.stage : (problems.push(`${name}: the stage is one of ${STAGES.join(", ")}`), x.stage),
       introBy: need(name, x.introBy, "who made the intro (or \"Came in directly\")", 80), broughtBy: need(name, x.broughtBy, "who on the team brought it in", 60),
       added: day(name, x.added, "added") };
@@ -187,6 +210,8 @@ export function build(given, loose) {
     if (o.stage === "partner" && !o.decide) problems.push(`${name}: a deal for the partner meeting says what the partners decide`);
     if (x.moved) o.moved = day(name, x.moved, "moved");
     if (x.raising) o.raising = need(name, x.raising, "the raise", 40);
+    // The valuation or the cap, as the founders or the term sheet write it: every number in it is in its quote.
+    if (x.terms) { const q = quote(name + " terms", { text: x.terms.quote, file: x.terms.file }, "the line that gives the terms"), text = need(name + " terms", x.terms.text, "the terms", 60); if (q && q.text) for (const v of text.match(NUMBERS) || []) if (!numberIn(v, q.text)) problems.push(`${name} terms: ${v} is not in its quote`); if (q) o.terms = { text, quote: q.text, file: q.file }; }
     if (x.from) o.from = line(x.from, 80);
     via(name, o, x.via);
     logo(name, o, x.logo);
@@ -235,14 +260,14 @@ export function build(given, loose) {
     const keys = new Set();
     for (const s of m.sections || []) {
       const sn = `${name}, ${s && s.key}`;
-      if (!s || !SECTIONS.includes(s.key) || keys.has(s.key)) { problems.push(`${sn}: a section is one of ${SECTIONS.join(", ")}, used once`); continue; }
+      if (!s || !ORDER.includes(s.key) || keys.has(s.key)) { problems.push(`${sn}: a section is one of ${ORDER.join(", ")}, used once`); continue; }
       keys.add(s.key);
       const o = { key: s.key, text: need(sn, s.text, "the text", 500), quotes: [] };
       for (const q of s.quotes || []) { const qq = quote(sn, q, "a quote"); if (qq) o.quotes.push(qq); }
       l.memo.sections.push(o);
     }
     for (const k of SECTIONS) if (!keys.has(k)) problems.push(`${name}: the section ${k} is missing`);
-    l.memo.sections.sort((a, b) => SECTIONS.indexOf(a.key) - SECTIONS.indexOf(b.key));
+    l.memo.sections.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
     if (m.askedOn) l.memo.askedOn = stamp(m.askedOn);
   }
   const comp = seen("Company");
@@ -262,7 +287,7 @@ export function build(given, loose) {
       for (const k of ["revenue", "burn", "cash", "runway"]) {
         const f = u[k]; if (!f) continue;
         const q = quote(un + " " + k, { text: f.quote, file: u.file }, "the quote");
-        if (k === "runway") { const n = +f.months; if (!(n > 0 && n < 200)) problems.push(`${un}: runway is a number of months`); else if (q && q.text && !new RegExp("\\b" + n + "\\b").test(q.text)) problems.push(`${un}: the runway quote does not say ${n}`); o.update.runway = { months: n, quote: q && q.text }; }
+        if (k === "runway") { const n = +f.months; if (!(n > 0 && n < 200)) problems.push(`${un}: runway is a number of months`); else if (q && q.text && !saysMonths(n, q.text)) problems.push(`${un}: the runway quote does not say ${n}`); o.update.runway = { months: n, quote: q && q.text }; }
         else { const value = need(un + " " + k, f.value, k, 30); if (q && q.text && value && !numberIn(value, q.text)) problems.push(`${un}: the ${k} ${value} is not in its quote`); o.update[k] = { value, quote: q && q.text }; }
       }
     }
@@ -279,6 +304,14 @@ export function build(given, loose) {
         if (e.revenue || e.cash) o.history.push(e);
       }
       o.history.sort((a, b) => a.month.localeCompare(b.month)); o.history = o.history.slice(-11);
+    }
+    // What the fund put in, what it is held at and what it owns: only as the fund admin's report writes them.
+    if (x.position) {
+      const p = x.position, pn = name + " position", q = quote(pn, { text: p.quote, file: p.file }, "the line from the report");
+      if (!p.cost && !p.value && !p.owned) problems.push(`${pn}: give at least one of cost, value and owned`);
+      o.position = { day: day(pn, p.day, "the day it is valued at") };
+      for (const k of ["cost", "value", "owned"]) { if (!p[k]) continue; const v = need(pn, p[k], k, 30); if (q && q.text && !numberIn(v, q.text)) problems.push(`${pn}: ${v} is not in its line from the report. Quote it, never work it out`); o.position[k] = v; }
+      if (q) { o.position.quote = q.text; o.position.file = q.file; }
     }
     if (x.funding) {
       const f = x.funding, fn = name + " funding";
@@ -303,12 +336,12 @@ export function build(given, loose) {
       const an = `${name} ask ${a && a.id}`;
       if (!a || !ID.test(a.id || "") || askIds.has(a.id)) { problems.push(`${an}: the id is lower case letters, numbers and hyphens, used once`); continue; }
       askIds.add(a.id);
-      const q = quote(an, { text: a.text, file: c.update.file }, "the ask");
-      const ao = { id: a.id, text: q && q.text };
+      const q = quote(an, { text: a.text, file: a.file || c.update.file }, "the ask");
+      const ao = { id: a.id, text: q && q.text, file: q && q.file };
       if (a.done) { ao.done = true; ao.doneBy = line(a.doneBy || "you", 60); ao.doneOn = isDay(a.doneOn) ? a.doneOn : today(); }
       o.asks.push(ao);
     }
-    for (const t of x.changed || []) { const q = quote(name + " change", { text: t && t.text != null ? t.text : t, file: c.update.file }, "what changed"); if (q) o.changed.push({ text: q.text }); }
+    for (const t of x.changed || []) { const q = quote(name + " change", { text: t && t.text != null ? t.text : t, file: (t && t.file) || c.update.file }, "what changed"); if (q) o.changed.push({ text: q.text, file: q.file }); }
     l.boards.push(o);
   }
   if (g.metrics) {
@@ -346,7 +379,7 @@ export function build(given, loose) {
       l.letter.paras.push(o);
     }
     if (!l.letter.paras.length) problems.push(`${name}: a letter has at least one paragraph`);
-    // Fund-level figures only: an agent's paragraph never carries one company's burn or runway (a person's own words stay theirs).
+    // Fund-level figures only: an agent's paragraph never carries one company's figures (a person's own words stay theirs).
     for (const p of l.letter.paras) { if (!p.hand && p.text) { const why = companyFigure(p.text, l.companies); if (why) problems.push(`${name} paragraph ${p.id}: ${why}. Fund-level figures only`); } }
     if (m.askedOn) l.letter.askedOn = stamp(m.askedOn);
     if (m.sentOn) l.letter.sentOn = day(name, m.sentOn, "sentOn");
@@ -396,14 +429,18 @@ export function build(given, loose) {
   return { l, problems, counts: counts(l) };
 }
 
-/** Why a letter paragraph carries a company's burn or runway, or "". */
+const PRIVATE = /\b(burn(s|ed|ing)?|runway|bridge|mrr|arr|months? of (cash|money)|(low|short|out) (on|of) (cash|money)|cash (left|balance|position|flow)|in the bank)\b/;
+/** Why a letter paragraph carries a company's own figures (cash, revenue, burn, runway, what it is held at), or "". */
 export function companyFigure(text, companies) {
   const t = words(text).toLowerCase();
   for (const c of companies) {
-    const u = c && c.update; if (!u || !c.name) continue;
-    if (u.burn && u.burn.value && t.includes(words(u.burn.value).toLowerCase())) return `it quotes ${c.name}'s burn`;
+    if (!c || !c.name) continue; const u = c.update || {}, p = c.position || {};
     if (u.runway && u.runway.quote && t.includes(words(u.runway.quote).toLowerCase())) return `it quotes ${c.name}'s runway`;
-    if (t.includes(c.name.toLowerCase()) && /\b(burn|runway)\b/.test(t)) return `it gives ${c.name}'s burn or runway`;
+    // A figure is only a company's when the paragraph names it: a fund's own fee can be the same amount.
+    if (!new RegExp("(?<![\\p{L}\\d])" + rx(words(c.name).toLowerCase()) + "(?![\\p{L}\\d])", "u").test(t)) continue;
+    for (const [k, v] of [["burn", u.burn], ["cash", u.cash], ["revenue", u.revenue]]) if (v && v.value && numberIn(v.value, t)) return `it gives ${c.name}'s ${k}`;
+    for (const k of ["cost", "value", "owned"]) if (p[k] && numberIn(p[k], t)) return `it gives what the fund holds in ${c.name}`;
+    if (PRIVATE.test(t)) return `it gives ${c.name}'s burn, cash or runway`;
   }
   return "";
 }
@@ -420,8 +457,8 @@ export function updateMonth(l) { return l.companies.reduce((m, c) => (c.update &
 export function counts(l) {
   const n = today(), month = updateMonth(l);
   return {
-    deals: l.deals.filter((d) => d.stage !== "passed").length,
-    partner: l.deals.filter((d) => d.stage === "partner").length,
+    deals: l.deals.filter((d) => !closed(d)).length,
+    partner: l.deals.filter((d) => d.stage === "partner" || d.stage === "ic").length,
     nextPartner: (nextPartner(l) || {}).day || null,
     newIntros: l.intros.filter((i) => i.status === "new").length,
     missingDocs: l.checks.filter((c) => !c.file).length,
@@ -430,7 +467,7 @@ export function counts(l) {
     underSixMonths: l.companies.filter((c) => c.update && c.update.runway && c.update.runway.months < 6).length,
     boardsAhead: l.meetings.filter((m) => m.kind === "board" && m.day >= n && m.day <= addDays(n, 21)).length,
     prospects: l.prospects.length,
-    quietDeals: l.deals.filter((d) => d.stage !== "passed" && quietFor(d) >= 14).length,
+    quietDeals: l.deals.filter((d) => !closed(d) && quietFor(d) >= 14).length,
     letterDue: (l.letterPlan || {}).due || null,
     newsForLetter: l.news.filter((x) => !x.used).length,
     lps: l.lps.length,
@@ -451,18 +488,22 @@ export function commit(l) {
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const unite = (a, b, key, keep) => { const m = new Map(); for (const x of [].concat(a || [], b || [])) if (x && keep(x)) m.set(key(x), x); return [...m.values()]; };
+const newsId = (n) => ("news-" + n.id).slice(0, 60).replace(/-+$/, "");
+/** The words of a letter: an OK the person was asked for holds only for these. */
+const wording = (m) => JSON.stringify(((m && m.paras) || []).map((p) => p.text));
 /** Puts one piece of news in the letter, or takes it out. Starts a letter when there is none. */
 export function newsInLetter(l, n, on) {
-  const id = ("news-" + n.id).slice(0, 60).replace(/-+$/, "");
+  const id = newsId(n);
   if (!l.letter || l.letter.sentOn) { if (!on) return; startLetter(l); }
   const ps = l.letter.paras, at = ps.findIndex((p) => p.id === id);
   if (on && at < 0) { let i = ps.length; while (i > 0 && !/^(news-|open|hello)/.test(ps[i - 1].id)) i--; ps.splice(i || Math.min(2, ps.length), 0, { id, text: n.line }); }
   if (!on && at >= 0) ps.splice(at, 1);
   delete l.letter.askedOn;
 }
-/** A new letter with a greeting and a close, for news to go into. Every word can be changed. */
+/** A new letter with a greeting and a close, for news to go into. Every word can be changed. It is for the quarter of two
+    months ago: a fund's report, and its letter, come about two months after the quarter ends. */
 export function startLetter(l) {
-  const d = today(), e = addDays(d, -30), q = Math.floor((+e.slice(5, 7) - 1) / 3) + 1, name = String(l.business || "").replace(/\s*\[DEMO\]/g, "").trim();
+  const d = today(), e = addDays(d, -60), q = Math.floor((+e.slice(5, 7) - 1) / 3) + 1, name = String(l.business || "").replace(/\s*\[DEMO\]/g, "").trim();
   l.letter = { quarter: `Q${q} ${e.slice(0, 4)}`, drafted: d, by: "You", paras: [{ id: "hello", text: "Dear partners," }, { id: "open", text: name ? `Thank you for another quarter with ${name}.` : "Thank you for another quarter with us." }, { id: "close", text: "Thank you for your trust." }] };
 }
 /** Lays an agent's items over what is on disk now, by id. What a person changed by hand stays theirs. */
@@ -484,7 +525,7 @@ export function merge(cur, incoming, list) {
       Object.assign(e, g, mine);
       for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
     } else if (list === "boards") {
-      const asks = (g.asks || []).map((a) => { const was = (e.asks || []).find((x) => x.id === a.id); if (was && was.done && !a.done) kept.push(`${e.id}: kept the ask ${was.doneBy || "the person"} marked done`); return was && was.done ? Object.assign({}, a, { done: true, doneBy: was.doneBy, doneOn: was.doneOn }) : (() => { const o = Object.assign({}, a); delete o.done; delete o.doneBy; delete o.doneOn; return o; })(); });
+      const asks = (g.asks || []).map((a) => { const was = (e.asks || []).find((x) => x.id === a.id); if (was && was.file && !a.file && (was.done || words(was.text) === words(a.text))) a = Object.assign({}, a, { file: was.file }, was.done ? { text: was.text } : {}); if (was && was.done && !a.done) kept.push(`${e.id}: kept the ask ${was.doneBy || "the person"} marked done`); return was && was.done ? Object.assign({}, a, { done: true, doneBy: was.doneBy, doneOn: was.doneOn }) : (() => { const o = Object.assign({}, a); delete o.done; delete o.doneBy; delete o.doneOn; return o; })(); });
       for (const was of e.asks || []) if (was.done && !asks.some((a) => a.id === was.id)) asks.push(was);
       Object.assign(e, g, { asks });
     } else if (list === "companies") {
@@ -493,6 +534,8 @@ export function merge(cur, incoming, list) {
       if (was && now && was.month < now.month) older.push(Object.assign({ month: was.month, file: was.file }, was.revenue ? { revenue: was.revenue } : {}, was.cash ? { cash: was.cash } : {}));
       if (was && now && now.month < was.month) { kept.push(`${e.name}: kept its ${was.month} update, newer than ${now.month}`); g.update = was; }
       const months = new Map(); for (const h of [].concat(e.history || [], older.filter((h) => h.revenue || h.cash), g.history || [])) if (h && h.month) months.set(h.month, h);
+      // The board brief was written from the update before: its quotes stay tied to that one.
+      if (was && was.file) for (const b of next.boards) if (b.company === e.id) for (const q of [].concat(b.asks || [], b.changed || [])) if (q && !q.file) q.file = was.file;
       const mine = e.funding && e.funding.hand ? e.funding : null;
       if (mine && g.funding && g.funding.status !== mine.status) kept.push(`${e.name}: kept the funding status ${mine.by || "the person"} set (${FUNDING[mine.status]})`);
       const f = mine || g.funding || e.funding; if (f && f !== mine) delete f.hand;
@@ -508,10 +551,11 @@ export function merge(cur, incoming, list) {
 /** The letter an agent writes, laid over the one on disk: a paragraph a person rewrote stays theirs. */
 export function mergeLetter(cur, g) {
   const kept = [], was = cur.letter;
-  if (!was || !g || g.quarter !== was.quarter) return { letter: g, kept };
+  // Who wrote a paragraph, and what was asked or sent, is the page's to say, never the agent's.
+  if (!was || !g || g.quarter !== was.quarter) { const m = Object.assign({}, g, { paras: ((g && g.paras) || []).map((p) => p && { id: p.id, text: p.text }) }); delete m.askedOn; delete m.sentOn; return { letter: m, kept }; }
   const paras = (g.paras || []).map((p) => { const e = was.paras.find((x) => x.id === p.id); if (e && e.hand) { if (p.text !== e.text) kept.push(`paragraph ${e.id}: kept the words ${e.handBy || "the person"} wrote`); return e; } return { id: p.id, text: p.text }; });
   for (const e of was.paras) if (e.hand && !paras.some((p) => p.id === e.id)) paras.push(e);
-  return { letter: Object.assign({}, g, { paras, askedOn: was.askedOn, sentOn: was.sentOn }), kept };
+  return { letter: Object.assign({}, g, { paras, askedOn: undefined, sentOn: was.sentOn }), kept };
 }
 
 /** Saves a desk after a change, or says why not. */
@@ -523,10 +567,11 @@ export function save(l, loose) {
 
 /** The kind no-thanks the page drafts when a person passes on an intro. The person can change every word. */
 export function noThanks(intro) {
+  // It says only what is true for every intro: nobody may have read the deck yet.
+  const no = "It is not a fit for us right now, so we will not take a meeting. We would be glad to hear how it goes.", from = String(intro.from || "").trim();
   // A deck that came in directly (from a drive or the founders themselves) has no one who sent it our way.
-  if (/^came in directly/i.test(String(intro.from || "").trim()) || !String(intro.from || "").trim()) return `Hi, thank you for sending us the ${intro.company} deck. We read it and talked it over, and it is not a fit for us right now. We would be glad to hear how the round goes.`;
-  const first = String(intro.from || "").split(/[ ,]/)[0] || "there";
-  return `Hi ${first}, thank you for sending ${intro.company} our way. We read the deck and talked it over, and it is not a fit for us right now. Thank you for thinking of us, and we would be glad to hear how it goes.`;
+  if (!from || /^came in directly/i.test(from)) return `Hi, thank you for sending us ${intro.company}. ${no}`;
+  return `Hi ${from.split(/[ ,]/)[0]}, thank you for sending ${intro.company} our way. ${no}`;
 }
 
 // ── The agents' commands. Every one prints JSON. ─────────────────────────────────────────────────────────────
@@ -593,18 +638,22 @@ function command(argv) {
     if (/\[DEMO\]/.test(base)) return fail("That file is the example's, not the person's.");
     if (!DOCUMENT.test(base) || base.startsWith(".")) return fail(`${base} is not a document (pdf, Word, PowerPoint, Excel, Keynote or a text file)`);
     const rel = `data-room/${cid}/${base}`, dest = path.join(root, rel), buf = fs.readFileSync(from);
+    // The words are checked before anything is written, so a document never stands beside the words of the one before.
+    let text = null;
+    if (textFrom && !SOURCE.test(base)) {
+      try { text = fs.readFileSync(path.resolve(textFrom), "utf8"); } catch { return fail(`${textFrom} cannot be read. Nothing was changed.`); }
+      if (words(text).split(" ").length < 5) return fail("The text is too short to be the document's words. Nothing was changed.");
+    }
     let was = null; try { was = fs.readFileSync(dest); } catch { /* new */ }
     const status = !was ? "KEPT" : was.equals(buf) ? "UNCHANGED" : "UPDATED";
+    // A changed file's old words go first, so nothing is quoted from the version before.
+    if (status === "UPDATED") fs.rmSync(path.join(root, rel + ".txt"), { force: true });
     if (status !== "UNCHANGED") { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, buf); fs.utimesSync(dest, st.atime, st.mtime); }
-    // A changed file's old words go, so nothing is quoted from the version before.
-    if (status === "UPDATED" && !textFrom) fs.rmSync(path.join(root, rel + ".txt"), { force: true });
     const res = { ok: true, status, file: rel, modified: new Date(st.mtime.getTime() - st.mtime.getTimezoneOffset() * 60000).toISOString().slice(0, 10) };
     if (SOURCE.test(base)) return out(Object.assign(res, { note: "Quote it as " + rel }));
     const txt = path.join(root, rel + ".txt");
-    if (textFrom) {
-      let t; try { t = fs.readFileSync(path.resolve(textFrom), "utf8"); } catch { return fail(`${textFrom} cannot be read`); }
-      if (words(t).split(" ").length < 5) return fail("The text is too short to be the document's words.");
-      fs.writeFileSync(txt, t.trim() + "\n");
+    if (text != null) {
+      fs.writeFileSync(txt, text.trim() + "\n");
       return out(Object.assign(res, { text: rel + ".txt", note: "Quote it as " + rel + "; the quotes are checked against " + rel + ".txt" }));
     }
     if (status === "UNCHANGED" && fs.existsSync(txt)) return out(Object.assign(res, { text: rel + ".txt", note: "Unchanged since you kept it. Quote it as " + rel }));
@@ -675,16 +724,21 @@ function command(argv) {
   if (cmd === "letter") {
     if (rest[0] === "sent") {
       const next = copy(cur); if (!next.letter) return fail("There is no letter yet.");
-      if (!next.letter.askedOn) return fail("The person has not asked to send the letter. Mark it only after they said yes and the mail went out.");
+      if (!next.letter.askedOn) return fail("The person has not asked to send the letter as it reads now. Mark it only after they said yes to these words and the mails went out.");
       next.letter.sentOn = today(); next.letterPlan = { last: today() };
       for (const x of next.news) if (x.in) { delete x.in; x.used = true; }
       return done(next, { note: "Marked sent." });
     }
     const v = json(rest[0]); if (!v || typeof v !== "object") return fail('Give the letter as JSON: letter @letter.json, shaped { "quarter", "drafted", "paras": [{ "id", "text" }] }');
     const m = mergeLetter(cur, v), next = Object.assign(copy(cur), { letter: m.letter });
-    // The news already chosen for the letter stays in it.
-    for (const x of next.news) if (x.in) newsInLetter(next, x, true);
-    if (cur.letter && cur.letter.askedOn && !cur.letter.sentOn && m.letter.quarter === cur.letter.quarter) next.letter.askedOn = cur.letter.askedOn;
+    // The news already chosen for the letter stays in it, and news nobody chose stays out.
+    if (!next.letter.sentOn) {
+      const chosen = new Set(next.news.filter((x) => x.in).map(newsId)), out = next.letter.paras.filter((p) => p && /^news-/.test(p.id || "") && !p.hand && !chosen.has(p.id));
+      if (out.length) { next.letter.paras = next.letter.paras.filter((p) => !out.includes(p)); m.kept.push(`left out ${out.map((p) => p.id).join(", ")}: the person did not choose it`); }
+      for (const x of next.news) if (x.in) newsInLetter(next, x, true);
+    }
+    // The OK the person was asked for is for the words they saw. Other words need a new one.
+    if (cur.letter && cur.letter.askedOn && !cur.letter.sentOn && next.letter.quarter === cur.letter.quarter && wording(next.letter) === wording(cur.letter)) next.letter.askedOn = cur.letter.askedOn;
     return done(next, { kept: m.kept });
   }
   fail(HELP);
