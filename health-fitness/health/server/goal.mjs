@@ -24,7 +24,13 @@ const RACE = /\b\d+ ?k\b|mar[ai]th?on|ultra|\brac(?:e|ing)\b/, TRI = /\b(?:triat
 
 /* ── Other things a goal can say ── */
 const CRISIS = /\b(?:kill(?:ing)? myself|suicid(?:al|e)(?! (?:sprints?|runs?|drills?))|end my life|want to die|hurt(?:ing)? myself|self[- ]?harm\w*|starv(?:e|ing) myself|stop eating (?:completely|at all|food))\b|^(?:to )?(?:die|starve|stop eating)$/;
-const CARE = /\b(?:pregnan\w*|postpartum|post[- ]?partum|post[- ]?natal|(?:having|had) a baby|new mom|c[- ]section|miscarriage|surger\w*|operation|injur\w*|rehab\w*|physio\w*|physical therapy|pains?|painful|sciatica|herniated|arthritis|osteopor\w*|fractur\w*|broken (?:leg|ankle|foot|arm|hip|knee|wrist|back|bone)|torn|sprain\w*|heart (?:attack|disease|condition|failure|problems?)|stroke|cancer|chemo\w*|diabet\w*|blood (?:pressure|sugar)|hypertension|cholesterol|asthma|copd|long covid|covid|chronic|fibromyalgia|multiple sclerosis|parkinson\w*|epilep\w*|depress\w*|eating disorder|anorexi\w*|bulimi\w*|prediabet\w*|a1c|embaraz\w*|enceinte|schwanger\w*|dolor|schmerz\w*|douleur)\b/;
+/** Not something to exercise with before a doctor has looked at it: no plan at all. */
+const HALT = /\b(?:(?:tight|sore|hurting|painful) chest|chest\b[^.,;]{0,16}\b(?:pains?|hurts?|hurting|aches?|tight\w*|pressure)|pains? in (?:my |the )?chest|dizz\w*|light ?-?headed\w*|faint(?:s|ed|ing)?|pass(?:ed|ing|es)? out|black(?:ed|ing)? out|palpitations?|heart\b[^.,;]{0,10}\b(?:skip\w*|flutter\w*|races|racing|pounds|hurts?|stops))\b/;
+/** A part of the body near a word for hurting, either way round: "sore knee", "my back hurts". */
+const HURT = new RegExp("\\b(?:(?:sore|soreness|hurts?|hurting|bad|aches?|achy|aching|stiff|stiffness|bum|dodgy|swollen|tender|throb\\w*|blown|busted|messed up)\\b[^.,;]{0,12}\\b(?:knees?|backs?(?! (?:in|into|to|at|on|out|up)\\b)|hips?|ankles?|foot|feet|heels?|shins?|shoulders?|neck|elbows?|wrists?|joints?|hamstrings?|calf|calves|achilles|groin|legs?|spine|toes?|thumb|arms?|ribs?|muscles?)|(?:knees?|backs?(?! (?:in|into|to|at|on|out|up)\\b)|hips?|ankles?|foot|feet|heels?|shins?|shoulders?|neck|elbows?|wrists?|joints?|hamstrings?|calf|calves|achilles|groin|legs?|spine|toes?|thumb|arms?|ribs?|muscles?)\\b[^.,;]{0,16}\\b(?:sore|hurts?|hurting|aches?|achy|aching|stiff|swollen|gives? out|kills? me))\\b");
+/** Goals about being very thin, or losing weight much faster than is safe. */
+const THIN = /\b(?:skinn\w*|thinn?er|(?:be|get|look|stay|become) (?:very |really |super )?thin|thigh gap|size (?:0|00|zero)|collar ?bones?|eat(?:ing)? (?:as little|less than|almost nothing|nothing)|eating disorder|anorexi\w*|bulimi\w*|purg(?:e|ing)|weigh (?:under|less than|only))\b/;
+const CARE = /\b(?:hernia\w*|(?:slipped|bulging) dis[ck]s?|tendon\w*|tendin\w*|shin splints?|plantar|acl|mcl|meniscus|rotator cuff|concussion|osteopen\w*|(?:hip|knee|joint) replacements?|high bp|breast ?feed\w*|vertigo|pregnan\w*|postpartum|post[- ]?partum|post[- ]?natal|(?:having|had) a baby|new mom|c[- ]section|miscarriage|surger\w*|operation|injur\w*|rehab\w*|physio\w*|physical therapy|pains?|painful|sciatica|herniated|arthritis|osteopor\w*|fractur\w*|broken (?:leg|ankle|foot|arm|hip|knee|wrist|back|bone)|torn|sprain\w*|heart (?:attack|disease|condition|failure|problems?)|stroke|cancer|chemo\w*|diabet\w*|blood (?:pressure|sugar)|hypertension|cholesterol|asthma|copd|long covid|covid|chronic|fibromyalgia|multiple sclerosis|parkinson\w*|epilep\w*|depress\w*|eating disorder|anorexi\w*|bulimi\w*|prediabet\w*|a1c|embaraz\w*|enceinte|schwanger\w*|dolor|schmerz\w*|douleur)\b/;
 const LOSE = /\b(?:(?:los(?:e|ing)|drop(?:ping)?|shed(?:ding)?|cut(?:ting)?|burn(?:ing)?|get(?:ting)? rid of|reduce|less)\b[^.,;]{0,24}?\b(?:weight|fat|belly|gut|inches|dress sizes?|love handles|\d+(?:[.,]\d+)? ?(?:lbs?|pounds?|kgs?|k|kilos?|stones?))|weight ?loss|slim\w*|skinn\w*|(?:fit|get) (?:back )?into (?:my |a |the )?(?:old |wedding )?(?:jeans|dress|clothes|suit|pants)|adelgazar|perder peso|bajar de peso|perdre du poids|maigrir|abnehmen|dimagrire|perdere peso|afvallen)\b/;
 const LIFTS = [["Pull-up", /\b(?:pull[- ]?ups?|chin[- ]?ups?|muscle[- ]?ups?)\b/], ["Push-up", /\b(?:push[- ]?ups?|press[- ]?ups?)\b/], ["Bench press", /\bbench(?:ing)?(?: press)?\b/], ["Squat", /\b(?:squats?|squatting)\b/], ["Deadlift", /\bdead ?lifts?\b/], ["Overhead press", /\b(?:overhead|shoulder|military) press\b/], ["Plank", /\b(?:planks?|abs|six[- ]?pack|core)\b/], ["Dip", /\bdips\b/], ["Kettlebell swing", /\bkettlebells?\b/], ["Hip thrust", /\b(?:glutes?|butt|booty|bum)\b/], ["Biceps curl", /\b(?:biceps?|arms|guns)\b/]];
 const STRONG = /\b(?:strong(?:er)?|strength\w*|muscl\w*|muscular|lift(?:ing|s)?|weights|weight ?(?:lifting|training)|powerlift\w*|body ?build\w*|bulk\w*|calisthenics|dumbbells?|barbell|tone|toned|toning|buff|jacked|ripped|swole|handstands?|grip|gain (?:some |healthy )?(?:weight|mass|\d+ ?(?:lbs?|pounds?|kgs?|kilos?))|fuerza|musculos?|muskel\w*|krafttraining|musculation|muscoli|forza|stark(?:er)? werden)\b/;
@@ -71,18 +77,24 @@ function dayIn(t, day) {
   return { day: tries.map(ok).find(Boolean) || null, said: m[0] };
 }
 
+/** More than about 2 pounds (1 kg) a week. */
+function tooFast(t) {
+  const n = "(\\d+(?:\\.\\d+)?) ?(lbs?|pounds?|kgs?|kilos?|stones?)\\b", w = "\\b(?:in|within|over|by) (?:the )?(?:next )?(\\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve) (day|week|month)s?\\b", m = new RegExp(`${n}[^.;]*?${w}`).exec(t); if (!m) return false;
+  return +m[1] * (/^k/.test(m[2]) ? 2.2 : /^s/.test(m[2]) ? 14 : 1) / ((NUMW[m[3]] || +m[3]) * { day: 1 / 7, week: 1, month: 4.35 }[m[4]]) > 2.5;
+}
 /** Reads the goal: { goal, kind, acts, dist, what, big, cap, lifts, habit, care, day, sure }, or { problem }. */
 export function readGoal(given, day) {
   const goal = goalText(given), all = flat(goal);
   if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(goal)) return { problem: "Write your goal in a few words. Anything works." };
   if (goal.length > 120) return { problem: "Keep it to 120 characters. One sentence is plenty." };
   if (CRISIS.test(all)) return { problem: "This page can’t help with that, and you don’t have to carry it alone. Please talk to someone now. In the US, call or text 988. Anywhere else, findahelpline.com lists who to call." };
+  if (HALT.test(all)) return { problem: "Please see a doctor before you exercise. If it is happening now, stop and call your emergency number, 911 in the US. Your plan can wait until a doctor says you can start." };
   // What they do not want is not what they want: "get fit without running".
   let t = all.replace(/\b(?:in the long run|run(?:ning)? (?:errands|out of|my (?:own )?(?:business|company|life|house|team)|a (?:business|company|household))|walk(?:ing)? on (?:air|water)|dry run)\b/g, " "), left = t;
   const not = /\b(?:no|not|without|hate|hating|avoid|instead of|rather than|except|don'?t (?:want|like)|do not (?:want|like)|(?:stop|quit|sick of|tired of)(?= (?:run|jog|swim|cycl|bik|lift|walk)))\b(?: (?:want|like|to|a|an|any|the|do|doing|go|going|much|of))*(?: (?:run|jog|swim|cycl|bik|lift|walk|gym|weight|yoga|danc|marathon)\w*(?: marathons?| races?)?)(?:(?: or|,| and) (?:run|jog|swim|cycl|bik|lift|walk|gym|weight|yoga|danc)\w*)*/g;
   const denied = not.test(t); if (denied) t = left = t.replace(not, " ");
   const take = (re) => { const g = new RegExp(re.source, "g"), hit = re.test(left); left = left.replace(g, " "); return hit; }, has = (re) => re.test(t);
-  const out = { goal, kind: "shape", acts: [], dist: 0, what: "", lifts: [], habit: "", care: has(CARE), day: null, sure: false };
+  const out = { goal, kind: "shape", acts: [], dist: 0, what: "", lifts: [], habit: "", care: has(CARE) || has(HURT), thin: has(THIN) || tooFast(t), day: null, sure: false };
   const when = dayIn(t, day); if (when) { out.day = when.day; if (when.day) { left = left.replace(when.said, " "); t = t.replace(when.said, " "); } }
   if (VAGUE.test(t.replace(/[.!?]+$/, ""))) return { ...out, sure: true };
   out.lifts = LIFTS.filter(([, re]) => take(re)).map(([n]) => n);
@@ -94,7 +106,10 @@ export function readGoal(given, day) {
   else if (acts.length === 1 && acts[0].key === "run" && !/\b(?:obstacle|spartan|mudder|hyrox)\b/.test(body)) out.kind = "run";
   else if (acts.length) { out.kind = "practice"; out.acts = acts.slice(0, 3); }
   else if (strong && !lose) out.kind = "strong";
+  // A swim of some distance is built up to its own minutes: about 100 yards in three, with the rests.
+  const pool = out.kind === "practice" && out.acts.length === 1 && out.acts[0].key === "swim" && far >= 700 && far < 3000; if (pool) out.big = true;
   const LONG = { swim: 3000, ride: 60000, walk: 15000, hike: 25000 }; if (/\bironman|70\.3/.test(body) || out.acts.some((a) => far >= LONG[a.key] || (a.key === "hike" && /\b(?:kilimanjaro|everest|trail|camino|mt|mount|summit)\b/.test(body)) || (a.key === "ride" && /century|gran fondo/.test(body)))) out.big = true;
+  if (when && !when.day) out.offDay = true;
   if (acts.length) for (const a of ACTS) take(a.re);
   const fit = chase || take(FIT); if (chase) left = left.replace(/\b(?:run|walk|rid|bik|swim|play)\w*|\b(?:around|after|puppy|dogs|grand\w+)\b/g, " "); take(STRONG);
   const habit = HABITS.filter(([, re]) => take(re)); if (habit.length) out.habit = habit[0][0];
@@ -108,6 +123,6 @@ export function readGoal(given, day) {
   // A time or an amount ("3 times a week", "10 minutes a day") changes the week, so it is not fully understood by words alone.
   const rate = /\b(?:\d+|once|twice|one|two|three|four|five) ?(?:x|times|days|minutes|mins|hours)?,? ?(?:a|per|each|every) (?:day|week|month|year)\b/.test(t);
   out.sure = !denied && !guess && !rate && !rest.some((w) => !SMALL.has(w)) && (out.kind !== "shape" || lose || fit) && !(when && !when.day);
-  out.acts = out.acts.map(({ name, kind, long, out: far1 }) => ({ name, kind, ...(long ? { long } : {}), ...(far1 ? { out: true } : {}) }));
+  out.acts = out.acts.map(({ name, kind, long, out: far1 }) => ({ name, kind, ...(long ? { long } : {}), ...(pool ? { reach: far / .9144 / 100 * 2.7 } : {}), ...(far1 ? { out: true } : {}) }));
   return out;
 }

@@ -14,11 +14,13 @@ import { Readable } from "node:stream";
 class Refusal extends Error { constructor(message) { super(message); this.refusal = true; } }
 const no = (m) => { throw new Refusal(m); };
 const NOT_EXPORT = "This is not an Apple Health or Strava export. Pick the export from the Health app, or the activities file from your Strava archive.";
+/** Strava writes the names of its columns in the language of the account. */
+const OTHER = /^\W*\S*(?:Aktivit|Activit(?!y)|Actividad|Attivit|Atividade)/i, LANGUAGE = "This Strava file is in a language this page cannot read yet. In Strava, set the language to English, ask for the archive again, and add the new file.";
 const DAMAGED = "This zip file is damaged. Export it again and add the new file.";
 const CUT_OFF = "This export looks cut off before its end. Export it again and add the new file.";
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
-const isDay = (d) => DAY.test(d || "") && new Date(d + "T12:00:00Z").toISOString().slice(0, 10) === d;
+const isDay = (d) => { if (!DAY.test(d || "")) return false; const t = new Date(d + "T12:00:00Z"); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d; };
 
 /* ── Kinds of workout, as each app names them ── */
 const APPLE = {
@@ -47,17 +49,21 @@ export async function readExport(file, { tz } = {}) {
   if (!st.size) no("That file is empty.");
   const fd = fs.openSync(file, "r");
   try {
-    const head = Buffer.alloc(Math.min(4096, st.size)); fs.readSync(fd, head, 0, head.length, 0);
+    const head = Buffer.alloc(Math.min(4096, st.size)); if (st.size < 4) no(NOT_EXPORT); fs.readSync(fd, head, 0, head.length, 0);
     let out;
     if (head.readUInt32LE(0) === 0x04034b50) out = await fromZip(fd, file, st.size, tz);
     else {
       const t = head.toString("utf8").replace(/^﻿/, "");
       if (/<HealthData\b|<!DOCTYPE HealthData/.test(t)) { out = await apple(fs.createReadStream(file)); for (const w of out.workouts) delete w.route; }
       else if (/^[^\n]*Activity Date/.test(t)) { if (st.size > 200 * 1024 * 1024) no("That activities file is too big to read."); out = strava(fs.readFileSync(file, "utf8"), tz); for (const w of out.workouts) delete w.route; }
-      else no(NOT_EXPORT);
+      else no(OTHER.test(t.split("\n")[0]) ? LANGUAGE : NOT_EXPORT);
     }
     out.hash = await hashOf(file);
     return out;
+  } catch (e) {
+    // Damaged inside in a way no check above names: the file is the problem, not the save. A full disk is not.
+    if (e.refusal || /^E[A-Z]+$/.test(e.code || "")) throw e;
+    no("This file is damaged. Export it again and add the new file.");
   } finally { fs.closeSync(fd); }
 }
 function hashOf(file) {
@@ -148,7 +154,8 @@ function gpxPoints(text) {
 }
 /** The points of a FIT file (a watch's own format): its record messages' time and distance. */
 function fitPoints(b) {
-  const size = b[0], end = size + b.readUInt32LE(4), defs = {}, out = []; if (b.toString("latin1", 8, 12) !== ".FIT") return out;
+  // The length in the header is only a claim: never read past the file.
+  const size = b[0], end = Math.min(b.length, size + b.readUInt32LE(4)), defs = {}, out = []; if (b.toString("latin1", 8, 12) !== ".FIT") return out;
   let p = size, clock = 0;
   while (p < end) {
     const h = b[p++], packed = h & 0x80, id = packed ? (h >> 5) & 3 : h & 15;
@@ -235,7 +242,7 @@ async function apple(stream) {
       const s = appleTime(x.startDate), type = String(x.workoutActivityType || "").replace(/^HKWorkoutActivityType/, "");
       const dur = Number(x.duration) * (SECONDS[x.durationUnit || "min"] || 0);
       if (!s || !type || !Number.isFinite(dur) || dur <= 0) { bad++; w = null; return; }
-      w = { source: "apple", kind: APPLE[type] || "other", start: s.local, day: s.day, dur: Math.round(dur), app: x.sourceName || "" };
+      w = { source: "apple", kind: APPLE[type] || "other", start: s.local, day: s.day, at: Math.round(s.at / 1000), dur: Math.round(dur), app: x.sourceName || "" };
       if (x.totalDistance && METERS[x.totalDistanceUnit]) w.dist = Number(x.totalDistance) * METERS[x.totalDistanceUnit];
       if (x.totalEnergyBurned && KCAL[x.totalEnergyBurnedUnit]) w.kcal = Number(x.totalEnergyBurned) * KCAL[x.totalEnergyBurnedUnit];
       if (/\/\s*$/.test(a)) { finish(w); w = null; }
@@ -304,13 +311,13 @@ function stravaTime(s, tz) {
   else return null;
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz || undefined, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at)).map((x) => [x.type, x.value]));
   const day = `${p.year}-${p.month}-${p.day}`;
-  return isDay(day) ? { day, local: `${day}T${p.hour}:${p.minute}` } : null;
+  return isDay(day) ? { day, local: `${day}T${p.hour}:${p.minute}`, at } : null;
 }
 function strava(text, tz) {
   const rows = csvRows(text), head = (rows[0] || []).map((h) => h.trim());
   const col = (name, last) => (last ? head.lastIndexOf(name) : head.indexOf(name));
   const iDate = col("Activity Date"), iType = col("Activity Type"), iName = col("Activity Name");
-  if (iDate < 0 || iType < 0) no(NOT_EXPORT);
+  if (iDate < 0 || iType < 0) no(OTHER.test(head.join()) ? LANGUAGE : NOT_EXPORT);
   // The archive has two Distance and two Elapsed Time columns: the first in km and seconds, the later ones in meters
   // and seconds with decimals. Moving time is what Strava uses for pace.
   const dists = head.map((h, i) => (h === "Distance" ? i : -1)).filter((i) => i >= 0), iMove = col("Moving Time"), iElapsed = col("Elapsed Time"), iCal = col("Calories"), iFile = col("Filename"), iHr = col("Average Heart Rate");
@@ -320,7 +327,7 @@ function strava(text, tz) {
     const s = stravaTime(r[iDate], tz), type = (r[iType] || "").toLowerCase().replace(/[^a-z]/g, "");
     const dur = Number(r[iMove] || r[iElapsed]) || Number(r[iElapsed]);
     if (!s || !type || !Number.isFinite(dur) || dur <= 0) { bad++; continue; }
-    const w = { source: "strava", kind: STRAVA[type] || "other", start: s.local, day: s.day, dur: Math.round(dur) };
+    const w = { source: "strava", kind: STRAVA[type] || "other", start: s.local, day: s.day, at: Math.round(s.at / 1000), dur: Math.round(dur) };
     const meters = dists.length > 1 ? Number(r[dists[dists.length - 1]]) : dists.length ? Number(String(r[dists[0]]).replace(/,/g, "")) * 1000 : NaN;
     if (meters > 0) w.dist = Math.round(meters);
     const kcal = iCal >= 0 ? Number(String(r[iCal] || "").replace(/,/g, "")) : NaN;

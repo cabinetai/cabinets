@@ -23,6 +23,8 @@ const MEAL_NAMES = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", s
 const DIETS = { any: "Anything", vegetarian: "Vegetarian", vegan: "Vegan", pescatarian: "Pescatarian", keto: "Keto", "low-carb": "Low carb", mediterranean: "Mediterranean", "gluten-free": "Gluten free", "dairy-free": "Dairy free" };
 const AISLES = ["Produce", "Meat and fish", "Dairy and eggs", "Bakery", "Pantry", "Frozen", "Other"];
 const MAXF = { entries: 4000, waiting: 20, liked: 40, past: 4, meals: 28, shop: 80, ingredients: 25, steps: 15, items: 12 };
+/** The lowest daily number the page keeps. Below it is for a doctor or a dietitian. */
+const LEAST = 1200;
 const ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
 const DASH = /[–—]|\s-\s/;
 const newId = (p) => p + "-" + crypto.randomBytes(4).toString("hex");
@@ -165,7 +167,7 @@ function per(v) {
 }
 export function cleanFood(src) {
   const f = blankFood(), s = src && typeof src === "object" ? src : {};
-  if (s.goal && Number.isFinite(+s.goal.kcal) && +s.goal.kcal >= 800 && +s.goal.kcal <= 6000) {
+  if (s.goal && Number.isFinite(+s.goal.kcal) && +s.goal.kcal >= LEAST && +s.goal.kcal <= 6000) {
     f.goal = { kcal: Math.round(+s.goal.kcal) };
     for (const k of ["p", "c", "f"]) if (Number.isFinite(+s.goal[k]) && +s.goal[k] > 0 && +s.goal[k] <= 600) f.goal[k] = Math.round(+s.goal[k]);
     if (s.goal.estimate) f.goal.estimate = true;
@@ -210,7 +212,7 @@ export function cleanFood(src) {
   }
   if (s.plan && isDay(s.plan.week) && Array.isArray(s.plan.meals)) {
     const P = s.plan, pl = { week: P.week, at: P.at || null, by: line(P.by, 60) || "Training Partner", headline: line(P.headline, 160), meals: [], shop: [] }, seen = new Set();
-    for (const m of P.meals.slice(0, MAXF.meals)) {
+    for (const m of P.meals.slice(0, MAXF.meals + 12)) {
       if (!m || !ID.test(m.id || "") || seen.has(m.id) || !isDay(m.day) || !MEALS.includes(m.meal) || !line(m.name, 80)) continue;
       seen.add(m.id);
       const o = { id: m.id, day: m.day, meal: m.meal, name: line(m.name, 80), minutes: int(+m.minutes, 1, 600) ? +m.minutes : null, servings: int(+m.servings, 1, 12) ? +m.servings : 1, per: per(m.per),
@@ -323,7 +325,7 @@ export function applyFood(route, b, l, who, day, theirs) {
     const src = f.entries.filter((e) => e.day === b.from && e.meal === b.meal);
     if (!src.length) throw no(409, `Nothing was logged for ${MEAL_NAMES[b.meal].toLowerCase()} that day.`);
     if (pool(f.entries).length + src.length > MAXF.entries) throw no(409, "That is a lot of food. Remove some old days first.");
-    for (const e of src) { const c = clone(e); delete c.mine; delete c.total; Object.assign(c, { id: newId("f"), day: b.to, meal: into, from: "copy", by: who }); f.entries.push(mark(c)); }
+    for (const e of src) { const c = clone(e); delete c.mine; delete c.total; Object.assign(c, { id: newId("f"), day: b.to, meal: into, from: "copy", by: who }); f.entries.push(theirs && !e.mine ? c : mark(c)); }
     return { message: `${who} copied ${MEAL_NAMES[b.meal].toLowerCase()}`, note: String(src.length) };
   }
   if (route === "food-words") {
@@ -353,7 +355,8 @@ export function applyFood(route, b, l, who, day, theirs) {
   if (route === "food-goal") {
     if (b.kcal == null || b.kcal === "") { f.goal = null; return { message: `${who} cleared the calorie number` }; }
     const k = num(b.kcal);
-    if (!(k >= 800 && k <= 6000)) throw no(400, "The daily number is between 800 and 6,000 calories.");
+    if (k >= 0 && k < LEAST) throw no(400, "A number under 1,200 needs a doctor or a dietitian. Pick a higher one, or go without a number.");
+    if (!(k <= 6000)) throw no(400, "Write the daily number as calories, from 1,200 to 6,000.");
     const g = { kcal: Math.round(k) };
     for (const [key, words] of [["p", "Protein"], ["c", "Carbs"], ["f", "Fat"]]) {
       if (b[key] == null || b[key] === "") continue;
@@ -383,7 +386,8 @@ export function applyFood(route, b, l, who, day, theirs) {
     const d = b.day || m.day, meal = b.meal || m.meal;
     dayOk(d, day); mealOk(meal);
     if (pool(f.entries).length >= MAXF.entries) throw no(409, "That is a lot of food. Remove some old days first.");
-    const e = mark({ id: newId("f"), day: d, meal, name: m.name, unit: "1 serving", amount: 1, per: clone(m.per), from: "plan", by: who });
+    // A made-up dinner logged on the example goes with the example.
+    const e = ({ id: newId("f"), day: d, meal, name: m.name, unit: "1 serving", amount: 1, per: clone(m.per), from: "plan", by: who });
     f.entries.push(e);
     m.logged = [...new Set((m.logged || []).concat(d))].sort();
     return { message: `${who} logged ${m.name.toLowerCase()} from the plan`, item: e };
@@ -469,9 +473,13 @@ export function unclear(l, id, question) {
   w.ask = q;
   return { f, problems: [] };
 }
-const terms = (s) => String(s || "").toLowerCase().split(/[,;\n/]|\band\b|\bor\b/).map((t) => t.replace(/^\s*(no|not|any|none|nothing)\s+/, "").replace(/[^a-zÀ-ɏ' ]/g, " ").replace(/\s+/g, " ").trim()).filter((t) => t.length >= 3 && !/^(none|nothing|no|n\/a)$/.test(t));
+/** What they listed, one food each: "Allergic to peanuts (severe), nuts & sesame" is peanuts, nuts and sesame. In any script. */
+const FILLER = /(?<![\p{L}])(?:no|not|any|none|nothing|allergic|allergy|allergies|to|i'm|im|i|am|have|a|an|the|my|severe|severely|mild|mildly|very|really|bad|all|kinds?|types?|of|please|products?|anything|with|food|foods|eat|can't|cannot|don't|like|hate|avoid|raw|n\/a)(?![\p{L}])/gu;
+const terms = (s) => [...new Set(String(s || "").toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/n\/a/g, " ").split(/[,;\n/&+()\[\].:|]|(?<!\p{L})(?:and|or|y|et|und|e)(?!\p{L})/u).map((t) => t.replace(FILLER, " ").replace(/[^\p{L}\p{M}' -]/gu, " ").replace(/\s+/g, " ").trim()).filter((t) => t.length >= (/[a-z]/.test(t) ? 3 : 1)))];
+/** One word, as it is said of one and of many: strawberry and strawberries, anchovy and anchovies, tomato and tomatoes. */
+const one = (w) => (w.length < 4 ? w : w === "pies" ? "pie" : /ies$/.test(w) ? w.slice(0, -3) + "y" : /ie$/.test(w) ? w.slice(0, -2) + "y" : /(?:oes|ches|shes|sses|xes)$/.test(w) ? w.slice(0, -2) : /[^s]s$/.test(w) ? w.slice(0, -1) : w), wordsOf = (t) => (t.toLowerCase().normalize("NFC").replace(/-/g, " ").match(/[\p{L}\p{M}']+/gu) || []).map(one);
 // Hyphens read as spaces on both sides, so "tree-nut mix" has "tree nuts". A guard for plain matches, not a promise.
-const has = (text, t) => new RegExp(`\\b${t.replace(/-/g, " ").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/s$/i, "")}(?:e?s)?\\b`, "i").test(text.replace(/-/g, " "));
+const has = (text, t) => { const a = wordsOf(text), b = wordsOf(t); if (!b.length) return false; if (!/[a-z\u00c0-\u04ff]/i.test(t)) return text.normalize("NFC").includes(t.normalize("NFC")); return a.some((_, i) => b.every((w, k) => a[i + k] === w)); };
 /** plan: { week, headline, meals: [{ day, meal, name, minutes, servings, kcal, p, c, f, fb, note, url, ingredients, steps }], shop: [{ item, qty, aisle }] } */
 export function planProblems(l, plan, day = today()) {
   const f = l.food || blankFood(), prefs = f.prefs || {}, p = [];
@@ -501,11 +509,12 @@ export function planProblems(l, plan, day = today()) {
     if (!ing.length || ing.length > MAXF.ingredients) p.push(`${at}: 1 to ${MAXF.ingredients} ingredients, each with its amount`);
     if (!steps.length || steps.length > MAXF.steps) p.push(`${at}: 1 to ${MAXF.steps} steps`);
     if (m.url && !/^https?:\/\/[^\s]+$/.test(m.url)) p.push(`${at}: "url" is the recipe page's full address, or leave it out`);
+    if ([...ing, ...steps].some((x) => typeof x !== "string")) { p.push(`${at}: write each ingredient and step as plain text, like "2 eggs"`); return; }
     const words = [m.name, m.note, ...ing, ...steps].filter(Boolean).join(". ");
     p.push(...foodWordProblems(words, at));
     if (/\b\d[\d,.]*\s*(?:k?cals?|calories)\b/i.test(m.note || "")) p.push(`${at}: the note has no calorie numbers. The kcal field holds them`);
-    const text = [m.name, ...ing].join(" ");
-    for (const t of allergic) if (has(text, t)) p.push(`${at}: it has ${t}, and they listed ${t} as an allergy`);
+    const text = [m.name, ...ing].join(". "), all = [m.name, m.note, ...ing, ...steps].filter(Boolean).join(". ");
+    for (const t of allergic) if (has(all, t)) p.push(`${at}: it has ${t}, and they listed ${t} as an allergy`);
     for (const t of avoid) if (has(text, t)) p.push(`${at}: it has ${t}, which they won't eat`);
     if (recent.has(String(m.name).toLowerCase().trim()) && !liked.has(String(m.name).toLowerCase().trim())) p.push(`${at}: it was in one of the last two plans. Pick something else, unless they liked it`);
   });
@@ -525,13 +534,15 @@ export function planProblems(l, plan, day = today()) {
 export function savePlan(l, plan) {
   const f = clone(l.food || blankFood()), old = f.plan;
   if (old && old.week !== plan.week) f.past = f.past.concat({ week: old.week, names: old.meals.map((m) => m.name) }).slice(-MAXF.past);
+  // A plan for next week is often made on Saturday: this week's last dinners stay until it starts, and so does what they still have to buy.
+  const kept = old && old.week < plan.week ? old.meals.filter((m) => m.day >= today() && m.day < plan.week) : [];
   const had = new Map((old && old.week === plan.week ? old.shop : []).map((x) => [x.item.toLowerCase(), x]));
   f.plan = {
     week: plan.week, at: new Date().toISOString(), by: "Training Partner", headline: line(plan.headline, 160),
-    meals: plan.meals.map((m) => ({ id: newId("m"), day: m.day, meal: m.meal, name: line(m.name, 80), minutes: m.minutes, servings: m.servings, per: Object.fromEntries([["kcal", m.kcal], ...["p", "c", "f", "fb"].filter((k) => m[k] != null).map((k) => [k, m[k]])]),
-      note: m.note ? line(m.note, 120) : undefined, url: m.url || undefined, ingredients: m.ingredients.map((x) => line(x, 80)), steps: m.steps.map((x) => line(x, 300)) })),
+    meals: kept.concat(plan.meals.map((m) => ({ id: newId("m"), day: m.day, meal: m.meal, name: line(m.name, 80), minutes: m.minutes, servings: m.servings, per: Object.fromEntries([["kcal", m.kcal], ...["p", "c", "f", "fb"].filter((k) => m[k] != null).map((k) => [k, m[k]])]),
+      note: m.note ? line(m.note, 120) : undefined, url: m.url || undefined, ingredients: m.ingredients.map((x) => line(x, 80)), steps: m.steps.map((x) => line(x, 300)) }))),
     shop: plan.shop.map((x) => ({ id: newId("s"), item: line(x.item, 60), qty: x.qty ? line(x.qty, 30) : undefined, aisle: x.aisle, have: !!(had.get(line(x.item, 60).toLowerCase()) || {}).have }))
-      .concat(old && old.week === plan.week ? old.shop.filter((x) => x.hand) : []),
+      .concat(old ? old.shop.filter((x) => x.hand && (old.week === plan.week || !x.have)) : []),
   };
   f.planAsk = null;
   return f;

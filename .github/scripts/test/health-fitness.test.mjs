@@ -21,7 +21,7 @@ test("the page carries the same numbers.mjs as the server, and loads nothing bes
 test("every plan has one session a day, the days asked for, and ends on race day", () => {
   for (const kind of Object.keys(N.PLANS).filter((k) => k !== "own")) for (const level of [0, 1, 2, 3]) for (const days of [2, 3, 4, 5, 6]) for (const off of [14, 17, 48, 69, 210]) {
     const dist = kind === "dist" ? 21097.5 : undefined, runs = !!(dist || N.PLANS[kind].dist), race = N.addDays(DAY, off), tag = [kind, level, days, off].join(" "), { plan, problem } = N.makePlan({ kind, dist, race, level, days }, "mi", DAY);
-    assert.ok(plan, tag + " " + problem);
+    if (!plan) { assert.ok(runs && /Pick .+ or later/.test(problem), tag + " " + problem); continue; }
     assert.equal(new Set(plan.sessions.map((s) => s.day)).size, plan.sessions.length, tag);
     assert.ok(plan.sessions.every((s) => s.day >= DAY), tag);
     assert.ok(plan.sessions.every((s) => s.day <= race), tag);
@@ -103,7 +103,8 @@ test("the goal can be anything: each is read into a plan that is safe, one sessi
   for (const [g, want] of Object.entries(GOALS)) {
     assert.equal(as(g), want, g); if (want === "no") continue;
     for (const level of [0, 1, 2, 3]) for (const days of [2, 4, 6]) for (const race of [null, N.addDays(DAY, 14), N.addDays(DAY, 100)]) {
-      const r = readGoal(g, DAY), { plan } = N.makePlan({ ...r, race: race || r.day, level, days }, "mi", DAY), tag = [g, level, days, race].join(" / ");
+      const r = readGoal(g, DAY), { plan, problem } = N.makePlan({ ...r, race: race || r.day, level, days }, "mi", DAY), tag = [g, level, days, race].join(" / ");
+      if (!plan) { assert.ok(r.kind === "dist" && (race || r.day) && /Pick .+ or later/.test(problem), tag + " " + problem); continue; }
       const later = N.addDays(DAY, 9), p = N.derive({ ...N.exampleFor(EX, DAY, 15), person: null, plan, workouts: [], goals: [] }, later).plan;
       for (const l of [p, ...Object.keys(N.LIFE).map((why) => N.bendPlan(p, why, "mi", later))]) {
         assert.equal(new Set(l.sessions.map((s) => s.day)).size, l.sessions.length, tag);
@@ -138,4 +139,32 @@ test("fitting a plan to its goal: checked, only what is ahead, undone in one pre
     assert.ok(run("training-new", "Get fit after knee surgery", "none", "3", "4", "--replace").ok);
     assert.ok(!run("training").plan.toFit && !fit({ note, week: [day("Monday")] }).ok, "a goal for a doctor is not fitted");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("words a doctor should hear come first, crash goals get no number, and a race too soon names a day that works", () => {
+  for (const g of ["chest pain when I run", "I get dizzy when I exercise", "palpitations"]) assert.match(readGoal(g, DAY).problem || "", /doctor/, g);
+  for (const g of ["sore knee", "my knee hurts but I want a 5K", "bad back", "high BP"]) assert.ok(readGoal(g, DAY).care, g);
+  for (const g of ["grow my chest", "get back in shape", "aching to get back in shape", "lower my resting heart rate"]) { const r = readGoal(g, DAY); assert.ok(!r.care && !r.problem, g); }
+  assert.ok(readGoal("lose 10 lb in 2 weeks", DAY).thin && readGoal("get skinny", DAY).thin && !readGoal("lose 20 lb in 6 months", DAY).thin);
+  const go = (g, level, off) => N.makePlan({ ...readGoal(g, DAY), level, days: 4, race: off ? N.addDays(DAY, off) : null }, "mi", DAY);
+  assert.match(go("run a marathon", 1, 84).problem, /too soon.+Pick .+ or later/); assert.ok(go("run 100 miles", 1).problem); assert.ok(go("run a marathon", 1).plan);
+  const long = go("run a marathon", 2).plan.sessions.filter((s) => N.isRun(s.type)); assert.ok(long.at(-2).dist < 13000 && Math.max(...long.slice(0, -1).map((s) => s.dist)) >= 21000, "the marathon tapers after a real long run");
+});
+
+test("what the person did stays: undo keeps ticks, two presses count once, their day is their own, the example never leaks", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "health-")), was = process.env.CABINET_APP_DIR; fs.cpSync(path.join(SRC, "health"), dir, { recursive: true }); fs.rmSync(path.join(dir, "data"), { recursive: true, force: true });
+  process.env.CABINET_APP_DIR = dir;
+  try {
+    const L = await import(path.join(dir, "server/lib.mjs")), go = (r, b = {}) => L.apply(r, b, "Pat").latest;
+    go("start"); const t = N.today(); go("plan-new", { goal: "Run a 10K", level: 1, days: 4 });
+    assert.equal(L.current().person?.name?.includes("[DEMO]") || false, false);
+    const a = JSON.stringify(L.current().plan.sessions.map((s) => [s.day, s.dist]));
+    go("plan-life", { why: "week" }); const once = JSON.stringify(L.current().plan.sessions); go("plan-life", { why: "week" }); assert.equal(JSON.stringify(L.current().plan.sessions), once);
+    go("plan-undo"); assert.equal(JSON.stringify(L.current().plan.sessions.map((s) => [s.day, s.dist])), a);
+    for (const kcal of [800, 1199]) assert.throws(() => go("food-goal", { kcal }), /doctor/); go("food-goal", { kcal: 1200 });
+    assert.throws(() => go("workout-add", { kind: "run", day: t, dist: "10", dur: "1:05", unit: "km" }), /./);
+    assert.throws(() => go("workout-add", { kind: "constructor", day: t, dur: "30" }), /kind of workout/);
+    // The computer runs elsewhere: the day is the one on the person's own screen.
+    for (const z of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) { L.zone(z); const d = new Intl.DateTimeFormat("en-CA", { timeZone: z }).format(new Date()); go("check", { key: "sleep", value: "good" }); assert.ok(L.current().checks[d], z); }
+  } finally { if (was === undefined) delete process.env.CABINET_APP_DIR; else process.env.CABINET_APP_DIR = was; fs.rmSync(dir, { recursive: true, force: true }); }
 });

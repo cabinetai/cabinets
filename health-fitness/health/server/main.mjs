@@ -4,7 +4,7 @@
 //   POST /start                                   leave the sample: an empty week of your own
 //   POST /export   { upload, part, parts, name, size, data, tz }   an export file in parts (base64); the last part reads it
 //   POST /settings { units?: "mi" | "km", times?: { breakfast, lunch, train, dinner, bed } }
-//   POST /plan-new { goal, race?, level, days }   /plan-fit { cancel? }   /plan-life { why: "busy" | "week" | "ill" }   /plan-undo   /plan-end   /plan-asked { cancel? }
+//   POST /plan-new { goal, race?, level, days, care? }   /plan-fit { cancel? }   /plan-life { why: "busy" | "week" | "ill" }   /plan-undo   /plan-end   /plan-asked { cancel? }
 //   POST /session { id, act: "done" | "skip" | "undo" | "felt" | "soften" | "move", felt?, day? }
 //   POST /goal-add { text }   /goal-tick { id, on }   /goal-remove { id }   /check { key, value }
 //   POST /workout-add { kind, day, time?, dur?, dist?, unit, sets?, session? }   /workout-remove { id }   (only ones logged here)
@@ -92,6 +92,7 @@ async function handle(req, res) {
   if (person.role !== "owner" && person.role !== "editor") return json(res, 403, { error: "Only the cabinet's owner and editors can change this." });
   let b;
   try { b = await body(req, route === "export" || route === "food-photo" ? PART_LIMIT : LIMIT); } catch (e) { return json(res, 400, { error: "The request was " + e.message + "." }); }
+  L.zone(String(b.tz || ""));
   if (route === "export") { const [code, out] = await upload(b, person); return json(res, code, out); }
   if (route === "food-photo") { const [code, out] = Food.photoPart(b); return json(res, code, out); }
   if (route === "food-lookup") { const [code, out] = await Food.lookup(String(b.code || "")); return json(res, code, out); }
@@ -104,7 +105,7 @@ async function handle(req, res) {
   } catch (e) { if (e.status) return json(res, e.status, { error: e.message }); throw e; }
 }
 
-const server = http.createServer((req, res) => { handle(req, res).catch(() => { if (!res.headersSent) json(res, 500, { error: "Something went wrong. Try again." }); }); });
+const server = http.createServer((req, res) => { handle(req, res).catch(() => { if (!res.headersSent) json(res, 500, { error: "That did not save. Try again in a moment." }); }); });
 server.listen(0, "127.0.0.1", () => { if (typeof process.send === "function") process.send({ type: "ready", port: server.address().port }); });
 process.on("message", () => { /* the host's replies; this server asks nothing */ });
 const stop = () => server.close(() => process.exit(0));
