@@ -7,6 +7,19 @@
   // d: the data. sample: showing the example. page: the open page. sheet: the open side panel. tick: pieces ticked while
   // packing (this visit only). trk: a tracking number being typed.
   var S = { d: null, sample: true, busy: false, page: "today", sheet: null, sheetBack: null, order: null, item: null, view: "all", sentView: "all", stockView: "all", shown: 20, tick: {}, trk: null, promo: {}, off: "", hits: [], hit: 0, shopLinks: [], retFrom: null, retOrder: null };
+  // Ticks stay when the page is opened again, in this browser and for this cabinet.
+  var TICKS = "online-store.ticks:" + location.pathname; try { S.tick = JSON.parse(localStorage.getItem(TICKS)) || {}; } catch (e) { }
+  function saveTicks() {
+    if (S.sample) return;
+    // Only the orders still to pack and today's list: the rest is done.
+    var live = {}; toPack().forEach(function (o) { o.items.forEach(function (i, n) { if (!i.out) live[tickKey(o, i, n)] = 1; }); }); ((S.d && S.d.picklist) || []).forEach(function (p) { live[pickKey(p)] = 1; });
+    Object.keys(S.tick).forEach(function (k) { if (!S.tick[k] || !live[k]) delete S.tick[k]; });
+    try { localStorage.setItem(TICKS, JSON.stringify(S.tick)); } catch (e) { }
+  }
+  // A new order for the same item makes a new line, so an old tick never hides it.
+  // Two of the same item with different words on them are two lines, each with its own tick.
+  function tickKey(o, i, n) { return o.id + "|" + keyOf(i) + "|" + n; }
+  function pickKey(p) { return "pick|" + p.key + "|" + p.orders.join(","); }
   var SAMPLE = SAMPLE_DATA;
   // The built-in sample was made on one day. Every date in it moves by the same number of days, so its "today"
   // is today: the greeting, the waits and the week's chart agree, and nothing in it is dated after now.
@@ -66,9 +79,9 @@
   function peeking() { return S.sample && (previewingSample || location.hash === "#sample" || filming()); }
   function canEdit() { return !!cab && !peeking() && ROLE !== "viewer"; }
   function whyNot() {
-    if (!cab) say(S.sample ? "This is the sample. Open this in Cabinet and press Update now to work on your shop." : "Open this in Cabinet to change your shop's page.");
+    if (!cab) say(S.sample ? "This is the example. Open this in Cabinet to work on your own shop." : "Open this in Cabinet to change your shop's page.");
     else if (filming()) say("This is the example, so nothing here is saved.");
-    else if (peeking()) say("This is the sample. Go back to your own shop to change it.");
+    else if (peeking()) say("This is the example. Go back to your own shop to change it.");
     else say("Only the owner and editors can change this.");
   }
   /** Why Shop Assistant can't be asked from here, or "" when it can. */
@@ -210,7 +223,7 @@
     var when = $("runbox").querySelector(".when"), run = $("runbox").querySelector(".upd"), list = $("more-list"), can = !!ADD.button();
     var html = (run && /small/.test($("pages").parentNode.className) ? '<button type="button" data-act="run"' + (run.disabled ? " disabled" : "") + ">" + icon("i-refresh") + (run.disabled ? "Updating\u2026" : "Update now") + "</button>" : "") +
       '<button type="button" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button>" + (can ? '<button type="button" data-cxn="open" aria-haspopup="dialog">' + icon("i-plus") + "Add a connection</button>" : "") +
-      (can && TOOLS.on() ? '<button type="button" data-cft="remove">' + icon("i-x") + "Remove this tool</button>" : "") + (when ? "<p>" + when.innerHTML + "</p>" : "");
+      (cab && !filming() && ROLE !== "viewer" && TOOLS.on() ? '<button type="button" data-cft="remove">' + icon("i-x") + "Remove this tool</button>" : "") + (when ? "<p>" + when.innerHTML + "</p>" : "");
     if (html !== paintMore.last) { list.innerHTML = html; paintMore.last = html; }
   }
   // The two lists that drop from the top row: Tools and More.
@@ -249,19 +262,21 @@
       text.split(/\r?\n/).forEach(function (line) {
         var match = line.match(/^\s*-\s+\[([^\]]+)\]\((https?:\/\/[^\s]+)\)\s*$/i);
         if (!match) return;
+        if (/^https?:\/\/[^/]*\.example(?:[/:]|$)/i.test(match[2])) return;
         try { S.shopLinks.push({ name: match[1], url: new URL(match[2]).href }); } catch {}
       });
       paintShops();
     }).catch(function () {});
   }
   function paintShops() { $("shops").innerHTML = S.shopLinks.length ? "<span>Your shops</span>" + S.shopLinks.map(function (s) { return '<a target="_blank" rel="noopener noreferrer" href="' + esc(s.url) + '">' + esc(s.name) + icon("i-out") + "</a>"; }).join("") : ""; }
-  function lateOrders() { return toShip().filter(function (o) { return o.shipBy && o.shipBy <= todayStr(); }); }
+  function lateOrders() { return toShip().filter(function (o) { return !o.unpaid && o.shipBy && o.shipBy <= todayStr(); }); }
+  function lateMail() { return lateOrders().filter(function (o) { return o.email; }); }
   function askedOrders() { var asked = {}; openEmails().forEach(function (e) { if (e.order) asked[e.order] = e; }); return asked; }
   // The views of the queue. A view with nothing in it is not offered; the one in use stays until you change it.
   function orderViews() {
     var ts = toShip(), asked = askedOrders(), v = [{ id: "all", name: "All", list: ts }];
     v.push({ id: "late", name: "Due today or late", list: lateOrders() }, { id: "packed", name: "Packed", list: ts.filter(function (o) { return o.packed; }) });
-    v.push({ id: "asked", name: "Asked by email", list: ts.filter(function (o) { return asked[o.id]; }) });
+    v.push({ id: "asked", name: "Asked by email", list: ts.filter(function (o) { return asked[o.id]; }) }, { id: "unpaid", name: "Not paid yet", list: ts.filter(function (o) { return o.unpaid; }) }, { id: "fast", name: "Express", list: ts.filter(function (o) { return o.fast; }) });
     var ch = {}; ts.forEach(function (o) { ch[o.channel] = 1; });
     if (Object.keys(ch).length > 1) Object.keys(ch).sort().forEach(function (c) { v.push({ id: "shop:" + c, name: c, list: ts.filter(function (o) { return o.channel === c; }) }); });
     return v.filter(function (x) { return x.id === "all" || x.list.length; });
@@ -271,7 +286,7 @@
     if (!e.order) return "";
     var o = orderOf(e.order);
     if (!o) return "Order " + e.order + " is not in your exports yet.";
-    if (o.state === "shipped") return orderName(o) + " shipped " + (o.shippedOn ? day(o.shippedOn) : "") + (o.byHand && o.byHand.shipped ? " (you marked it)" : "") + ".";
+    if (o.state === "shipped") return orderName(o) + " shipped" + (o.shippedOn ? " " + day(o.shippedOn) : "") + (o.byHand && o.byHand.shipped ? " (you marked it)" : "") + ".";
     if (o.state === "cancelled") return orderName(o) + (o.back ? " was refunded." : " was cancelled.");
     return orderName(o) + " has not shipped. Placed " + day(o.on) + ", " + waitWords(daysOld(o.on)) + " ago.";
   }
@@ -284,7 +299,7 @@
   var lack = function (o) { return ((S.d && S.d.lacks) || {})[o.id] || null; };
   var lackCount = function (o) { var l = lack(o); return l ? Object.keys(l).reduce(function (n, k) { return n + l[k]; }, 0) : 0; };
   var canGo = function () { return toShip().filter(function (o) { return !lack(o) && !o.unpaid; }); };
-  var keyOf = function (i) { return i.sku || (stock().filter(function (s) { return s.name === i.name; })[0] || {}).key || i.name; };
+  var keyOf = function (i) { return i.key || i.sku || (stock().filter(function (s) { return s.name === i.name; })[0] || {}).key || i.name; };
   var sent = function () { return orders().filter(function (o) { return o.state === "shipped" && !o.noParcel; }).sort(function (a, b) { return (b.shippedOn || "").localeCompare(a.shippedOn || "") || b.on.localeCompare(a.on) || String(b.id).localeCompare(String(a.id)); }); };
   var LOGO = { Shopify: "i-shopify", Etsy: "i-etsy", UPS: "i-ups", USPS: "i-usps", FedEx: "i-fedex" };
   var mk = function (ch) { return '<span class="mk ' + esc(String(ch).toLowerCase()) + '" title="' + esc(ch) + '">' + (LOGO[ch] ? '<svg aria-hidden="true"><use href="#' + LOGO[ch] + '"/></svg>' : '<span aria-hidden="true">' + esc(String(ch)[0]) + "</span>") + '<span class="sr">' + esc(ch) + "</span></span>"; };
@@ -295,6 +310,9 @@
   var numWord = function (n) { return NUM[n] || num(n); };
   // What of an order goes in the box: not a gift card, and not a piece that went out before.
   var boxOf = function (o) { return o.state === "to-ship" ? o.items.filter(function (i) { return !i.out; }) : o.items; };
+  // What the buyer typed or picked that the item's name does not say. It has to be read before the box is closed.
+  var sayLine = function (i) { return i.say ? '<span class="say">' + esc(iso(i.say.replace(/^([A-Za-z ]{1,40}):(?=[^\s\d])/, "$1: ").replace(/,\s*(personali[sz]ation):\s*/i, ", $1: "))) + "</span>" : ""; };
+  var fastTag = function (o) { return o.fast && o.state === "to-ship" ? tag(esc(o.method), "warn") : ""; };
   var qtyName = function (i) { return num(i.qty) + " × " + i.name; };
   // The day an order has to leave: when it was placed, and the days the person gives themselves.
   var byWords = function (o) { var n = daysOld(o.shipBy); return n == null ? "" : n > 0 ? plural(n, "day", "days") + " late" : n === 0 ? "Ship today" : n === -1 ? "By tomorrow" : "By " + day(o.shipBy); };
@@ -315,29 +333,41 @@
     var top = Math.max.apply(null, [1].concat(rows.map(function (r) { return r.v; }))), p = Math.pow(10, Math.floor(Math.log10(top))), max = [1, 2, 2.5, 3, 4, 5, 6, 8, 10].map(function (n) { return n * p; }).filter(function (n) { return n >= top; })[0];
     if (fmt === String) { max = Math.ceil(max); if (max % 2) max++; }
     return '<div class="ch"><div class="y num" aria-hidden="true"><span>' + fmt(max) + "</span><span>" + fmt(max / 2) + "</span><span>" + fmt(0) + '</span></div><div class="plot" role="img" tabindex="0" aria-label="' + esc(label) + '">' +
-      rows.map(function (r, i) { return '<span class="' + (i >= rows.length - 7 ? "now" : "") + '" data-v="' + esc(day(r.day) + ", " + r.words) + '"><i style="height:' + (r.v / max * 100).toFixed(1) + '%"></i></span>'; }).join("") +
+      rows.map(function (r, i) { return '<span class="' + (r.off ? "off" : i >= rows.length - 7 ? "now" : "") + '" data-v="' + esc(day(r.day) + ", " + r.words) + '"><i style="height:' + (r.v / max * 100).toFixed(1) + '%"></i></span>'; }).join("") +
       '</div><div class="xl" aria-hidden="true"><span>' + esc(rows.length ? day(rows[0].day) : "") + "</span><span>" + esc(rows.length ? day(rows[Math.floor(rows.length / 2)].day) : "") + "</span><span>Today</span></div>" +
       '<table class="sr"><caption>A day at a time</caption><tbody>' + rows.map(function (r) { return '<tr><th scope="row">' + esc(day(r.day)) + "</th><td>" + esc(r.words) + "</td></tr>"; }).join("") + "</tbody></table></div>";
   }
-  function salesChart() { var t = trend(); return chart(t.days.map(function (d) { return { day: d.day, v: d.sales, words: money(d.sales, t.currency) + ", " + plural(d.orders, "order", "orders") }; }), function (n) { return esc(money(n, t.currency)); }, "Sales a day for four weeks. The last 7 days came to " + money(t.last7, t.currency) + ", the 7 before to " + money(t.before, t.currency) + "."); }
-  function change() { var t = trend(); if (!t.before || !t.last7) return ""; var c = Math.round((t.last7 / t.before - 1) * 100); return c === 0 ? "Same as last week" : (c > 0 ? "Up " : "Down ") + Math.abs(c) + "% on last week"; }
-  function changeTag() { var c = change(); return c ? tag((/^Up/.test(c) ? icon("i-up") : /^Down/.test(c) ? icon("i-down") : "") + esc(c)) : ""; }
+  function salesChart() { var t = trend(); return chart(t.days.map(function (d) { return { day: d.day, v: d.sales, off: d.unknown, words: d.unknown ? "not in your files yet" : money(d.sales, t.currency) + ", " + plural(d.orders, "order", "orders") }; }), function (n) { return esc(money(n, t.currency)); }, "Sales a day for four weeks. The last 7 days came to " + money(t.last7, t.currency) + ", the 7 before to " + money(t.before, t.currency) + "."); }
+  function change() { var t = trend(); if (t.partial || !t.before || !t.last7) return ""; var c = Math.round((t.last7 / t.before - 1) * 100); return c === 0 ? "Same as last week" : (c > 0 ? "Up " : "Down ") + Math.abs(c) + "% on last week"; }
+  function changeTag() { if (trend().partial) return tag("Orders up to " + esc(day(trend().upTo))); var c = change(); return c ? tag((/^Up/.test(c) ? icon("i-up") : /^Down/.test(c) ? icon("i-down") : "") + esc(c)) : ""; }
 
   /* ── Today ────────────────────────────────────────────────────────────── */
   function emptyView() {
     return '<section class="glass empty"><h1>Bring in your first orders</h1><p>Drop your order files from Shopify or Etsy in this cabinet\'s exports folder. They fill this page with what to pack, what has gone out and what you sold.</p>' +
       '<div class="row wrapx">' + btn("sync", "Read my exports") + btn("find", "Look in my Drive and mail", { c: "q" }) + btn("sample", "See the example", { c: "q", view: 1 }) + "</div></section>";
   }
-  function orderRow(o) { return '<button type="button" class="li" data-act="order" data-id="' + esc(o.id) + '">' + mk(o.channel) + '<span class="tx"><b>' + esc(nm(o.customer) || o.id) + '</b><span class="s">' + esc(boxOf(o).map(qtyName).join(" + ")) + "</span></span>" + orderTag(o) + "</button>"; }
+  function orderRow(o) { return '<button type="button" class="li" data-act="order" data-id="' + esc(o.id) + '">' + mk(o.channel) + '<span class="tx"><b>' + esc(nm(o.customer) || o.id) + '</b><span class="s">' + esc(boxOf(o).map(qtyName).join(" + ")) + "</span></span>" + (o.fast && !o.unpaid && !lack(o) && !(daysOld(o.shipBy) >= 0) ? fastTag(o) : orderTag(o)) + "</button>"; }
   function headline() {
-    var n = toShip().length;
+    var n = toShip().filter(function (o) { return !o.unpaid; }).length;
     if (trend().best) return "Your best week this month";
     if (n) return numWord(n) + (n === 1 ? " order to pack" : " orders to pack");
     return orders().length ? "Every order has gone out" : "No orders yet";
   }
+  function coverWords() { var u = S.d && S.d.upTo; return u ? Object.keys(u).sort().reverse().map(function (c, i) { return (i ? c : c + " orders") + " up to " + day(u[c]); }).join(", ") + "." : ""; }
+  /** What the files cover, when that changes how to read the page: the newest order of each shop, and Etsy's held back weeks. */
+  function asOf() {
+    var u = !S.sample && S.d && S.d.upTo, bad = (S.d && S.d.skipped) || []; if (S.sample) return "";
+    var gap_ = u && trend().partial, l = [];
+    if (u && (gap_ || u.Etsy)) l.push(coverWords());
+    if (u && u.Etsy) l.push("Etsy leaves about the last two weeks out of its file.");
+    return (l.length ? '<div class="asof"><p>' + esc(l.join(" ")) + "</p>" + (u.Etsy ? btn("order-add", "Add a missing order", { c: "q sm", i: "plus" }) : "") + "</div>" : "") +
+      bad.slice(0, 3).map(function (x) { return '<div class="asof bad"><p>' + esc("Couldn\u2019t use " + String(x.path).split("/").pop() + ". " + cap(x.why) + ".") + "</p></div>"; }).join("");
+  }
+  /** Zero emails means something only once the mail has been read. */
+  function mailUnread() { return !S.sample && !(S.d && S.d.example) && !(S.d && S.d.mailOn) && !emails().length; }
   function todayView() {
     if (!hasAny()) return emptyView();
-    var t = trend(), ts = toShip(), ready = canGo().length, late = lateOrders(), st = stock().slice().sort(byNeed), top = st.filter(function (s) { return s.free < 0 || s.low; })[0], es = openEmails(), und = returns().filter(function (r) { return !r.outcome; }), gone = sent();
+    var t = trend(), ts = toShip(), ready = canGo().length, late = lateMail(), st = stock().slice().sort(byNeed), top = st.filter(function (s) { return s.free < 0 || s.low; })[0], es = openEmails(), und = returns().filter(function (r) { return !r.outcome; }), gone = sent();
     var spot = "";
     if (!st.length) spot = "<div><h2>No stock file yet</h2><p style=\"margin-top:8px\">Drop your Shopify inventory export or Etsy listings file in the exports folder.</p></div>" + btn("sync", "Read my exports", { c: "sm" });
     else if (!top) spot = "<h2>Nothing is running low</h2>" + '<div>' + go("stock", "All stock") + "</div>";
@@ -346,12 +376,12 @@
       spot = '<div><div class="row sp" style="align-items:start"><h2>' + esc(top.name) + "</h2>" + stockTag(top) + '</div><p style="margin-top:8px;font-weight:500">' + esc(num(top.onHand) + " on the shelf, " + num(top.promised) + " ordered") + "</p></div>" + pieces(top) +
         '<div class="row sp wrapx"><span class="x">' + esc(ro ? ro.charAt(0).toUpperCase() + ro.slice(1) : "Nothing on order") + "</span>" + (top.reorder && top.reorder.late ? btn("ask-late", "Ask the supplier", { id: top.key, i: "mail", c: "sm" }) : btn("item", top.reorder ? "Open" : "Reorder", { id: top.key, c: "sm", view: 1 })) + "</div>";
     }
-    return '<div class="hi"><div><h1>' + esc(headline()) + '</h1></div><div class="row wrapx" data-cabinet-pdf="skip">' + (ts.length ? btn("pick", "Pick list", { c: "q", i: "list", view: 1 }) + btn("order", !toPack().length ? "Send the packed" : ts.length === 1 ? "Pack the order" : "Start packing", { id: (toPack().filter(function (o) { return !lack(o); })[0] || toPack()[0] || ts[0]).id, i: "box", view: 1 }) : "") + "</div></div>" +
+    return '<div class="hi"><div><h1>' + esc(headline()) + '</h1></div><div class="row wrapx" data-cabinet-pdf="skip">' + (ts.length ? btn("pick", "Pick list", { c: "q", i: "list", view: 1 }) + btn("order", toPack().length ? (ts.length === 1 ? "Pack the order" : "Start packing") : ts.some(function (o) { return o.packed; }) ? "Send the packed" : "Open the order", { id: (toPack().filter(function (o) { return !lack(o); })[0] || toPack()[0] || ts.filter(function (o) { return o.packed; })[0] || ts[0]).id, i: "box", view: 1 }) : "") + "</div></div>" + asOf() +
       '<div class="bento"><section class="glass sales"><div class="row sp wrapx" style="align-items:start"><div><p style="font-weight:600;margin-bottom:12px">Sold in 7 days</p><span class="big">' + esc(round(t.last7)) + "</span></div>" + changeTag() + "</div>" + salesChart() + "</section>" +
       '<section class="glass topk"><div class="row sp"><h2>To pack</h2>' + (ts.length ? tag(ready + " can go", ready ? "good" : "bad") : "") + "</div>" + (ts.length ? ts.slice(0, 8).map(orderRow).join("") : '<p class="none">Nothing to pack. New orders show here with your next export.</p>') +
       (ts.length > 8 || late.length ? '<div class="ft">' + (ts.length > 8 ? '<div>' + go("pack", "All " + ts.length + " orders") + "</div>" : "") + (late.length ? btn("delay-note", late.length === 1 ? "Write to the one due or late" : "Write to the " + late.length + " due or late", { c: "q sm", i: "mail" }) : "") + "</div>" : "") + "</section>" +
       '<section class="glass spot">' + spot + "</section>" +
-      '<div class="duo"><button type="button" class="glass rp" data-act="go" data-page="customers"><span><span class="big">' + es.length + "</span><b>" + (es.length === 1 ? "email to answer" : "emails to answer") + "</b></span>" + icon("i-out") + "</button>" +
+      '<div class="duo"><button type="button" class="glass rp" data-act="go" data-page="customers"><span><span class="big">' + (mailUnread() ? "\u2013" : es.length) + "</span><b>" + (mailUnread() ? "Mail not read yet" : es.length === 1 ? "email to answer" : "emails to answer") + "</b></span>" + icon("i-out") + "</button>" +
       '<button type="button" class="glass rp b" data-act="go" data-page="customers"><span><span class="big">' + und.length + "</span><b>" + (und.length === 1 ? "return to decide" : "returns to decide") + "</b></span>" + icon("i-out") + "</button></div>" +
       '<section class="glass last"><div class="row sp"><h2>Days of stock left</h2>' + go("stock", "All stock") + "</div>" + ringsHtml(st) + "</section>" +
       '<section class="glass gone"><div class="row sp"><h2>Gone out</h2>' + go("sent", "All shipments") + "</div>" + (gone.length ? gone.slice(0, 4).map(function (o) { return '<button type="button" class="li" data-act="order" data-id="' + esc(o.id) + '">' + mk(o.channel) + '<span class="tx"><b>' + esc(nm(o.customer) || o.id) + '</b></span><span class="s x">' + esc(o.shippedOn ? cap(sinceWords(o.shippedOn)) : "No date") + "</span></button>"; }).join("") : '<p class="none">Orders you ship show here.</p>') + "</section></div>";
@@ -373,13 +403,16 @@
   function upTo(list) { return list.length > S.shown + 4 ? list.slice(0, S.shown) : list; }
   function packView() {
     var vs = orderViews(), v = vs.filter(function (x) { return x.id === S.view; })[0] || vs[0];
-    return '<div class="hi"><div><h1>' + esc(headlinePack()) + '</h1></div><div class="row">' + (toShip().length ? btn("pick", "Pick list", { c: "q", i: "list", view: 1 }) : "") + "</div></div>" + (vs.length > 1 ? filters(vs, v.id, "view") : "") +
+    return '<div class="hi"><div><h1>' + esc(headlinePack()) + '</h1></div><div class="row">' + btn("order-add", "Add an order", { c: "q", i: "plus" }) + (toShip().length ? btn("pick", "Pick list", { c: "q", i: "list", view: 1 }) : "") + "</div></div>" + (vs.length > 1 ? filters(vs, v.id, "view") : "") +
       '<section class="glass list">' + (v.list.length ? upTo(v.list).map(orderRow).join("") + more(v.list, S.shown) : '<p class="none">Nothing to pack.</p>') + "</section>";
   }
-  function toPack() { return toShip().filter(function (o) { return !o.packed; }); }
-  function shipDays() { return (S.d && S.d.shipDays) || 3; }
-  function daysButton() { return '<button type="button" class="lnk x" data-act="ship-days">' + esc("You ship within " + plural(shipDays(), "day", "days")) + icon("i-right") + "</button>"; }
-  function headlinePack() { var n = toShip().length; return n ? numWord(n) + (n === 1 ? " order to pack" : " orders to pack") : "Every order has gone out"; }
+  function canPdf() { return !!(cab && cab.page && typeof cab.page.pdf === "function"); }
+  function toPack() { return toShip().filter(function (o) { return !o.packed && !o.unpaid; }); }
+  function shipDays(ch) { return ((S.d && S.d.shipDays) || {})[ch] || 3; }
+  function weekends() { return !!((S.d && S.d.shipDays) || {}).weekends; }
+  function daysWords(ch) { var n = shipDays(ch); return n + (weekends() ? "" : " working") + (n === 1 ? " day" : " days"); }
+  function daysButton() { return '<button type="button" class="lnk x" data-act="ship-days">' + esc("When orders have to leave") + icon("i-right") + "</button>"; }
+  function headlinePack() { var n = toShip().filter(function (o) { return !o.unpaid; }).length; return n ? numWord(n) + (n === 1 ? " order to pack" : " orders to pack") : "Every order has gone out"; }
 
   /* ── Shipments: what has gone out ─────────────────────────────────────── */
   // A carrier's own tracking page, only where the number's shape leaves no doubt. The example's numbers lead nowhere, so
@@ -402,7 +435,7 @@
     var t = o.tracking, l = trackLink(t);
     var end = t ? (carrierOf(t) ? mk(carrierOf(t)) : "") + '<span class="trk num">' + esc(t) + '</span><button type="button" class="ib sm" data-act="copy" data-id="' + esc(t) + '" aria-label="' + esc("Copy the tracking number of " + o.id) + '" title="Copy">' + icon("i-copy") + "</button>" + (l ? '<a class="lnk" href="' + esc(l[1]) + '" target="_blank" rel="noopener noreferrer">' + l[0] + icon("i-out") + "</a>" : "")
       : bare(o) ? btn("add-tracking", "Add tracking", { of: "to " + o.id, id: o.id, c: "q sm", i: "plus" }) : "";
-    return '<div class="shp"><button type="button" class="li" data-act="order" data-id="' + esc(o.id) + '">' + mk(o.channel) + '<span class="tx"><b>' + esc(nm(o.customer) || o.id) + '</b><span class="s">' + esc([o.city ? "To " + iso(o.city) : "", nm(o.customer) ? o.id : ""].filter(Boolean).join(", ")) + '</span></span><span class="tx it2"><span>' + esc(o.items.map(qtyName).join(" + ")) + '</span></span><span class="s x">' + esc(gap(o) > shipDays() ? gapWords(o) : "") + '</span></button><div class="end">' + end + "</div></div>";
+    return '<div class="shp"><button type="button" class="li" data-act="order" data-id="' + esc(o.id) + '">' + mk(o.channel) + '<span class="tx"><b>' + esc(nm(o.customer) || o.id) + '</b><span class="s">' + esc([o.city ? "To " + iso(o.city) : "", nm(o.customer) ? o.id : ""].filter(Boolean).join(", ")) + '</span></span><span class="tx it2"><span>' + esc(o.items.map(qtyName).join(" + ")) + '</span></span><span class="s x">' + esc(o.shipBy ? "" : gap(o) > shipDays(o.channel) + (weekends() ? 0 : 2) ? gapWords(o) : "") + '</span></button><div class="end">' + end + "</div></div>";
   }
   function sentView() {
     var all = sent(), vs = sentViews(), v = vs.filter(function (x) { return x.id === S.sentView; })[0] || vs[0], today = todayStr();
@@ -453,7 +486,7 @@
   // The reply with the shipment in it: only the sentences that say it has not shipped go, every other word stays. The
   // shipment takes the place of the first of them, or goes above the name at the end.
   function filledReply(e, o, text) {
-    var t = o.tracking, c = carrierOf(t), says = "Your order left " + (o.shippedOn && o.shippedOn < todayStr() ? "on " + day(o.shippedOn) : "today") + "." + (t ? " Your " + (c ? c + " " : "") + "tracking number is " + t + "." : "");
+    var t = o.tracking, c = carrierOf(t), says = (!o.shippedOn ? "Your order has shipped" : "Your order left " + (o.shippedOn < todayStr() ? "on " + day(o.shippedOn) : "today")) + "." + (t ? " Your " + (c ? c + " " : "") + "tracking number is " + t + "." : "");
     if (!text.trim()) return "Hi " + first(e.name) + ",\n\n" + says;
     var told = false, parts = text.trim().split(/\n\s*\n/).map(function (p) { return NOT_YET.test(p) ? (p.match(/[^.?!]+[.?!]*\s*/g) || [p]).map(function (x) { if (!NOT_YET.test(x)) return x; if (told) return ""; told = true; return says + " "; }).join("").trim() : p; }).filter(Boolean);
     if (told) return parts.join("\n\n");
@@ -465,13 +498,13 @@
     var es = openEmails(), rs = returns(), top = (S.d.returnsNow || {}).top;
     var cards = es.map(function (e) {
       var o = e.order ? orderOf(e.order) : null, k = KIND[e.kind] || "";
-      return '<section class="glass g" style="gap:16px" data-email="' + esc(e.id) + '"><div class="row sp wrapx" style="align-items:start"><h2>' + esc(nm(e.name)) + '</h2><span class="s x" style="padding-top:6px;white-space:nowrap">' + esc(cap((k ? k + ", " : "") + sinceWords(e.on))) + '</span></div><p class="quote">\u201c' + esc(iso(e.quote)) + '\u201d</p>' + orderCard(e, o) +
+      return '<section class="glass g" style="gap:16px" data-email="' + esc(e.id) + '"><div class="row sp wrapx" style="align-items:start"><h2>' + esc(nm(e.name)) + '</h2><span class="s x" style="padding-top:6px;white-space:nowrap">' + esc(cap((e.via === "Etsy" ? "Etsy message, " : "") + (k ? (e.via === "Etsy" ? k.toLowerCase() : k) + ", " : "") + sinceWords(e.on))) + '</span></div><p class="quote">\u201c' + esc(iso(e.quote)) + '\u201d</p>' + orderCard(e, o) +
         '<label class="fld"><span class="sr">' + esc("Your reply to " + nm(e.name)) + '</span><textarea class="field" id="draft-' + esc(e.id) + '" data-draft="' + esc(e.id) + '" placeholder="No reply drafted yet. Write one, or ask Shop Assistant.">' + esc(nm(e.draft || "")) + '</textarea></label><div class="row wrapx" data-viewer-off>' +
-        (e.asked ? tag("Waiting for your OK in the chat", "warn") + btn("unask", "Not waiting", { id: e.id, c: "q sm" }) : btn("reply", "Send for my OK", { id: e.id, i: "send" })) + btn("answered", "Answered", { id: e.id, c: "q", i: "check" }) + (o && (e.kind === "return" || e.kind === "complaint") && !returnedEmail(e) ? btn("return-from-email", "Add a return", { id: e.id, c: "q", i: "return" }) : "") + "</div></section>"; }).join("");
+        (e.asked ? tag("Waiting for your OK in the chat", "warn") + btn("unask", "Not waiting", { id: e.id, c: "q sm" }) : e.via === "Etsy" ? btn("copy-reply", "Copy the reply", { id: e.id, i: "copy" }) : btn("reply", "Send for my OK", { id: e.id, i: "send" })) + btn("answered", "Mark answered", { id: e.id, c: "q", i: "check" }) + (o && (e.kind === "return" || e.kind === "complaint") && !returnedEmail(e) ? btn("return-from-email", "Add a return", { id: e.id, c: "q", i: "return" }) : "") + "</div></section>"; }).join("");
     var rets = rs.map(function (r) {
       return '<li><div class="tx" style="flex:1"><b>' + esc(iso(nm(r.customer) || r.order) + ", " + r.name) + '</b><span class="s" style="white-space:normal">' + esc((r.quote ? "\u201c" + iso(r.reason) + "\u201d" : r.reason + ".") + " " + day(r.on)) + '</span><div class="row wrapx" style="padding-top:8px" role="group" aria-label="' + esc("Reason and outcome, " + (nm(r.customer) || r.order) + ", " + r.name) + '"><label class="sr" for="why-' + esc(r.id) + '">Kind of reason</label><select class="pick" id="why-' + esc(r.id) + '" data-why="' + esc(r.id) + '">' + whyOptions(r.why) + "</select>" +
         Object.keys(OUTCOME).map(function (k) { return '<button type="button" class="btn sm ' + (r.outcome === k ? "" : "q") + '" data-act="outcome" data-id="' + esc(r.id) + '" data-outcome="' + (r.outcome === k ? "" : k) + '" aria-pressed="' + (r.outcome === k) + '">' + esc(OUTCOME[k]) + "</button>"; }).join("") + '<button type="button" class="lnk x" data-act="return-remove" data-id="' + esc(r.id) + '" data-viewer-off>Remove<span class="sr">' + esc(" the return of " + r.name) + '</span></button></div></div>' + (r.outcome ? "" : tag("Decide", "warn")) + "</li>"; }).join("");
-    return '<div class="hi"><div><h1>' + esc(es.length ? numWord(es.length) + (es.length === 1 ? " customer is waiting" : " customers are waiting") : "Nobody is waiting for a reply") + '</h1></div>' + btn("check-mail", "Check my mail", { c: "q", i: "mail" }) + "</div>" + B.stoppedLine("gmail") +
+    return '<div class="hi"><div><h1>' + esc(es.length ? numWord(es.length) + (es.length === 1 ? " customer is waiting" : " customers are waiting") : mailUnread() ? "Your mail has not been read yet" : "Nobody is waiting for a reply") + "</h1>" + (S.d.mailOn && !S.sample ? '<p class="s" style="margin-top:8px">' + esc("Mail read " + sinceWords(S.d.mailOn) + ".") + "</p>" : "") + "</div>" + btn("check-mail", "Check my mail", { c: "q", i: "mail" }) + "</div>" + B.stoppedLine("gmail") +
       '<div class="c2">' + cards + '<section class="glass" style="grid-column:1/-1"><div class="row sp wrapx"><h2>Returns</h2>' + btn("return-add", "Add a return", { c: "q", i: "plus" }) + "</div>" + reasonCounts(top) + (rs.length ? '<ul class="rows" style="margin-top:10px">' + rets + "</ul>" : '<p class="none">Nothing has come back.</p>') + "</section></div>";
   }
 
@@ -484,8 +517,8 @@
     var t = trend(), p = S.d.profit || { items: [], shops: [] }, w = S.d.week || {}, c = p.currency || t.currency, best = Math.max.apply(null, [1].concat(p.shops.map(function (s) { return s.left; }))), each = p.items.filter(function (x) { return x.each != null; }).sort(function (a, b) { return b.each - a.each; }), top = Math.max.apply(null, [.01].concat(each.map(function (x) { return x.each; }))), bare = p.items.filter(function (x) { return x.left == null; }), rp = repeats(), fresh = p.items.length && !each.length;
     // Before the first cost is entered there is no profit to show, so the shops are compared by what they sold.
     if (fresh) best = Math.max.apply(null, [1].concat(p.shops.map(function (s) { return s.sales; })));
-    return '<div class="hi"><div><h1>' + esc(round(t.last7)) + ' sold in 7 days</h1></div>' + btn("costs", "Costs and fees", { c: "q", view: 1 }) + '</div><section class="glass" style="--h:240px">' + (change() || w.top ? '<div class="row sp wrapx" style="margin-bottom:24px">' + (w.top ? "<b>Best seller: " + esc(w.top.name) + "</b>" : "<span></span>") + changeTag() + "</div>" : "") + salesChart() + (w.otherCurrency ? '<p class="fine" style="margin-top:10px">' + esc(plural(w.otherCurrency, "order", "orders") + " in another currency not counted.") + "</p>" : "") + '</section><div class="c2" style="margin-top:14px"><section class="glass g" style="gap:18px"><h2>' + (fresh ? "Sold in 30 days" : esc(round(Math.abs(p.left || 0)) + (p.left < 0 ? " loss" : " profit") + " in 30 days")) + '</h2>' +
-      (p.shops.length ? p.shops.map(function (s) { return '<div class="g" style="gap:7px"><div class="row sp"><span class="row">' + mk(s.shop) + "<b>" + esc(s.shop) + '</b></span>' + (!fresh && s.counted === 0 ? '<span class="s">No cost yet</span>' : '<span class="num">' + esc(money(fresh ? s.sales : s.left, c)) + "</span>") + '</div><div class="lv"><i style="width:' + Math.max(0, fresh ? s.sales : s.left) / best * 100 + "%;background:" + (s.shop === "Etsy" ? "#d9571f" : "#5a8f3c") + '"></i></div><p class="s x">' + esc((fresh ? "" : money(s.sales, c) + " sold, ") + money(s.fees, c) + " in fees" + (feesGuessed(s, p) ? s.feesFromExport ? ", partly estimated" : ", estimated" : "")) + "</p></div>"; }).join("") : '<p class="none">No sales in the last 30 days.</p>') +
+    return '<div class="hi"><div><h1>' + esc(round(t.last7)) + ' sold in 7 days</h1><p class="s" style="margin-top:8px">Paid items after discounts and refunds. Shipping and tax are left out.' + (t.partial && !S.sample && coverWords() ? " " + esc(coverWords()) : "") + '</p></div>' + btn("costs", "Costs and fees", { c: "q", view: 1 }) + '</div><section class="glass" style="--h:240px">' + (change() || w.top ? '<div class="row sp wrapx" style="margin-bottom:24px">' + (w.top ? "<b>Best seller: " + esc(w.top.name) + "</b>" : "<span></span>") + changeTag() + "</div>" : "") + salesChart() + (w.otherCurrency ? '<p class="fine" style="margin-top:10px">' + esc(plural(w.otherCurrency, "order", "orders") + " in another currency not counted.") + "</p>" : "") + '</section><div class="c2" style="margin-top:14px"><section class="glass g" style="gap:18px"><h2>' + (fresh ? "Sold in 30 days" : esc(round(Math.abs(p.left || 0)) + (p.left < 0 ? " loss" : " profit") + " in 30 days")) + '</h2>' +
+      (p.shops.length ? p.shops.map(function (s) { return '<div class="g" style="gap:7px"><div class="row sp"><span class="row">' + mk(s.shop) + "<b>" + esc(s.shop) + '</b></span>' + (!fresh && s.counted === 0 ? '<span class="s">No cost yet</span>' : '<span class="num">' + esc(money(fresh ? s.sales : s.left, c)) + "</span>") + '</div><div class="lv"><i style="width:' + Math.max(0, fresh ? s.sales : s.left) / best * 100 + "%;background:" + (s.shop === "Etsy" ? "#d9571f" : "#5a8f3c") + '"></i></div><p class="s x">' + esc((fresh ? "" : s.noCost.length && s.counted ? "From " + money(s.covered, c) + " of the " + money(s.sales, c) + " sold. The rest has no cost yet. " : money(s.sales, c) + " sold. ") + money(s.fees, c) + " in fees" + (feesGuessed(s, p) ? s.feesFromExport ? ", partly estimated" : ", estimated" : "") + "." + (s.freePost && !fresh ? " " + plural(s.freePost, "order", "orders") + " had free shipping, and that postage is not counted." : "")) + "</p>" + (s.freePost && !fresh ? "<div>" + btn("costs", "Add what postage costs", { c: "q sm", view: 1 }) + "</div>" : "") + "</div>"; }).join("") : '<p class="none">No sales in the last 30 days.</p>') +
       (bare.length && !fresh ? '<p class="fine">' + esc(bare.length > 3 ? bare.length + " items have no cost yet, so they are not counted." : "Not counted: " + bare.map(function (x) { return x.name; }).join(", ") + (bare.length === 1 ? ", which has" : ", which have") + " no cost yet.") + "</p>" + btn("costs", "Add the cost", { c: "q sm" }) : "") + '</section><section class="glass g"><h2>Profit on each one sold</h2>' +
       (each.length ? each.map(function (x) { return '<div class="pb"><b title="' + esc(x.name) + '">' + esc(x.name) + '</b><span class="lv"><i style="width:' + Math.max(0, x.each) / top * 100 + '%"></i></span><span class="num' + (x.each < 0 ? '" style="color:var(--bad)' : "") + '">' + esc(money(x.each, c)) + "</span></div>"; }).join("") : '<div class="none"><p style="margin-bottom:16px">Add what each item costs you to see this.</p>' + btn("costs", "Add your costs", { c: "sm" }) + "</div>") + "</section>" +
       (rp ? '<section class="glass row sp wrapx" style="grid-column:1/-1"><h2>' + esc(plural(rp, "customer", "customers") + " came back") + '</h2>' + btn("thank-repeat", "Draft thank-you notes", { c: "q", i: "mail" }) + "</section>" : "") + "</div>";
@@ -571,21 +604,25 @@
   function emailAbout(id) { return openEmails().filter(function (e) { return e.order === id; })[0] || null; }
   function sheetOrder() {
     var o = orderOf(S.order), waiting = o.state === "to-ship", miss = lack(o), e = emailAbout(o.id), n = daysOld(o.on), l = trackLink(o.tracking), late = null;
-    var items = o.items.map(function (i) {
-      var k = keyOf(i), s = itemOf(k), m = miss && miss[k], line2 = i.out === "sent" ? "Already sent" : i.out && waiting ? "Nothing to pack" : !waiting ? money(i.price * i.qty, o.currency) : o.packed ? "" : !s ? "Not in your stock file" : m ? (i.qty > m ? "Only " + num(i.qty - m) : "None") + " left for this order" : "";
+    var items = o.items.map(function (i, at) {
+      var k = keyOf(i), tk = tickKey(o, i, at), s = itemOf(k), m = miss && miss[k], said = sayLine(i), line2 = i.out === "sent" ? "Already sent" : i.out && waiting ? "Nothing to pack" : !waiting ? money(i.price * i.qty, o.currency) : o.packed ? "" : !s ? "Not in your stock file" : m ? (i.qty > m ? "Only " + num(i.qty - m) : "None") + " left for this order" : "";
       if (m && s && s.reorder && s.reorder.late) late = s;
-      return waiting && !o.packed && !i.out ? '<button type="button" class="it" data-act="tick" data-id="' + esc(o.id + "|" + k) + '" aria-pressed="' + !!S.tick[o.id + "|" + k] + '">' + big(i.qty) + '<span><b>' + esc(i.name) + "</b>" + (line2 ? '<br><span class="s"' + (m ? ' style="color:var(--bad)"' : "") + ">" + esc(line2) + "</span>" : "") + '</span><span class="box">' + icon("i-check") + "</span></button>"
-        : '<div class="it">' + big(i.qty) + "<b>" + esc(i.name) + '</b><span class="s num">' + esc(line2) + "</span></div>"; }).join("");
-    var out = "<div>" + items + "</div>";
+      return waiting && !o.packed && !i.out ? '<button type="button" class="it" data-act="tick" data-id="' + esc(tk) + '" aria-pressed="' + !!S.tick[tk] + '">' + big(i.qty) + '<span><b>' + esc(i.name) + "</b>" + (line2 ? '<br><span class="s"' + (m ? ' style="color:var(--bad)"' : "") + ">" + esc(line2) + "</span>" : "") + said + '</span><span class="box">' + icon("i-check") + "</span></button>"
+        : '<div class="it">' + big(i.qty) + "<span><b>" + esc(i.name) + "</b>" + said + '</span><span class="s num">' + esc(line2) + "</span></div>"; }).join("");
+    var out = (waiting && o.fast ? "<div>" + fastTag(o) + "</div>" : "") + "<div>" + items + "</div>";
+    if (o.added) out += '<div class="note"><p>You added this order. When it comes in your ' + esc(o.channel) + " file, the file takes its place.</p>" + btn("order-remove", S.sure === "order-remove|" + o.id ? "Yes, remove it" : "Remove this order", { id: o.id, c: "q sm" }) + "</div>";
     if (o.note) out += '<div class="note"><p>' + esc(o.note) + "</p></div>";
-    if (o.unpaid) out += '<div class="note bad"><p><b>Not paid yet.</b> Your export says the payment is pending.</p></div>';
+    if (o.unpaid) out += '<div class="note bad"><p><b>Not paid yet.</b> Your export says the payment is not complete.</p></div>';
+    if (o.hold) out += '<div class="note bad"><p><b>The payment is not taken yet.</b> ' + esc(o.channel) + " holds the money. Take it there before you ship.</p></div>";
+    if (waiting && o.refunded) out += '<div class="note bad"><p><b>' + esc(money(o.refunded, o.currency)) + " refunded.</b> Your export does not say for which item. Check in " + esc(o.channel) + " what still has to go.</p></div>";
     if (e) out += '<div class="note"><p class="quote">\u201c' + esc(iso(e.quote)) + '\u201d</p><button type="button" class="lnk" data-act="order-email" data-id="' + esc(e.id) + '">' + esc("Reply to " + first(e.name)) + icon("i-right") + "</button></div>";
-    if (miss) { var ks = Object.keys(miss); out += '<div class="note bad"><p><b>' + esc(ks.map(function (k) { var s = itemOf(k); return num(miss[k]) + " " + (s ? s.name : k); }).join(" and ") + " missing.") + "</b> " + esc(late ? cap(reorderWords(late)) + (late.reorder.supplierName ? " from " + nm(late.reorder.supplierName) : "") + "." : "The shelf cannot fill this order yet.") + '</p><div class="row wrapx">' + (late ? btn("ask-late", "Ask the supplier", { id: late.key, c: "sm", i: "mail" }) : btn("item", "Reorder", { id: ks[0], c: "sm" })) + btn("delay-one", "Tell " + first(o.customer || "them"), { id: o.id, c: "q sm", i: "chat" }) + "</div></div>"; }
+    if (miss) { var ks = Object.keys(miss); out += '<div class="note bad"><p><b>' + esc(ks.map(function (k) { var s = itemOf(k); return num(miss[k]) + " " + (s ? s.name : k); }).join(" and ") + " missing.") + "</b> " + esc(late ? cap(reorderWords(late)) + (late.reorder.supplierName ? " from " + nm(late.reorder.supplierName) : "") + "." : "The shelf cannot fill this order yet.") + '</p><div class="row wrapx">' + (late ? btn("ask-late", "Ask the supplier", { id: late.key, c: "sm", i: "mail" }) : btn("item", "Reorder", { id: ks[0], c: "sm" })) + btn("delay-one", "Tell " + first(o.customer || "them"), { id: o.id, c: "q sm", i: "chat", off: !o.email && o.channel !== "Etsy" }) + "</div></div>"; }
     if (o.state !== "cancelled") {
       out += '<label class="fld" for="trk-in" data-viewer-off>' + (waiting ? "Tracking number, if you have one" : "Tracking number") + '<input class="field num" id="trk-in" maxlength="60" autocomplete="off" spellcheck="false" value="' + esc(S.trk != null ? S.trk : o.tracking || "") + '" /></label>';
-      if (waiting) out += '<div class="g" style="gap:8px">' + btn("ship", "Mark shipped", { id: o.id, i: "truck", c: "w" }) + (o.packed ? btn("unpack", "Not packed after all", { id: o.id, i: "undo", c: "q w" }) : btn("packed", "Packed, goes out later", { id: o.id, i: "box", c: "q w" })) + "</div>";
+      if (waiting) out += '<div class="g" style="gap:8px">' + btn("ship", S.sure === "ship|" + o.id ? (o.unpaid ? "Not paid yet. Ship it anyway" : o.hold ? "Payment not taken. Ship it anyway" : "Items are missing. Ship it anyway") : "Mark shipped", { id: o.id, i: "truck", c: "w" }) + (o.packed ? btn("unpack", "Not packed after all", { id: o.id, i: "undo", c: "q w" }) : btn("packed", "Packed, goes out later", { id: o.id, i: "box", c: "q w" })) + "</div>";
       else out += '<div class="row wrapx">' + btn("save-tracking", o.tracking ? "Save the change" : "Save tracking number", { id: o.id }) + (l ? '<a class="btn q" href="' + esc(l[1]) + '" target="_blank" rel="noopener noreferrer">Track at ' + l[0] + icon("i-out") + "</a>" : "") + "</div>";
     }
+    if (waiting && o.to) out += '<div class="addr"><div class="row sp"><h3>Ship to</h3>' + btn("copy-address", "Copy", { id: o.id, c: "q sm", i: "copy", view: 1 }) + "</div><p>" + esc(nm(o.to)).replace(/\n/g, "<br>") + "</p>" + (o.method ? '<p class="s x">' + esc(o.method) + "</p>" : "") + "</div>";
     out += '<ol class="tl" aria-label="What happened">' + story(o).map(function (x) { return '<li class="' + (x.next ? "next" : "") + '"><b>' + esc(x.b) + '</b>' + (x.next ? '<button type="button" class="s x ol" data-act="ship-days">' + esc(x.s) + "</button>" : '<span class="s x">' + esc(x.s) + "</span>") + "</li>"; }).join("") + "</ol>";
     out += '<dl class="facts">' + (o.email ? "<dt>Email</dt><dd>" + esc(o.email) + "</dd>" : "") + "<dt>Total</dt><dd>" + esc(money(o.total, o.currency)) + "</dd></dl>";
     if (o.state === "shipped") out += '<div class="row wrapx">' + btn("return-order", "Add a return", { id: o.id, c: "q sm", i: "return" }) + (o.byHand && o.byHand.shipped && o.exportSays !== "shipped" ? btn("unship", "Not shipped after all", { id: o.id, c: "q sm", i: "undo" }) : "") + "</div>";
@@ -603,7 +640,7 @@
     l.sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : a.r - b.r; });
     l = l.map(function (x) { return { b: x.b, s: [x.on ? cap(sinceWords(x.on)) : "No date in your export", x.w].filter(Boolean).join(", ") }; });
     if (o.state === "cancelled") l.push({ b: o.back ? "Refunded" : "Cancelled", s: "" });
-    if (o.state === "to-ship") l.push({ next: 1, b: "Ship by " + day(o.shipBy), s: byWords(o) === "Ship today" ? "That is today" : daysOld(o.shipBy) > 0 ? byWords(o) : "You ship within " + plural(shipDays(), "day", "days") });
+    if (o.state === "to-ship") l.push({ next: 1, b: "Ship by " + day(o.shipBy), s: byWords(o) === "Ship today" ? "That is today" : daysOld(o.shipBy) > 0 ? byWords(o) : "Tap to change the days" });
     return l;
   }
   function orderNav() {
@@ -614,20 +651,20 @@
   function sheetItem() {
     var s = itemOf(S.item), ro = s.reorder, sup = suppliers(), who = toShip().filter(function (o) { return boxOf(o).some(function (i) { return keyOf(i) === s.key; }); });
     var out = pieces(s) + '<div class="nums"><div><span class="big">' + num(s.onHand) + '</span><span class="s x">on the shelf</span></div><div><span class="big">' + num(s.promised) + '</span><span class="s x">for orders</span></div><div><span class="big">' + num(s.sold28) + '</span><span class="s x">sold in 4 weeks</span></div></div>';
-    if (ro) out += '<div class="note' + (ro.late ? " bad" : "") + '"><p><b>' + esc(num(ro.qty) + " on order") + "</b>" + esc(" from " + (nm(ro.supplierName) || "your supplier") + (ro.late ? ", " + plural(Math.max(1, daysOld(ro.arrives)), "day", "days") + " late." : ro.sent ? ", due " + day(ro.arrives) + "." : ", due " + day(ro.arrives) + ". The email waits for your OK in the chat.")) + '</p><div class="row wrapx" data-viewer-off>' + (ro.late ? btn("ask-late", "Ask the supplier", { id: s.key, c: "sm", i: "mail" }) : !ro.sent ? btn("ro-sent", "I sent it", { id: s.key, c: "sm", i: "check" }) : "") + btn("ro-clear", "Not coming", { id: s.key, c: "q sm" }) + '</div></div><div class="form" data-viewer-off><label class="fld" for="ro-got">How many came in<input class="field n" type="number" min="1" id="ro-got" value="' + ro.qty + '" inputmode="numeric" /></label>' + btn("ro-got", "Add to the shelf", { id: s.key, i: "box", c: ro.late || ro.sent ? "" : "q" }) + "</div>";
+    if (ro) out += '<div class="note' + (ro.late ? " bad" : "") + '"><p><b>' + esc(num(ro.qty) + " on order") + "</b>" + esc(" from " + (nm(ro.supplierName) || "your supplier") + (ro.late ? ", " + plural(Math.max(1, daysOld(ro.arrives)), "day", "days") + " late." : ro.sent ? ", due " + day(ro.arrives) + "." : ", due " + day(ro.arrives) + ". The email waits for your OK in the chat.")) + '</p><div class="row wrapx" data-viewer-off>' + (ro.late ? btn("ask-late", "Ask the supplier", { id: s.key, c: "sm", i: "mail" }) : !ro.sent ? btn("ro-sent", "I sent it", { id: s.key, c: "sm", i: "check" }) : "") + btn("ro-clear", S.sure === "ro-clear|" + s.key ? "Yes, remove the reorder" : "Not coming", { id: s.key, c: "q sm" }) + '</div></div><div class="form" data-viewer-off><label class="fld" for="ro-got">How many came in<input class="field n" type="number" min="1" id="ro-got" value="' + ro.qty + '" inputmode="numeric" /></label>' + btn("ro-got", "Add to the shelf", { id: s.key, i: "box", c: ro.late || ro.sent ? "" : "q" }) + "</div>";
     else out += '<div class="form" data-viewer-off><h3>Reorder</h3>' + (sup.length ? '<div class="two"><label class="fld" for="ro-qty">How many<input class="field" type="number" min="1" id="ro-qty" inputmode="numeric" value="' + Math.max(6, Math.ceil((s.sold28 * 2 - s.free) / 6) * 6) + '" /></label><label class="fld" for="ro-day">Needed by<input class="field" type="date" id="ro-day" min="' + todayStr() + '" value="' + addDays(todayStr(), 21) + '" /></label></div><label class="fld" for="ro-sup">Supplier<select class="field" id="ro-sup">' + sup.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(nm(x.name)) + "</option>"; }).join("") + "</select></label>" + btn("reorder", "Draft the email", { id: s.key, i: "mail" }) + '<p class="fine">Enough for about 8 weeks at this pace.</p>' : '<p class="s">Add the supplier you buy this from first.</p>' + btn("suppliers", "Add a supplier", { c: "q" })) + "</div>";
-    out += '<label class="fld" for="ro-at" data-viewer-off>Counts as low when this many are free<input class="field n" type="number" min="0" id="ro-at" data-at="' + esc(s.key) + '" inputmode="numeric" value="' + s.reorderAt + '" /></label>';
+    out += '<label class="fld" for="ro-at" data-viewer-off>Counts as low when this many are free<input class="field n" type="number" min="0" id="ro-at" data-at="' + esc(s.key) + '" inputmode="numeric" value="' + s.reorderAt + '" /></label><label class="fld" for="lead" data-viewer-off>Made to order? Days you need to make one<input class="field n" type="number" min="1" max="180" id="lead" data-lead="' + esc(s.key) + '" inputmode="numeric" placeholder="None" value="' + (s.lead || "") + '" /></label>';
     if (who.length) out += "<div><h3>Orders waiting for it</h3>" + who.slice(0, 8).map(orderRow).join("") + "</div>";
     return out;
   }
   // Each piece to fetch, and who it is for. The oldest orders get theirs first.
   function sheetPick() {
-    var l = (S.d.picklist || []); if (!l.length) return '<p class="s">' + (toShip().length ? "Everything is packed." : "Nothing to pack.") + "</p>";
-    return "<div>" + l.map(function (p) {
-      var s = itemOf(p.key), left = s ? s.onHand : Infinity, k = "pick|" + p.key;
+    var l = (S.d.picklist || []); if (!l.length) return '<p class="s">' + (toShip().some(function (o) { return o.packed; }) ? "Everything is packed." : "Nothing to pack.") + "</p>";
+    return '<div class="row sp wrapx noprint">' + daysButton() + btn("print", canPdf() ? "Save as PDF" : "Print", { c: "q sm", i: "print", view: 1 }) + "</div><div>" + l.map(function (p) {
+      var s = itemOf(p.key), left = s ? s.onHand : Infinity, k = pickKey(p);
       return '<button type="button" class="it" data-act="tick" data-id="' + esc(k) + '" aria-pressed="' + !!S.tick[k] + '">' + big(p.qty) + "<span><b>" + esc(p.name) + '</b><span class="fo">' + toPack().map(function (o) {
         var n = boxOf(o).reduce(function (t, i) { return t + (keyOf(i) === p.key ? i.qty : 0); }, 0); if (!n) return "";
-        var m = lack(o) && lack(o)[p.key]; return '<i class="' + (m ? "m" : "") + '">' + esc((n > 1 ? num(n) + " " : "") + iso(first(o.customer || o.id)) + (m ? ", " + num(m) + " missing" : "")) + "</i>"; }).join("") + '</span></span><span class="box">' + icon("i-check") + "</span></button>"; }).join("") + "</div>" + daysButton();
+        var m = lack(o) && lack(o)[p.key]; return '<i class="' + (m || o.refunded ? "m" : "") + '">' + esc((n > 1 ? num(n) + " for " : "") + iso(nm(o.customer) || "No name") + " " + o.id + (m ? ", " + num(m) + " missing" : "") + (o.refunded ? ", " + money(o.refunded, o.currency) + " refunded, check what goes" : "")) + boxOf(o).filter(function (i) { return keyOf(i) === p.key && i.say; }).map(sayLine).join("") + (o.added && o.note ? sayLine({ say: o.note }) : "") + "</i>"; }).join("") + '</span></span><span class="box">' + icon("i-check") + "</span></button>"; }).join("") + "</div>";
   }
   // Ideas: a few real asks, one tap each. The answer comes in the chat; the page claims nothing.
   var IDEAS = [
@@ -652,17 +689,18 @@
     var items = costItems().map(function (it) {
       var k = cost[it.key];
       return '<li data-costrow="' + esc(it.key) + '"><span class="tx"><b>' + esc(it.name) + "</b></span>" +
-        '<span><label class="sr" for="cost-' + esc(it.key) + '">What ' + esc(it.name) + ' costs you</label><input class="field n" type="number" min="0" step="0.01" inputmode="decimal" id="cost-' + esc(it.key) + '" data-cost="' + esc(it.key) + '" placeholder="$" value="' + (k ? k.cost : "") + '" /></span></li>';
+        '<span><label class="sr" for="cost-' + esc(it.key) + '">What ' + esc(it.name) + ' costs you</label><input class="field n" type="number" min="0" step="0.01" inputmode="decimal" id="cost-' + esc(it.key) + '" data-cost="' + esc(it.key) + '" placeholder="0.00" value="' + (k ? k.cost : "") + '" /></span></li>';
     }).join("");
     var shops = ["Etsy", "Shopify"].map(function (sh) {
       var f = fees[sh] || {};
       return '<li style="display:grid" data-feerow="' + sh + '"><span class="tx"><b>' + sh + "</b><span class=\"s\" style=\"white-space:normal\">" + esc(f.estimate ? "Estimate" + (f.why ? " from " + f.why : "") : "Your rate") + "</span></span>" +
         '<div class="row wrapx"><label class="fld" for="fee-pct-' + sh + '">Percent</label><input class="field n" type="number" min="0" max="30" step="0.1" inputmode="decimal" id="fee-pct-' + sh + '" data-fee="' + sh + '" value="' + f.pct + '" />' +
         '<label class="fld" for="fee-fixed-' + sh + '">Plus per order $</label><input class="field n" type="number" min="0" max="10" step="0.01" inputmode="decimal" id="fee-fixed-' + sh + '" data-fee="' + sh + '" value="' + f.fixed + '" />' +
+        '<label class="fld" for="post-' + sh + '">Postage per parcel $</label><input class="field n" type="number" min="0" max="500" step="0.01" inputmode="decimal" id="post-' + sh + '" data-post="' + sh + '" placeholder="0.00" value="' + (((hand().postage || {})[sh] || {}).cost != null ? hand().postage[sh].cost : "") + '" />' +
         (f.estimate ? "" : '<button type="button" class="btn sm q" data-act="fee-reset" data-id="' + sh + '">Use the estimate</button>') + "</div></li>";
     }).join("");
     return "<h3>What each item costs you</h3>" + '<ul class="rows">' + items + "</ul>" +
-      '<h3>What each shop takes</h3><p class="fine">A Shopify payouts export brings the real fees. Shipping the buyer paid counts as spent on the label.</p><ul class="rows">' + shops + "</ul>";
+      '<h3>What each shop takes</h3><p class="fine">A Shopify payouts export brings the real fees. Etsy ads and offsite ads are not in the estimate, so raise the percent if you pay for them. Add what a parcel costs you to post, on average. Left empty, it counts as whatever the buyer paid.</p><ul class="rows">' + shops + "</ul>";
   }
   function sheetSuppliers() {
     var list = suppliers().map(function (x) {
@@ -691,7 +729,7 @@
   }
   /* Asks that act on what is open. The answer comes in the chat; the page claims nothing. */
   var ASKS = {
-    delay: "For each order whose ship-by day is today or past (node shop/shop.mjs ship), draft a short, kind note to the customer: thank them, say their order has not shipped yet, and that I will send it soon. Promise no date. Show me each draft for approval. Send nothing.",
+    delay: "For each order whose ship-by day is today or past (node shop/shop.mjs ship), leaving out the ones not paid yet and the ones with no email address, draft a short, kind note to the customer: thank them, say their order has not shipped yet, and that I will send it soon. Promise no date. Show me each draft for approval. Send nothing.",
     suppliers: "For each low item (node shop/shop.mjs stock), look in my mail for the supplier I last ordered it from: their name, their email and when. List it in the chat. Draft nothing and send nothing yet.",
     repeat: "Find the customers who ordered from me more than once in my exports (node shop/shop.mjs ship and the orders files in exports/). Draft a short thank-you note to each, with no discount unless I say so. Show me each draft for approval. Send nothing."
   };
@@ -699,7 +737,8 @@
 
   /* ── The rest of the panels ───────────────────────────────────────────── */
   var SHEETS = {
-    days: function () { return ["When orders leave", "", '<label class="fld" for="ship-days">Ship within how many days of the order<input class="field n" type="number" min="1" max="60" id="ship-days" inputmode="numeric" value="' + shipDays() + '"' + (canEdit() || S.sample ? "" : " readonly") + ' /></label><p class="fine">Weekends count too. Match the date your shops promise.</p>']; },
+    days: function () { var ro = canEdit() || S.sample ? "" : " disabled"; return ["When orders have to leave", "", '<div class="two">' + ["Shopify", "Etsy"].map(function (c) { return '<label class="fld" for="days-' + c + '">' + c + ', days after the order<input class="field" type="number" min="1" max="60" id="days-' + c + '" data-days="' + c + '" inputmode="numeric" value="' + shipDays(c) + '"' + ro + " /></label>"; }).join("") + '</div><label class="chk" for="weekends"><input type="checkbox" id="weekends"' + (weekends() ? " checked" : "") + ro + ' />Count weekends too</label><p class="fine">Match the processing time each shop promises. An item you make to order can have its own days, in Stock.</p>']; },
+    "order-add": function () { return ["Add an order", "", '<div class="form"><p class="s">For an order your shop\u2019s file does not have yet. When the file brings it, the file\u2019s own takes its place.</p><div class="two"><label class="fld" for="add-shop">Shop<select class="field" id="add-shop"><option>Etsy</option><option>Shopify</option></select></label><label class="fld" for="add-on">Ordered on<input class="field" type="date" id="add-on" max="' + todayStr() + '" value="' + todayStr() + '" /></label></div><label class="fld" for="add-id">Order number<input class="field" id="add-id" maxlength="40" autocomplete="off" /></label><label class="fld" for="add-name">Customer<input class="field" id="add-name" maxlength="80" autocomplete="off" /></label><label class="fld" for="add-items">What they ordered, one item on each line<textarea class="field" id="add-items" style="min-height:96px" placeholder="2 x Stoneware mug, Sage"></textarea></label><label class="fld" for="add-note">Personalization or a note<input class="field" id="add-note" maxlength="600" autocomplete="off" /></label>' + btn("order-save", "Add the order") + "</div>"]; },
     ideas: function () { return ["Ideas", "", sheetIdeas()]; },
     costs: function () { return ["Costs and fees", "", sheetCosts()]; },
     suppliers: function () { return ["Suppliers", "", sheetSuppliers()]; },
@@ -713,7 +752,7 @@
     var d = SHEETS[S.sheet](); if (!d) return closeSheet();
     // A redraw while the person types keeps what they typed.
     var f = document.activeElement, box = $("sheet"), fid = f && box.contains(f) ? f.id : null, act = fid === "" && f.getAttribute("data-act"), aid = act && f.getAttribute("data-id"), kept = {};
-    if (paintSheet.of === S.sheet + "|" + (S.sheet === "order" ? S.order : S.item)) [].forEach.call($("sheet-body").querySelectorAll("input, select"), function (i) { if (i.id && (i.id === fid || /^(sup|ro)-/.test(i.id)) && i.id !== "ro-at") kept[i.id] = i.value; });
+    if (paintSheet.of === S.sheet + "|" + (S.sheet === "order" ? S.order : S.item)) [].forEach.call($("sheet-body").querySelectorAll("input:not([type=checkbox]), select, textarea"), function (i) { if (i.id && (i.id === fid || /^(sup|ro|add)-/.test(i.id)) && i.id !== "ro-at") kept[i.id] = i.value; });
     paintSheet.of = S.sheet + "|" + (S.sheet === "order" ? S.order : S.item);
     $("sheet-title").textContent = nm(d[0]); $("sheet-sub").textContent = nm(d[1]); $("sheet-sub").hidden = !d[1]; $("sheet-body").innerHTML = undemo(d[2]); $("sheet-nav").innerHTML = S.sheet === "order" ? orderNav() : S.sheetBack ? '<button type="button" class="lnk" data-act="sheet-back">' + icon("i-prev") + "Back</button>" : "";
     Object.keys(kept).forEach(function (k) { if ($(k)) $(k).value = kept[k]; });
@@ -724,17 +763,17 @@
     o = o || {};
     if (!S.sheet) { sheetFrom = document.activeElement; var a = sheetFrom && sheetFrom.getAttribute && sheetFrom.getAttribute("data-act"), i = a && sheetFrom.getAttribute("data-id"); sheetKey = a ? '[data-act="' + a + '"]' + (i ? '[data-id="' + cssq(i) + '"]' : "") : null; S.sheetBack = null; }
     else if (mode !== S.sheet) S.sheetBack = o.back ? { sheet: S.sheet, item: S.item, order: S.order } : null;
-    S.retFrom = o.email || null; S.retOrder = o.returnOrder || null; S.trk = null;
+    S.retFrom = o.email || null; S.retOrder = o.returnOrder || null; S.trk = null; S.sure = null;
     if (o.order) S.order = o.order; if (o.item) S.item = o.item;
-    S.sheet = mode; $("sheet").hidden = false; $("page").inert = true; paintSheet(); $("sheet").querySelector(".panel").scrollTop = 0; $("sheet").querySelector(".panel").focus();
+    S.sheet = mode; $("sheet").hidden = false; document.documentElement.setAttribute("data-sheet", mode); $("page").inert = true; paintSheet(); $("sheet").querySelector(".panel").scrollTop = 0; $("sheet").querySelector(".panel").focus();
   }
-  function closeSheet() { if (!S.sheet) return; S.sheet = S.sheetBack = null; S.retFrom = null; S.trk = null; $("sheet").hidden = true; $("page").inert = false; var back = sheetFrom && document.contains(sheetFrom) ? sheetFrom : sheetKey && $("view").querySelector(sheetKey); if (back) back.focus({ preventScroll: true }); }
+  function closeSheet() { if (!S.sheet) return; S.sheet = S.sheetBack = null; S.sure = null; S.retFrom = null; S.trk = null; $("sheet").hidden = true; $("page").inert = false; var back = sheetFrom && document.contains(sheetFrom) ? sheetFrom : sheetKey && $("view").querySelector(sheetKey); if (back) back.focus({ preventScroll: true }); }
   function openOrder(id, focus) { if (!orderOf(id)) return; openSheet("order", { order: id }); if (focus && $("trk-in")) $("trk-in").focus(); }
 
-  var tellTimer;
+  var tellTimer, undoes = null;
   // One with Undo, or that says something went wrong, stays until it is closed or the next one comes.
   function tell(text, undo, stay) {
-    var el = $("say"); el.innerHTML = "<span>" + esc(nm(text)) + "</span>" + (undo ? '<button type="button" data-act="unship" data-id="' + esc(undo) + '">' + icon("i-undo") + "Undo</button>" : "") + (undo || stay ? '<button type="button" data-act="hush" aria-label="Close this message">' + icon("i-x") + "</button>" : "");
+    undoes = undo || null; var el = $("say"); el.innerHTML = "<span>" + esc(nm(text)) + "</span>" + (undo ? '<button type="button" data-act="undo">' + icon("i-undo") + "Undo</button>" : "") + (undo || stay ? '<button type="button" data-act="hush" aria-label="Close this message">' + icon("i-x") + "</button>" : "");
     el.classList.add("show"); clearTimeout(tellTimer); if (!undo && !stay) tellTimer = setTimeout(hush, 6000);
   }
   function hush() {
@@ -747,10 +786,10 @@
 
   /* ── Search: an order, a customer email or an item, by any word in it ── */
   function paintSugg() {
-    var q = $("q").value.trim().toLowerCase(), list = $("sugg");
+    var plainly = function (x) { return String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }, q = plainly($("q").value.trim()), list = $("sugg");
     if (!q) { S.hits = []; list.hidden = true; $("q").setAttribute("aria-expanded", "false"); return; }
-    var words = q.split(/\s+/), has = function (parts) { var hay = parts.map(nm).join(" ").toLowerCase(); return words.every(function (w) { return hay.indexOf(w) >= 0; }); }, hits = [];
-    orders().forEach(function (o) { if (has([o.id, o.customer, o.city, o.channel, o.tracking].concat(o.items.map(function (i) { return i.name; })))) hits.push({ r: o.state === "to-ship" ? 0 : 3, act: "order", id: o.id, b: o.id + " " + iso(nm(o.customer)), s: o.items.map(qtyName).join(" + "), t: o.state === "to-ship" ? orderTag(o) : tag(o.state === "shipped" ? "Shipped" : o.back ? "Refunded" : "Cancelled", o.state === "shipped" ? "good" : ""), on: o.on }); });
+    var words = q.split(/\s+/), has = function (parts) { var hay = plainly(parts.map(nm).join(" ")); return words.every(function (w) { return hay.indexOf(w) >= 0; }); }, hits = [];
+    orders().forEach(function (o) { if (has([o.id, o.customer, o.email, o.city, o.channel, o.tracking].concat(o.items.map(function (i) { return i.name + " " + (i.sku || "") + " " + (i.say || ""); })))) hits.push({ r: o.state === "to-ship" ? 0 : 3, act: "order", id: o.id, b: o.id + " " + iso(nm(o.customer)), s: o.items.map(qtyName).join(" + "), t: o.state === "to-ship" ? orderTag(o) : tag(o.state === "shipped" ? "Shipped" : o.back ? "Refunded" : "Cancelled", o.state === "shipped" ? "good" : ""), on: o.on }); });
     openEmails().forEach(function (e) { if (has([e.name, e.from, e.subject, e.quote, e.order])) hits.push({ r: 1, act: "email", id: e.id, b: nm(e.name), s: e.quote, t: tag("Email"), on: e.on }); });
     stock().forEach(function (s) { if (has([s.name, s.sku])) hits.push({ r: 2, act: "item", id: s.key, b: s.name, s: s.onHand + " on the shelf", t: stockTag(s), on: "" }); });
     hits.sort(function (a, b) { return a.r - b.r || (a.r ? b.on.localeCompare(a.on) : a.on.localeCompare(b.on)); });
@@ -797,9 +836,24 @@
       var ik = t.getAttribute("data-at"); post("reorder-at", { item: ik, at: t.value.trim() }).then(function (ok) { if (ok) tell(itemOf(ik).name + " counts as low at " + itemOf(ik).reorderAt + "."); else paintSheet(); });
       return;
     }
-    if (t.id === "ship-days") {
-      if (!canEdit()) { t.value = shipDays(); return whyNot(); }
-      post("ship-days", { days: t.value.trim() }).then(function (ok) { if (ok) tell("Orders now go out within " + plural(shipDays(), "day", "days") + "."); else t.value = shipDays(); });
+    if (t.matches("[data-lead]")) {
+      if (!canEdit()) { render(); return whyNot(); }
+      var lk = t.getAttribute("data-lead"); post("lead", { item: lk, days: t.value.trim() }).then(function (ok) { if (ok) tell(t.value.trim() ? "Orders with this item get " + plural(+t.value, "day", "days") + "." : "This item leaves in the shop\u2019s usual days."); else paintSheet(); });
+      return;
+    }
+    if (t.matches("[data-post]")) {
+      if (!canEdit()) return whyNot();
+      var ps = t.getAttribute("data-post"); post("postage", { shop: ps, cost: t.value.trim() }).then(function (ok) { if (ok) tell(ps + " postage saved."); else paintSheet(); });
+      return;
+    }
+    if (t.id === "weekends") {
+      if (!canEdit()) { t.checked = weekends(); return whyNot(); }
+      post("ship-days", { weekends: t.checked }).then(function (ok) { if (ok) tell(t.checked ? "Weekends count now." : "Weekends are left out now."); else t.checked = weekends(); });
+      return;
+    }
+    if (t.matches("[data-days]")) {
+      var dc = t.getAttribute("data-days"); if (!canEdit()) { t.value = shipDays(dc); return whyNot(); }
+      post("ship-days", { shop: dc, days: t.value.trim() }).then(function (ok) { if (ok) tell(dc + " orders now have " + daysWords(dc) + " to leave."); else t.value = shipDays(dc); });
       return;
     }
     if (t.matches("[data-why]")) {
@@ -811,7 +865,7 @@
       var ck = t.getAttribute("data-cost"), was = ((hand().cost || {})[ck] || {}).cost;
       if (!canEdit()) { t.value = was == null ? "" : was; return whyNot(); }
       var cn = (costItems().filter(function (x) { return x.key === ck; })[0] || {}).name || ck;
-      post("cost", { item: ck, cost: t.value.trim() }).then(function (ok) { if (ok) tell(t.value.trim() === "" ? "Cost of " + cn + " taken away." : "Cost of " + cn + " saved."); else t.value = was == null ? "" : was; });
+      post("cost", { item: ck, cost: t.value.trim() }).then(function (ok) { if (ok) tell(t.value.trim() === "" ? "Cost of " + cn + " removed." : "Cost of " + cn + " saved."); else t.value = was == null ? "" : was; });
       return;
     }
     if (t.matches("[data-fee]")) {
@@ -836,6 +890,15 @@
   function saveDraft(id, text) { return post("draft", { email: id, text: text }).then(function (ok) { if (ok) tell("Your reply is saved."); return ok; }); }
   function chatLine() { return "Shop Assistant is drafting in the chat. Nothing is sent until you approve it."; }
 
+  function copyText(text, words) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { tell(words); }, function () { say("Copying is not allowed here. Select the text and copy it."); }); }
+  /** Shop Assistant leaves [a gap] for what only the owner knows. It must not reach the customer. True when there is one. */
+  function gapIn(text, box) {
+    var g = text.match(/\[[^\]\n]{3,}\]/); if (!g) return false;
+    tell("Fill in " + g[0] + " first."); if (box) { box.focus(); box.setSelectionRange(box.value.indexOf(g[0]), box.value.indexOf(g[0]) + g[0].length); }
+    return true;
+  }
+  /** A step that is hard to take back asks once more, on the same button. */
+  function sure(act, id) { var k = act + "|" + id; if (S.sure === k) { S.sure = null; return true; } S.sure = k; paintSheet(); return false; }
   var ACTS = {
     skip: function (id, t, e) { e.preventDefault(); $("view").focus(); }, hush: hush,
     "retry-read": function () { load(); },
@@ -844,9 +907,22 @@
     "sheet-back": function () { var b = S.sheetBack; S.sheetBack = null; S.item = b.item; S.order = b.order; S.sheet = b.sheet; paintSheet(); $("sheet").querySelector(".panel").focus(); },
     ideas: function () { openSheet("ideas"); }, costs: function () { openSheet("costs"); }, suppliers: function () { openSheet("suppliers", { back: S.sheet === "item" }); }, pick: function () { openSheet("pick"); },
     "return-add": function () { openSheet("return"); }, "return-order": function (id) { openSheet("return", { returnOrder: id, back: true }); },
+    undo: function () { var f = undoes; hush(); if (f) f(); },
+    // An app inside Cabinet cannot open the print window, so Cabinet makes a PDF of the list. Either way the panel is laid out as paper.
+    print: function () {
+      var d = document.documentElement, p = $("sheet").querySelector(".panel"), done = function () { d.removeAttribute("data-paper"); p.style.zoom = ""; $("sheet").setAttribute("data-cabinet-pdf", "skip"); };
+      if (d.hasAttribute("data-paper")) return;
+      d.setAttribute("data-paper", "");
+      if (!canPdf()) { window.print(); return done(); }
+      p.style.zoom = (innerWidth / 820).toFixed(2); $("sheet").removeAttribute("data-cabinet-pdf"); tell("Making the PDF.");
+      cab.page.pdf({ name: "Pick list " + todayStr() }).then(function () { done(); tell("The pick list is saved as a PDF."); }, function (e) { done(); tell((e && e.message) || "The PDF could not be made. Try again in a moment.", null, true); });
+    },
+    "copy-address": function (id) { copyText(nm(orderOf(id).to), "Address copied."); },
+    "copy-reply": function (id) { var box = document.querySelector('[data-draft="' + cssq(id) + '"]'), text = box ? box.value.trim() : ""; if (!text) return tell("Write the reply first."); var g = gapIn(text, box); if (!g) copyText(text, "Reply copied. Paste it in your Etsy messages, then press Mark answered."); },
+    "order-add": function () { if (!canEdit()) return whyNot(); openSheet("order-add"); },
     order: function (id) { openOrder(id); }, item: function (id) { openSheet("item", { item: id, back: S.sheet === "order" }); },
-    step: function (id) { var q = toShip(), to = q[q.indexOf(orderOf(S.order)) + Number(id)]; if (to) { S.trk = null; S.order = to.id; paintSheet(); $("sheet").querySelector(".panel").scrollTop = 0; } },
-    tick: function (id, t) { S.tick[id] = !S.tick[id]; t.setAttribute("aria-pressed", String(!!S.tick[id])); },
+    step: function (id) { var q = toShip(), to = q[q.indexOf(orderOf(S.order)) + Number(id)]; if (to) { S.trk = null; S.sure = null; S.order = to.id; paintSheet(); $("sheet").querySelector(".panel").scrollTop = 0; } },
+    tick: function (id, t) { S.tick[id] = !S.tick[id]; saveTicks(); t.setAttribute("aria-pressed", String(!!S.tick[id])); },
     view: function (id) { S.view = id; S.shown = 20; render(true); }, "sent-view": function (id) { S.sentView = id; S.shown = 20; render(true); var b = $("view").querySelector('.fl [aria-pressed="true"]'); if (b) b.focus({ preventScroll: true }); },
     "stock-view": function (id) { S.stockView = id; S.shown = 20; render(true); var b = $("view").querySelector('.fl [aria-pressed="true"]'); if (b) b.focus({ preventScroll: true }); }, "ship-days": function () { openSheet("days", { back: true }); },
     more: function () { S.shown += 20; render(true); },
@@ -856,7 +932,7 @@
     "delay-note": function () { ask(ASKS.delay, chatLine()); }, "thank-repeat": function () { ask(ASKS.repeat, chatLine()); },
     "delay-one": function (id) { var o = orderOf(id), l = lack(o); ask("Draft a short, kind note to " + nm(o.customer) + (o.email ? " <" + o.email + ">" : "") + " about " + orderName(o) + ": thank them, say " + (l ? Object.keys(l).map(function (k) { var s = itemOf(k); return s ? s.name : k; }).join(" and ") + " is out of stock for now" : "their order has not shipped yet") + ", and offer to wait, swap the item or cancel it, as they prefer. Promise no date. Show me the draft for approval. Send nothing.", chatLine()); },
     "ask-late": function (id) { var s = itemOf(id), r = s.reorder; ask("Draft a polite note to " + (nm(r.supplierName) || "my supplier") + " asking when the " + r.qty + " " + s.name + (s.sku ? " (SKU " + s.sku + ")" : "") + " will ship. They were due " + r.arrives + ". Show me the draft for approval. Send nothing.", chatLine()); },
-    "check-mail": function () { ask("Check for new customer emails now: do the morning read your persona describes, and tell me in one sentence what is new.", "Shop Assistant is reading your mail in the chat. New emails show up here."); },
+    "check-mail": function () { ask("Check for new customer emails now: read my customer mail as your persona describes, save it with node shop/shop.mjs read, and tell me in one sentence what is new.", "Shop Assistant is reading your mail in the chat. New emails show up here."); },
     find: function () { ask("Set up Online Store with my own shop. Look in my Drive and my mail for my latest Shopify orders export, Etsy order items export and stock export (CSV files). Copy each into exports/ with its own name and run node shop/shop.mjs sync. Tell me which you found. If none, tell me in one sentence how to download them.", "Shop Assistant is looking in the chat. Your orders show up here when an export is in."); },
     own: function () {
       if (!cab) return tell("Open this in Cabinet to use your own shop.");
@@ -870,12 +946,13 @@
   // These write, so only the owner and editors reach them.
   var WRITES = {
     ship: function (id, t) {
+      var one = orderOf(id); if ((one.unpaid || one.hold || (lack(one) && !one.packed)) && !sure("ship", id)) return;
       var q = toShip(), at = q.indexOf(orderOf(id)), next = q[at + 1] || q[at - 1], o = orderOf(id), words = (nm(o.customer) || id) + " is marked shipped."; t.disabled = true;
       post("shipped", { order: id, shipped: true, tracking: $("trk-in") ? $("trk-in").value : "" }).then(function (ok) {
         if (!ok) { if (document.contains(t)) t.disabled = false; return; }
         // On to the next parcel, or done.
         S.trk = null; S.order = next && next.id; if (next) { paintSheet(); $("sheet").querySelector(".panel").scrollTop = 0; } else closeSheet();
-        tell(words, id);
+        tell(words, function () { WRITES.unship(id); });
       });
     },
     packed: function (id, t) {
@@ -885,7 +962,7 @@
     unpack: function (id) { post("packed", { order: id, packed: false }).then(function (ok) { if (ok) tell(id + " is back to be packed."); }); },
     "fill-reply": function (id) { var e = emailOf(id), box = document.querySelector('[data-draft="' + cssq(id) + '"]'), text = filledReply(e, orderOf(e.order), box ? box.value : nm(e.draft || "")); saveDraft(id, text).then(function (ok) { if (ok) { render(true); tell("The shipment is in your reply. Read it before you send it."); } }); },
     unship: function (id) { post("shipped", { order: id, shipped: false }).then(function (ok) { if (ok) tell(id + " is back on the list to pack."); }); },
-    "save-tracking": function (id) { var v = $("trk-in").value; post("tracking", { order: id, tracking: v }).then(function (ok) { if (ok) { S.trk = null; closeSheet(); tell(v.trim() ? "Tracking number saved." : "Tracking number taken away."); } }); },
+    "save-tracking": function (id) { var v = $("trk-in").value; post("tracking", { order: id, tracking: v }).then(function (ok) { if (ok) { S.trk = null; closeSheet(); tell(v.trim() ? "Tracking number saved." : "Tracking number removed."); } }); },
     sync: function () { post("sync", {}).then(function (ok) { if (ok) { var n = (S.d.files || []).length; tell(n ? "Read " + plural(n, "export", "exports") + ". " + plural(toShip().length, "order", "orders") + " to pack." : "No exports found. Drop a CSV file in the exports folder."); } }); },
     reorder: function (id) {
       var s = itemOf(id), n = Number($("ro-qty").value), when = $("ro-day").value, sp = supplierOf($("ro-sup").value);
@@ -895,15 +972,22 @@
     },
     "ro-sent": function (id) { post("reorder-sent", { item: id }).then(function (ok) { if (ok) tell("Marked sent."); }); },
     "ro-got": function (id) { var n = $("ro-got").value; post("received", { item: id, qty: n }).then(function (ok) { if (ok) tell(n + " " + itemOf(id).name + " added to the shelf."); }); },
-    "ro-clear": function (id) { post("reorder-clear", { item: id }).then(function (ok) { if (ok) tell("Taken off order."); }); },
+    "ro-clear": function (id) { if (sure("ro-clear", id)) post("reorder-clear", { item: id }).then(function (ok) { if (ok) tell("Reorder removed."); }); },
     "fee-reset": function (id) { post("fees", { shop: id, pct: "", fixed: "" }).then(function (ok) { if (ok) tell(id + " is back on the estimate."); }); },
     "supplier-add": function () {
       var sn = $("sup-name").value.trim(), se = $("sup-email").value.trim(); if (!sn) return wrong("sup-name", "Give the supplier's name.");
       post("supplier", { name: sn, email: se }).then(function (ok) { if (ok) { tell(sn + " is on your list."); if ($("sup-name")) { $("sup-name").value = ""; $("sup-email").value = ""; $("sup-name").focus(); } } });
     },
-    "supplier-remove": function (id) { var sp = supplierOf(id); post("supplier-remove", { supplier: id }).then(function (ok) { if (ok) tell(nm(sp.name) + " is off your list."); }); },
+    "supplier-remove": function (id) { var sp = supplierOf(id); post("supplier-remove", { supplier: id }).then(function (ok) { if (ok) tell(nm(sp.name) + " is off your list.", function () { post("supplier", { name: sp.name, email: sp.email || "" }); }); }); },
     outcome: function (id, t) { var oc = t.getAttribute("data-outcome"); post("return-outcome", { "return": id, outcome: oc }).then(function (ok) { if (ok) tell(oc ? "Outcome saved: " + OUTCOME[oc] + "." : "It waits for your decision again."); }); },
-    "return-remove": function (id) { post("return-remove", { "return": id }).then(function (ok) { if (ok) tell("Return removed."); }); },
+    "return-remove": function (id) { var x = returnOf(id); post("return-remove", { "return": id }).then(function (ok) { if (ok) tell("Return removed.", function () { post("return", { order: x.order, item: x.item, qty: x.qty, email: x.email || undefined, reason: x.reason, why: x.why, outcome: x.outcome, on: x.on }); }); }); },
+    "order-save": function () {
+      if (!$("add-id").value.trim()) return wrong("add-id", "Give the order number, as the shop shows it.");
+      if (!$("add-items").value.trim()) return wrong("add-items", "Say what was ordered, one item on each line.");
+      var v = { channel: $("add-shop").value, id: $("add-id").value, on: $("add-on").value, customer: $("add-name").value, items: $("add-items").value, note: $("add-note").value };
+      post("order-add", v).then(function (ok) { if (ok) { closeSheet(); var id = v.id.replace(/\s/g, ""), o = orderOf(id) || orderOf("#" + id) || orderOf(id.replace(/^#/, "")), odd = o ? o.items.filter(function (i) { return !itemOf(keyOf(i)); }) : []; tell("Order " + v.id.trim() + " is on the list to pack." + (odd.length ? " Not in your stock file: " + odd.map(function (i) { return i.name; }).join(", ") + "." : ""), null, !!odd.length); } });
+    },
+    "order-remove": function (id) { if (sure("order-remove", id)) post("order-remove", { order: id }).then(function (ok) { if (ok) tell("Order " + id + " removed."); }); },
     "return-from-email": function (id) { openSheet("return", { email: id }); },
     "return-save": function () {
       var e = S.retFrom ? emailOf(S.retFrom) : null, why = $("ret-why").value.trim();
@@ -921,9 +1005,7 @@
     },
     reply: function (id) {
       var em = emailOf(id), box = document.querySelector('[data-draft="' + cssq(id) + '"]'), text = box ? box.value.trim() : nm(em.draft || "");
-      // Shop Assistant leaves [a gap] for what only the owner knows. It must not reach the customer.
-      var gap = text.match(/\[[^\]\n]{3,}\]/);
-      if (gap) { tell("Fill in " + gap[0] + " first."); if (box) { box.focus(); box.setSelectionRange(box.value.indexOf(gap[0]), box.value.indexOf(gap[0]) + gap[0].length); } return; }
+      if (gapIn(text, box)) return;
       var send_ = function () {
         var o = em.order ? orderOf(em.order) : null;
         if (ask(text ? "Make this reply to " + nm(em.name) + " <" + em.from + "> a Gmail draft, answering their email \"" + nm(em.subject) + "\" from " + em.on + ", and show it to me for approval. Use my words exactly:\n\n" + text + "\n\nDo not send it."

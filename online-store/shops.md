@@ -1,5 +1,5 @@
 # Your shops
 
-Add one storefront per line using the format below. Replace the example name and URL with your own.
+Replace the name and the address below with your own. Add one line like it for each shop.
 
-`- [Shop name](https://your-store.example)`
+- [Shop name](https://your-store.example)

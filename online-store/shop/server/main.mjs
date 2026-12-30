@@ -5,7 +5,11 @@
 //   POST /sync          {}                     read the exports in exports/ again
 //   POST /shipped       { order, shipped, tracking }  mark an order shipped by hand, or take that back
 //   POST /packed        { order, packed }      the box is ready and waits to go, or take that back
-//   POST /ship-days     { days }               within how many days an order goes out, or "" for 3
+//   POST /ship-days     { shop, days, weekends }  within how many days a shop's orders go out, or "" for 3
+//   POST /lead          { item, days }         an item made to order takes this many days, or "" for the shop's own
+//   POST /order-add     { channel, id, on, customer, items, note }  an order the shop's file does not have yet
+//   POST /order-remove  { order }              one added that way
+//   POST /postage       { shop, cost }         what posting one parcel costs, or "" for what the buyer paid
 //   POST /tracking      { order, tracking }    a shipped order's tracking number, or "" to take it away
 //   POST /reorder-at    { item, at }           an item's reorder level, or "" for the default
 //   POST /reorder       { item, qty, supplier, arrives }  a reorder was handed to the chat
@@ -28,7 +32,7 @@
 //   POST /example       { shop, orders, stock, emails, hand }  the example the page shows, saved before the first
 //                                                change on it; only when there is no data file yet
 import http from "node:http";
-import { build, commit, current, unchanged, setShipped, setPacked, setShipDays, setTracking, setWhy, setReorderAt, markReorder, markSent, markReceived, clearReorder, addSupplier, removeSupplier, setCost, setFees, addReturn, setOutcome, removeReturn, setDraft, setDone, markAsked, clearAsked, markPromo, saveExample, Refused } from "./lib.mjs";
+import { build, commit, current, unchanged, setShipped, setPacked, setShipDays, setTracking, setWhy, setReorderAt, setLead, addOrder, removeOrder, setPostage, markReorder, markSent, markReceived, clearReorder, addSupplier, removeSupplier, setCost, setFees, addReturn, setOutcome, removeReturn, setDraft, setDone, markAsked, clearAsked, markPromo, saveExample, Refused } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -58,7 +62,11 @@ const ROUTES = {
   "/sync": () => "Read your exports",
   "/shipped": (l, b, me) => { setShipped(l, b.order, b.shipped !== false, me, b.tracking); return b.shipped !== false ? "Order marked shipped" : "Order back on the list to ship"; },
   "/packed": (l, b, me) => { setPacked(l, b.order, b.packed !== false, me); return b.packed !== false ? "Order marked packed" : "Order not packed"; },
-  "/ship-days": (l, b, me) => { setShipDays(l, b.days, me); return "Shipping days saved"; },
+  "/ship-days": (l, b, me) => { setShipDays(l, b, me); return "Shipping days saved"; },
+  "/lead": (l, b) => { setLead(l, b.item, b.days); return "Days to make it saved"; },
+  "/order-add": (l, b, me) => { addOrder(l, b, me); return "Order added"; },
+  "/order-remove": (l, b) => { removeOrder(l, b.order); return "Order removed"; },
+  "/postage": (l, b, me) => { setPostage(l, b.shop, b.cost, me); return "Postage saved"; },
   "/tracking": (l, b, me) => { setTracking(l, b.order, b.tracking, me); return "Tracking number saved"; },
   "/reorder-at": (l, b, me) => { setReorderAt(l, b.item, b.at, me); return "Reorder level saved"; },
   "/reorder": (l, b, me) => { markReorder(l, b.item, b.qty, b.supplier, b.arrives, me); return "Reorder asked in the chat"; },
@@ -106,7 +114,7 @@ async function handle(req, res) {
     throw e;
   }
 }
-const server = http.createServer((req, res) => { handle(req, res).catch((e) => json(res, 500, { error: "The shop's server hit a snag: " + (e && e.message ? e.message : String(e)) })); });
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => json(res, 500, { error: "That did not save. Try again. " + (e && e.message ? e.message : String(e)) })); });
 server.listen(0, "127.0.0.1", () => { if (typeof process.send === "function") process.send({ type: "ready", port: server.address().port }); });
 process.on("message", () => { });
 const stop = () => server.close(() => process.exit(0));
