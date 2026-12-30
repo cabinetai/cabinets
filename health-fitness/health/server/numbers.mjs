@@ -163,7 +163,7 @@ function energyOf(l, d) {
 }
 export const MEALS = ["breakfast", "lunch", "dinner", "snacks"];
 export function blankFood() { return { goal: null, quiet: false, entries: [], waiting: [], prefs: null, plan: null, past: [], liked: [], planAsk: null }; }
-export function deriveFood(l, day = today()) {
+function deriveFood(l, day = today()) {
   const f = l.food || blankFood();
   for (const e of f.entries) e.total = totalOf(e);
   const byDay = {};
@@ -291,7 +291,7 @@ function weeksOf(o) {
   return near.concat({ day: race, type: "race", dist, ...(o.name ? { name: o.name } : {}) });
 }
 /** "a 5K", "an 8K", "a half marathon", "10 miles". */
-export const aRace = (what) => (/miles$/.test(what) ? what : (/^(?:8|11|18)/.test(what) ? "an " : "a ") + what);
+const aRace = (what) => (/miles$/.test(what) ? what : (/^(?:8|11|18)/.test(what) ? "an " : "a ") + what);
 /** Makes a plan from a goal that was read (goal.mjs), or says in plain words why it can't: { plan } or { problem }. */
 export function makePlan({ goal, kind, acts, dist, what, big, cap, lifts, care, thin, race, level, days, longest }, u, day) {
   if (!PLANS[kind] || kind === "own") return { problem: "Write your goal in a few words. Anything works." };
@@ -329,7 +329,7 @@ export const stepBack = (p) => clone({ sessions: p.sessions, note: p.note, kind:
 /* ── Strength ──
    Two days that take turns, so the whole body gets its share: legs, a push, a pull and the middle on each. Two sets in
    the first two weeks and in an easier one, else three. What a goal names (a pull-up, a bench press) comes first. */
-export const MOVES = {
+const MOVES = {
   Squat: { how: "Sit back to a chair, then stand up." }, "Push-up": { how: "Hands on a counter. Lower is harder: a bench, then the floor." }, Row: { how: "Lean forward, back flat, and pull the weight to your ribs." }, Plank: { how: "On your elbows, straight from head to heels.", sec: 20 },
   "Hip hinge": { how: "Push your hips back, back flat, the weight close to your legs." }, "Overhead press": { how: "Press from your shoulders until your arms are straight." }, "Step-up": { how: "Step onto a stair and stand up on it. Count one side, then the other." }, Pulldown: { how: "Pull a band or a cable down to your chest." }, "Side plank": { how: "On one elbow, hips up. Both sides.", sec: 15 },
   "Slow pull-up": { how: "Step up to the top, then take 3 to 5 seconds to come down.", reps: 3 }, "Band pull-up": { how: "A band under your feet or knees helps you up.", reps: 5 }, "Bench press": { how: "Lower the weight to your chest, then press it up." }, Deadlift: { how: "Push your hips back, back flat, the weight close to your legs." },
@@ -371,7 +371,7 @@ function timeOver(w, D) {
 }
 const bestMile = (w) => { const m = w.splits && w.splits.mi; if (!m || !w.dist) return null; const whole = m.slice(0, Math.floor(w.dist / MI + .02)); return whole.length ? Math.min(...whole) : null; };
 /** The shortest run that says something about a distance. A marathon asks for ten miles. */
-export const needRun = (D) => (D > FAR ? 16000 : Math.max(2900, D * .2));
+const needRun = (D) => (D > FAR ? 16000 : Math.max(2900, D * .2));
 /** The finish time a run points to at another distance (Riegel's formula; most people slow down more over a marathon), from the best run of the six weeks before a day. */
 function estimateOn(runs, D, day) {
   let best = null; const from = addDays(day, -42);

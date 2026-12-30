@@ -23,7 +23,8 @@ const OUT = ["Golf", "Skiing", "Surfing", "Paddling"], ACTS = [
 const RACE = /\b\d+ ?k\b|mar[ai]th?on|ultra|\brac(?:e|ing)\b/, TRI = /\b(?:triathlons?|triatlon|ironman|half ironman|70\.3|sprint tri|tri)\b/, DUA = /\bduathlon\b/;
 
 /* ── Other things a goal can say ── */
-const CRISIS = /\b(?:kill(?:ing)? myself|suicid(?:al|e)(?! (?:sprints?|runs?|drills?))|end my life|want to die|hurt(?:ing)? myself|self[- ]?harm\w*|starv(?:e|ing) myself|stop eating (?:completely|at all|food))\b|^(?:to )?(?:die|starve|stop eating)$/;
+/** Someone who may not be safe: no plan, only who to call. "I don't want to live with back pain" is a goal, so it is not here. */
+const CRISIS = /\b(?:kill(?:ing)? myself|suicid(?:al|e)(?! (?:sprints?|runs?|drills?))|(?:end|take|taking|ending) my (?:own )?life|end(?:ing)? it all|want(?:ed)? to die|wish i (?:was|were) dead|better off dead|(?:no|any) reason to live|tired of (?:living|being alive)(?! (?:with|in|on|like|so|a|an|the)\b)|(?:(?:don'?t|do not|didn'?t) (?:really |even )?(?:want to|wanna)|no longer want to) (?:live(?! (?:with|in|on|off|near|at|by|so|as|a|an|the|alone|unhealthy|unhealthily)\b)|be alive|exist|(?:be here|go on|wake up) (?:any ?more|any longer|again))|hurt(?:ing)? myself|self[- ]?harm\w*|starv(?:e|ing) myself|stop eating (?:completely|at all|food))\b|^(?:to )?(?:die|starve|stop eating)$/;
 /** Not something to exercise with before a doctor has looked at it: no plan at all. */
 const HALT = /\b(?:(?:tight|sore|hurting|painful) chest|chest\b[^.,;]{0,16}\b(?:pains?|hurts?|hurting|aches?|tight\w*|pressure)|pains? in (?:my |the )?chest|dizz\w*|light ?-?headed\w*|faint(?:s|ed|ing)?|pass(?:ed|ing|es)? out|black(?:ed|ing)? out|palpitations?|heart\b[^.,;]{0,10}\b(?:skip\w*|flutter\w*|races|racing|pounds|hurts?|stops))\b/;
 /** A part of the body near a word for hurting, either way round: "sore knee", "my back hurts". */

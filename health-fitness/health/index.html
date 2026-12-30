@@ -7,9 +7,8 @@
   Training Partner with node health/health.mjs). The numbers are worked out by health/server/numbers.mjs, whose text is
   pasted in below, so the page and the server always agree: change it there, then paste it here again.
   Everything is in this one file: on Cabinet Cloud nobody but the owner can load a file beside the page. The strip, example
-  or own, and Update now come from .github/family/family-b.js, "Add a connection" from family-add.js and "Add a tool" from
-  family-tools.js, all pasted in below. A tool is a file in health/tools/, shown on this page in its own look (TOOL_CSS in
-  the script, the --tl- values in the styles).
+  or own, Update now, "Add a connection" and "Add a tool" are pasted in below too. A tool is a file in health/tools/, shown
+  on this page in its own look (TOOL_CSS in the script, the --tl- values in the styles).
 -->
 <html lang="en">
 <head>
@@ -693,7 +692,7 @@ function freshExample(l, raw, day, hour) {
   return e;
 }
 
-return { isDay, useZone, today, addDays, between, line, clone, slug, KINDS, isExample, fmt, records, derive, MEALS, blankFood, deriveFood, TYPES, PLANS, runPlan, nameOf, ACTIVE, LIFE, isRun, monday, aRace, makePlan, fitPlan, stepBack, MOVES, liftsOf, bendPlan, needRun, parseGoal, exampleFor, freshExample, distOf };
+return { ACTIVE, KINDS, MOVES, TYPES, aRace, addDays, between, blankFood, derive, distOf, exampleFor, fmt, freshExample, isExample, isRun, liftsOf, monday, nameOf, needRun, today };
 })();
 </script>
 <script>
@@ -821,7 +820,6 @@ return { isDay, useZone, today, addDays, between, line, clone, slug, KINDS, isEx
 })();
 </script>
 <script>
-/* Copied from .github/family. Edit there, then run node .github/scripts/sync-family.mjs. */
 // family-b v4
 // family-b v5 (2026-12-03): the strip has an x that hides it per person; a box then offers its own Connect button.
 // Layout B, shared by every template: the top row (tabs, the ask pill and its short placeholder), the strip under it
@@ -1271,7 +1269,6 @@ return { isDay, useZone, today, addDays, between, line, clone, slug, KINDS, isEx
   window.FamilyB = FamilyB;
 })();
 
-/* Copied from .github/family. Edit there, then run node .github/scripts/sync-family.mjs. */
 // family-add v1 (2026-12-23): "Add a connection". A button beside the Connect chips opens a searchable list of every
 // service this Cabinet offers. What the person adds is kept in the page's shared data under "addedApps" (a list of
 // ids in <app folder>/.data/shared.json), which the template's routines read, so only apps picked here are read.
@@ -1433,7 +1430,6 @@ return { isDay, useZone, today, addDays, between, line, clone, slug, KINDS, isEx
   window.FamilyAdd = FamilyAdd;
 })();
 
-/* Copied from .github/family. Edit there, then run node .github/scripts/sync-family.mjs. */
 // family-tools v2 (2026-12-27): "Add a tool". The person describes a page they want, the template's agent builds it as
 // one file in <app folder>/tools/<id>.html, and it shows here beside the template's own sections.
 // The files are the truth: a tool the agent was asked for in the chat shows too. How a tool is written is in
@@ -1694,13 +1690,15 @@ return { isDay, useZone, today, addDays, between, line, clone, slug, KINDS, isEx
       if (grown > 30 || h > 20000) { f.dataset.long = "1"; h = Math.min(h, Math.max(480, innerHeight - 160)); f.contentWindow.postMessage({ cft: "long" }, "*"); }
       f.style.height = h + "px";
     }
+    var saving = Promise.resolve();
     addEventListener("message", function (e) {
       var f = view && view.querySelector("iframe"), m = e.data;
       if (!f || !cur || e.source !== f.contentWindow || !m) return;
       if (m.cft === "size") { tall(f, Number(m.h)); return; }
       if (m.cft !== "req") return;
       var id = cur, win = f.contentWindow, a = obj(m.args);
-      Promise.resolve().then(function () {
+      // One at a time: three saves in a row all land, none over another.
+      saving = saving.then(function () {
         if (m.op === "data") return JSON.parse(JSON.stringify(t.data()));
         if (m.op !== "set") throw new Error("A tool cannot do that.");
         if (!canSave() || t.role() === "viewer") throw new Error("Only the owner and editors can save here.");

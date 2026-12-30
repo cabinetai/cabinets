@@ -143,6 +143,8 @@ test("fitting a plan to its goal: checked, only what is ahead, undone in one pre
 
 test("words a doctor should hear come first, crash goals get no number, and a race too soon names a day that works", () => {
   for (const g of ["chest pain when I run", "I get dizzy when I exercise", "palpitations"]) assert.match(readGoal(g, DAY).problem || "", /doctor/, g);
+  for (const g of ["I don't want to live", "I don’t want to be alive", "i dont want to live anymore", "do not want to live like this", "no longer want to live", "end it all", "I want to end it all", "take my own life", "I wish I was dead", "no reason to live", "kill myself"]) { const r = readGoal(g, DAY); assert.match(r.problem || "", /988/, g); assert.ok(!r.kind, g); }
+  for (const g of ["I don't want to live with back pain", "I don't want to live on the couch", "live longer", "I want to live to 100", "feel alive again", "end the year with a 5K", "suicide sprints"]) assert.ok(!readGoal(g, DAY).problem, g);
   for (const g of ["sore knee", "my knee hurts but I want a 5K", "bad back", "high BP"]) assert.ok(readGoal(g, DAY).care, g);
   for (const g of ["grow my chest", "get back in shape", "aching to get back in shape", "lower my resting heart rate"]) { const r = readGoal(g, DAY); assert.ok(!r.care && !r.problem, g); }
   assert.ok(readGoal("lose 10 lb in 2 weeks", DAY).thin && readGoal("get skinny", DAY).thin && !readGoal("lose 20 lb in 6 months", DAY).thin);
