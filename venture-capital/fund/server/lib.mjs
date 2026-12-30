@@ -45,6 +45,8 @@ export const VIAS = ["gmail", "outlook", "google-calendar", "outlook-calendar", 
 // Zoom and Airtable are no longer connections here. Records saved with them before stay valid; the page names them
 // as call transcripts and an Airtable export.
 const OLD_VIAS = ["zoom", "airtable"];
+/** The ids of the other apps the person added on the page ("Add a connection"): the only other places a record can come from. */
+const added = () => { try { const v = JSON.parse(fs.readFileSync(path.join(appDir, ".data", "shared.json"), "utf8")).addedApps; return Array.isArray(v) ? v : []; } catch { return []; } };
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 export const isDay = (d) => DAY.test(d || "") && new Date(d + "T12:00:00Z").toISOString().slice(0, 10) === d;
@@ -156,7 +158,7 @@ export function build(given, loose) {
     return o;
   };
   const stamp = (v) => String(v).slice(0, 30);
-  const via = (name, o, v) => { if (v == null || v === "") return; if (VIAS.includes(v) || OLD_VIAS.includes(v)) o.via = v; else problems.push(`${name}: via is one of ${VIAS.join(", ")}`); };
+  const via = (name, o, v) => { if (v == null || v === "") return; if (VIAS.includes(v) || OLD_VIAS.includes(v) || added().includes(v)) o.via = v; else problems.push(`${name}: via is one of ${VIAS.concat(added()).join(", ")}`); };
 
   // A company's own logo: a picture kept in this cabinet with the logo command. The page draws the initials without one.
   const logo = (name, o, v) => { if (!v) return; const why = !IMAGE.test(v) ? "is not a png, jpg, webp or svg" : loose ? "" : imageProblem(v); if (why) problems.push(`${name}: the logo ${v} ${why}`); else o.logo = v; };

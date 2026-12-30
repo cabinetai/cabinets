@@ -19,4 +19,6 @@ Open the [fund's page](fund/). It starts on the companies running low on cash.
 
 The Associate works the deals. The Portfolio analyst keeps the companies, the letter and the LPs. Nothing goes to a founder or an LP without your OK.
 
+**Add a connection** lets your agents read another app you use, such as Slack or Notion. **Add a tool** builds a page of your own, such as an ownership calculator: say what it should do, and it joins the menu in the page's own look.
+
 Decks, data room files, your LP list and the fund admin's report can also be dropped into [data-room](data-room/).

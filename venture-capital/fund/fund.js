@@ -191,7 +191,7 @@
 
   /* ── LPs ── */
   const TC = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "#3a4753", "#7f93a6", "#2a343d"], TN = { Endowment: "Endowments", "Family office": "Family offices", Foundation: "Foundations", Individual: "Individuals", Pension: "Pensions", Company: "Companies" };
-  const short = (n, c) => c + (n >= 1e9 ? +(n / 1e9).toFixed(2) + "B" : n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? +(n / 1e3).toFixed(0) + "K" : n);
+  const short = (n, c) => esc(c) + (n >= 1e9 ? +(n / 1e9).toFixed(2) + "B" : n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? +(n / 1e3).toFixed(0) + "K" : n);
   function lpC() {
     if (!S.lps.length) return `<section class="g pd">${hd("Who invested")}<p class="none">A spreadsheet with your LPs and what each one committed shows here, by type.</p><p style="margin-top:16px">${w(btn(ic("upload") + "Add your LP list", "setup-lps", "", "s"))}</p></section>`;
     const by = {}; S.lps.forEach((x) => { (by[x.type] = by[x.type] || []).push(x); }); const c = cur(S.lps[0].amount), one = S.lps.every((x) => cur(x.amount) === c && num(x.amount) != null), sum = (l) => l.reduce((a, x) => a + num(x.amount), 0), T = Object.entries(by).sort((a, b) => one ? sum(b[1]) - sum(a[1]) : b[1].length - a[1].length);
@@ -236,7 +236,7 @@
   const ends = (c) => c.dataset.v.split("|").length - 1;
   document.addEventListener("pointermove", (x) => { const p = x.target.closest && x.target.closest(".plot"); if (!p) return; const r = p.getBoundingClientRect(), c = p.parentNode, n = ends(c); scrub(c, Math.max(0, Math.min(n, Math.round((x.clientX - r.left) / r.width * n)))); });
   document.addEventListener("pointerout", (x) => { const p = x.target.closest && x.target.closest(".plot"); if (p && !p.contains(x.relatedTarget)) scrub(p.parentNode, ends(p.parentNode)); });
-  document.addEventListener("keydown", (x) => { if (x.altKey || x.ctrlKey || x.metaKey || x.target.closest("input,textarea")) return; const c = x.target.closest(".chart"), d = (c ? { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -99, End: 99 } : { ArrowLeft: -1, ArrowRight: 1 })[x.key]; if (!d) return; if (c) { x.preventDefault(); const n = ends(c); scrub(c, Math.max(0, Math.min(n, +(c.dataset.at == null ? n : c.dataset.at) + d))); } else if (S.page === "mon" && !D.open && step) step(d); });
+  document.addEventListener("keydown", (x) => { if (x.altKey || x.ctrlKey || x.metaKey || x.target.closest("input,textarea")) return; const c = x.target.closest(".chart"), d = (c ? { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -99, End: 99 } : { ArrowLeft: -1, ArrowRight: 1 })[x.key]; if (!d) return; if (c) { x.preventDefault(); const n = ends(c); scrub(c, Math.max(0, Math.min(n, +(c.dataset.at == null ? n : c.dataset.at) + d))); } else if (S.page === "mon" && !D.open && !TOOLS.on() && step) step(d); });
 
   /* ── Sheets grow from what was pressed, and go back the same way ── */
   const D = el("sheet"), body = el("sheet-body"); let from = null, an = null, closing = false, back = null;
@@ -282,21 +282,63 @@ ${m || b ? `<section><h3>Board meeting <em>${m ? `${wk(m.day)}, ${mDay(m.day)}${
     due: () => `<h2>When is the letter due?</h2><form class="duef" id="due-form" style="margin-top:14px"><input type="date" name="due" data-k="due" aria-label="Due date" value="${esc((S.letterPlan || {}).due || "")}" required><button class="b p">Save</button></form>`,
     find: () => `<h2>Find a company</h2><input type="search" name="company" id="fq" data-k="find" placeholder="Name" aria-label="Company name" autocomplete="off"><div id="fr">${found()}</div>`,
     ask: () => `<h2>Ask your agents</h2><textarea data-k="ask" aria-label="Your question" placeholder="What needs me before Monday?">${esc(typed("ask", ""))}</textarea><div class="chips" style="margin-top:12px">${["What changed on our deals this week?", "Which companies have not sent this month's update?", "What is still missing from each data room?"].map((t) => `<button type="button" data-act="idea">${t}</button>`).join("")}</div><div class="lf"><small>The answer comes in the chat.</small>${btn("Ask", "ask-ok", "", "p")}</div>`,
-    src: () => `<h2>What this page reads</h2>${[["mail", "mail", "Founder updates, intros and LP mail"], ["cal", "cal", "Partner and board meetings"], ["drive", "folder", "Decks, data rooms and the fund report"]].map(([k, i, t]) => { const g = B.group(k), on = g.ids.filter((x) => B.state(x) === "on")[0], id = on || B.chipId(g) || g.ids[0], c = B.conn(id); return `<div class="ln"><span class="sq">${c && /^data:image\//.test(c.logo || "") ? `<img src="${esc(c.logo)}" alt="">` : ic(i)}</span><span><b>${esc(B.name(id))}</b><small>${t}</small></span>${on ? "<small>Connected</small>" : B.canConnect() ? btn("Connect", "connect", id, "s") : "<small>Not connected</small>"}</div>`; }).join("")}<div class="ln"><span class="sq">${ic("upload")}</span><span><b>Your own files</b><small>Put decks, reports and spreadsheets in data-room</small></span></div>`,
+    src: () => `<h2>What this page reads</h2>${[["mail", "mail", "Founder updates, intros and LP mail"], ["cal", "cal", "Partner and board meetings"], ["drive", "folder", "Decks, data rooms and the fund report"]].map(([k, i, t]) => { const g = B.group(k), on = g.ids.filter((x) => B.state(x) === "on")[0], id = on || B.chipId(g) || g.ids[0], c = B.conn(id); return `<div class="ln"><span class="sq">${c && /^data:image\//.test(c.logo || "") ? `<img src="${esc(c.logo)}" alt="">` : ic(i)}</span><span><b>${esc(B.name(id))}</b><small>${t}</small></span>${on ? "<small>Connected</small>" : B.canConnect() ? btn("Connect", "connect", id, "s") : "<small>Not connected</small>"}</div>`; }).join("")}<div class="ln"><span class="sq">${ic("upload")}</span><span><b>Your own files</b><small>Put decks, reports and spreadsheets in data-room</small></span></div>${ADD.picks().map((id) => B.conn(id)).filter((c) => c && !NAMES[c.id]).map((c) => `<div class="ln"><span class="sq">${/^data:image\//.test(c.logo || "") ? `<img src="${esc(c.logo)}" alt="">` : ic("folder")}</span><span><b>${esc(c.name || c.id)}</b><small>News about your deals and companies</small></span><small>${c.state === "connected" && !c.problem ? "Added by you" : "Not connected"}</small></div>`).join("")}<p style="margin-top:16px">${ADD.button()}</p>`,
   };
   const found = () => { const s = typed("find", "").toLowerCase().trim(), m = (x) => plain(x.company || x.name).toLowerCase().includes(s), r = S.deals.filter(m).map((d) => ["deal", d, SN(d.stage)]).concat(S.companies.filter(m).map((c) => ["co", c, "Portfolio"])).slice(0, 7); return r.map(([a, x, k]) => `<button type="button" class="ln" ${attrs(a, x.id)}>${logo(x, 38)}<span><b>${e(x.company || x.name)}</b></span><small>${k}</small></button>`).join("") || none("No company with that name."); };
 
   /* ── The strip, example or own, and Update now (family-b.js) ── */
   const TABS = [["today", "Today"], ["mon", "Monday"], ["deals", "Deals"], ["port", "Portfolio"], ["lps", "LPs"]];
+  const CONNECT = [{ key: "mail", ids: ["gmail", "outlook"] }, { key: "cal", ids: ["google-calendar", "outlook-calendar"] }, { key: "drive", ids: ["google-drive", "dropbox", "onedrive"] }];
+  const NAMES = { gmail: "Gmail", outlook: "Outlook", "google-calendar": "Google Calendar", "outlook-calendar": "Outlook Calendar", "google-drive": "Google Drive", dropbox: "Dropbox", onedrive: "OneDrive" };
   const B = window.FamilyB({
-    S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => S.page, render: () => render(), say, tabs: TABS, preferNames: true,
+    S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => TOOLS.on() ? "" : S.page, render: () => render(), say, tabs: TABS, preferNames: true, add: () => ADD,
     ownKey: "venture-capital-own@1", job: "morning-deal-flow", needs: [],
-    connect: [{ key: "mail", ids: ["gmail", "outlook"] }, { key: "cal", ids: ["google-calendar", "outlook-calendar"] }, { key: "drive", ids: ["google-drive", "dropbox", "onedrive"] }],
-    names: { gmail: "Gmail", outlook: "Outlook", "google-calendar": "Google Calendar", "outlook-calendar": "Outlook Calendar", "google-drive": "Google Drive", dropbox: "Dropbox", onedrive: "OneDrive" },
+    connect: CONNECT, names: NAMES,
     exampleName: () => plain(S.business), exampleWords: "a made-up fund.", load: () => load(),
     readingWhenEmpty: () => !S.deals.length && !S.intros.length && !S.companies.length,
     reading: { title: "Reading your fund", lead: "Deals, founder updates and meetings, from what you connected. A few minutes. You don't need to do anything." },
   });
+
+  /* ── Add a connection (family-add.js), and Add a tool (family-tools.js): a page the person describes and the Associate
+     builds in fund/tools/. A tool is drawn from this page's own glass, type and buttons: --tl-... in index.html, and TOOL_CSS ── */
+  const ADD = window.FamilyAdd({
+    cab: () => cab, role: () => ROLE, conns: () => S.conns, declared: [].concat(...CONNECT.map((g) => g.ids)), name: (id) => NAMES[id] || "", connect: (id) => B.connect(id), render: () => render(),
+    lead: "Your Associate reads what you add here every weekday morning, for news about your deals and companies.",
+  });
+  // What the --tl-... values do not cover: the lit edge of a panel, the large light figures, a field's tile, and a soft dark
+  // backing for text with no panel under it, which the bright edge of the picture can run behind.
+  const EDGE = "content:'';position:absolute;inset:0;border-radius:inherit;padding:1.2px;background:linear-gradient(145deg,#ffffff94,#ffffff1f 38%,#ffffff14 62%,#ffffff5c);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none";
+  const TOOL_CSS = ".card,.stat,body>.row:has(label){position:relative}.card::before,.stat::before,body>.row:has(label)::before{" + EDGE + "}body>.row:has(label){padding:var(--card-p);border-radius:var(--card-r);background:var(--card);box-shadow:var(--card-sh)}" +
+    ".row,.card,.stats,.scroll,table{margin-bottom:18px}.stats{gap:18px}.stat{padding:20px 24px 18px}.stat small{color:var(--text);font-size:15px;font-weight:500}.stat b{font-size:38px;line-height:1.2;font-weight:500;letter-spacing:-.045em}small,.muted,th{font-size:13.5px}h2,h3{letter-spacing:-.015em}body>:is(h2,h3){margin-inline:6px;text-shadow:0 0 5px #040506,0 0 16px #040506}body>p:not(:empty){width:fit-content;margin-inline:6px;background:#040506bf;box-shadow:0 0 12px 8px #040506bf;border-radius:8px}" +
+    "label{font-size:13.5px;color:var(--muted)}label :is(input,select,textarea){color:var(--text)}button{transition:scale .15s ease-out,background-color .15s,filter .15s}button:active{transform:none;scale:.96}button:not(.primary):hover{filter:none;background:#ffffff2b}button.primary:hover{filter:brightness(.88)}" +
+    ".tag{padding:3px 11px}.tag.bad{background:#fff;color:#0b0d12}.warn,.bad{font-weight:600}:focus-visible{outline:2.5px solid #fff;outline-offset:3px}" +
+    "@media(max-width:700px){.stats,.stats+*{gap:12px}.row,.card,.stats,.scroll,table{margin-bottom:12px}.stat{padding:16px 18px}.stat b{font-size:32px}}@media(prefers-reduced-motion:reduce){button:active{scale:none}}@media(prefers-contrast:more){.card,.stat,.scroll{background:#0b0f14}}";
+  // Counts each page asked for, so a tool steps aside even for the page it was opened from.
+  let asked = 0;
+  const TOOLS = window.FamilyTools({
+    cab: () => cab, role: () => ROLE, app: () => APP, agent: ASSOC, who: "Associate", name: "Venture Capital", render: () => render(), leave: () => { shut(); hush(); },
+    dataFile: "fund/data/latest.json", exampleFile: "fund/sample.js",
+    data: () => ({ example: demo(), data: JSON.parse(JSON.stringify(Object.assign({ business: S.business }, ...LISTS.concat(ONES).map((k) => ({ [k]: S[k] })))).replace(/\s*\[DEMO\]\s*/g, " ")) }),
+    accent: ["--pb", "--pi"], css: TOOL_CSS,
+    page: { main: "#page", hide: "#page > *", box: [], btn: "b gl", nav: '.nav [data-act="go"]', at: () => S.page + asked + document.documentElement.classList.contains("first-read"),
+      head: (name, buttons) => `<header class="ph"><div><p class="hi">Your own tool</p><h1>${name}</h1></div><div class="dec">${buttons}</div></header>` },
+    ideas: [
+      ["Ownership calculator", "An ownership calculator. I type our check, the size of the round and the value before it, and it shows what we own after this round, and after the next one if we do not invest again."],
+      ["First call checklist", "A first call checklist. I pick one of our deals, tick off the questions we always ask, and keep my notes for each company."],
+      ["Reserves planner", "A reserves planner. I type what the fund has left to invest and how much to set aside for each of our companies, and it shows what is still free."]],
+  });
+  /** Each tool has its place in the menu. When they no longer fit beside Update now the menu closes up, and then one "Tools" button holds them all.
+   *  While the made-up fund plays as a film they stay out of it. */
+  function paintTools() {
+    const bar = el("pages"), nav = $(".nav"), ok = cab && !(demo() && cab.film), tabs = ok ? TOOLS.tabs("") : "", key = [tabs, innerWidth, el("runbox").offsetWidth, el("brand").textContent, el("con").hidden].join("|");
+    if (key === bar._key && !!tabs === !!bar.querySelector("[data-cft]")) return;
+    const a = document.activeElement, k = a && bar.contains(a) && a.dataset.k, set = (h) => { bar.querySelectorAll("[data-cft]").forEach((x) => x.remove()); bar.insertAdjacentHTML("beforeend", h); };
+    const tight = () => innerWidth > 700 && (nav.scrollWidth > nav.clientWidth || el("brand").clientWidth < Math.min(el("brand").scrollWidth, 150));
+    bar._key = key; nav.classList.remove("close", "snug"); set(tabs);
+    if (tabs && tight()) nav.classList.add("close");
+    if (tabs && tight()) { set(TOOLS.add("").replace("<button", `<button data-k="tools"${TOOLS.on() ? ' aria-current="page"' : ""}`)); if (tight()) nav.classList.add("snug"); }
+    if (k) { const b = [...bar.querySelectorAll("[data-k]")].find((x) => x.dataset.k === k) || bar.querySelector("[data-cft]"); if (b) b.focus({ preventScroll: true }); }
+  }
 
   /* ── Loading. A read that fails, or a file that is not a desk (half written, damaged), never turns the fund's page into
      the example or an empty desk: the last one loaded stays, with Try again ── */
@@ -346,27 +388,63 @@ ${m || b ? `<section><h3>Board meeting <em>${m ? `${wk(m.day)}, ${mDay(m.day)}${
   // Browsers without field-sizing get each letter paragraph's height set by hand.
   const grow = () => { if (!CSS.supports("field-sizing", "content")) $$(".ed textarea").forEach((t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }); };
   function ind() { const b = $("#pages [aria-current]"), n = el("ind"); if (!b || !n) return; n.style.width = b.offsetWidth + "px"; n.style.height = b.offsetHeight + "px"; n.style.transform = `translate(${b.offsetLeft}px,${b.offsetTop}px)`; }
+  /* ── The example film: Cabinet plays the made-up fund (window.cabinet.film). Only its clicks and words are here. Each click
+     only changes what shows: the second company low on cash, the partner meeting, the LP letter. ── */
+  const START = { page: "today", sel: "", st: "all", f: "all", view: "list", many: 25, all: false, focus: "", justIn: "" };
+  const FILM = {
+    frame: "#app", start: "film", lang: "en", onReplay: () => fresh(),
+    shots: [{}, // the first shot's rest is not waited for, so an empty one goes first and the page can be read
+      { rest: 1300, find: '.cash .seg [aria-pressed="false"]' }, { rest: 1500, find: '.monw [data-page="mon"]' }, { rest: 1500, find: '#pages [data-page="lps"]' }],
+  };
+  let filmOn = false;
+  const filming = () => { const f = cab && cab.film; return f ? f.state() : {}; }, playing = () => !!filming().playing;
+  /** While the film shows, the page scrolls inside its window. */
+  const topTo = (y) => { if (filming().showing) el("app").parentNode.scrollTop = y; else scrollTo(0, y); };
+  /** The example as it first was, whatever was pressed in it. */
+  function fresh() { shut(); hush(); Object.assign(S, START); useSample(); render(); topTo(0); }
+  function filmWords() {
+    const j = B.mainJob(), run = !S.running && j && j.lastRun, was = !run ? "" : run.ok === false ? "The last update stopped before it finished. " : run.at ? "The last update found nothing of yours yet. " : "";
+    return { title: "This is how your fund looks in Cabinet", made: "A made-up fund", endTitle: "Now, your own fund", button: "Set up my fund",
+      line: viewer() ? "The owner of this cabinet can set it up." : was + "Connect your mail, calendar or drive, or add your own files. Cabinet fills this page from them." };
+  }
+  /** The film shows while the example is the page. The person's own data, an update or a problem takes it away. */
+  function paintFilm() {
+    const f = cab && cab.film; if (!f) return;
+    if (!demo() || readFailed || S.running || S.readErr || S.runErr || !el("reading").hidden) { if (filmOn) { filmOn = false; f.stop(); ind(); } return; }
+    const first = !filmOn; filmOn = true;
+    // Opened on another page, or on an example someone changed before: it still starts as it first was.
+    if (first && (S.page !== "today" || S.exampleData)) return fresh();
+    f.play(Object.assign({}, FILM, { words: filmWords(), press: viewer() ? undefined : () => { B.goOwn(); Object.assign(S, START); return B.load().then(() => { topTo(0); focusOn($("#page h1")); }); } }));
+    if (first) ind();
+  }
   const PG = { today: todayP, mon: monP, deals: dealsP, port: portP, lps: lpsP }; let seen = "";
   function render() {
     if (!S.loaded) return;
     const m = meet(); TABS[1][1] = m && gap(today(), m.day) < 7 ? wday(m.day) : "Meeting";
-    B.paint(); el("brand").textContent = (!document.documentElement.classList.contains("first-read") && plain(S.business)) || "Venture Capital"; el("brand").title = el("brand").textContent;
+    TOOLS.sync(); B.paint(); el("brand").textContent = (!document.documentElement.classList.contains("first-read") && plain(S.business)) || "Venture Capital"; el("brand").title = el("brand").textContent;
     $$(".nav [data-w]").forEach((x) => { x.hidden = viewer(); });
     const on = ["mail", "cal", "drive"].map((k) => B.group(k).ids.filter((x) => B.state(x) === "on")[0]).filter(Boolean).map((id) => B.conn(id)).filter((c) => /^data:image\//.test(c.logo || ""));
     el("con").hidden = !on.length; put(el("con"), on.map((c) => `<span><img src="${esc(c.logo)}" alt=""></span>`).join(""));
+    paintTools();
     el("read-problem").hidden = !readFailed; el("read-problem-text").textContent = readFailed ? "Your fund could not be loaded." + (hadDesk ? " This is the last copy." : "") : "";
     el("foot").textContent = demo() ? "This is a made-up fund. Nothing is ever sent without your OK." : "Nothing is sent without your OK.";
-    if (readFailed && !hadDesk) { put(el("page"), ""); return; }
+    if (readFailed && !hadDesk) { put(el("page"), ""); paintFilm(); return; }
     put(el("page"), PG[S.page]()); drawSheet(); grow(); deck(); ind();
-    if (seen !== S.page) { if (!seen) requestAnimationFrame(() => requestAnimationFrame(() => el("ind").classList.add("on"))); seen = S.page; document.title = (TABS.find((t) => t[0] === S.page) || TABS[0])[1] + " · Venture Capital"; }
+    const tool = TOOLS.on(), here = tool ? "tool:" + tool.id : S.page;
+    if (seen !== here) { if (!seen) requestAnimationFrame(() => requestAnimationFrame(() => el("ind").classList.add("on"))); seen = here; document.title = (tool ? [0, tool.name] : TABS.find((t) => t[0] === S.page) || TABS[0])[1] + " · Venture Capital"; }
+    paintFilm();
   }
-  new MutationObserver(ind).observe(el("pages"), { childList: true }); addEventListener("resize", () => { ind(); grow(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ind(); grow(); });
+  new MutationObserver(ind).observe(el("pages"), { childList: true }); addEventListener("resize", () => { if (S.loaded) paintTools(); ind(); grow(); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ind(); grow(); });
 
   /* ── Places: each page is a step in the browser's history, kept for this tab because Cabinet reloads without the address ── */
   const PLACE = "venture-capital.place";
-  function visit(page, change) { try { history.replaceState({ y: scrollY }, ""); } catch (x) { } S.sel = ""; S.many = 25; S.page = PG[page] ? page : "today"; Object.assign(S, change || {}); shut(); try { history.pushState({ y: 0 }, "", location.pathname + location.search + "#" + S.page); sessionStorage.setItem(PLACE, S.page); } catch (x) { } render(); scrollTo(0, 0); focusOn($("#page h1")); }
+  function visit(page, change) {
+    asked++;
+    // The film's own press only shows the page: no step in the browser's history, and nobody's focus is taken.
+    if (playing()) { S.sel = ""; S.page = PG[page] ? page : "today"; Object.assign(S, change || {}); render(); topTo(0); return; }
+    try { history.replaceState({ y: scrollY }, ""); } catch (x) { } S.sel = ""; S.many = 25; S.page = PG[page] ? page : "today"; Object.assign(S, change || {}); shut(); try { history.pushState({ y: 0 }, "", location.pathname + location.search + "#" + S.page); sessionStorage.setItem(PLACE, S.page); } catch (x) { } render(); topTo(0); focusOn($("#page h1")); }
   const fromHash = (h) => { const p = String(h || "").replace(/^#/, ""); S.page = PG[p] ? p : "today"; };
-  addEventListener("popstate", (x) => { fromHash(location.hash); try { sessionStorage.setItem(PLACE, S.page); } catch (y) { } shut(); render(); scrollTo(0, (x.state && x.state.y) || 0); focusOn($("#page h1")); });
+  addEventListener("popstate", (x) => { asked++; fromHash(location.hash); try { sessionStorage.setItem(PLACE, S.page); } catch (y) { } shut(); render(); topTo((x.state && x.state.y) || 0); focusOn($("#page h1")); });
   let begin = location.hash; if (!begin) try { begin = sessionStorage.getItem(PLACE) || ""; } catch (x) { } fromHash(begin);
 
   /* ── What each press does ── */
@@ -414,6 +492,6 @@ ${m || b ? `<section><h3>Board meeting <em>${m ? `${wk(m.day)}, ${mDay(m.day)}${
 
   B.start({
     bridge: (c) => { cab = c; },
-    here: (h) => { HERE = h; if (h.appPath) APP = h.appPath; if (h.role) ROLE = h.role; try { const v = JSON.parse(localStorage.getItem(TKEY) || "null"); if (v && v.at === place() && v.txt) TXT = v.txt; } catch (x) { } },
+    here: (h) => { HERE = h; if (h.appPath) APP = h.appPath; if (h.role) ROLE = h.role; document.documentElement.classList.toggle("day", h.theme === "light"); try { const v = JSON.parse(localStorage.getItem(TKEY) || "null"); if (v && v.at === place() && v.txt) TXT = v.txt; } catch (x) { } },
   });
 })();

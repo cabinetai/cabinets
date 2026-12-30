@@ -46,6 +46,12 @@ test("a number is quoted word for word from the founder's own mail", () => {
   saved(f.run(["companies"], company("$700K", "We have $700K in the bank.")));
 });
 
+test("a record can come from an app the person added on the page, and from no other", () => {
+  const f = fund(), slack = { deals: [deal("oat", { via: "slack" })] };
+  refused(f.run(["deals"], slack), /via is one of/);
+  f.put("fund/.data/shared.json", '{"addedApps":["slack"]}'); saved(f.run(["deals"], slack)); assert.equal(f.read().deals[0].via, "slack");
+});
+
 test("the LP letter carries no company's runway", () => {
   const f = fund(); f.put("mail/nov.eml", MAIL); saved(f.run(["companies"], company("$700K", "We have $700K in the bank.")));
   refused(f.run(["letter"], { quarter: "Q4 2026", drafted: inDays(0), paras: [{ id: "news", text: "Rye has 5 months of runway." }] }), /runway/);
