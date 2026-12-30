@@ -1,6 +1,5 @@
-// family-progress v1: the lines a routine shows on the page while it reads (data/reading.json). Shared by every
-// Layout B template. Source: .github/family/family-progress.mjs. Never edit a template's copy; run
-// `node .github/scripts/sync-family.mjs`. A template's progress.mjs is one call:
+// family-progress v1: the lines a routine shows on the page while it reads (data/reading.json). Several
+// templates carry this same file; its shared source is not in this repo yet. A template's progress.mjs is one call:
 //   progress(import.meta.url, { schema: "<slug>/reading@1" })
 // Options: owner ("person's": whose page it is, for the [DEMO] refusal), keepWork (data/.work/ is left alone),
 // lastTry (`done '<why it missed>'` also writes data/last-try.json).

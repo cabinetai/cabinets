@@ -10,7 +10,7 @@
 // Nothing here pays anything or files anything. The tax set-aside is an estimate, not tax advice.
 import fs from "node:fs";
 import path from "node:path";
-import { CATS, CAT_LABEL, outs } from "./spend-lib.mjs";
+import { amountIn, CATS, CAT_LABEL, outs, twice, ins, leftOf } from "./spend-lib.mjs";
 
 const utc = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
 const addDays = (day, n) => new Date(utc(day) + n * 86400000).toISOString().slice(0, 10);
@@ -42,7 +42,7 @@ export function checkPlan(given, problems) {
   const t = given && given.tax;
   if (t && typeof t === "object") {
     if (!(typeof t.rate === "number" && t.rate >= 0 && t.rate <= 100)) problems.push("tax: the rate is a percent from 0 to 100");
-    else out.tax = { rate: t.rate, by: t.by || "hand", on: t.on };
+    else out.tax = { rate: t.rate, ...(t.base === "left" ? { base: "left" } : {}), by: t.by || "hand", on: t.on };
   }
   const nr = given && given.notRecurring;
   if (nr && typeof nr === "object") out.notRecurring = Object.fromEntries(Object.entries(nr).filter(([k]) => /^[a-z0-9][a-z0-9-]{0,60}$/.test(k)));
@@ -58,7 +58,7 @@ export function setBudget(l, category, limit, by, now) {
     delete l.budgets[category];
     return { note: `${CAT_LABEL[category]}: no budget` };
   }
-  const n = typeof limit === "string" ? Number(limit.replace(/[$,\s]/g, "")) : limit;
+  const n = typeof limit === "string" ? amountIn(limit) : limit;
   if (typeof n !== "number" || !isFinite(n)) return { error: "A budget is an amount, like 600." };
   if (n < 0) return { error: "A budget cannot be below zero." };
   if (n === 0) return { error: "A budget is more than 0. Remove it instead." };
@@ -68,21 +68,21 @@ export function setBudget(l, category, limit, by, now) {
   l.budgets[category] = { limit: n, by, on: now };
   return { note: `${CAT_LABEL[category]}: a budget of ${n} a month` };
 }
-/** The share of each payment in to set aside for tax, in percent; null takes it away. */
-export function setTaxRate(l, rate, by, now) {
+/** The share to set aside for tax, in percent, of each payment in, or (base "left") of what is left after costs; null takes it away. */
+export function setTaxRate(l, rate, by, now, base) {
   if (rate === null) { if (!l.tax) return { error: "There is no tax rate to remove." }; delete l.tax; return { note: "No tax set-aside" }; }
-  const n = typeof rate === "string" ? Number(rate.replace(/[%\s]/g, "")) : rate;
+  const n = typeof rate === "string" ? Number(rate.replace(/[%\s]/g, "").replace(",", ".")) : rate;
   if (typeof n !== "number" || !isFinite(n)) return { error: "The rate is a percent, like 25." };
   if (n < 0) return { error: "The rate cannot be below 0%." };
   if (n > 100) return { error: "The rate is at most 100%." };
   if (Math.round(n * 10) !== n * 10) return { error: "The rate has at most one decimal, like 25 or 27.5." };
-  l.tax = { rate: n, by, on: now };
-  return { note: `Tax set-aside: ${n}% of each payment in` };
+  l.tax = { rate: n, ...(base === "left" ? { base } : {}), by, on: now };
+  return { note: `Tax set-aside: ${n}% of ${base === "left" ? "what is left after costs" : "each payment in"}` };
 }
 /** "Not recurring" on a payee the helper found coming back (or, with not false, recurring again). */
 export function setNotRecurring(l, key, not, by, now, known) {
   const k = String(key || "");
-  const marked = !!(l.notRecurring && l.notRecurring[k]);
+  const marked = !!(l.notRecurring && Object.hasOwn(l.notRecurring, k));
   if (not) {
     if (!known.includes(k)) return { error: "That is not on the list of costs that come back. Reload and try again.", missing: true };
     if (marked) return { error: "It is already marked not recurring." };
@@ -111,19 +111,28 @@ export function budget(budgets, bills, receipts, now, cur) {
 // ── Tax set-aside, by the US estimated-tax dates ──
 // Each payment period and the day its estimated tax is due: Jan to Mar by Apr 15, Apr and May by Jun 15,
 // Jun to Aug by Sep 15, Sep to Dec by Jan 15 of the next year.
+/** The day a tax date moves to when it falls on a weekend, on Martin Luther King Day (January) or on Emancipation Day (April). */
+function taxDay(day) {
+  const dow = (d) => new Date(utc(d)).getUTCDay(), y = day.slice(0, 4), off = new Set();
+  if (day.slice(5, 7) === "01") { const first = dow(`${y}-01-01`); off.add(addDays(`${y}-01-01`, (8 - first) % 7 + 14)); }
+  if (day.slice(5, 7) === "04") { const d = dow(`${y}-04-16`); off.add(addDays(`${y}-04-16`, d === 6 ? -1 : d === 0 ? 1 : 0)); }
+  while (dow(day) === 0 || dow(day) === 6 || off.has(day)) day = addDays(day, 1);
+  return day;
+}
 function taxPeriod(now) {
   const y = +now.slice(0, 4), list = [];
   for (const yr of [y - 1, y]) list.push([`${yr}-01-01`, `${yr}-03-31`, `${yr}-04-15`], [`${yr}-04-01`, `${yr}-05-31`, `${yr}-06-15`], [`${yr}-06-01`, `${yr}-08-31`, `${yr}-09-15`], [`${yr}-09-01`, `${yr}-12-31`, `${yr + 1}-01-15`]);
-  const [from, to, due] = list.find((p) => p[2] >= now);
+  const [from, to, due] = list.map((p) => [p[0], p[1], taxDay(p[2])]).find((p) => p[2] >= now);
   return { from, to, due, days: gap(now, due) };
 }
 const REMIND_DAYS = 14;
-export function taxSum(tax, invoices, now, cur) {
+export function taxSum(tax, invoices, bills, receipts, now, cur) {
   const p = taxPeriod(now), s = { currency: cur, rate: tax ? tax.rate : null, from: p.from, to: p.to, due: p.due, days: p.days, remind: p.days <= REMIND_DAYS, in: 0, setAside: 0 };
-  let c = 0;
-  for (const inv of invoices) if (inv.paid && inv.paid.on && inv.currency === cur && inv.paid.on >= p.from && inv.paid.on <= p.to && inv.paid.on <= now) c += cents(inv.amount);
-  s.in = c / 100;
-  if (tax) s.setAside = Math.round(c * tax.rate / 100) / 100;
+  const within = (x) => x.day >= p.from && x.day <= p.to && x.day <= now, sum = (list, f) => list.filter(within).reduce((c, x) => c + f(x), 0);
+  // Sales tax in a payment is not the owner's money, so no share of it is kept for income tax.
+  const c = sum(ins(invoices, cur).list, (x) => x.c - x.tax), left = c - sum(outs(bills, receipts, cur), (x) => x.c);
+  s.in = c / 100; s.left = left / 100; s.base = tax && tax.base === "left" ? "left" : "in";
+  if (tax) s.setAside = Math.max(0, Math.round((s.base === "left" ? left : c) * tax.rate / 100)) / 100;
   return s;
 }
 
@@ -132,9 +141,9 @@ export function taxSum(tax, invoices, now, cur) {
 // stays the same, or changes once (a price rise is flagged with the old and the new amount). An amount that changes
 // more often (power, a supplier's account) is a running cost, not a subscription, and is not listed.
 export function recurring(bills, receipts, now, cur, notRecurring) {
-  const by = {};
-  for (const b of bills) if (!b.notBill && b.currency === cur) (by[payeeKey(b.vendor)] = by[payeeKey(b.vendor)] || []).push({ day: b.due, c: cents(b.amount), vendor: b.vendor, category: b.category, kind: "bill", id: b.id });
-  for (const r of receipts) if (!r.personal && r.currency === cur) (by[payeeKey(r.vendor)] = by[payeeKey(r.vendor)] || []).push({ day: r.date, c: cents(r.amount), vendor: r.vendor, category: r.category, kind: "receipt", id: r.id });
+  const by = Object.create(null); // a payee can be called "Constructor"
+  for (const b of bills) if (!b.notBill && !b.sameAs && b.currency === cur) (by[payeeKey(b.vendor)] = by[payeeKey(b.vendor)] || []).push({ day: b.due, c: cents(b.amount), vendor: b.vendor, category: b.category, kind: "bill", id: b.id });
+  for (const r of receipts) if (!r.personal && !r.refund && !r.sameAs && r.currency === cur) (by[payeeKey(r.vendor)] = by[payeeKey(r.vendor)] || []).push({ day: r.date, c: cents(r.amount), vendor: r.vendor, category: r.category, kind: "receipt", id: r.id });
   const out = [];
   for (const [key, raw] of Object.entries(by)) {
     const seen = new Set(), list = raw.sort((a, b) => a.day.localeCompare(b.day)).filter((x) => !seen.has(x.day) && seen.add(x.day));
@@ -149,7 +158,7 @@ export function recurring(bills, receipts, now, cur, notRecurring) {
       seen: list.map((x) => ({ day: x.day, amount: x.c / 100, kind: x.kind, id: x.id })),
     };
     if (changes.length === 1 && last.c > list[0].c) { c.was = list[0].c / 100; c.since = changes[0].day; }
-    if (notRecurring && notRecurring[key]) c.not = { by: notRecurring[key].by, on: notRecurring[key].on };
+    if (notRecurring && Object.hasOwn(notRecurring, key)) c.not = { by: notRecurring[key].by, on: notRecurring[key].on };
     out.push(c);
   }
   return out.sort((a, b) => !!a.not - !!b.not || !!b.was - !!a.was || b.yearly - a.yearly || a.key.localeCompare(b.key));
@@ -173,10 +182,10 @@ export function expected(invoices, bills, regular, now, cur, stateOf) {
   for (const inv of invoices) {
     if (inv.currency !== cur) continue;
     const st = stateOf(inv, now), d = st === "promised" ? at(inv.promised.date) : st === "notdue" ? at(inv.due) : null;
-    if (d) d.in += cents(inv.amount);
+    if (d) d.in += leftOf(inv);
   }
   for (const b of bills) {
-    if (b.currency !== cur || b.paid || b.notBill) continue;
+    if (b.currency !== cur || b.paid || b.notBill || b.sameAs) continue;
     const d = b.snoozed && b.snoozed.until > now ? at(b.snoozed.until) : b.due >= now ? at(b.due) : null;
     if (d) d.out += cents(b.amount);
   }
@@ -202,41 +211,48 @@ export function forecast(exp, now, cur) {
 
 // ── The year in one page, for the accountant ──
 export function yearEnd(invoices, bills, receipts, year, now, cur) {
-  const months = Array.from({ length: 12 }, (_, i) => ({ month: `${year}-${String(i + 1).padStart(2, "0")}`, in: 0, out: 0 })), cat = {};
+  const months = Array.from({ length: 12 }, (_, i) => ({ month: `${year}-${String(i + 1).padStart(2, "0")}`, in: 0, out: 0, tax: 0 })), cat = {}, others = {};
   let paidCount = 0;
-  for (const inv of invoices) if (inv.paid && inv.paid.on && inv.currency === cur && inv.paid.on.slice(0, 4) === year && inv.paid.on <= now) { months[+inv.paid.on.slice(5, 7) - 1].in += cents(inv.amount); paidCount++; }
-  let costs = 0;
-  for (const o of outs(bills, receipts, cur)) if (o.day.slice(0, 4) === year && o.day <= now) { months[+o.day.slice(5, 7) - 1].out += o.c; cat[o.category] = (cat[o.category] || 0) + o.c; costs++; }
-  const tin = months.reduce((s, m) => s + m.in, 0), tout = months.reduce((s, m) => s + m.out, 0);
-  return { year, currency: cur, soFar: year === now.slice(0, 4), through: year === now.slice(0, 4) ? now : `${year}-12-31`, in: tin / 100, out: tout / 100, left: (tin - tout) / 100, paidCount, costs,
-    months: months.map((m) => ({ month: m.month, in: m.in / 100, out: m.out / 100, left: (m.in - m.out) / 100 })),
+  // Money in another currency is never added in: it is said beside the total instead.
+  const other = (c) => (others[c] = others[c] || { currency: c, in: 0, out: 0 }), inYear = (x) => x.day.slice(0, 4) === year && x.day <= now;
+  for (const p of ins(invoices).list.filter(inYear)) { if (p.inv.currency !== cur) { other(p.inv.currency).in += p.c / 100; continue; } const m = months[+p.day.slice(5, 7) - 1]; m.in += p.c; m.tax += p.tax; paidCount++; }
+  let costs = 0, costTax = 0;
+  for (const o of outs(bills, receipts).filter(inYear)) { if (o.currency !== cur) { other(o.currency).out += o.c / 100; continue; } costTax += o.tax; months[+o.day.slice(5, 7) - 1].out += o.c; cat[o.category] = (cat[o.category] || 0) + o.c; costs++; }
+  const tin = months.reduce((s, m) => s + m.in, 0), tout = months.reduce((s, m) => s + m.out, 0), stax = months.reduce((s, m) => s + m.tax, 0);
+  return { year, currency: cur, soFar: year === now.slice(0, 4), through: year === now.slice(0, 4) ? now : `${year}-12-31`, in: tin / 100, out: tout / 100, left: (tin - stax - tout) / 100, tax: stax / 100, costTax: costTax / 100, twice: twice(bills, receipts, cur, (d) => d.slice(0, 4) === year && d <= now), paidCount, costs, others: Object.values(others).map((o) => ({ currency: o.currency, in: Math.round(o.in * 100) / 100, out: Math.round(o.out * 100) / 100 })),
+    months: months.map((m) => ({ month: m.month, in: m.in / 100, out: m.out / 100, tax: m.tax / 100, left: (m.in - m.tax - m.out) / 100 })),
     categories: Object.entries(cat).map(([category, c]) => ({ category, amount: c / 100 })).sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category)) };
 }
 /** Every year with money in or out, newest first. */
 export function years(invoices, bills, receipts, now, cur) {
   const ys = new Set();
-  for (const inv of invoices) if (inv.paid && inv.paid.on && inv.paid.on <= now) ys.add(inv.paid.on.slice(0, 4));
-  for (const o of outs(bills, receipts, cur)) if (o.day <= now) ys.add(o.day.slice(0, 4));
+  for (const p of ins(invoices).list) if (p.day <= now) ys.add(p.day.slice(0, 4));
+  for (const o of outs(bills, receipts)) if (o.day <= now) ys.add(o.day.slice(0, 4));
   return [...ys].sort().reverse().map((y) => yearEnd(invoices, bills, receipts, y, now, cur));
 }
 const csvCell = (v) => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 /** The year as a CSV in Exports/: one row per month (in, out, left, and each kind of cost), then the year. */
 export function yearCsv(y, root) {
-  if (!y || !(y.in || y.out)) return { error: `There is nothing in or out in ${y ? y.year : "that year"} to save.` };
+  if (!y || !(y.in || y.out || (y.others || []).length)) return { error: `There is nothing in or out in ${y ? y.year : "that year"} to save.` };
   const kinds = CATS.filter((c) => y.categories.some((x) => x.category === c));
-  const head = ["Month", "Came in", "Went out", "Left"].concat(kinds.map((c) => CAT_LABEL[c]));
+  const head = ["Month", "Came in", ...(y.tax ? ["Sales tax in it"] : []), "Went out", "Left"].concat(kinds.map((c) => CAT_LABEL[c]));
   const byMonth = {};
   // Costs by kind for each month, from the same list the year was added up from.
   for (const m of y.months) byMonth[m.month] = Object.fromEntries(kinds.map((c) => [c, 0]));
   for (const row of y.byKind || []) byMonth[row.month][row.category] = row.amount;
   const fix = (n) => Number(n).toFixed(2);
-  const rows = y.months.filter((m) => m.month.slice(0, 4) === y.year && (m.in || m.out)).map((m) => [m.month, fix(m.in), fix(m.out), fix(m.left)].concat(kinds.map((c) => fix(byMonth[m.month][c] || 0))));
-  rows.push([y.soFar ? `${y.year} so far` : y.year, fix(y.in), fix(y.out), fix(y.left)].concat(kinds.map((c) => fix((y.categories.find((x) => x.category === c) || {}).amount || 0))));
+  const rows = y.months.filter((m) => m.month.slice(0, 4) === y.year && (m.in || m.out)).map((m) => [m.month, fix(m.in), ...(y.tax ? [fix(m.tax)] : []), fix(m.out), fix(m.left)].concat(kinds.map((c) => fix(byMonth[m.month][c] || 0))));
+  rows.push([y.soFar ? `${y.year} so far` : y.year, fix(y.in), ...(y.tax ? [fix(y.tax)] : []), fix(y.out), fix(y.left)].concat(kinds.map((c) => fix((y.categories.find((x) => x.category === c) || {}).amount || 0))));
+  const count = rows.length - 1, note = (a, b) => rows.push([a, b]);
+  rows.push([]); note("Currency", y.currency);
+  for (const o of y.others || []) note(`Not in these sums, in ${o.currency}`, `${fix(o.in)} in and ${fix(o.out)} out`);
+  if (y.undated && y.undated.count) note("Not in any year", `${y.undated.count} paid with no payment day, ${y.undated.sums.map((s) => `${fix(s.amount)} ${s.currency}`).join(" and ")}`);
+  if (y.twice && y.twice.count) note("May be in twice", `${y.twice.count} ${y.twice.count === 1 ? "cost" : "costs"}, ${fix(y.twice.amount)}, still counted here`);
   const text = [head].concat(rows).map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
   const rel = `Exports/Year-end ${y.year}.csv`, abs = path.join(root, rel);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs + ".tmp", text); fs.renameSync(abs + ".tmp", abs);
-  return { file: rel, rows: rows.length - 1 };
+  return { file: rel, rows: count };
 }
 /** Costs by kind for each month of a year, for the CSV. */
 export function byKind(bills, receipts, year, now, cur) {
