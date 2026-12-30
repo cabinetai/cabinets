@@ -39,7 +39,7 @@ Correct it once. People who got the old answer in a chat or by email show in Nee
 
 ## Check a text before it goes out
 
-Press Check a text in the ask bar and paste a quote, an email or a post. Brain compares every price, time and number with your answers and shows what clashes, what two documents disagree on, and which ones it could not check. When an answer changes, your last checks are compared again.
+Press Check a text in the ask bar and paste a quote, an email or a post. Brain compares prices, percentages, times and lengths of time with your answers, and shows what clashes, what two documents disagree on, and which ones it could not check. Any other number, like "2 photos", is only marked as the same as a saved answer or as not checked. When an answer changes, your last checks are compared again.
 
 ## Start with your own company
 

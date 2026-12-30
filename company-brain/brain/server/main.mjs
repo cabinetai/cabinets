@@ -57,7 +57,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, forManagers, ownerName, privatePath, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
+import { seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -75,6 +75,8 @@ function who(req) {
   const name = line(u.name, 60) || line(u.email, 60);
   return { name: name || (role === "owner" ? "The owner" : "A teammate"), role, named: !!name };
 }
+// A file that goes away while it is being sent ends that one answer, not the server.
+const pour = (res, file, range) => { const s = fs.createReadStream(file, range); s.on("error", () => res.destroy()); res.on("close", () => s.destroy()); s.pipe(res); };
 const isStaff = (person) => person.role !== "owner" && person.role !== "editor";
 const OWNER_ONLY = { "/staff": (b) => b.status === "asked", "/told": (b) => b.do === "asked", "/colleague": () => true };
 function body(req) {
@@ -121,6 +123,7 @@ async function addFile(req, res, url) {
   if (!name || !KINDS.test(name)) return refuse(res, 400, "Add a PDF, Word, text, Markdown, CSV or email file.");
   if (!size) return refuse(res, 400, "That file is empty.");
   if (size > FILE_LIMIT) return refuse(res, 413, "That file is over 20 MB.");
+  lock(); // the caller lets go
   // It goes where staff cannot open it, until a manager says who sees it. Its path is files/<name> either way.
   const dir = path.join(vault, "files"); fs.mkdirSync(dir, { recursive: true });
   const dot = name.lastIndexOf("."); let as = name, n = 2; while (fs.existsSync(at("files/" + as))) as = `${name.slice(0, dot)} ${n++}${name.slice(dot)}`;
@@ -157,22 +160,22 @@ async function handle(req, res) {
   const open = (rel, l0) => !privatePath(l0, rel, person.role) && (!isStaff(person) || isExample(l0) || (l0.docs || []).some((d) => canon(d.path) === canon(rel)));
   // A source's text, for the page to show the quoted words in place. Mail saved as .eml is text the page cannot read itself.
   if (req.method === "GET" && url.pathname === "/source") {
-    const rel = String(url.searchParams.get("path") || "").replace(/^\/+/, ""), l0 = current();
+    const rel = norm(url.searchParams.get("path")), l0 = current();
     if (!open(rel, l0)) return refuse(res, 403, forManagers(l0));
     const text = sourceText(rel); return text == null ? refuse(res, 404, "That file is not in the cabinet any more.") : json(res, 200, { ok: true, text });
   }
   if (req.method === "GET" && url.pathname === "/original") {
-    const rel = path.posix.normalize(canon(String(url.searchParams.get("path") || "").replace(/^\/+/, ""))), l0 = current(), f = at(rel);
+    const rel = canon(norm(url.searchParams.get("path"))), l0 = current(), f = at(rel);
     if (!/^(files|read)\//.test(rel) || rel.split("/").some((x) => x.startsWith(".")) || !open(rel, l0)) return refuse(res, 403, forManagers(l0));
     if (!fs.existsSync(f) || !fs.statSync(f).isFile()) return refuse(res, 404, "That file is not in the cabinet any more.");
     res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(rel))}`, "content-length": fs.statSync(f).size, "cache-control": "no-store", "x-content-type-options": "nosniff" });
-    return void fs.createReadStream(f).pipe(res);
+    return pour(res, f);
   }
   if (req.method === "GET" && url.pathname === "/files") { if (isStaff(person)) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers."); const l0 = current(); return json(res, 200, { ok: true, files: fileList().filter((f) => !privatePath(l0, f.path || f, person.role)) }); }
   if (req.method === "GET" && url.pathname === "/full") return json(res, 200, { ok: true, latest: viewFor(current(), person) });
   if (req.method === "GET" && url.pathname === "/memos") { const l0 = current(); return json(res, 200, { ok: true, memos: memos().filter((m) => open(m.path, l0)) }); }
   if (req.method === "GET" && url.pathname === "/audio") {
-    const ap = String(url.searchParams.get("path") || "").replace(/^\/+/, ""), a = open(path.posix.join(path.posix.dirname(ap), "index.md"), current()) && audioFile(ap); if (!a) return refuse(res, 404, "That recording is not in the cabinet any more.");
+    const ap = norm(url.searchParams.get("path")), a = open(path.posix.join(path.posix.dirname(ap), "index.md"), current()) && audioFile(ap); if (!a) return refuse(res, 404, "That recording is not in the cabinet any more.");
     const type = /\.mp3$/i.test(a.file) ? "audio/mpeg" : /\.wav$/i.test(a.file) ? "audio/wav" : "audio/mp4";
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
     if (m && (m[1] || m[2])) {
@@ -180,22 +183,28 @@ async function handle(req, res) {
       if (start < 0) start = 0;
       if (start > end || start >= a.size) { res.writeHead(416, { "content-range": `bytes */${a.size}` }); return res.end(); }
       res.writeHead(206, { "content-type": type, "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${a.size}`, "content-length": end - start + 1, "cache-control": "no-store" });
-      return void fs.createReadStream(a.file, { start, end }).pipe(res);
+      return pour(res, a.file, { start, end });
     }
     res.writeHead(200, { "content-type": type, "accept-ranges": "bytes", "content-length": a.size, "cache-control": "no-store" });
-    return void fs.createReadStream(a.file).pipe(res);
+    return pour(res, a.file);
   }
   if (req.method !== "POST") return refuse(res, 404, "Not found");
   if (isStaff(person) && !["/ask", "/check", "/flag", "/told"].includes(url.pathname)) return refuse(res, 403, "You can read and ask. Ask the owner for edit access to add answers.");
   res.person = person;
-  if (url.pathname === "/file") return addFile(req, res, url);
-  if (!isStaff(person)) seedExample();
+  if (url.pathname === "/file") try { return await addFile(req, res, url); } finally { unlock(); }
   let b;
   try { b = await body(req); } catch (e) { return refuse(res, 400, "The request was " + e.message + "."); }
   // Cabinet on one computer names no one: then the name is the one Cabinet's bridge gave the page (me).
   if (!person.named && typeof b.me === "string" && line(b.me, 60)) person.name = line(b.me, 60);
   if (person.role !== "owner" && OWNER_ONLY[url.pathname] && OWNER_ONLY[url.pathname](b)) return refuse(res, 403, "Only the owner can do this: it makes a card that only the owner approves in the chat.");
-  const l = current(), was = current(), by = person.name;
+  // From here to the save nothing waits, so nobody else writes in between.
+  lock(); try { return change(res, url, person, b); } finally { unlock(); }
+}
+
+function change(res, url, person, b) {
+  if (!isStaff(person)) seedExample();
+  // The page showed this person their own empty brain, not the example: what they save starts it.
+  const fresh = b.own === true && !isStaff(person) && isExample(current()), l = fresh ? empty() : current(), was = fresh ? empty() : current(), by = person.name;
   // Who owns the business, for "Ask <the owner>": the person Cabinet calls the owner, by name.
   // A shorter spelling of the same person ("Dana" for "Dana Whitfield") keeps the fuller name; another person replaces it.
   const was0 = l.settings.owner || "";
@@ -482,7 +491,9 @@ async function handle(req, res) {
   return refuse(res, 404, "Not found");
 }
 
-const server = http.createServer((req, res) => { handle(req, res).catch((e) => e && e.code === "unreadable-index" ? refuse(res, 409, "Not saved: " + e.message + ".") : refuse(res, 500, "The Brain's server hit a snag: " + (e && e.message ? e.message : String(e)))); });
+// A save that was cut off the last time this ran is finished first.
+try { if (fs.existsSync(fullFile)) lock(2000); } catch { } finally { unlock(); }
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => e && (e.code === "unreadable-index" || e.code === "busy") ? refuse(res, e.code === "busy" ? 503 : 409, "Not saved: " + e.message + ".") : refuse(res, 500, "The Brain's server hit a snag: " + (e && e.message ? e.message : String(e)))); });
 server.listen(0, "127.0.0.1", () => { if (typeof process.send === "function") process.send({ type: "ready", port: server.address().port }); });
 process.on("message", () => { /* replies this server never asks for */ });
 const stop = () => server.close(() => process.exit(0));

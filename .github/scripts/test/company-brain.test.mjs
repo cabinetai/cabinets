@@ -156,3 +156,120 @@ test("nothing open or published is dropped to make room", () => {
   fs.writeFileSync(path.join(d.dir, ".data/full.json"), JSON.stringify(l)); saved(d.put({ company: "Harbor Roofing" }));
   const f = full(d); assert.deepEqual([f.private.length, f.notes.length, f.gaps.length], [130, 650, 300]);
 });
+
+// ── Findings of the review on pull request 153. ──
+const asOf = async (s, role, route) => { const r = await fetch(`http://127.0.0.1:${s.port}/${route}`, { headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Eli", role })) } }); return { status: r.status, text: await r.text() }; };
+const minutesAgo = (n) => { const d = new Date(Date.now() - n * 60000), p = (x) => String(x).padStart(2, "0"); return { day: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` }; };
+
+test("a private file stays private however its path is spelled", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    await share(d, s); assert.equal((await s.go("private", { path: "files/pay.md", who: "owner" })).status, 200);
+    for (const role of ["editor", "viewer"]) for (const p of ["files/pay.md", "files/./pay.md", "files\\pay.md", "files/x/../pay.md", "files/PAY.md"]) for (const route of ["source", "original"]) { const r = await asOf(s, role, `${route}?path=${encodeURIComponent(p)}`); assert.ok(r.status >= 400 && !r.text.includes("$39"), `${role} ${route} ${p}`); }
+    assert.equal((await asOf(s, "owner", "source?path=files/pay.md")).status, 200);
+  } finally { s.close(); }
+});
+
+test("an answer that stands on a private team answer is private too", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    await share(d, s); const id = (await s.go("note", { q: "What is the spare key code?", text: "The spare key code is 4471." })).body.id;
+    saved(d.put({ answers: [{ id: "a-key", q: "How do I open the store room?", a: "Use the spare key code, 4471.", topic: "Access", sources: [{ note: id }] }] })); assert.ok(d.staff().includes("4471"));
+    assert.equal((await s.go("private", { id, on: true })).status, 200); assert.equal(d.staff().includes("4471"), false);
+  } finally { s.close(); }
+});
+
+test("a chat line with a date that does not exist does not stop a save", async () => {
+  const d = filled(); fs.mkdirSync(path.join(d.root, "slack")); fs.writeFileSync(path.join(d.root, "slack/2026-11.md"), "**2026-13-01 08:00 · Ben:** The key for Maple Court is at the desk.\n");
+  saved(d.put({ sites: [{ id: "st-maple", name: "Maple Court" }] }));
+});
+
+test("a long document is read once for each save", () => {
+  const d = filled(); fs.writeFileSync(path.join(d.root, "files/maple.md"), "# Maple Court\n\n" + Array.from({ length: 3000 }, (x, n) => `- The gate code for door ${n} must be asked at the desk, never shared.`).join("\n"));
+  const t = Date.now(); saved(d.put({ sites: [{ id: "st-maple", name: "Maple Court" }] })); assert.ok(Date.now() - t < 6000, `${Date.now() - t} ms`);
+});
+
+test("a newer rule also reaches the team's own correction, and undo puts it back", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/miles-old.md"), "Mileage is 58 cents a mile."); fs.writeFileSync(path.join(d.root, "files/miles-new.md"), "From November 1 mileage is 67 cents a mile.");
+    const old = { path: "files/miles-old.md", quote: "Mileage is 58 cents a mile.", date: "2026-01-01" }, a = (id, q) => ({ id, q, a: "58 cents a mile.", topic: "Money", sources: [old] });
+    saved(d.put({ answers: [a("a-mile", "What is the mileage rate?"), a("a-van", "What do I get for my own van?")] }));
+    assert.equal((await s.go("note", { answer: "a-mile", text: "58 cents, sent in by Friday." })).status, 200); assert.equal((await s.go("note", { answer: "a-van", text: "The same as for a car." })).status, 200);
+    saved(d.put({ changes: [{ id: "c-mile", title: "Mileage: 58 to 67 cents", topic: "Money", q: "What is the mileage rate?", old, new: { path: "files/miles-new.md", quote: "From November 1 mileage is 67 cents a mile.", date: "2026-11-01" } }] }));
+    let r = await s.go("change", { id: "c-mile", do: "update" }); assert.equal(r.status, 200, JSON.stringify(r.body.error));
+    const text = (x) => full(d).notes.find((n) => n.answer === x).text; assert.equal(text("a-mile"), "67 cents, sent in by Friday."); assert.equal(text("a-van"), "The same as for a car.");
+    assert.deepEqual(full(d).flags.filter((f) => f.status === "open").map((f) => f.target), ["a-van"]);
+    r = await s.go("change", { id: "c-mile", do: "undo" }); assert.equal(r.status, 200, JSON.stringify(r.body.error)); assert.equal(text("a-mile"), "58 cents, sent in by Friday."); assert.equal(full(d).flags.length, 0);
+  } finally { s.close(); }
+});
+
+test("a checked range is fixed at the end that is wrong", async () => {
+  const d = filled(), s = await server(d), rule = "Work only between 8am and 5pm on weekdays.";
+  try {
+    fs.writeFileSync(path.join(d.root, "files/hours.md"), rule); saved(d.put({ answers: [{ id: "a-hours", q: "When may we work?", a: "Between 8am and 5pm on weekdays.", topic: "Hours", sources: [{ path: "files/hours.md", quote: rule }] }] }));
+    const at = async (text) => (await s.go("check", { text, save: false })).body.findings.map((f) => [f.said, f.state, f.to]);
+    assert.deepEqual(await at("Work only between 8am and 6pm on weekdays."), [["8am", "match", undefined], ["6pm", "clash", "5pm"]]);
+    assert.deepEqual((await at("Work only between 7am and 6pm on weekdays.")).map((x) => x[2]), [undefined, undefined]);
+  } finally { s.close(); }
+});
+
+test("two questions one person asks in the same minute are both kept", () => {
+  const d = filled(), { day, time } = minutesAgo(90), one = "How do I book time off?", two = "Where is the ladder kept?", rel = `slack/${day.slice(0, 7)}.md`;
+  fs.mkdirSync(path.join(d.root, "slack")); fs.writeFileSync(path.join(d.root, rel), [one, two].map((t) => `**${day} ${time} · Ben:** ${t}`).join("\n") + "\n");
+  const row = (q) => ({ who: "Ben", where: "slack", asked: `${day}T${time}:00`, topic: "Work", path: rel, quote: q });
+  saved(d.put({ asked: [row(one)] })); assert.match(d.run("questions").text, /1 new, 1 already saved/);
+  saved(d.put({ asked: [row(two)] })); saved(d.put({ asked: [row(two)] })); assert.deepEqual(full(d).asked.map((x) => x.q).sort(), [one, two].sort()); assert.match(d.run("questions").text, /0 new, 2 already saved/);
+  const ask = (id, q) => ({ id, q, who: "Ben", where: "slack", asked: `${day}T${time}:00`, draft: "Quotes are valid for 30 days.", sources: quote.sources });
+  saved(d.put({ staff: [ask("s-off", one)] })); saved(d.put({ staff: [ask("s-ladder", two)] })); saved(d.put({ staff: [ask("s-again", "Booking time off?")] })); assert.deepEqual(full(d).staff.map((x) => x.id).sort(), ["s-ladder", "s-off"]);
+});
+
+test("two files with the same name each keep their own copy", () => {
+  const d = filled(), f = (n, t) => { const p = path.join(d.root, n, "policy.md"); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); return p; };
+  const a = f("one", "Office policy, first."), b = f("two", "Site policy, second."), read = (n) => fs.readFileSync(path.join(d.dir, ".data/private/read/google-drive", n), "utf8");
+  saved(d.run("keep", "google-drive", a, b)); assert.match(read("policy.md"), /first/); assert.match(read("policy 2.md"), /second/);
+  f("two", "Site policy, changed."); assert.match(saved(d.run("keep", "google-drive", b)).text, /UPDATED .*policy 2\.md/); assert.match(read("policy.md"), /first/); assert.match(read("policy 2.md"), /changed/);
+});
+
+test("a save cut off between its two files is finished, and two writers never undo each other", async () => {
+  const d = filled(), s = await server(d), latest = path.join(d.dir, "data/latest.json");
+  try {
+    await share(d, s); const before = d.staff(); fs.mkdirSync(latest + ".tmp");
+    assert.equal((await s.go("private", { path: "files/pay.md", on: true })).status, 500); fs.rmdirSync(latest + ".tmp");
+    assert.equal((await s.go("private", { path: "files/pay.md", on: true })).status, 200); assert.equal(d.staff().includes("$39"), false);
+    fs.writeFileSync(latest, before); await s.go("ask", { q: "How long is a quote valid?" }); assert.equal(d.staff().includes("$39"), false);
+    const lock = path.join(d.dir, ".data/lock"); fs.writeFileSync(lock, `${process.pid} ${os.hostname()} x`); setTimeout(() => fs.unlinkSync(lock), 600);
+    const file = path.join(d.root, "p.json"); fs.writeFileSync(file, JSON.stringify({ answers: [{ ...quote, id: "a-two", q: "Do quotes run out?" }] }));
+    const kid = fork(path.join(d.dir, "brain.mjs"), ["put", "@" + file], { env: d.env, cwd: d.root, silent: true }), done = new Promise((r) => kid.on("exit", r));
+    const page = s.go("note", { q: "Where do we park?", text: "Behind the office." }); assert.equal(await done, 0); assert.equal((await page).status, 200);
+    assert.ok(full(d).answers.some((x) => x.id === "a-two")); assert.ok(full(d).notes.some((x) => x.text === "Behind the office.")); assert.equal(fs.existsSync(lock), false);
+    fs.writeFileSync(lock, `999999 ${os.hostname()} gone`); saved(d.put({ answers: [quote] }));
+  } finally { s.close(); }
+});
+
+test("what the owner writes on their own empty page is never saved into the example", async () => {
+  const d = desk(), s = await server(d);
+  try {
+    assert.equal((await s.go("note", { q: "Where do we park?", text: "Behind the office.", own: true })).status, 200); assert.equal(/\[DEMO\]/.test(full(d).company), false);
+    assert.match(d.run("own").text, /NOT_EXAMPLE/); assert.deepEqual(full(d).notes.map((n) => n.text), ["Behind the office."]);
+  } finally { s.close(); }
+  const e = desk(), t = await server(e);
+  try { await t.go("note", { q: "Where do we park?", text: "Behind the office." }); } finally { t.close(); }
+  const kept = /SET_ASIDE .* (brain\/\.data\/\S+\.json)/.exec(saved(e.run("own")).text); assert.ok(kept); assert.ok(fs.readFileSync(path.join(e.root, kept[1]), "utf8").includes("Behind the office."));
+});
+
+test("no press on the page has two meanings", () => {
+  const js = fs.readFileSync(path.join(SRC, "index.html"), "utf8").split("\nconst A = {")[1].split("\n};")[0], names = [...js.matchAll(/(?:^\s{2}|, )(\w+): \((?:e)?\) =>/gm)].map((m) => m[1]);
+  assert.ok(names.length > 30); assert.deepEqual(names.filter((n, k) => names.indexOf(n) !== k), []);
+});
+
+test("the team's changes keep nothing of a private document in the staff copy or for an editor", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/pay-new.md"), "A crew lead earns $41 an hour on overtime."); await share(d, s);
+    saved(d.put({ gaps: [{ id: "g-pay", kind: "conflict", q: "What is overtime for a crew lead?", topic: "Pay", sides: [{ path: "files/pay.md", quote: PRIVATE }, { path: "files/pay-new.md", quote: "A crew lead earns $41 an hour on overtime." }] }] })); await share(d, s);
+    assert.equal((await s.go("note", { gap: "g-pay", text: "Ask the office." })).status, 200); assert.ok(full(d).edits.length);
+    for (const p of ["files/pay.md", "files/pay-new.md"]) assert.equal((await s.go("private", { path: p, who: "owner" })).status, 200);
+    assert.equal(/\$39|\$41/.test(d.staff()), false); assert.equal(/\$39|\$41/.test((await asOf(s, "editor", "full")).text), false); assert.ok(/\$39/.test((await asOf(s, "owner", "full")).text));
+  } finally { s.close(); }
+});
