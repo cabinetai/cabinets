@@ -85,7 +85,7 @@ const LISTS = ["answers", "staff", "gaps", "notes", "sources", "asked", "changes
 
 // The made-up example company: its name starts with [DEMO]. Its files carry [DEMO] in their name or their title.
 export const isExample = (l) => /^\[DEMO\]/.test(String((l && l.company) || ""));
-const demoFile = (rel, text) => /\[DEMO\]/.test(rel) || /\[DEMO\]/.test(String(text || "").slice(0, 300));
+export const demoFile = (rel, text) => /\[DEMO\]/.test(rel) || /\[DEMO\]/.test(String(text || "").slice(0, 300));
 // While a company's own index is being built, an example file is never a source. Everywhere else it may be.
 let demoOk = true;
 
@@ -95,9 +95,12 @@ const demoText = (rel) => { if (!demoDocs) demoDocs = readJson(path.join(appDir,
 const demoPaths = () => { demoText(""); return Object.keys(demoDocs); };
 export function readJson(file) { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } }
 const count = (s) => (String(s || "").trim().match(/\S+/g) || []).length;
-// One line, a sane length, and no dash used as a sentence break.
-export const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").replace(/\s[\u2013\u2014]\s|\s-\s/g, ", ").replace(/[\u2013\u2014]/g, ", ").trim().slice(0, max || 400);
+// One line, a sane length, and no dash used as a sentence break. A range keeps its dash, as a plain one: 9-5, Mon-Fri.
+const DAYISH = "(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?", RANGE = new RegExp("(\\d\\s?(?:am|pm|%)?|\\b" + DAYISH + ")\\s?(?:[\\u2013\\u2014]|(?<=\\s)-(?=\\s))\\s?(?=[$\\u20ac\\u00a3]?\\d|" + DAYISH + "(?![a-z]))", "gi");
+export const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").replace(RANGE, (m, a) => a.trimEnd() + "-").replace(/(?<=\p{L})\u2013(?=\p{L})/gu, "-").replace(/\s[\u2013\u2014]\s|\s-\s/g, ", ").replace(/[\u2013\u2014]/g, ", ").trim().slice(0, max || 400);
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+// An id made from words. Words this alphabet cannot spell, or a long question cut short, get a stamp of the whole of them, so two are never one.
+const idText = (s) => { const t = String(s || ""), short = slug(t), whole = t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return short === whole && !/(?![a-z])\p{L}/iu.test(t) ? short : (short.slice(0, 50).replace(/-+$/, "") || "x") + "-" + crypto.createHash("sha1").update(plain(t)).digest("hex").slice(0, 8); };
 export const now = () => new Date().toISOString();
 export function empty() { const l = { schema: 2, company: "", generatedAt: null, readAt: null }; for (const k of LISTS) l[k] = []; l.settings = {}; l.docs = []; return l; }
 // The saved index, or undefined when the file is not there. A file that is there and cannot be read (cut short,
@@ -232,12 +235,26 @@ export const norm = (p) => path.posix.normalize(String(p || "").replace(/\\/g, "
 
 // ── Sources: a file in this cabinet and the words quoted from it. ───────────────────────────────
 const plain = (s) => String(s || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[*_`>#|]/g, " ").replace(/\s+/g, " ").trim();
+// Words found whole: "5 days" is not in "15 days", "200" is not in "1,200" and "3 days" is not in "2-3 days". Scripts that put
+// no spaces between words are found anywhere.
+const NOSPACE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, WORDCH = /[\p{L}\p{N}]/u;
+const cutsInto = (x, y) => WORDCH.test(x) && WORDCH.test(y) && !NOSPACE.test(x) && !NOSPACE.test(y);
+function holds(text, q) {
+  if (!q) return true;
+  for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + 1)) {
+    const a = [...text.slice(Math.max(0, i - 3), i)], z = text.slice(i + q.length, i + q.length + 2), first = [...q.slice(0, 2)][0], last = [...q.slice(-2)].pop();
+    if (a.length && cutsInto(a[a.length - 1], first) || z && cutsInto(last, [...z][0])) continue;
+    if (/^\d/.test(q) && /\d[.,:/\u2013-]$/.test(a.join("")) || /\d$/.test(q) && /^[.,:/\u2013-]\d/.test(z)) continue;
+    return true;
+  }
+  return false;
+}
 // A file's title as a person would name it: an email's subject, a page's first heading or its title line,
 // a chat month as "<chat>, <Month YYYY>". The file name only when there is nothing better.
 function titleIn(rel) {
   const parts = rel.split("/"), last = parts[parts.length - 1];
   const name = /^index\.md$/i.test(last) && parts.length > 1 ? parts[parts.length - 2] : last.replace(/\.[a-z0-9]+$/i, "");
-  let text = ""; try { text = fs.readFileSync(at(rel), "utf8").slice(0, 4000); } catch { text = demoText(rel) || ""; }
+  let text = ""; try { text = (AUDIO.test(rel) ? "" : decode(fs.readFileSync(at(rel))) || "").slice(0, 4000); } catch { text = demoText(rel) || ""; }
   const pick = (re) => { const m = re.exec(text); return m ? m[1].replace(/^["']|["']$/g, "").trim() : ""; };
   const month = /^(\d{4})-(\d\d)$/.exec(name);
   const monthName = month ? new Date(+month[1], +month[2] - 1, 15).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : "";
@@ -253,9 +270,15 @@ const snap = (rel) => { let s = SNAP && SNAP.get(rel); if (!s) { s = {}; if (SNA
 export function sourceText(given) { const rel = norm(given), s = snap(rel); return "text" in s ? s.text : (s.text = readText(rel)); }
 const plainOf = (rel) => { const s = snap(rel); return "plain" in s ? s.plain : (s.plain = plain(sourceText(rel))); };
 const titleOf = (rel) => { const s = snap(rel); return "title" in s ? s.title : (s.title = titleIn(rel)); };
+// The words of a text file: UTF-8, what Excel and Notepad call Unicode, or an older Windows file. Null when it is not text.
+export function decode(buf) {
+  const as = (name, fatal) => { try { return new TextDecoder(name, { fatal }).decode(buf); } catch { return null; } };
+  if (buf[0] === 0xff && buf[1] === 0xfe) return as("utf-16le", true); if (buf[0] === 0xfe && buf[1] === 0xff) return as("utf-16be", true);
+  return buf.includes(0) ? null : as("utf-8", true) ?? as("windows-1252", false);
+}
 function readText(rel) {
   if (!rel || rel.startsWith("..") || rel.split("/").some((p) => p.startsWith(".")) || rel.startsWith(appName + "/")) return null;
-  try { const f = at(rel), st = fs.statSync(f); if (!st.isFile() || st.size > 2 * 1024 * 1024) return null; const buf = fs.readFileSync(f); return buf.includes(0) ? null : buf.toString("utf8"); }
+  try { const f = at(rel), st = fs.statSync(f); if (!st.isFile() || st.size > 2 * 1024 * 1024) return null; return decode(fs.readFileSync(f)); }
   catch { return demoText(rel); }
 }
 // Returns { path, quote, title } or a string saying what is wrong.
@@ -270,7 +293,7 @@ export function source(s) {
   const text = sourceText(rel);
   if (text == null) return `${rel} is not a text file in this cabinet (keep what you read from an account under read/ first: node brain/brain.mjs keep)`;
   if (!demoOk && demoFile(rel, text)) return `${rel} belongs to the made-up example company, not to this one. Leave it out`;
-  if (!plainOf(rel).includes(plain(quote))) return `these words are not in ${rel}: "${quote.slice(0, 80)}". Copy the quote exactly`;
+  if (!holds(plainOf(rel), plain(quote))) return `these words are not in ${rel}: "${quote.slice(0, 80)}". Copy the quote exactly`;
   const out = { path: rel, quote, title: line(s.title, 80) || titleOf(rel) };
   if (s.date && /^\d{4}-\d\d-\d\d/.test(String(s.date))) out.date = String(s.date).slice(0, 10);
   return out;
@@ -293,7 +316,7 @@ export function said(rel, quote) {
   const text = sourceText(rel); if (text == null) return null;
   const iso = (d) => isNaN(d) ? null : d.toISOString();
   if (/\.eml$/i.test(rel)) { const m = /^From:\s*(.+)$/im.exec(text), d = /^Date:\s*(.+)$/im.exec(text); return m ? { who: m[1].replace(/<[^>]*>/g, "").replace(/["']/g, "").trim(), at: d ? iso(new Date(d[1])) : null } : null; }
-  for (const l of text.split(/\r?\n/)) { const m = /^\*\*(\d{4}-\d\d-\d\d) (\d\d:\d\d) · (.+?):\*\*/.exec(l); if (m && plain(l).includes(plain(quote))) return { who: m[3].trim(), at: iso(new Date(m[1] + "T" + m[2])) }; }
+  for (const l of text.split(/\r?\n/)) { const m = /^\*\*(\d{4}-\d\d-\d\d) (\d\d:\d\d) · (.+?):\*\*/.exec(l); if (m && holds(plain(l), plain(quote))) return { who: m[3].trim(), at: iso(new Date(m[1] + "T" + m[2])) }; }
   return null;
 }
 export const whoSaid = (rel, quote) => { const s = said(rel, quote); return s ? s.who : null; };
@@ -491,7 +514,12 @@ function build0(given, cur) {
   cur = cur || current();
   const l = JSON.parse(JSON.stringify(cur)), problems = [], kept = [], also = [], at = now();
   for (const k of LISTS) if (!Array.isArray(l[k])) l[k] = []; // an index saved before a list was added
-  given = given && typeof given === "object" ? given : {};
+  if (given == null || typeof given !== "object" || Array.isArray(given)) { problems.push('the file holds one object, like { "answers": [ ... ] }'); given = {}; }
+  given = { ...given }; const known = ["company", "answers", "staff", "gaps", "sources", "asked", "changes", "sheets", "roles", "drop", "fixes", "flags", "personal", "sites", "notes", "settings", "edits", "asks", "rights", "private", "held", "checks"];
+  for (const [k, v] of Object.entries(given)) {
+    if (!known.includes(k)) problems.push(`"${k}" is not a list Brain keeps. Use: ${known.slice(0, 13).join(", ")}`);
+    else if (LISTS.includes(k) && v != null) { if (!Array.isArray(v)) { problems.push(`${k} is a list: [ ... ]`); delete given[k]; } else if (v.some((x) => !x || typeof x !== "object" || Array.isArray(x))) { problems.push(`every row of ${k} is an object: { ... }`); given[k] = v.filter((x) => x && typeof x === "object" && !Array.isArray(x)); } }
+  }
   if (given.notes) problems.push("notes are the owner's: they are written on the page, never here");
   if (given.settings) problems.push("settings are the owner's: they change on the page, never here");
   if (given.edits || given.asks) problems.push("edits and asks are the team's: they are written on the page, never here");
@@ -509,7 +537,8 @@ function build0(given, cur) {
   if (isExample(cur) && !isExample(l)) problems.push("the saved index is the made-up example company. Run node brain/brain.mjs own first, then put this again");
   demoOk = isExample(l);
   const byId = (list) => new Map(list.map((x) => [x.id, x]));
-  const idOf = (x, pre, label, from) => { const id = x.id ? String(x.id) : pre + slug(from || x.q); if (!ID.test(id)) problems.push(`${label}: "${id}" is not a usable id (lowercase letters, digits and hyphens)`); return id; };
+  const LISTED = { "a-": l.answers, "g-": l.gaps, "s-": l.staff, "c-": l.changes }, made = (pre, from) => { const old = pre + slug(from); return (LISTED[pre] || []).some((y) => y.id === old && same(y.title || y.q, from)) ? old : pre + idText(from); };
+  const idOf = (x, pre, label, from) => { const id = x.id ? String(x.id) : made(pre, from || x.q); if (!ID.test(id)) problems.push(`${label}: "${id}" is not a usable id (lowercase letters, digits and hyphens)`); return id; };
   const text = (v, words, what, label) => { const t = line(v, 600); if (!t) problems.push(`${label}: needs ${what}`); else if (count(t) > words) problems.push(`${label}: ${what} is over ${words} words. Say it shorter`); return t; };
   const topicIn = (v, label, need) => { const t = line(v, 30); if (!t) { if (need) problems.push(`${label}: needs a topic of one to three words`); return ""; } if (count(t) > 3) { problems.push(`${label}: the topic is over three words`); return ""; } return cap(t); };
   const answers = byId(l.answers), staff = byId(l.staff), gaps = byId(l.gaps), changes = byId(l.changes), sheets = byId(l.sheets);
@@ -596,7 +625,7 @@ function build0(given, cur) {
   for (const [gid, aid] of answeredGaps) { const g = gaps.get(gid); g.status = "answered"; g.answer = aid; g.colleague = Object.assign({}, g.colleague, { status: "answered", answeredAt: at }); }
 
   // A question typed on the page that has its answer now does not wait any more.
-  for (const [gid, g] of gaps) if (g.by && g.status === "open" && !g.colleague && (Array.isArray(given.answers) ? given.answers : []).some((x) => { const a = answers.get(String(x.id || "a-" + slug(x.q))); return a && ((g.ask && x.ask === g.ask) || (!g.need && sure(g.q, { ...a, text: a.a }))); })) { gaps.delete(gid); also.push(`${gid} is answered`); }
+  for (const [gid, g] of gaps) if (g.by && g.status === "open" && !g.colleague && (Array.isArray(given.answers) ? given.answers : []).some((x) => { const a = answers.get(String(x.id || made("a-", x.q))); return a && ((g.ask && x.ask === g.ask) || (!g.need && sure(g.q, { ...a, text: a.a }))); })) { gaps.delete(gid); also.push(`${gid} is answered`); }
   // A document Brain sees is about one person, though nothing in its name says so: only the owner sees it.
   for (const g of Array.isArray(given.personal) ? given.personal : []) {
     const rel = String((g && g.path) || g || ""), why = line(g && g.why, 80) || "Brain says it is personal"; if (sourceText(rel) == null) { problems.push(`personal: ${rel} is not a file in this cabinet`); continue; }
@@ -850,7 +879,14 @@ function drafts(l) {
 const within = (p, top) => !!p && (p === top || p.startsWith(top + "/"));
 export const idFor = (pre, rel) => pre + (slug(rel).slice(-40).replace(/^-+/, "") || "x") + "-" + crypto.createHash("sha1").update(rel).digest("hex").slice(0, 8);
 // Compared without case or accents' spelling: on many computers PAY.md opens pay.md.
-const low = (p) => p.normalize("NFC").toLowerCase(), key1 = (p) => low(norm(p)), key2 = (p) => low(canon(norm(p)));
+// The same goes for letters that fold into others there, like a long s or a joined fi.
+const low = (p) => p.normalize("NFKC").toUpperCase().normalize("NFKC"), key1 = (p) => low(norm(p)), key2 = (p) => low(canon(low(norm(p))));
+// The name a file really has on this computer, whatever spelling opened it.
+export function trueName(p) {
+  const rel = norm(p); if (!rel || rel.startsWith("..") || rel.includes("\0")) return rel;
+  for (const base of [vault, root]) try { const top = fs.realpathSync.native(base), r = path.relative(top, fs.realpathSync.native(path.join(base, rel))).split(path.sep).join("/"); return r.startsWith("..") || r.startsWith(appName + "/") ? rel : r; } catch { }
+  return rel;
+}
 const marked = (l, p) => { const a = key1(p), b = key2(p); return (l.private || []).filter((x) => within(a, key1(x.path)) || within(b, key2(x.path))); };
 export function privatePath(l, p, role = "viewer") {
   if (!p || role === "owner") return false;
@@ -883,10 +919,14 @@ export function viewFor(full, who = {}) {
   const l = JSON.parse(JSON.stringify(full)), role = who.role === "owner" || who.role === "editor" ? who.role : "viewer", viewer = role === "viewer", me = (n) => !!who.name && same(n || "", who.name);
   const R = managersOnly(l, role), priv = (p) => privatePath(l, p, role), hidden = (x) => !!x && (R.has(x.id) || (viewer && !!x.managers) || allPaths(x).some(priv));
   if (role !== "owner") {
+    // What was taken away stays as private as it was when it was last here. One nobody knows about any more counts as private.
+    const here = new Set(l.answers.concat(l.notes).map((x) => x.id)), last = new Map(); for (const e of l.edits) for (const k of Object.keys({ ...e.before, ...e.after })) if (/^(answers|notes)\//.test(k) && (e.after[k] || e.before[k])) last.set(k.slice(k.indexOf("/") + 1), e.after[k] || e.before[k]);
+    for (const id of l.flags.map((f) => f.target).concat(l.asks.map((k) => k.found), l.fixes.map((f) => f.answer))) if (id && !here.has(id) && !last.has(id)) R.add(id);
+    for (let n = -1; n !== R.size;) { n = R.size; for (const [id, x] of last) if (!here.has(id) && (hidden(x) || R.has(x.answer) || R.has(x.note) || (x.sources || []).some((s) => R.has(s.note)))) R.add(id); }
     l.answers = l.answers.filter((a) => !R.has(a.id)); l.notes = l.notes.filter((n) => !R.has(n.id));
     l.staff = l.staff.filter((x) => !R.has(x.answer) && !x.sources.some((y) => priv(y.path)));
     l.gaps = l.gaps.filter((g) => !(g.sides || []).some((y) => priv(y.path)) && !R.has(g.answer) && !R.has(g.note));
-    l.changes = l.changes.filter((c) => !priv(c.old.path) && !priv(c.new.path)).map((c) => Object.assign(c, { answers: c.answers.filter((id) => !R.has(id)) }));
+    l.changes = l.changes.filter((c) => !priv(c.old.path) && !priv(c.new.path)).map((c) => Object.assign(c, { answers: c.answers.filter((id) => !R.has(id)) }, c.redo && { redo: c.redo.filter((id) => !R.has(id)) }, c.before && { before: viewer ? [] : c.before.filter((x) => !hidden(x) && !(x.note && R.has(x.note.id))) }));
     // A newer rule they may not read yet changed this answer: they are told it is being checked, not that it is fine.
     for (const a of l.answers) for (const k of ["outdated", "newer"]) if (a[k] && !l.changes.some((c) => c.id === a[k])) { delete a[k]; a.checking = true; }
     l.asked = l.asked.filter((x) => !priv(x.path) && !(x.answer && priv(x.answer.path)));
@@ -894,10 +934,13 @@ export function viewFor(full, who = {}) {
     for (const sh of l.sheets) for (const k of SHEET) sh.sections[k] = (sh.sections[k] || []).filter((x) => !priv(x.path));
     l.roles = l.roles.filter((x) => !priv(x.path));
     l.handbook = (l.handbook || []).map((t) => ({ topic: t.topic, items: t.items.filter((i) => !R.has(i.id)) })).filter((t) => t.items.length);
+    // A folder counts only the documents they may open, and one they may open nothing in is not named.
+    l.sources = l.sources.filter((s) => { if (!s.path) return true; if (priv(s.path)) return false; const inside = (p) => within(p, s.path), n = (l.docs || []).filter((d) => inside(d.path) && priv(d.path)).length; if (!n) return true; if (s.unit !== "messages") s.count = Math.max(0, s.count - n); s.answered = l.answers.filter((a) => (a.sources || []).some((x) => x.path && inside(x.path))).length; s.asked = l.asked.filter((a) => inside(a.path)).length; return (l.docs || []).some((d) => inside(d.path) && !priv(d.path)); });
     l.unused = (l.unused || []).filter((u) => !priv(u.path)); l.unusedCount = l.unused.length; l.docs = (l.docs || []).filter((d) => !priv(d.path)); l.rights = l.rights.filter((x) => !priv(x.path));
     // A flag that quotes a document they may not open says only that the answer is being checked.
     l.flags = l.flags.filter((f) => !R.has(f.target)).map((f) => { if (!allPaths(f).some(priv)) return f; const { path: p, paths, quote, title, ...rest } = f; return { ...rest, text: "This answer is being checked." }; });
-    for (const k of l.asks) { if (k.also) k.also = k.also.filter((x) => !R.has(x)); if (R.has(k.found)) { k.found = null; k.managers = true; } }
+    for (const k of l.asks) { if (k.also) k.also = k.also.filter((x) => !R.has(x)); if (R.has(k.found)) { k.found = null; k.managers = true; delete k.topic; } }
+    if (l.stats) { const open = new Set(l.handbook.map((t) => t.topic).concat(l.asked.map((x) => x.topic), l.asks.map((k) => k.topic))); l.stats.topics = (l.stats.topics || []).filter((t) => open.has(t.topic)); }
     for (const v of Object.values(l.siteViews || {})) {
       for (const k of ["access", "rules", "files", "asked"]) v[k] = v[k].filter((x) => !priv(x.path) && !R.has(x.answer));
       v.flags = v.flags.filter((f) => !R.has(f.target)).map((f) => { const x = l.flags.find((y) => y.id === f.id); return x ? { ...f, text: x.text } : f; });
@@ -1096,15 +1139,19 @@ export function startDue(l) {
 // the page says it was not checked.
 const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, twenty: 20, thirty: 30, forty: 40, sixty: 60, ninety: 90 };
 const digits = (t) => new Set([...String(t).toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").matchAll(/\d+(?:\.\d+)?/g)].map((m) => String(Number(m[0]))).concat(String(t).toLowerCase().split(/[^a-z]+/).filter((w) => NUMBERS[w]).map((w) => String(NUMBERS[w]))));
+// A number as people write it: 1,200 and 1.200 euros are twelve hundred, 2,5 is two and a half, and 3-5 is one figure, a range.
+const NUM = "\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?", BIG = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, million: 1e6, bn: 1e9, billion: 1e9 };
+const valueOf = (t, euro) => Number(euro && /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, "") : t.replace(",", "."));
+const FIGURE = new RegExp(`([$\\u20ac\\u00a3])\\s?(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?(?![\\d])|${NUM})(?:\\s?[-\\u2013]\\s?[$\\u20ac\\u00a3]?(${NUM}))?(?:\\s?(thousand|million|billion|k|mn?|bn)\\b)?|(?<!\\d|\\d[.,])(?:(${NUM})\\s?(?:[-\\u2013]|(?<!\\bfrom\\s+(?:${NUM})\\s?)to\\b)\\s?)?(${NUM})\\s?%|\\b(\\d{1,2})(?::(\\d\\d))?\\s?(am|pm)\\b|(?<!\\d|\\d[.,])(?:(${NUM})\\s?(?:[-\\u2013]|(?<!\\bfrom\\s+(?:${NUM})\\s?)to\\b)\\s?)?(${NUM})\\s+(days?|weeks?|hours?|hrs?|minutes?|mins|months?|cents?)\\b`, "gi");
 const UNITS = { day: "day", days: "day", week: "week", weeks: "week", hour: "hour", hours: "hour", hr: "hour", hrs: "hour", minute: "minute", minutes: "minute", mins: "minute", month: "month", months: "month", cent: "cent", cents: "cent" };
 function figures(sentence) {
-  const out = [], re = /[$\u20ac\u00a3]\s?(\d[\d,]*(?:\.\d+)?)|(\d+(?:\.\d+)?)\s?%|\b(\d{1,2})(?::(\d\d))?\s?(am|pm)\b|\b(\d+(?:\.\d+)?)\s+(days?|weeks?|hours?|hrs?|minutes?|mins|months?|cents?)\b/gi;
-  let m; while ((m = re.exec(sentence))) {
+  const out = [], span = (a, b) => a == null ? b : a + "-" + b;
+  for (const m of String(sentence).matchAll(FIGURE)) {
     let kind, value;
-    if (m[1] != null) { kind = "money" + (m[0][0] === "$" ? "" : m[0][0]); value = Number(m[1].replace(/,/g, "")); }
-    else if (m[2] != null) { kind = "percent"; value = Number(m[2]); }
-    else if (m[3] != null) { kind = "time"; value = (Number(m[3]) % 12 + (/pm/i.test(m[5]) ? 12 : 0)) * 60 + Number(m[4] || 0); }
-    else { kind = UNITS[m[7].toLowerCase()]; value = Number(m[6]); }
+    if (m[1]) { const x = (t) => valueOf(t, m[1] === "\u20ac") * (m[4] ? BIG[m[4].toLowerCase()] : 1); kind = "money" + (m[1] === "$" ? "" : m[1]); value = m[3] ? span(x(m[2]), x(m[3])) : x(m[2]); }
+    else if (m[6] != null) { kind = "percent"; value = span(m[5] == null ? null : valueOf(m[5]), valueOf(m[6])); }
+    else if (m[7] != null) { kind = "time"; value = (Number(m[7]) % 12 + (/pm/i.test(m[9]) ? 12 : 0)) * 60 + Number(m[8] || 0); }
+    else { kind = UNITS[m[12].toLowerCase()]; value = span(m[10] == null ? null : valueOf(m[10]), valueOf(m[11])); }
     out.push({ kind, value, text: m[0], at: m.index, end: m.index + m[0].length });
   }
   return out;
@@ -1149,11 +1196,11 @@ export function ruleCheck(l, text) {
       const x = { said: f.text, sentence: sen, state, rule: r.rule, answer: r.answer }; if (r.gap) x.gap = r.gap;
       const a = state === "outdated" && l.answers.find((y) => y.id === r.answer), c = a && l.changes.find((y) => y.id === a.outdated); if (c) x.rule = { path: c.new.path, quote: c.new.quote, title: c.new.title };
       // Fix this line: only a single figure swapped, written the way the rule writes it.
-      if (sureOf) x.to = show(f.kind, r.f.value) || f.text.replace(/^\d+(\.\d+)?/, String(r.f.value));
+      if (sureOf) x.to = typeof f.value === "string" || typeof r.f.value === "string" || /[a-z]/i.test(r.f.text) && f.kind.startsWith("money") ? r.f.text : show(f.kind, r.f.value) || f.text.replace(/^\d[\d.,]*/, r.f.value.toLocaleString("en-US"));
       findings.push(x);
     }
     for (const f of others(sen, figs)) {
-      const ctx = near(sen, f), hit = said.find((x) => new RegExp("(^|[^\\d])" + f.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\d])", "i").test(x.text) && words(x.text).filter((w) => ctx.includes(w)).length >= 2);
+      const ctx = near(sen, f), hit = said.find((x) => new RegExp("(?<!\\d|\\d[.,:/-])" + f.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!\\d|[.,:/-]\\d)", "i").test(x.text) && words(x.text).filter((w) => ctx.includes(w)).length >= 2);
       findings.push(hit ? { said: f.text, sentence: sen, state: "match", rule: hit.rule, answer: hit.answer } : { said: f.text, sentence: sen, state: "unknown" });
     }
   }
@@ -1246,7 +1293,7 @@ export const lastEdit = (l, key, kinds) => l.edits.slice().reverse().find((e) =>
 // The whole index goes to brain/.data/full.json (no page can read a hidden folder), and the staff copy to latest.json.
 // Something people did while the example was open: the whole index is set aside first, so it can be put back by hand.
 function setAside(l) {
-  const ex = readJson(path.join(appDir, "data", "EXAMPLE-latest.json")) || {}, own = ["edits", "asks", "checks", "flags", "notes", "answers", "staff", "gaps", "changes", "sheets", "sites"].some((k) => { const known = new Set((ex[k] || []).map((x) => x.id)); return (l[k] || []).some((x) => !known.has(x.id)); });
+  const ex = readJson(path.join(appDir, "data", "EXAMPLE-latest.json")) || {}, own = ["edits", "asks", "checks", "flags", "notes", "answers", "staff", "gaps", "changes", "sheets", "sites"].some((k) => { const known = new Map((ex[k] || []).map((x) => [x.id, x])), words = (x) => JSON.stringify([x.q, x.a, x.text, x.draft, x.name, x.role, x.sections, (x.sources || []).map((s) => s.quote)]); return (l[k] || []).some((x) => !known.has(x.id) || words(x) !== words(known.get(x.id))); });
   if (!own) return "";
   const to = `${appName}/.data/example-${Date.now().toString(36)}.json`; stage(path.join(root, to), l)(); return to;
 }
@@ -1404,7 +1451,7 @@ export function keep(args, out, fail) {
   const temp = (p) => { const h = homes.find((x) => p.startsWith(x + path.sep)); return /\/(tmp|T|\.work|tool-results)\//.test(h ? p.slice(h.length) : p); };
   const nameFor = (abs, name) => {
     const own = Object.keys(from).find((k) => k.startsWith(base0 + "/") && from[k] === abs && there(k)); if (own) return own.slice(base0.length + 1);
-    const other = (rel) => there(rel) && from[rel] && (/^id:/.test(from[rel]) || /^id:/.test(abs) || fs.existsSync(from[rel]));
+    const other = (rel) => there(rel) && from[rel] && from[rel] !== abs;
     const dot = name.search(/(\.[a-z0-9]{1,5}){1,2}$/i), a = dot > 0 ? name.slice(0, dot) : name, z = dot > 0 ? name.slice(dot) : ""; let as = name, n = 2; if (other(base0 + "/" + as)) do as = `${a} ${n++}${z}`; while (there(base0 + "/" + as));
     return as;
   };
@@ -1424,12 +1471,13 @@ export function keep(args, out, fail) {
     if (typed) { try { text = fs.readFileSync(path.resolve(typed), "utf8"); } catch { fail(`${typed} is not there`); } how = `Typed out by Brain from ${base}, which could not be copied word for word. Check the file itself before relying on a figure.`; }
     else if (/\.docx$/i.test(base)) text = docxText(buf);
     else if (/\.pdf$/i.test(base) || buf.slice(0, 5).toString("latin1") === "%PDF-") text = pdfText(buf);
-    else if (!buf.includes(0) && (TEXTY.test(base) || !/\.[a-z0-9]{1,5}$/i.test(base))) text = buf.toString("utf8").replace(/^\uFEFF/, "");
+    else if (TEXTY.test(base) || !/\.[a-z0-9]{1,5}$/i.test(base)) text = decode(buf);
     if (text == null || !text.trim()) { out(`READ_IT_YOURSELF ${base} cannot be copied word for word here. Open it with your Read tool, write its text exactly as it reads to a file under ${appName}/data/.work/, then run: node ${appName}/brain.mjs keep ${service} ${ids.has(given) ? `--id "${id0(key)}" ` : ""}"${given}" --text <that file>`); bad++; continue; }
     if (Buffer.byteLength(text) > 2 * 1024 * 1024) { out(`TOO_BIG ${base} holds over 2 MB of text. Leave it out and say so`); bad++; continue; }
     const name = nameFor(key, /\.(md|txt|eml|csv)$/i.test(base) ? base : base + ".md"), rel = base0 + "/" + name, s1 = sum(text);
     const twin = have().find((x) => x.sum === s1 && x.f !== name);
-    if (twin) { out(`SAME_AS read/${service}/${twin.f} ${base} holds the same text: kept once, quote that one`); continue; }
+    // Files added on the page are each on the list by their own name, so each keeps its copy.
+    if (twin && service !== "files") { out(`SAME_AS read/${service}/${twin.f} ${base} holds the same text: kept once, quote that one`); continue; }
     const was = have().find((x) => x.f === name);
     if (was && was.sum === s1) { note1(rel, key); out(`UNCHANGED ${rel}`); continue; }
     // A new copy starts in the vault: nobody has said yet who may see it. The staff chats' own words are staff's.
@@ -1446,7 +1494,7 @@ export function keep(args, out, fail) {
 export function cli(argv) {
   const [cmd, ...rest] = argv, out = (s) => console.log(s);
   const fail = (m) => { console.error("brain: " + m); process.exit(1); };
-  let l; if (cmd === "put" || cmd === "own") { process.on("exit", unlock); try { lock(30000); } catch (e) { if (e && e.code === "busy") fail(e.message); if (!e || e.code !== "unreadable-index") throw e; } }
+  let l; if (cmd === "put" || cmd === "own" || cmd === "keep") { process.on("exit", unlock); try { lock(30000); } catch (e) { if (e && e.code === "busy") fail(e.message); if (!e || e.code !== "unreadable-index") throw e; } }
   try { l = current(); } catch (e) { if (e && e.code === "unreadable-index") fail(e.message + ". Tell the owner in plain words and stop: do not write a new index"); throw e; }
   l = startDue(l) || l;
   if (!cmd) {
@@ -1537,8 +1585,10 @@ export function cli(argv) {
     if (rest.length === 1 && old == null) fail(`there is no earlier copy of ${rest[0]}. Name two files: compare <old> <new>`);
     const text = (f) => { const t = sourceText(f); if (t == null) fail(`${f || "the second file"} is not a text file in this cabinet`); return t; };
     const head = (t) => t.replace(/^Source: [^\n]*\n(?:Typed out by Brain[^\n]*\n)?(?:Changed: [^\n]*\n)?\n/, ""), [o, n] = (old == null ? [text(rest[0]), text(rest[1])] : [old, text(rest[0])]).map((t) => linesOf(head(t)));
-    // A row of a CSV file goes by its first cell; any other line by its words, so $1,200 is a figure and not two cells.
-    const csv = /\.csv$/i.test(rel0), cell = (t) => { const q = /^"((?:[^"]|"")*)"/.exec(t); return q ? q[1] : t.split(",")[0]; }, key = (t) => csv && /,/.test(t) ? plain(cell(t)) : plain(t).replace(/[\d$\u20ac\u00a3%.,\s]+/g, " ").trim();
+    // A row of a CSV file goes by the cell that names it; any other line by its words, so $1,200 is a figure and not two cells.
+    const csv = /\.csv$/i.test(rel0), cells = (t) => [...t.matchAll(/(?:^|,)(?:\s*"((?:[^"]|"")*)"|([^,]*))/g)].map((m) => m[1] ?? m[2]), cell = (t, n) => cells(t)[n] ?? "",
+      // The first column that names its row: words, and hardly ever the same twice. A column of row numbers says nothing about the row.
+      col = Math.max(0, !csv || !n.length ? 0 : cells(n[0]).findIndex((x, i) => { const v = n.slice(1).map((t) => plain(cell(t, i))); return v.length > 1 && v.filter((y) => /\p{L}/u.test(y)).length > v.length / 2 && new Set(v).size >= v.length * 0.9; })), key = (t) => csv && /,/.test(t) ? plain(cell(t, col)) : plain(t).replace(/[\d$\u20ac\u00a3%.,\s]+/g, " ").trim();
     // Lines that read the same go first, so of two rows with one name the one that changed is told.
     let d = 0; const left = o.slice(), rows = n.filter((x) => { const i = left.findIndex((y) => same(x, y)); if (i >= 0) left.splice(i, 1); return i < 0; });
     for (const x of rows) { const i = left.findIndex((y) => key(y) === key(x)); d++; if (i < 0) out(`ONLY_NEW "${x}"`); else out(`DIFFERS old "${left.splice(i, 1)[0]}" | new "${x}"`); }

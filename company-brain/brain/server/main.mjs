@@ -57,7 +57,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { startDue, seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
+import { startDue, seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, trueName, decode, demoFile, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -125,11 +125,14 @@ async function addFile(req, res, url) {
   if (size > FILE_LIMIT) return refuse(res, 413, "That file is over 20 MB.");
   // More text than Brain can read would be on no list, so nobody could say who sees it.
   if (size > 2 * 1024 * 1024 && !/\.(pdf|docx)$/i.test(name)) return refuse(res, 413, "That file holds over 2 MB of text. Split it into smaller files.");
+  const bytes = Buffer.concat(chunks), text = /\.(pdf|docx)$/i.test(name) ? "" : decode(bytes);
+  if (text == null || (!/\.(pdf|docx)$/i.test(name) && !text.trim())) return refuse(res, 400, "Brain cannot read words in that file. Save it as plain text or PDF, then add it again.");
+  if (demoFile(name, text)) return refuse(res, 400, "Files marked [DEMO] belong to the example company. Take that word out and add it again.");
   lock(); // the caller lets go
   // It goes where staff cannot open it, until a manager says who sees it. Its path is files/<name> either way.
   const dir = path.join(vault, "files"); fs.mkdirSync(dir, { recursive: true });
   const dot = name.lastIndexOf("."); let as = name, n = 2; while (fs.existsSync(at("files/" + as))) as = `${name.slice(0, dot)} ${n++}${name.slice(dot)}`;
-  fs.writeFileSync(path.join(dir, as), Buffer.concat(chunks));
+  fs.writeFileSync(path.join(dir, as), text ? text.replace(/^\uFEFF/, "") : bytes);
   let shown = "files/" + as;
   if (/\.(pdf|docx)$/i.test(as)) { const code = process.exitCode, log = []; try { keep(["files", path.join(dir, as)], (x) => log.push(x), () => { }); } catch { } process.exitCode = code; shown = fs.existsSync(at("read/files/" + as + ".md")) ? `read/files/${as}.md` : null; }
   // The first file of a company's own begins its own index: the made-up example never comes back over it.
@@ -146,7 +149,8 @@ function sees(l, rel, who, person) {
   if (above && who === "everyone") return [409, "Its folder is private. Change the folder instead."];
   const held = l.held.some((x) => canon(x.path) === key); if (!held && !has && who === "everyone") return [409, "Everyone can see that one already."];
   if (has && (has.level === "owner" ? "owner" : "managers") === who) return [409, "That is who sees it already."];
-  l.held = l.held.filter((x) => canon(x.path) !== key && !key0(x.path, key, who)); l.private = l.private.filter((x) => x !== has);
+  // A personal document inside the folder stays the owner's: only the owner says otherwise.
+  l.held = l.held.filter((x) => canon(x.path) !== key && !(key0(x.path, key, who) && (person.role === "owner" || !x.why))); l.private = l.private.filter((x) => x !== has);
   if (who !== "everyone") { const row = { id: idFor("p-", key), path: key, by: person.name, at: now() }; if (who === "owner") row.level = "owner"; l.private.push(row); }
   return null;
 }
@@ -164,12 +168,12 @@ async function handle(req, res) {
   const open = (rel, l0) => !privatePath(l0, rel, person.role) && (!isStaff(person) || isExample(l0) || (l0.docs || []).some((d) => canon(d.path) === canon(rel)));
   // A source's text, for the page to show the quoted words in place. Mail saved as .eml is text the page cannot read itself.
   if (req.method === "GET" && url.pathname === "/source") {
-    const rel = norm(url.searchParams.get("path")), l0 = current();
+    const rel = trueName(url.searchParams.get("path")), l0 = current();
     if (!open(rel, l0)) return refuse(res, 403, forManagers(l0));
     const text = sourceText(rel); return text == null ? refuse(res, 404, "That file is not in the cabinet any more.") : json(res, 200, { ok: true, text });
   }
   if (req.method === "GET" && url.pathname === "/original") {
-    const rel = canon(norm(url.searchParams.get("path"))), l0 = current(), f = at(rel);
+    const rel = trueName(canon(trueName(url.searchParams.get("path")))), l0 = current(), f = at(rel);
     if (!/^(files|read)\//.test(rel) || rel.split("/").some((x) => x.startsWith(".")) || !open(rel, l0)) return refuse(res, 403, forManagers(l0));
     if (!fs.existsSync(f) || !fs.statSync(f).isFile()) return refuse(res, 404, "That file is not in the cabinet any more.");
     res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(rel))}`, "content-length": fs.statSync(f).size, "cache-control": "no-store", "x-content-type-options": "nosniff" });
@@ -179,7 +183,7 @@ async function handle(req, res) {
   if (req.method === "GET" && url.pathname === "/full") return json(res, 200, { ok: true, latest: viewFor(current(), person) });
   if (req.method === "GET" && url.pathname === "/memos") { const l0 = current(); return json(res, 200, { ok: true, memos: memos().filter((m) => open(m.path, l0)) }); }
   if (req.method === "GET" && url.pathname === "/audio") {
-    const ap = norm(url.searchParams.get("path")), a = open(path.posix.join(path.posix.dirname(ap), "index.md"), current()) && audioFile(ap); if (!a) return refuse(res, 404, "That recording is not in the cabinet any more.");
+    const ap = trueName(url.searchParams.get("path")), l0 = current(), a = !privatePath(l0, ap, person.role) && open(path.posix.join(path.posix.dirname(ap), "index.md"), l0) && audioFile(ap); if (!a) return refuse(res, 404, "That recording is not in the cabinet any more.");
     const type = /\.mp3$/i.test(a.file) ? "audio/mpeg" : /\.wav$/i.test(a.file) ? "audio/wav" : "audio/mp4";
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
     if (m && (m[1] || m[2])) {
@@ -214,6 +218,7 @@ function change(res, url, person, b) {
   const was0 = l.settings.owner || "";
   if (person.role === "owner" && by && by !== "The owner" && !(was0.split(" ")[0].toLowerCase() === by.split(" ")[0].toLowerCase() && was0.length >= by.length)) l.settings.owner = by;
 
+  for (const k of ["path", "from"]) if (typeof b[k] === "string" && b[k]) b[k] = trueName(b[k]);
   // Nobody acts on what they may not see: an editor on what is the owner's, or on another person's question.
   if (person.role === "editor") {
     const v = viewFor(l, person), R = managersOnly(l, "editor"), has = (k, id) => v[k].some((x) => x.id === id), k = { "/change": "changes", "/staff-edit": "staff", "/told": "fixes", "/flag-settle": "flags", "/undo": "edits", "/check-remove": "checks" }[url.pathname];
@@ -257,6 +262,9 @@ function change(res, url, person, b) {
     // A team answer already there is changed in place: the one behind a corrected answer, or the one named.
     const own = b.note ? l.notes.find((n) => n.id === b.note) : ans && ans.note ? l.notes.find((n) => n.id === ans.note) : null;
     if (b.note && !own) return refuse(res, 404, "That answer is not here any more. Reload and try again.");
+    // They wrote over the words they saw. When those changed under them, they read the new ones first.
+    const nowText = own ? own.text : ans ? ans.a : null, by0 = own && ((own.changed && own.changed.by) || own.by);
+    if (nowText != null && typeof b.saw === "string" && line(b.saw, 600) !== line(nowText, 600)) return json(res, 409, { error: `${by0 || "Brain"} changed this answer while you were writing. It says now: \u201c${nowText.replace(/[.\s]+$/, "")}\u201d. Save again to use yours instead.`, now: nowText, latest: viewFor(l, person) });
     const side = gap && gap.kind === "conflict" && (b.pick === 0 || b.pick === 1) ? gap.sides[b.pick] : null;
     const text = line(b.text, 600) || (side ? side.quote : "");
     if (!text) return refuse(res, 400, "Write the answer first.");
@@ -387,8 +395,7 @@ function change(res, url, person, b) {
     const clash = l.sites.find((x) => x !== old && [x.name].concat(x.aliases).some((n) => n.toLowerCase() === name.toLowerCase()));
     if (clash) return refuse(res, 409, `${clash.name} already goes by that name.`);
     if (old) { Object.assign(old, { name, kind, aliases, changed: { by, at: now() } }); return save(res, l, "Site changed on the Brain", { id: old.id }, { by, kind: "site-change", q: name }, was); }
-    const id = "st-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
-    if (l.sites.some((x) => x.id === id)) return refuse(res, 409, "There is one with that name already.");
+    const id = idFor("st-", name.toLowerCase());
     l.sites.push({ id, name, kind, aliases, links: [], unlinks: [], rules: [], by, at: now() });
     return save(res, l, "Site added on the Brain", { id }, { by, kind: "site-add", q: name }, was);
   }
@@ -405,7 +412,7 @@ function change(res, url, person, b) {
   if (url.pathname === "/doc-right") {
     const rel = String(b.path || "").replace(/^\/+/, ""), d = (l.docs || []).find((x) => x.path === rel);
     if (sourceText(rel) == null) return refuse(res, 404, "That document is not in the cabinet any more.");
-    l.rights = l.rights.filter((x) => x.path !== rel); l.rights.push({ id: "r-" + rel.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(-60), path: rel, by, at: now() });
+    l.rights = l.rights.filter((x) => x.path !== rel); l.rights.push({ id: idFor("r-", rel), path: rel, by, at: now() });
     return save(res, l, "Document checked on the Brain", null, { by, kind: "doc-right", q: ((d && d.title) || rel.split("/").pop()).replace(/^\[DEMO\]\s*/, "") }, was);
   }
   if (url.pathname === "/undo") {

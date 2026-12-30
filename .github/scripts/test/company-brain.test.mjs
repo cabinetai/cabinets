@@ -229,6 +229,8 @@ test("two files with the same name each keep their own copy", () => {
   const a = f("one", "Office policy, first."), b = f("two", "Site policy, second."), read = (n) => fs.readFileSync(path.join(d.dir, ".data/private/read/google-drive", n), "utf8");
   saved(d.run("keep", "google-drive", a, b)); assert.match(read("policy.md"), /first/); assert.match(read("policy 2.md"), /second/);
   f("two", "Site policy, changed."); assert.match(saved(d.run("keep", "google-drive", b)).text, /UPDATED .*policy 2\.md/); assert.match(read("policy.md"), /first/); assert.match(read("policy 2.md"), /changed/);
+  // The first file is gone: a different one with its name still does not take the place of its copy.
+  fs.rmSync(a); saved(d.run("keep", "google-drive", f("three", "Van policy, third."))); assert.match(read("policy.md"), /first/); assert.match(read("policy 3.md"), /third/);
   // Downloads are known by their id, whatever folder they land in and in whatever order they come.
   const t = (n, x) => f("tmp/" + n, x), put = (...a) => saved(d.run("keep", "notion", ...a)), note = (n) => fs.readFileSync(path.join(d.dir, ".data/private/read/notion", n), "utf8");
   assert.match(d.run("keep", "notion", t("a", "Rent policy.")).text, /NEEDS_ID/); put("--id", "p1", t("a", "Rent policy.")); put("--id", "p2", t("b", "Pets policy.")); assert.match(note("policy 2.md"), /Pets/);
@@ -260,7 +262,8 @@ test("what the owner writes on their own empty page is never saved into the exam
   const e = desk(), t = await server(e);
   try { await t.go("note", { q: "Where do we park?", text: "Behind the office." }); } finally { t.close(); }
   const kept = /SET_ASIDE .* (brain\/\.data\/\S+\.json)/.exec(saved(e.run("own")).text); assert.ok(kept); assert.ok(fs.readFileSync(path.join(e.root, kept[1]), "utf8").includes("Behind the office."));
-  const onExample = () => { const x = desk(); fs.mkdirSync(path.join(x.dir, ".data"), { recursive: true }); for (const to of [".data/full.json", "data/latest.json"]) fs.copyFileSync(path.join(x.dir, "data/EXAMPLE-latest.json"), path.join(x.dir, to)); return x; }, h = onExample(); fs.writeFileSync(path.join(h.root, "files/shed.md"), "The bike shed is behind unit 4."); saved(h.put({ answers: [{ id: "a-shed", q: "Where is the bike shed?", a: "Behind unit 4.", topic: "Site", sources: [{ path: "files/shed.md", quote: "The bike shed is behind unit 4." }] }] })); assert.match(saved(h.run("own")).text, /SET_ASIDE/); { const r = saved(onExample().run("own")).text; assert.match(r, /CLEARED/); assert.doesNotMatch(r, /SET_ASIDE/); }
+  const onExample = () => { const x = desk(); fs.mkdirSync(path.join(x.dir, ".data"), { recursive: true }); for (const to of [".data/full.json", "data/latest.json"]) fs.copyFileSync(path.join(x.dir, "data/EXAMPLE-latest.json"), path.join(x.dir, to)); return x; }, h = onExample(); fs.writeFileSync(path.join(h.root, "files/shed.md"), "The bike shed is behind unit 4."); saved(h.put({ answers: [{ id: "a-shed", q: "Where is the bike shed?", a: "Behind unit 4.", topic: "Site", sources: [{ path: "files/shed.md", quote: "The bike shed is behind unit 4." }] }] })); assert.match(saved(h.run("own")).text, /SET_ASIDE/); { const o = onExample(), x = JSON.parse(fs.readFileSync(path.join(o.dir, ".data/full.json"), "utf8")); x.answers[0].a = "Our own words."; fs.writeFileSync(path.join(o.dir, ".data/full.json"), JSON.stringify(x)); assert.match(saved(o.run("own")).text, /SET_ASIDE/); }
+  { const r = saved(onExample().run("own")).text; assert.match(r, /CLEARED/); assert.doesNotMatch(r, /SET_ASIDE/); }
   // Typed into the example first, then their own empty page: the first one is set aside, a question too.
   const g = desk(), u = await server(g), asides = () => fs.readdirSync(path.join(g.dir, ".data")).filter((n) => /^example-/.test(n)).map((n) => fs.readFileSync(path.join(g.dir, ".data", n), "utf8"));
   try {
@@ -363,4 +366,90 @@ test("a rule change moves only the whole figure, and its flag never shows a priv
     for (const text of [d.staff(), (await asOf(s, "editor", "full")).text]) assert.equal(text.includes("Returns are taken for 30 days"), false);
     assert.ok((await asOf(s, "owner", "full")).text.includes("Returns are taken for 30 days"));
   } finally { s.close(); }
+});
+
+test("what a private answer said stays private after its rule changes and after it is removed", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/old.md"), "Mileage is paid at 58 cents a mile."); fs.writeFileSync(path.join(d.root, "files/new.md"), "From March 5 mileage is paid at 67 cents a mile.");
+    const old = { path: "files/old.md", quote: "Mileage is paid at 58 cents a mile.", date: "2026-01-05" };
+    saved(d.put({ answers: [{ id: "a-mile", q: "What is mileage?", a: "58 cents a mile, and CANARY for directors.", topic: "Cars", sources: [old] }], changes: [{ id: "c-mile", title: "Mileage: 58 to 67 cents", topic: "Cars", q: "What is mileage?", old, new: { path: "files/new.md", quote: "From March 5 mileage is paid at 67 cents a mile.", date: "2026-03-05" } }] })); await share(d, s);
+    assert.equal((await s.go("private", { id: "a-mile", on: true })).status, 200); assert.equal((await s.go("change", { id: "c-mile", do: "update" })).status, 200);
+    const hidden = async (word) => { for (const text of [d.staff(), (await asOf(s, "viewer", "full")).text]) assert.equal(text.includes(word), false, word); };
+    await hidden("CANARY"); assert.ok(JSON.stringify(full(d).changes).includes("CANARY"));
+    assert.equal((await asEditor(s, "flag", { id: "a-mile", text: "No, FLAGWORDS say otherwise" })).status, 200);
+    assert.equal((await s.go("flag-settle", { id: full(d).flags.at(-1).id, do: "remove" })).status, 200); await hidden("FLAGWORDS");
+  } finally { s.close(); }
+});
+
+test("an editor cannot open the owner's documents by marking their folder or by another spelling", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/payroll.md"), "# Payroll\n\nBob Smith $90,000 SECRETPAY"); saved(d.put({}));
+    assert.ok(full(d).held.find((h) => h.path === "files/payroll.md").why); await asEditor(s, "private", { path: "files", who: "managers" });
+    for (const p of ["files/payroll.md", "FILES/PAYROLL.MD", "ﬁles/payroll.md"]) for (const route of ["source", "original"]) assert.equal((await asOf(s, "editor", route + "?path=" + encodeURIComponent(p))).text.includes("SECRETPAY"), false, p);
+    fs.writeFileSync(path.join(d.root, "files/sales.md"), "SECRETSALES plan"); saved(d.put({})); assert.equal((await s.go("private", { path: "files/sales.md", who: "owner" })).status, 200);
+    assert.equal((await asOf(s, "editor", "source?path=" + encodeURIComponent("files/ſales.md"))).text.includes("SECRETSALES"), false);
+  } finally { s.close(); }
+});
+
+test("a folder someone may not open is not named to them, nor are its documents counted", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.mkdirSync(path.join(d.root, "files/Letters")); fs.writeFileSync(path.join(d.root, "files/Letters/a.md"), "Hello there."); saved(d.put({ sources: [{ name: "Private letters", path: "files/Letters" }, { name: "Files", path: "files" }] })); await share(d, s);
+    const n = JSON.parse(d.staff()).sources.find((x) => x.path === "files").count; assert.equal((await s.go("private", { path: "files/Letters", who: "owner" })).status, 200);
+    const now = JSON.parse(d.staff()); assert.equal(JSON.stringify(now).includes("Private letters"), false); assert.equal(now.sources.find((x) => x.path === "files").count, n - 1);
+  } finally { s.close(); }
+});
+
+test("an added Excel or Notepad file is read and waits for a manager, and one marked as the example's is refused", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    const up = async (name, bytes) => { const r = await fetch("http://127.0.0.1:" + s.port + "/file?name=" + name, { method: "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Dana", role: "owner" })) }, body: bytes }); return r.status; };
+    assert.equal(await up("list.csv", Buffer.from("\ufeffItem,Price\nWindow,20\n", "utf16le")), 200); assert.ok(full(d).held.some((h) => h.path === "files/list.csv")); assert.equal(fs.existsSync(path.join(d.root, "files/list.csv")), false);
+    assert.equal((await s.go("source?path=files/list.csv")).body.text.trim(), "Item,Price\nWindow,20"); assert.equal(await up("mine.md", Buffer.from("[DEMO] mine")), 400);
+  } finally { s.close(); }
+});
+
+test("a quote is whole words and whole figures", () => {
+  const d = filled(); fs.writeFileSync(path.join(d.root, "files/q.md"), "You get 15 days of leave. The fee is $1,200 a year. Reply in 3-5 days.");
+  const ask = (a, q) => d.put({ answers: [{ id: "a-t", q: "How much?", a, topic: "T", sources: [{ path: "files/q.md", quote: q }] }] }).ok;
+  assert.equal(ask("See the file.", "5 days of leave."), false); assert.equal(ask("See the file.", "200 a year."), false); assert.equal(ask("See the file.", "5 days."), false); assert.equal(ask("15 days.", "15 days of leave"), true); assert.equal(ask("$1,200.", "$1,200 a year"), true);
+});
+
+test("Check a text reads whole numbers: 1,200 is not 200, a range is not its end, 2,5% is not 5%", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    fs.writeFileSync(path.join(d.root, "files/n.md"), "The warranty covers 200 hours of machine use.\nSend the invoice within 5 days of the job.\nLate payment fee is 5% of the invoice.\nThe site deposit is $1,200 for each building.");
+    saved(d.put({ answers: [["w", "200 hours.", "The warranty covers 200 hours of machine use."], ["i", "5 days.", "Send the invoice within 5 days of the job."], ["l", "5%.", "Late payment fee is 5% of the invoice."], ["d", "$1,200.", "The site deposit is $1,200 for each building."]].map(([id, a, q]) => ({ id: "a-n" + id, q: "What about " + q, a, topic: "N", sources: [{ path: "files/n.md", quote: q }] })) }));
+    const state = async (text) => (await s.go("check", { text })).body.findings.map((f) => f.state).join();
+    for (const t of ["The warranty covers 1,200 hours of machine use.", "Send the invoice within 3-5 days of the job.", "Late payment fee is 2,5% of the invoice.", "The site deposit is $1,200 million for each building."]) assert.equal(await state(t), "clash", t);
+    for (const t of ["The warranty covers 200 hours of machine use.", "The site deposit is $1.2k for each building."]) assert.equal(await state(t), "match", t);
+  } finally { s.close(); }
+});
+
+test("ranges keep their dash, and names in any alphabet are each their own", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    const r = await s.go("note", { q: "When are we open?", text: "Open Mon \u2013 Fri, 9\u20135. Allow 3\u20135 days \u2013 more in May." }); assert.equal(r.body.latest.notes.at(-1).text, "Open Mon-Fri, 9-5. Allow 3-5 days, more in May.");
+    for (const name of ["מגדל דוד", "קניון עזריאלי"]) assert.equal((await s.go("site", { name, kind: "customer" })).status, 200, name);
+    const long = "What is the price of a full deep clean of the building in Maple Court for ", rows = ["מה שעות הפתיחה?", "מה כתובת המשרד?", long + "owners?", long + "tenants?"], n = full(d).answers.length; for (let k = 0; k < 2; k++) saved(d.put({ answers: rows.map((q) => ({ ...quote, id: undefined, q })) })); assert.equal(full(d).answers.length, n + 4);
+  } finally { s.close(); }
+});
+
+test("a correction written over words that changed meanwhile is told, not saved over them", async () => {
+  const d = filled(), s = await server(d);
+  try {
+    assert.equal((await s.go("note", { answer: "a-quote", text: "20 days.", saw: "30 days." })).status, 200);
+    const r = await s.go("note", { answer: "a-quote", text: "25 days.", saw: "30 days." }); assert.equal(r.status, 409); assert.equal(r.body.now, "20 days."); assert.equal(full(d).notes.at(-1).text, "20 days.");
+    assert.equal((await s.go("note", { answer: "a-quote", text: "25 days.", saw: r.body.now })).status, 200);
+  } finally { s.close(); }
+});
+
+test("two added files with the same words are each read, copies made at once are all kept, and a list of the wrong shape is refused", async () => {
+  const d = filled(), a = path.join(d.root, "one.md"), b = path.join(d.root, "two.md"); for (const f of [a, b]) fs.writeFileSync(f, "The very same words here.");
+  assert.match(d.run("keep", "files", a, b).text, /KEPT read\/files\/one\.md[\s\S]*KEPT read\/files\/two\.md/);
+  const kids = [1, 2, 3, 4].map((n) => { const dir = path.join(d.root, "in" + n); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "Prices.md"), "Price list number " + n + " of four."); return new Promise((done) => fork(path.join(d.dir, "brain.mjs"), ["keep", "google-drive", "--id", "doc" + n, path.join(dir, "Prices.md")], { env: d.env, cwd: d.root, silent: true }).on("exit", done)); });
+  await Promise.all(kids); const kept = JSON.parse(fs.readFileSync(path.join(d.dir, ".data/kept.json"), "utf8")); assert.equal(new Set(Object.values(kept).filter((x) => /^id:doc/.test(x))).size, 4);
+  for (const bad of [[], { answers: [null] }, { answers: {} }, { bogus: [1] }]) assert.match(d.put(bad).text, /nothing was written/);
 });
