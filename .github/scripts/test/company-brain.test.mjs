@@ -229,6 +229,11 @@ test("two files with the same name each keep their own copy", () => {
   const a = f("one", "Office policy, first."), b = f("two", "Site policy, second."), read = (n) => fs.readFileSync(path.join(d.dir, ".data/private/read/google-drive", n), "utf8");
   saved(d.run("keep", "google-drive", a, b)); assert.match(read("policy.md"), /first/); assert.match(read("policy 2.md"), /second/);
   f("two", "Site policy, changed."); assert.match(saved(d.run("keep", "google-drive", b)).text, /UPDATED .*policy 2\.md/); assert.match(read("policy.md"), /first/); assert.match(read("policy 2.md"), /changed/);
+  // Downloads, one keep each. The same document downloaded again on another day replaces its copy.
+  const t = (n, x) => f("tmp/" + n, x), put = (p) => saved(d.run("keep", "notion", p)), note = (n) => fs.readFileSync(path.join(d.dir, ".data/private/read/notion", n), "utf8"), x = t("a", "Rent policy."), y = t("b", "Pets policy.");
+  put(x); put(y); assert.match(note("policy.md"), /Rent/); assert.match(note("policy 2.md"), /Pets/);
+  const e = filled(), day = new Date(Date.now() - 864e5), z = path.join(e.root, "tmp/a/policy.md"), z2 = path.join(e.root, "tmp/b/policy.md"); for (const [p, w] of [[z, "Rent policy."], [z2, "Rent policy, newer."]]) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, w); }
+  fs.utimesSync(z, day, day); saved(e.run("keep", "notion", z)); assert.match(saved(e.run("keep", "notion", z2)).text, /UPDATED .*policy\.md/);
 });
 
 test("a save cut off between its two files is finished, and two writers never undo each other", async () => {
@@ -256,6 +261,12 @@ test("what the owner writes on their own empty page is never saved into the exam
   const e = desk(), t = await server(e);
   try { await t.go("note", { q: "Where do we park?", text: "Behind the office." }); } finally { t.close(); }
   const kept = /SET_ASIDE .* (brain\/\.data\/\S+\.json)/.exec(saved(e.run("own")).text); assert.ok(kept); assert.ok(fs.readFileSync(path.join(e.root, kept[1]), "utf8").includes("Behind the office."));
+  // Typed into the example first, then their own empty page: the first one is set aside, a question too.
+  const g = desk(), u = await server(g), asides = () => fs.readdirSync(path.join(g.dir, ".data")).filter((n) => /^example-/.test(n)).map((n) => fs.readFileSync(path.join(g.dir, ".data", n), "utf8"));
+  try {
+    await u.go("ask", { q: "Is there a bike shed?" }); await u.go("note", { q: "Where do we park?", text: "Behind the office.", own: true });
+    assert.equal(asides().length, 1); assert.ok(asides()[0].includes("bike shed")); await u.go("note", { q: "Who locks up?", text: "The last one out.", own: true }); assert.equal(asides().length, 1); assert.equal(full(g).notes.length, 2);
+  } finally { u.close(); }
 });
 
 test("no press on the page has two meanings", () => {

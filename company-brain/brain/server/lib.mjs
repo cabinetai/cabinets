@@ -1239,7 +1239,15 @@ export const lastEdit = (l, key, kinds) => l.edits.slice().reverse().find((e) =>
 
 // ── commit: writes the index and the team's answers as a page. ────────────────────────────────────
 // The whole index goes to brain/.data/full.json (no page can read a hidden folder), and the staff copy to latest.json.
-export function commit(l) {
+// Something people did while the example was open: the whole index is set aside first, so it can be put back by hand.
+function setAside(l) {
+  const ex = readJson(path.join(appDir, "data", "EXAMPLE-latest.json")) || {}, own = ["edits", "asks", "checks", "flags", "notes"].some((k) => { const known = new Set((ex[k] || []).map((x) => x.id)); return (l[k] || []).some((x) => !known.has(x.id)); });
+  if (!own) return "";
+  const to = `${appName}/.data/example-${Date.now().toString(36)}.json`; stage(path.join(root, to), l)(); return to;
+}
+export function commit(l, kept) {
+  // A company's own index takes the place of the example, whichever way it began.
+  if (!kept && !isExample(l)) { const old = current(); if (isExample(old)) setAside(old); }
   // Both are written out before either takes its place, so a full disk or a bad file changes nothing.
   shelve(l); const staff = viewFor(l), places = [stage(fullFile, l), stage(latestFile, staff)]; for (const place of places) place();
   const day = (s) => String(s || "").slice(0, 10);
@@ -1383,9 +1391,11 @@ export function keep(args, out, fail) {
   // Which file each copy was made from. Two different files with one name each keep a copy; the same file read again
   // replaces its own. A file under a temporary folder is a download, whose folder says nothing about which document it is.
   const keptFile = path.join(appDir, ".data", "kept.json"), from = readJson(keptFile) || {}, now1 = new Set(), temp = (p) => /\/(tmp|T|\.work)\//.test(p), there = (rel) => fs.existsSync(at(rel));
+  // Two downloads with one name, both from the last hour, are two files. An older one is the same file from an earlier read.
+  const fresh = (p) => { try { return Date.now() - fs.statSync(p).mtimeMs < 36e5; } catch { return false; } };
   const nameFor = (abs, name) => {
     const own = Object.keys(from).find((k) => k.startsWith(base0 + "/") && from[k] === abs && there(k)); if (own) return own.slice(base0.length + 1);
-    const other = (rel) => there(rel) && (now1.has(rel) || (from[rel] && from[rel] !== abs && !temp(abs) && !temp(from[rel]) && fs.existsSync(from[rel])));
+    const other = (rel) => there(rel) && (now1.has(rel) || (from[rel] && from[rel] !== abs && !temp(abs) && !temp(from[rel]) && fs.existsSync(from[rel])) || (from[rel] && from[rel] !== abs && temp(abs) && temp(from[rel]) && fresh(from[rel])));
     const dot = name.search(/(\.[a-z0-9]{1,5}){1,2}$/i), a = dot > 0 ? name.slice(0, dot) : name, z = dot > 0 ? name.slice(dot) : ""; let as = name, n = 2; if (other(base0 + "/" + as)) do as = `${a} ${n++}${z}`; while (there(base0 + "/" + as));
     return as;
   };
@@ -1454,10 +1464,7 @@ export function cli(argv) {
   if (cmd === "help") return out("node brain/brain.mjs | find [--staff] <words> | site <name> | check | changes | who <gap id> | put @file.json | show <list> [id] | compare <old> [<new>] | own | keep <service> <file>... | questions [days]   (see the top of brain/server/lib.mjs)");
   if (cmd === "own") {
     if (!isExample(l)) return out("NOT_EXAMPLE The index is already the company's own. Nothing was cleared.");
-    // Something people did while the example was open: the whole index is set aside first, so it can be put back by hand.
-    const ex = readJson(path.join(appDir, "data", "EXAMPLE-latest.json")) || {}, known = new Set((ex.edits || []).map((x) => x.id)); let aside = "";
-    if (l.edits.some((x) => !known.has(x.id))) { aside = `${appName}/.data/example-${Date.now().toString(36)}.json`; stage(path.join(root, aside), l)(); }
-    const r = build({}, empty()); commit(r.l);
+    const aside = setAside(l), r = build({}, empty()); commit(r.l, true);
     if (aside) out(`SET_ASIDE What people changed while the example was open is kept in ${aside}. Tell the owner.`);
     return out("CLEARED The made-up example company is out of the index: its answers, team answers, questions, customers and owner. LAST_READ never. Its [DEMO] files stay in the cabinet and are refused as sources from now on.");
   }
