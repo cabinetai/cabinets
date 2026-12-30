@@ -190,7 +190,7 @@ export const exportFiles = () => exportsList().read;
    A sheet becomes lines of CSV, one per sheet row, so "line 12" is row 12 in Excel. The owner picks which sheets count;
    a picked one is known as "till.xlsx#Clifton", and with no pick it is the first sheet. Dates come out as
    2026-11-05, numbers plainly (1250.5), text as written. ── */
-const xml = (t) => String(t).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, "&");
+const xml = (t) => String(t).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, "&");
 // What a workbook may unpack to. A small file can hold a very large one, and reading that would stop the page's server.
 const PART_MAX = 120e6, BOOK_MAX = 240e6;
 export class TooBig extends Error {}
@@ -817,7 +817,7 @@ export function build(given = current(), light = false) {
   const m0 = asOf.slice(0, 8) + "01", dim = new Date(Date.UTC(+asOf.slice(0, 4), +asOf.slice(5, 7), 0)).getUTCDate(), ran = +asOf.slice(8, 10);
   // Every number's month so far, so a goal added later on the example the page showed has its number too.
   // A shop whose files start inside the month has run only since then.
-  const born = Object.values(F.cover).filter((c, i) => ["stripe", "store"].includes(Object.keys(F.cover)[i])).map((c) => c.from).sort()[0], late = born && born > m0 ? gapDays(m0, born) : 0;
+  const born = ["stripe", "store"].filter((k) => F.cover[k]).map((k) => F.cover[k].from).sort()[0], late = born && born > m0 ? gapDays(m0, born) : 0;
   out.month = { from: m0, to: asOf, days: dim, ran, late, actual: Object.fromEntries(METRICS.map((m) => [m.id, pair(F, m.id, [m0, asOf], [m0, asOf])])) };
   out.goalsView = goalsView(st.goals, out.month);
 
@@ -1145,7 +1145,7 @@ export const peekKept = (rel, map) => { const n = here(rel); textOf(n); return l
 export const REASONS = ["Not entered yet", "Refunds already taken off", "Bank was a day late", "Something else"];
 const MINE = [["doer", 80, "who does a decision"], ["cost", 80, "what a decision costs"], ["expect", 240, "what a decision should bring"]];
 const CHANGE = {
-  build: (cur, b, who) => `${who} read the exports again`,
+  build: (_cur, _b, who) => `${who} read the exports again`,
   goal(cur, b, who) {
     const m = METRIC[b.metric]; if (!m) throw no(400, "Pick a number for the goal.");
     const i = cur.goals.findIndex((g) => g.metric === b.metric);

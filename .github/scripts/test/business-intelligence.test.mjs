@@ -40,7 +40,7 @@ function workbook(tabs, change = (x) => x, { deflate = false, old = false } = {}
   const x = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"), names = Object.keys(tabs), files = {
     "xl/workbook.xml": `<workbook>${old ? '<workbookPr date1904="1"/>' : ""}<sheets>${names.map((n, i) => `<sheet name="${x(n)}" sheetId="${i + 1}" r:id="r${i + 1}"/>`).join("")}</sheets></workbook>`,
     "xl/styles.xml": '<styleSheet><cellXfs><xf numFmtId="14"/></cellXfs></styleSheet>', // the first cell style is a date
-    "xl/_rels/workbook.xml.rels": `<Relationships>${names.map((n, i) => `<Relationship Id="r${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>` };
+    "xl/_rels/workbook.xml.rels": `<Relationships>${names.map((_, i) => `<Relationship Id="r${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>` };
   names.forEach((n, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = change(`<worksheet><sheetData>${tabs[n].map((r, j) => `<row r="${j + 1}">${r.map((c) => `<c t="inlineStr"><is><t>${x(c)}</t></is></c>`).join("")}</row>`).join("")}</sheetData></worksheet>`); });
   const local = [], central = []; let at = 0;
   for (const [n, t] of Object.entries(files)) {
@@ -366,7 +366,7 @@ test("ad reports for parts of one day add up, and a newer report of the same par
 });
 
 test("sales per ad dollar stops where the payments file stops, and a week before the files is no zero", () => {
-  const till = (d, n) => `2026-03-${d},10:00,Shop,${n},Mugs,10.00,Card`, days = [...Array(16)].map((x, i) => String(i + 1).padStart(2, "0"));
+  const till = (d, n) => `2026-03-${d},10:00,Shop,${n},Mugs,10.00,Card`, days = [...Array(16)].map((_, i) => String(i + 1).padStart(2, "0"));
   const d = shop({ "s.csv": csv(PAY_HEAD, "ch_1,2026-03-02 09:00:00,40.00,0,usd,Paid,Order #A-1,a@example.com,,google,Mugs", "ch_2,2026-03-11 09:00:00,40.00,0,usd,Paid,Order #A-2,b@example.com,,google,Mugs"), "t.csv": csv(TILL_HEAD, ...days.map(till)), "g.csv": csv("Day,Campaign,Clicks,Cost", ...days.map((x) => `2026-03-${x},Brand,1,10.00`)) });
   const w = d.run(["week", "2026-03-09"]); assert.match(JSON.stringify(w), /2026-03-11/);
   const none = shop({ "g.csv": "Day,Campaign,Clicks,Cost\n2026-03-09,Brand,1,10.00\n", "t.csv": csv(TILL_HEAD, till("09", 1)) }); assert.equal(thisWeek(none).return, null, "with no payments file there is nothing to divide");
