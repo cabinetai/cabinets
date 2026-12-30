@@ -88,7 +88,8 @@ test("an approver's answer is kept with their words, and undo stops once somethi
     saved(d.run(["save"], { requests: [{ ...REQUEST, id: "desks", cost: 2000 }] }));
     const sent = await s.post("request", { id: "desks", action: "yes" });
     assert.equal(d.read().requests.find((q) => q.id === "desks").approver, "Grace Kim");
-    saved(d.run(["decided", "desks", "declined", "Not this quarter"]));
+    refused(d.run(["decided", "desks", "approved", "Tom Reed", "Fine"]), /is with Grace Kim/);
+    saved(d.run(["decided", "desks", "declined", "Grace Kim", "Not this quarter"]));
     assert.equal((await s.post("undo", { was: sent.undo })).status, 409);
     const q = d.read().requests.find((x) => x.id === "desks"); assert.equal(q.status, "declined"); assert.equal(q.reply, "Not this quarter");
     const ok = await s.post("bill", { id: "inv-1" }); assert.equal((await s.post("undo", { was: ok.undo })).status, 200); assert.equal(d.read().bills[0].paid, undefined);
@@ -122,4 +123,84 @@ test("own drops every example item and keeps a rule the team typed", () => {
   z.rules[2].hand = { by: "Lee", on: "2026-01-05" }; fs.writeFileSync(d.file, JSON.stringify(z));
   assert.deepEqual(saved(d.run(["own", "Pine Group"])).kept, ["soft"]);
   assert.equal(d.read().requests.length + d.read().vendors.length, 0); assert.equal(d.read().company, "Pine Group");
+});
+
+const DAY = (n) => new Date(Date.now() + n * 864e5).toISOString();
+const edit = (d, change) => { const z = d.read(); change(z); fs.writeFileSync(d.file, JSON.stringify(z)); };
+
+test("a notice stays open until the team says it went out", async () => {
+  const d = all(), s = await server(d), note = () => d.read().contracts[0].note;
+  try {
+    const seen = { renews: CONTRACT.renews };
+    assert.equal((await s.post("contract", { id: "cleaning", choice: "cancel", pending: true, out: "We do not renew.", seen })).status, 200);
+    assert.equal(note().pending, true); assert.equal(note().out, "We do not renew.");
+    saved(d.run(["save"], { contracts: [CONTRACT] })); assert.equal(note().pending, true);
+    assert.equal((await s.post("contract", { id: "cleaning", sent: true, seen })).status, 200);
+    assert.equal(note().pending, undefined); assert.equal(note().choice, "cancel");
+    await s.post("contract", { id: "cleaning", choice: "cancel", pending: true, seen });
+    assert.equal((await s.post("contract", { id: "cleaning", clear: true, seen })).status, 200); assert.equal(note(), undefined);
+  } finally { s.close(); }
+});
+
+test("a message is remembered until it reached the chat, and undo forgets it", async () => {
+  const d = all(), s = await server(d), tell = { id: "t-1", label: "Two chairs", text: "Send this message" };
+  try {
+    const r = await s.post("request", { id: "chairs", action: "no", out: "No", tell });
+    assert.equal(d.read().unsent[0].text, "Send this message"); saved(d.run(["save"], { bills: [BILL] })); assert.equal(d.read().unsent.length, 1);
+    assert.equal((await s.post("undo", { was: r.undo, tell: "t-1" })).status, 200); assert.equal(d.read().unsent.length, 0); assert.equal(d.read().requests[0].status, "new");
+    await s.post("request", { id: "chairs", action: "no", out: "No", tell }); await s.post("sent", { id: "t-1" }); assert.equal(d.read().unsent.length, 0);
+  } finally { s.close(); }
+});
+
+test("a press on something that changed since is refused, one or many", async () => {
+  const d = all(), s = await server(d), seen = { text: "Two chairs", cost: 400 };
+  try {
+    saved(d.run(["save"], { requests: [{ ...REQUEST, cost: 2000 }, { ...REQUEST, id: "lamp", text: "A lamp", cost: 20 }] }));
+    const was = fs.readFileSync(d.file, "utf8");
+    for (const [route, body] of [["request", { id: "chairs", action: "yes", seen, to: "You" }], ["request", { id: "chairs", action: "yes", to: "You" }], ["bulk", { items: [{ id: "lamp", to: "You" }, { id: "chairs", seen, to: "You" }] }], ["bulk", { items: [{ id: "lamp", to: "You" }, { id: "gone" }] }], ["contract", { id: "cleaning", choice: "keep", seen: { renews: "2098-05-31" } }], ["bill", { id: "inv-1", seen: { amount: 1 } }]]) {
+      const r = await s.post(route, body); assert.equal(r.status, 409, route); assert.equal(r.code, "stale", route);
+    }
+    assert.equal(fs.readFileSync(d.file, "utf8"), was);
+    assert.equal((await s.post("bulk", { items: [{ id: "lamp", to: "You" }, { id: "chairs", seen: { cost: 2000 }, to: "Grace Kim" }] })).status, 200);
+  } finally { s.close(); }
+});
+
+test("finished work is kept from the day it finished, and an old file never opens it again", async () => {
+  const d = all(), s = await server(d);
+  try {
+    edit(d, (z) => Object.assign(z.requests[0], { status: "ordered", approver: "You", doneOn: DAY(-90), orderedOn: DAY(-80) }));
+    const r = await s.post("request", { id: "chairs", action: "here" }); assert.equal(d.read().requests.length, 1);
+    assert.equal((await s.post("undo", { was: r.undo })).status, 200); await s.post("request", { id: "chairs", action: "here" });
+  } finally { s.close(); }
+  edit(d, (z) => { z.requests[0].hereOn = DAY(-70); Object.assign(z.incidents[0].followups[0], { done: true, on: DAY(-70).slice(0, 10) }); z.bills[0].paid = { on: DAY(-70).slice(0, 10), by: "Lee" }; });
+  const again = { requests: [REQUEST], incidents: [INCIDENT], bills: [BILL] };
+  for (let n = 0; n < 2; n++) saved(d.run(["save"], again));
+  const z = d.read(); assert.equal(z.requests.length + z.incidents.length + z.bills.length, 0);
+});
+
+test("a later ask with an old id is pointed out, and gets in with its own", async () => {
+  const d = all(), s = await server(d);
+  try { await s.post("request", { id: "chairs", action: "no" }); await s.post("followup", { incident: "leak", id: "plumber" }); } finally { s.close(); }
+  const r = saved(d.run(["save"], { requests: [{ ...REQUEST, asked: "2026-02-05T09:00:00Z" }], incidents: [{ ...INCIDENT, day: "2026-02-04" }] }));
+  assert.equal(r.kept.filter((k) => /new id/.test(k)).length, 2); assert.equal(d.read().incidents[0].day, "2026-01-04");
+  assert.deepEqual(d.run(["show"]).finished.map((x) => x.id), ["chairs", "leak"]);
+  saved(d.run(["save"], { requests: [{ ...REQUEST, id: "chairs-2026-02-05", asked: "2026-02-05" }] })); assert.equal(d.read().requests.length, 2);
+});
+
+test("the rule table is the team's once it has a rule", () => {
+  const d = all(); saved(d.run(["save"], { rules: [{ id: "fac", kind: "facilities", from: 0, approver: "You" }, { ...RULES[0], approver: "Tom Reed" }] }));
+  assert.deepEqual(d.read().rules.map((r) => r.approver), RULES.map((r) => r.approver));
+});
+
+test("today's date with no time is not in the future, whatever the time zone", () => {
+  for (const TZ of ["Pacific/Auckland", "America/Los_Angeles"]) {
+    const d = desk(); d.env.TZ = TZ; const day = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+    saved(d.run(["save"], { requests: [{ ...REQUEST, asked: day }] }));
+    refused(d.run(["save"], { requests: [{ ...REQUEST, asked: DAY(3).slice(0, 10) }] }), /later than now/);
+  }
+});
+
+test("a contract that does not renew has no notice date, and own needs a name", () => {
+  const d = all(); saved(d.run(["save"], { contracts: [{ ...CONTRACT, autoRenews: false }] })); assert.equal(d.read().contracts[0].deadline, null);
+  const e = desk({ company: "Oak [DEMO]", requests: [REQUEST] }); refused(e.run(["own"]), /name/); assert.equal(e.read().requests.length, 1);
 });

@@ -6,10 +6,14 @@
 //   POST /rule     { id, kind?, from?, approver?, add?, remove? }   the team's rule table for who approves what
 //   POST /tick     { checklist, item, done }      a step on a checklist
 //   POST /followup { incident, id, asked? , note? }   a follow-up asked about, or closed
-//   POST /contract { id, choice } or { id, notice }   the team's decision, or the notice date fixed by hand
+//   POST /contract { id, choice, pending?, out? }, { id, sent }, { id, clear } or { id, notice }   the team's decision, its
+//                                                 message confirmed or taken back, or the notice date fixed by hand
 //   POST /bill     { id }                         marked paid. Nothing is paid here
-//   POST /undo     { was }                        takes one press back, when nothing else changed it since
+//   POST /sent     { id }                         a kept message the chat took
+//   POST /undo     { was, tell? }                 takes one press back, when nothing else changed it since
 //   POST /example  { example }                    the page's example, stored before its first change; never over a desk
+// `seen` beside a record's id holds what the page showed of it, and `to` the approver: refused (409 "stale") when it changed.
+// `tell: { id, label, text }` keeps the message of that press on the desk until /sent.
 // `example: true` beside any of these says the page showed the example: refused once the team's own desk is there.
 // Nothing here sends, pays or buys. A message reaches a person only from the chat, after an OK there.
 import http from "node:http";

@@ -43,6 +43,7 @@ export const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864
 export const monday = (d) => addDays(d, -((new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7));
 const localDay = (iso) => { if (DAY.test(iso)) return iso; const t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
+const words = (v) => String(v || "").trim().slice(0, 2000);
 const money = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e8;
 
 /* ── Notice deadlines: the renewal date less the notice period, in days or calendar months ── */
@@ -123,6 +124,9 @@ export function build(given) {
   // the page showed. `sample` also tells the page it is still the built-in example.
   const stand = isExample(l) && !!g.sample;
   if (stand) l.sample = true;
+  // Records that finished and fell off (see commit), and messages the chat has not taken yet (see tell).
+  l.closed = (Array.isArray(g.closed) ? g.closed : []).filter((x) => typeof x === "string").slice(-5000);
+  l.unsent = (Array.isArray(g.unsent) ? g.unsent : []).filter((x) => x && typeof x.id === "string" && typeof x.text === "string").slice(-50);
   const seen = new Set(), uniq = (kind, id) => { const k = kind + ":" + id; if (seen.has(k)) return false; seen.add(k); return true; };
 
   for (const r of g.rules || []) {
@@ -147,7 +151,7 @@ export function build(given) {
     if (!o.who) problems.push(`${name}: "who" is the name of the person who asked`);
     if (!VIA.includes(o.via)) problems.push(`${name}: "via" is one of ${VIA.join(", ")}`);
     if (!o.asked || Number.isNaN(Date.parse(o.asked))) problems.push(`${name}: "asked" is when it came in, as an ISO time`);
-    else if (Date.parse(o.asked) > Date.now() + 60000) problems.push(`${name}: "asked" is later than now`);
+    else if (isDay(o.asked) ? o.asked > today() : Date.parse(o.asked) > Date.now() + 60000) problems.push(`${name}: "asked" is later than now`);
     if (!KINDS.includes(o.kind)) problems.push(`${name}: "kind" is one of ${KINDS.join(", ")}`);
     if (!o.text) problems.push(`${name}: "text" is what they asked for, in one line`);
     if (q.cost != null) { if (money(q.cost)) o.cost = Math.round(q.cost * 100) / 100; else problems.push(`${name}: "cost" is dollars as a number, 0 or more`); }
@@ -162,7 +166,7 @@ export function build(given) {
     if (q.check) o.check = line(q.check, 160);
     if (q.need) { if (isDay(q.need)) o.need = q.need; else problems.push(`${name}: "need" is the day they need it by, written YYYY-MM-DD`); }
     if (q.reply) o.reply = line(q.reply, 300);
-    if (q.out) o.out = String(q.out).trim().slice(0, 2000);
+    if (q.out) o.out = words(q.out);
     if ((DONE.includes(o.status) || o.status === "approved" || o.status === "ordered") && !o.doneOn) o.doneOn = new Date().toISOString();
     l.requests.push(o);
   }
@@ -250,9 +254,11 @@ export function build(given) {
     if (!isDay(o.renews)) problems.push(`${name}: "renews" is the renewal day, written YYYY-MM-DD`);
     // A contract that gives no notice period is still on the radar, by its renewal day, with no notice date.
     if (o.notice && !NOTICE.test(o.notice)) problems.push(`${name}: "notice" is the notice period as the contract gives it, like "60 days" or "3 months". Leave it out when the contract gives none`);
-    o.deadline = o.notice ? deadline(o.renews, o.notice) : null;
+    // One that ends for good has no notice date either: the day that counts is the day it ends.
+    const ends = c.autoRenews === false;
+    o.deadline = o.notice && !ends ? deadline(o.renews, o.notice) : null;
     // The team can fix the notice date by hand. Theirs stands until the contract gets a new renewal day.
-    if (c.fixed && isDay(c.fixed.day)) { o.fixed = { day: c.fixed.day, by: line(c.fixed.by, 60), on: isDay(c.fixed.on) ? c.fixed.on : today() }; o.deadline = o.fixed.day; }
+    if (c.fixed && isDay(c.fixed.day)) { o.fixed = { day: c.fixed.day, by: line(c.fixed.by, 60), on: isDay(c.fixed.on) ? c.fixed.on : today() }; if (!ends) o.deadline = o.fixed.day; }
     if (!o.owner) problems.push(`${name}: the contract needs an owner`);
     if (c.vendor) { if (vendor(c.vendor)) o.vendor = c.vendor; else problems.push(`${name}: the vendor "${c.vendor}" is not on the vendor list`); }
     if (c.cost != null) {
@@ -264,7 +270,7 @@ export function build(given) {
     if (c.from) o.from = line(c.from, 200);
     if (c.clause && c.clause.words) { o.clause = { words: line(c.clause.words, 600) }; o.clauseState = stand ? (c.clauseState === "ok" ? "ok" : "gone") : clauseProblem(o.file, o.clause.words) ? "gone" : "ok"; }
     else o.clauseState = "none";
-    if (c.note && CHOICES.includes(c.note.choice)) o.note = { choice: c.note.choice, on: line(c.note.on, 40), by: line(c.note.by, 60) };
+    if (c.note && CHOICES.includes(c.note.choice)) o.note = { choice: c.note.choice, on: line(c.note.on, 40), by: line(c.note.by, 60), ...(c.note.pending ? { pending: true } : {}), ...(c.note.out ? { out: words(c.note.out) } : {}) };
     l.contracts.push(o);
   }
   for (const x of g.bills || []) {
@@ -287,6 +293,7 @@ export function build(given) {
 
 /* ── The numbers the page shows, worked out the same way ── */
 const SOON = 45;
+const settled = (c) => !!c.note && !c.note.pending;
 export function counts(l, day = today()) {
   const waiting = l.requests.filter((q) => WAIT.includes(q.status));
   const fresh = waiting.filter((q) => q.status === "new");
@@ -305,8 +312,8 @@ export function counts(l, day = today()) {
     toOrder: l.requests.filter((q) => q.status === "approved").length, bills: l.bills.filter((x) => !x.paid).length,
     followups: l.incidents.reduce((n, i) => n + i.followups.filter((f) => !f.done).length, 0),
     incidents: l.incidents.filter((i) => i.followups.some((f) => !f.done)).length,
-    noticeSoon: l.contracts.filter((c) => !c.note && c.deadline && c.deadline >= day && c.deadline <= addDays(day, SOON)).length,
-    noticePassed: l.contracts.filter((c) => !c.note && c.deadline && c.deadline < day && c.renews >= day).length,
+    noticeSoon: l.contracts.filter((c) => !settled(c) && c.deadline && c.deadline >= day && c.deadline <= addDays(day, SOON)).length,
+    noticePassed: l.contracts.filter((c) => !settled(c) && c.deadline && c.deadline < day && c.renews >= day).length,
   };
 }
 
@@ -337,17 +344,22 @@ function locked(work) {
   try { return work(); } finally { if (mine()) fs.rmSync(LOCK, { force: true }); }
 }
 
-// Writes the desk. Requests that are here, declined or set aside fall off after two months, and so do paid bills and
-// incidents, counted from the day their last follow-up was closed.
+// Writes the desk. Requests that are here, declined or set aside fall off two months after that day, and so do paid bills
+// and incidents, counted from the day their last follow-up was closed. Their ids stay in `closed`, so a file that is
+// still in incoming/ never opens them again.
+const FALLS = { requests: "q:", incidents: "i:", bills: "b:" };
+const ended = (q) => (q.status === "here" && q.hereOn) || q.doneOn;
 export function commit(l, fresh) {
   if (!mine()) throw no(409, BUSY);
   const from = addDays(today(), -KEEP_DAYS);
   const out = Object.assign({}, l, {
     updated: new Date().toISOString(),
-    requests: l.requests.filter((q) => !DONE.includes(q.status) || !q.doneOn || localDay(q.doneOn) >= from),
+    requests: l.requests.filter((q) => !DONE.includes(q.status) || !ended(q) || localDay(ended(q)) >= from),
     incidents: l.incidents.filter((i) => i.followups.some((f) => !f.done || f.on >= from)),
     bills: l.bills.filter((x) => !x.paid || x.paid.on >= from),
   });
+  const gone = Object.entries(FALLS).flatMap(([k, p]) => l[k].filter((x) => !out[k].includes(x)).map((x) => p + x.id));
+  out.closed = [...new Set([...(l.closed || []), ...gone])];
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   const tmp = FILE + ".tmp-" + process.pid;
   fs.writeFileSync(tmp, JSON.stringify(out, null, 1) + "\n");
@@ -366,23 +378,25 @@ export function merge(cur, incoming) {
   for (const [kind, list] of [["Request", inc.requests], ["Checklist", inc.checklists], ["Incident", inc.incidents], ["Contract", inc.contracts], ["Vendor", inc.vendors], ["Bill", inc.bills]])
     for (const g of list || []) for (const k of Object.keys(g || {})) if (JUDGE.test(k)) refused.push(`${kind} ${g.id}: "${k}" is not kept. Ops here never scores or ranks people`);
   const out = JSON.parse(JSON.stringify(cur));
+  const fell = (p, g) => (cur.closed || []).includes(p + g.id) && !!kept.push(`${g.id}: finished more than two months ago, not opened again. A new ask gets a new id that ends in its day`);
   if (inc.company) out.company = inc.company;
   if (Array.isArray(inc.sites)) out.sites = inc.sites;
   for (const g of inc.rules || []) {
     if (!g || !g.id) { refused.push("a rule without an id"); continue; }
     const extra = Object.keys(g).filter((k) => !RULE_KEYS.includes(k));
     if (extra.length) { refused.push(`Rule ${g.id}: a rule routes by the kind of request and its cost, never by who asked (${extra.join(", ")})`); continue; }
+    // Filled once from the team's notes. From the first rule on, the table is theirs.
+    if (!cur.rules.length) { out.rules.push({ id: g.id, kind: g.kind, from: g.from, approver: g.approver }); continue; }
     const e = out.rules.find((r) => r.id === g.id);
-    if (!e) { out.rules.push({ id: g.id, kind: g.kind, from: g.from, approver: g.approver }); continue; }
-    if (e.hand) { if (e.removed || g.kind !== e.kind || (g.from || 0) !== (e.from || 0) || g.approver !== e.approver) kept.push(`${e.id}: ${e.removed ? "removed" : "changed"} here by ${e.hand.by} on ${e.hand.on}, left as it is`); continue; }
-    for (const k of ["kind", "from", "approver"]) if (g[k] != null) e[k] = g[k];
+    if (!e || e.removed || g.kind !== e.kind || (g.from || 0) !== (e.from || 0) || g.approver !== e.approver) kept.push(`Rule ${g.id}: the rule table is the team's, left as it is. Tell them what you would change`);
   }
   for (const g of inc.requests || []) {
     if (!g || !g.id) { refused.push("a request without an id"); continue; }
     const e = out.requests.find((q) => q.id === g.id);
+    if (!e && fell("q:", g)) continue;
     if (!e) { const n = Object.assign({}, g, { status: "new" }); for (const k of HAND) delete n[k]; out.requests.push(n); continue; }
     if (e.status === "asked") { kept.push(`${e.id}: waiting for an OK in the chat, left as it is`); continue; }
-    if (DONE.includes(e.status) || e.status === "approved" || e.status === "ordered") { kept.push(`${e.id}: already ${e.status === "notrequest" ? "set aside as not a request" : e.status}, left as it is`); continue; }
+    if (DONE.includes(e.status) || e.status === "approved" || e.status === "ordered") { kept.push(`${e.id}: already ${e.status === "notrequest" ? "set aside as not a request" : e.status}, left as it is${g.asked && localDay(g.asked) > localDay(e.asked) ? `. If this is a new ask, save it with a new id that ends in its day, like ${e.id}-${localDay(g.asked)}` : ""}`); continue; }
     for (const k of ["who", "team", "site", "via", "asked", "kind", "text", "cost", "for", "from", "say", "need", "check"]) if (g[k] !== undefined) e[k] = g[k];
     if (e.status === "details" && g.status === "new") { e.status = "new"; delete e.askedOn; delete e.askedBy; delete e.out; }
   }
@@ -412,6 +426,8 @@ export function merge(cur, incoming) {
     if (!g || !g.id) { refused.push("an incident without an id"); continue; }
     const e = out.incidents.find((i) => i.id === g.id);
     const fresh = (f) => Object.assign({ id: f.id, text: f.text, owner: f.owner }, f.message ? { message: f.message } : {});
+    if (!e && fell("i:", g)) continue;
+    if (e && e.followups.every((f) => f.done) && g.day > e.day) { kept.push(`${e.id}: closed, left as it is. If it happened again, save it with a new id that ends in its day, like ${e.id}-${g.day}`); continue; }
     if (!e) { out.incidents.push(Object.assign({}, g, { followups: (g.followups || []).map(fresh) })); for (const f of g.followups || []) if (f.done) kept.push(`${g.id}: only the team closes a follow-up (${f.id})`); continue; }
     for (const k of ["title", "day", "site", "vendor", "from", "did"]) if (g[k] != null) e[k] = g[k];
     for (const f of g.followups || []) {
@@ -439,7 +455,7 @@ export function merge(cur, incoming) {
     const n = Object.assign({}, g); delete n.paid;
     const e = out.bills.find((x) => x.id === g.id);
     if (e && e.paid) { kept.push(`${e.id}: marked paid by ${e.paid.by}, left as it is`); continue; }
-    if (e) Object.assign(e, n); else out.bills.push(n);
+    if (e) Object.assign(e, n); else if (!fell("b:", g)) out.bills.push(n);
   }
   return { given: out, kept, refused };
 }
@@ -452,10 +468,15 @@ export function ruleLabel(r) { return KIND_LABEL[r.kind] + (r.from ? " from " + 
 const GONE = "is not here any more. Reload and try again.";
 const copy = (o) => JSON.parse(JSON.stringify(o));
 
-/** One request answered by the rule table: the team's own yes, or on to its approver. */
-function yes(cur, q, by, now, out) {
+const stale = () => Object.assign(no(409, "This changed while you were looking at it. Check it and press again."), { code: "stale" });
+/** The page sends what it showed of a record (`seen`). When the record says something else by now, the press is refused. */
+function same(rec, seen) { for (const k of Object.keys(seen || {})) if (!isDeepStrictEqual(rec[k] ?? null, seen[k] ?? null)) throw stale(); }
+
+/** One request answered by the rule table: the team's own yes, or on to its approver. `to` is the approver the page showed. */
+function yes(cur, q, by, now, out, to) {
   const r = route(cur.rules, q);
   if (!r) throw no(409, "No rule says who approves this. Add one in Who approves what.");
+  if (to !== undefined && to !== r.approver) throw stale();
   Object.assign(q, { approver: r.approver, rule: ruleLabel(r) });
   if (r.approver === TEAM) Object.assign(q, { status: "approved", doneOn: now, doneBy: by }); else Object.assign(q, { status: "asked", askedOn: now, askedBy: by });
   if (out) q.out = out;
@@ -479,12 +500,14 @@ const DO = {
   tick(cur, b, by) {
     const c = cur.checklists.find((x) => x.id === b.checklist), it = c && c.items.find((i) => i.id === b.item);
     if (!it) throw no(404, "That step " + GONE);
+    same(it, b.seen);
     if (b.done === false) { delete it.done; delete it.by; delete it.on; } else Object.assign(it, { done: true, by, on: today() });
     return `${by} ${b.done === false ? "unticked" : "ticked"} a step on ${c.title}`;
   },
   followup(cur, b, by, now) {
     const n = cur.incidents.find((x) => x.id === b.incident), f = n && n.followups.find((x) => x.id === b.id);
     if (!f || f.done) throw no(404, "That follow-up " + GONE);
+    same(f, b.seen);
     if (b.asked) { f.askedOn = now; return `${by} followed up on ${n.title}`; }
     Object.assign(f, { done: true, note: line(b.note, 300), by, on: today() });
     return `${by} closed a follow-up on ${n.title}`;
@@ -492,17 +515,25 @@ const DO = {
   contract(cur, b, by, now) {
     const c = cur.contracts.find((x) => x.id === b.id);
     if (!c) throw no(404, "That contract " + GONE);
+    same(c, b.seen);
     if (b.notice !== undefined) {
       if (!isDay(b.notice)) throw no(400, "Choose the last day to give notice.");
       if (b.notice > c.renews) throw no(400, "The notice date is on or before the renewal day.");
       c.fixed = { day: b.notice, by, on: today() }; return `${by} fixed the notice date on ${c.name}`;
     }
+    // Nobody tells the desk that a card was sent, so a decision that needs a message stays pending until the team says it went out.
+    if (b.sent || b.clear) {
+      if (!c.note || !c.note.pending) throw stale();
+      if (b.clear) { delete c.note; return `${by} opened the decision on ${c.name} again`; }
+      delete c.note.pending; c.note.on = now; return `${by} said the message about ${c.name} went out`;
+    }
     if (!CHOICES.includes(b.choice)) throw no(400, "Choose what to do with this contract.");
-    c.note = { choice: b.choice, on: now, by }; return `${by} decided on ${c.name}`;
+    c.note = { choice: b.choice, on: now, by, ...(b.pending ? { pending: true, out: words(b.out) } : {}) }; return `${by} decided on ${c.name}`;
   },
   bill(cur, b, by) {
     const x = cur.bills.find((y) => y.id === b.id);
     if (!x || x.paid) throw no(404, "That bill " + GONE);
+    same(x, b.seen);
     x.paid = { on: today(), by }; return `${by} marked a bill paid`;
   },
   add(cur, b, by, now) {
@@ -512,16 +543,22 @@ const DO = {
     if (b.cost != null && b.cost !== "") q.cost = Number(b.cost);
     cur.requests.push(q); return `${by} added a request`;
   },
-  // The whole new list in one press. Requests with no rule stay new.
+  // The whole new list in one press: all of it, or none when one of them changed since the page showed it.
   bulk(cur, b, by, now) {
-    const l = (Array.isArray(b.items) ? b.items : []).map((x) => [cur.requests.find((q) => q.id === (x && x.id) && q.status === "new"), x]).filter(([q]) => q && route(cur.rules, q));
-    if (!l.length) throw no(409, "None of these requests is waiting any more. Reload and try again.");
-    l.forEach(([q, x]) => yes(cur, q, by, now, x.out)); return `${by} OK'd ${l.length} requests`;
+    const l = Array.isArray(b.items) ? b.items : [];
+    if (!l.length) throw stale();
+    for (const x of l) {
+      const q = cur.requests.find((y) => y.id === (x && x.id) && y.status === "new");
+      if (!q || !route(cur.rules, q)) throw stale();
+      same(q, x.seen); yes(cur, q, by, now, x.out, x.to);
+    }
+    return `${by} OK'd ${l.length} requests`;
   },
   request(cur, b, by, now) {
     const q = cur.requests.find((x) => x.id === b.id), at = (...l) => { if (!l.includes(q.status)) throw no(409, "This request has moved on since. Reload to see where it is."); };
     if (!q) throw no(404, "That request " + GONE);
-    if (b.action === "yes") { at("new"); yes(cur, q, by, now, b.out); return `${by} ${q.status === "asked" ? "sent a request to " + q.approver : "approved a request"}`; }
+    same(q, b.seen);
+    if (b.action === "yes") { at("new"); yes(cur, q, by, now, b.out, b.to); return `${by} ${q.status === "asked" ? "sent a request to " + q.approver : "approved a request"}`; }
     if (b.action === "changes") { at("new"); Object.assign(q, { status: "details", askedOn: now, askedBy: by, out: b.out }); return `${by} asked for changes on a request`; }
     if (b.action === "no") { at("new"); Object.assign(q, { status: "declined", approver: TEAM, doneOn: now, doneBy: by, out: b.out }); return `${by} said no to a request`; }
     if (b.action === "again") { at("asked", "details"); Object.assign(q, { askedOn: now, askedBy: by, out: b.out }); return `${by} asked again about a request`; }
@@ -540,10 +577,19 @@ const DO = {
       if (!isDeepStrictEqual(k < 0 ? null : copy(l[k]), w.after || null)) throw no(409, "This changed since, so it can't be undone here.");
       if (!w.before) l.splice(k, 1); else if (k < 0) l.push(w.before); else l[k] = w.before;
     }
+    cur.unsent = (cur.unsent || []).filter((x) => x.id !== b.tell);
     return `${by} took a change back`;
   },
+  // The chat took a message, or the team said it is sorted.
+  sent(cur, b, by) { cur.unsent = (cur.unsent || []).filter((x) => x.id !== b.id); return `${by} put a message in the chat`; },
 };
 export const ROUTES = Object.keys(DO);
+/** The message that goes with a press is kept on the desk, in the same write, until the chat took it. A page that closes
+    or a chat that does not open in between never loses it. */
+function tell(cur, b, by, now) {
+  if (!b || typeof b.text !== "string" || !b.text.trim() || !line(b.id, 60)) return;
+  cur.unsent = [...(cur.unsent || []), { id: line(b.id, 60), on: now, by, label: line(b.label, 200), text: b.text.slice(0, 4000) }];
+}
 /** What a change did, record by record, so one press can be undone. */
 function changes(was, now) {
   const out = [];
@@ -558,7 +604,9 @@ export const apply = (name, b, by) => locked(() => {
   try { cur = current(); } catch (e) { if (e && e.damaged) throw no(409, "Your desk could not be read, so this was not saved. Nothing was overwritten. Reload the page and try again."); throw e; }
   if (b.example && !isExample(cur)) throw Object.assign(no(409, "Your own desk is here now, so the example was not changed."), { code: "own-desk" });
   if (!Object.hasOwn(DO, name)) throw no(404, "Not found.");
-  const was = copy(build(cur).l), message = DO[name](cur, b, line(by || "you", 60), new Date().toISOString()), built = build(cur);
+  const was = copy(build(cur).l), who = line(by || "you", 60), now = new Date().toISOString(), message = DO[name](cur, b, who, now);
+  if (name !== "undo") tell(cur, b.tell, who, now);
+  const built = build(cur);
   if (built.problems.length) throw no(409, "That could not be saved: " + built.problems.join("; "));
   const latest = commit(built.l);
   return { latest, message, undo: name === "undo" ? undefined : changes(was, copy(built.l)) };
@@ -581,7 +629,7 @@ const fail = (msg, more) => { out(Object.assign({ ok: false, error: msg }, more 
 const json = (v, shape) => { try { const j = JSON.parse(readArg(v || "")); if (!j || typeof j !== "object") throw 0; return j; } catch { return fail("Give it as JSON: " + shape), null; } };
 /** The example desk: demo files carry [DEMO] in the company name. */
 export const isExample = (l) => /\[DEMO\]/.test((l && l.company) || "");
-const USAGE = 'Commands: show, own ["Company name"], counts, rules, route <kind> [cost], clause <contract-file> "<words>", check @ops.json, save @ops.json, decided <id> approved|declined ["their words"]';
+const USAGE = 'Commands: show, own ["Company name"], counts, rules, route <kind> [cost], clause <contract-file> "<words>", check @ops.json, save @ops.json, decided <id> approved|declined "<who answered>" ["their words"]';
 
 //   show                         what waits: open requests with who approves them, checklists, open incidents, contracts, vendors
 //   own ["Company name"]         the first real run: drops every example item (a rule the team typed its own approver into stays)
@@ -591,7 +639,7 @@ const USAGE = 'Commands: show, own ["Company name"], counts, rules, route <kind>
 //   clause <file> "<words>"      are these words in that contract's file, word for word? Writes nothing
 //   check @ops.json              would save accept it? Writes nothing
 //   save @ops.json               add or update { sites, requests, checklists, incidents, contracts, vendors, bills, rules }
-//   decided <id> approved|declined ["their words"]   after the approver answered a request the team sent on
+//   decided <id> approved|declined "<who answered>" ["their words"]   after the approver answered a request the team sent on
 export function cli(argv) {
   try { locked(() => command(argv)); } catch (e) { if (!e.status) throw e; fail(e.message); }
 }
@@ -606,6 +654,7 @@ function command(argv) {
       checklists: cur.checklists, incidents: cur.incidents.filter((i) => i.followups.some((f) => !f.done)),
       contracts: cur.contracts.map((c) => ({ id: c.id, name: c.name, renews: c.renews, notice: c.notice, deadline: c.deadline, owner: c.owner, file: c.file, clauseState: c.clauseState, fixed: c.fixed, note: c.note })),
       vendors: cur.vendors, bills: cur.bills.filter((x) => !x.paid),
+      finished: [...cur.requests.filter((q) => DONE.includes(q.status)).map((q) => ({ id: q.id, text: q.text, who: q.who, asked: q.asked, status: q.status })), ...cur.incidents.filter((i) => i.followups.every((f) => f.done)).map((i) => ({ id: i.id, title: i.title, day: i.day })), ...cur.bills.filter((x) => x.paid).map((x) => ({ id: x.id, what: x.what, vendor: x.vendor }))],
       note: (isExample(cur) ? "This desk is the made-up example. Run own first: it drops every example item, then add only what you found. " : "") + "A request the team answered, ordered or set aside, a rule with hand, a ticked step, a closed follow-up, a paid bill, a fixed notice date and a decision on a contract are the team's. The helper keeps them." });
   }
   // The first real run: every example item goes, so the page never mixes the example with the team's own. A rule the
@@ -613,7 +662,9 @@ function command(argv) {
   if (cmd === "own") {
     if (!isExample(cur)) return out({ ok: true, saved: false, note: "The desk is already the team's own. Nothing was dropped." });
     const mine = (r) => r.hand && !r.removed && !/\[DEMO\]/.test(r.approver || "") && !/\[DEMO\]/.test(r.hand.by || "");
-    const next = { company: rest.join(" ").replace(/\[DEMO\]/g, "").trim(), rules: cur.rules.filter(mine), requests: [], checklists: [], incidents: [], contracts: [], vendors: [], bills: [] };
+    const company = rest.join(" ").replace(/\[DEMO\]/g, "").trim();
+    if (!company) return fail("Give the company's name from notes.md. Nothing was dropped.");
+    const next = { company, rules: cur.rules.filter(mine), requests: [], checklists: [], incidents: [], contracts: [], vendors: [], bills: [] };
     const b = build(next);
     if (b.problems.length) return fail("Nothing was saved.", { problems: b.problems });
     commit(b.l);
@@ -643,7 +694,10 @@ function command(argv) {
     if (!q) return fail("No request has the id " + rest[0] + ". Run show to see the ids.");
     if (rest[1] !== "approved" && rest[1] !== "declined") return fail("Say approved or declined, as the approver answered.");
     if (q.status !== "asked") return fail("Only a request the team sent on to its approver is decided.");
-    Object.assign(q, { status: rest[1], doneOn: new Date().toISOString(), doneBy: q.approver, reply: line(rest.slice(2).join(" "), 300) });
+    // The request may have gone to someone else since the answer was read.
+    const name = (n) => line(n, 60).replace(/\s*\[DEMO\]/g, "").toLowerCase();
+    if (name(rest[2]) !== name(q.approver)) return fail(`This request is with ${q.approver} now. Name who answered after approved or declined; an answer from anyone else does not decide it.`);
+    Object.assign(q, { status: rest[1], doneOn: new Date().toISOString(), doneBy: q.approver, reply: line(rest.slice(3).join(" "), 300) });
     const b = build(cur);
     if (b.problems.length) return fail("Nothing was saved.", { problems: b.problems });
     commit(b.l);
