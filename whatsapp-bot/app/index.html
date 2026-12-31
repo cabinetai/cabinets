@@ -751,7 +751,7 @@ function demoSend() {
   }, 1100);
 }
 function demoScreen() {
-  var stages = trade("garage").stages, name = t("botName");
+  var stages = trade("garage").stages, name = "Cabinet"; // The name WhatsApp shows on top, for every bot.
   return el("main", { class: "demo" },
     el("div", { class: "phone" }, el("div", { class: "screen" },
       el("div", { class: "bar" }, face(name, "bot"), el("div", {}, el("b", { dir: "auto" }, name), el("small", {}, demo.busy ? t("typing") : "WhatsApp"))),
@@ -971,7 +971,14 @@ function settings() {
 function readNow() { cab.jobs.run("read-chats").then(function () { reading = true; draw(); }, fail); }
 
 /* ── Drawing ───────────────────────────────────────────────────────────── */
+/* A redraw between the press and its release would take the button away, and the press with it: it waits. */
+var held = false, owed = false;
+document.addEventListener("pointerdown", function () { held = true; }, true);
+document.addEventListener("click", function () { held = false; }, true);
+["pointerup", "pointercancel"].forEach(function (kind) { document.addEventListener(kind, function () { setTimeout(function () { held = false; if (owed) draw(); }, 0); }, true); });
 function draw() {
+  if (held) { owed = true; return; }
+  owed = false;
   // The box somebody is typing in keeps its words and its place.
   var box = document.activeElement, id = box && box.id, typed = box && "value" in box ? box.value : null, at = null;
   try { at = box && box.selectionStart; } catch (error) { at = null; }
