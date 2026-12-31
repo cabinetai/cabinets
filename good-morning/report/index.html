@@ -279,6 +279,8 @@
   /* The apps the person picked, kept in this app's own store (report/.data/shared.json),
      where the routine reads them: { apps: [{ id, name }], at }. */
   var APPS_KEY = "morningApps";
+  /* true once the person left the example for the picker: a later visit opens on the picker. */
+  var FILM_PAST_KEY = "examplePast";
   /* Cabinet's own picture, video, voice and music makers hold nothing to read in a morning. */
   var MAKERS = /^ai-/;
 
@@ -964,7 +966,12 @@
       if (at && at.showing && !at.ended && !at.still) sceneStart();
     }
   }
-  function pickFirst() { filmPast = true; openPicker(); return Promise.resolve(); }
+  function pickFirst() {
+    filmPast = true;
+    // Not kept, the example only plays once more.
+    if (storeOk()) cab.store.set(FILM_PAST_KEY, true).catch(function () {});
+    openPicker(); return Promise.resolve();
+  }
   function writeFirst() { return Promise.resolve(runAgain()).then(function () { drawMast(); }); }
 
   // ── Start ──────────────────────────────────────────────────────────────
@@ -990,6 +997,7 @@
       readJobFile().then(load);
       if (typeof cab.here === "function") Promise.resolve(cab.here()).then(function (h) { if (h && h.role) state.role = h.role; if (h && h.place) state.place = h.place; drawMast(); drawBody(); }).catch(function () {});
       state.picks = readPicks();
+      if (storeOk() && cab.store.get(FILM_PAST_KEY) === true) filmPast = true;
       if (storeOk()) cab.store.onChange(function () { state.picks = readPicks(); drawMast(); drawBody(); });
       if (cab.connectors) {
         var got = function (items) { state.connectors = items || []; state.connectorsLoaded = true; drawMast(); drawBody(); };
