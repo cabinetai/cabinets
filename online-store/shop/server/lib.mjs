@@ -586,7 +586,7 @@ export function setTracking(l, id, tracking, by) {
   if (t) l.hand.tracking[o.id] = { number: t, ...stamp(by) }; else delete l.hand.tracking[o.id];
   return o;
 }
-export function setReorderAt(l, key, at, by) {
+export function setReorderAt(l, key, at) {
   const s = item(l, key);
   if (at === "" || at == null) { delete l.hand.reorderAt[s.key]; return s; }
   const n = Number(at); if (!Number.isInteger(n) || n < 0 || n > 9999) no(400, "A reorder level is a whole number, like 5.");
