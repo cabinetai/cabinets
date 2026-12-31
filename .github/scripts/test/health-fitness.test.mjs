@@ -73,6 +73,15 @@ test("exports: two Strava walks close to one Apple walk stay two, and adding a n
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("an Apple Health export whose device names hold a plain < and > is read, not called empty", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hf-")), file = path.join(dir, "export.xml"), { readExport } = await import(path.join(SRC, "health/server/parse.mjs"));
+  const at = (d, h) => `startDate="${d} ${h}:00:00 -0800" endDate="${d} ${h}:30:00 -0800"`, dev = 'device="<<HKDevice: 0x28>, name:Apple Watch, software:10.4>"';
+  // Longer than one chunk of the file, so a tag is cut in the middle too.
+  const heart = ` <Record type="HKQuantityTypeIdentifierHeartRate" ${dev} unit="count/min" ${at("2026-12-01", "08")} value="80"/>\n`.repeat(1500);
+  fs.writeFileSync(file, `<?xml version="1.0"?>\n<HealthData locale="en_US">\n${heart} <Record type="HKQuantityTypeIdentifierStepCount" ${dev} unit="count" ${at("2026-12-01", "09")} value="1200"/>\n${heart} <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" durationUnit="min" ${dev} ${at("2026-12-02", "08")}>\n  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" sum="5" unit="km"/>\n </Workout>\n</HealthData>\n`);
+  try { const x = await readExport(file); assert.equal(x.days["2026-12-01"].steps, 1200); assert.deepEqual(x.workouts.map((w) => [w.kind, w.day, w.dist, w.dur]), [["run", "2026-12-02", 5000, 1800]]); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("get in shape and get stronger: no runs, minutes that grow, and any cardio ticks a cardio day", () => {
   const from = "2026-12-28", base = (plan, workouts = []) => ({ ...N.exampleFor(EX, from, 15), person: null, plan, workouts, goals: [] });
   for (const kind of ["shape", "strong"]) for (const level of [0, 1, 2, 3]) for (const days of [3, 4, 5, 6]) {

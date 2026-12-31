@@ -204,7 +204,9 @@ function appleTime(s) {
   return { day: m[1], local: `${m[1]}T${m[2]}:${m[3]}`, at, night };
 }
 async function apple(stream) {
-  const TAG = /<(\/?)(HealthData|Record|WorkoutStatistics|Workout|FileReference)\b([^>]*)>/g;
+  // A value may hold a plain < or >, as a device's name does: device="<<HKDevice: 0x28>, name:Apple Watch>". So a tag
+  // ends at the first > outside quotes, and what is kept for the next chunk starts at the tag that is not whole yet.
+  const TAG = /<(\/?)(HealthData|Record|WorkoutStatistics|Workout|FileReference)\b([^>"]*(?:"[^"]*"[^>"]*)*)>/g, OPEN = /<\/?(?:HealthData|Record|WorkoutStatistics|Workout|FileReference)\b/;
   const steps = {}, rhr = {}, nights = {}, workouts = [], energy = { active: {}, rest: {} };
   let buf = "", root = false, end = false, w = null, seen = 0, bad = 0;
   const dec = new StringDecoder("utf8");
@@ -262,7 +264,7 @@ async function apple(stream) {
       buf += typeof chunk === "string" ? chunk : dec.write(chunk);
       let last = 0, m; TAG.lastIndex = 0;
       while ((m = TAG.exec(buf))) { take(m[1], m[2], m[3]); last = TAG.lastIndex; }
-      const lt = buf.lastIndexOf("<"); buf = lt >= last ? buf.slice(lt) : "";
+      buf = buf.slice(last); const at = buf.search(OPEN), lt = at < 0 ? buf.lastIndexOf("<") : at; buf = lt < 0 ? "" : buf.slice(lt);
       if (buf.length > 1e6) no(NOT_EXPORT);
     }
   } catch (e) { if (e.refusal) throw e; no(DAMAGED); }

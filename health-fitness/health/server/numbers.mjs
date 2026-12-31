@@ -26,7 +26,8 @@ export const fmt = {
   mins: (min) => (min >= 60 ? fmt.sleep(min) : `${min} minute${min === 1 ? "" : "s"}`),
   steps: (n) => Math.round(n).toLocaleString("en-US"),
   weight: (kg, u) => (u === "km" ? `${Math.round(kg)} kg` : `${Math.round(kg / LB)} lb`),
-  day: (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" }),
+  // A day most of a year away says its year: a real history goes back many years, and "Jul 12" alone would read as this one.
+  day: (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", ...(Math.abs(between(today(), d)) > 300 ? { year: "numeric" } : {}) }),
   wday: (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }),
 };
 function workoutTitle(w, u) {
