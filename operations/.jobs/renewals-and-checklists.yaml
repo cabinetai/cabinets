@@ -1,0 +1,21 @@
+id: renewals-and-checklists
+name: "Renewals and checklists due"
+enabled: true
+schedule: 0 8 * * 1
+adapterConfig:
+  effort: medium
+ownerAgent: ops-coordinator
+agentSlug: ops-coordinator
+timeout: 1200
+prompt: |-
+  Get the week ready: the contracts coming up for renewal and the checklist steps coming due. Your persona holds the rules: Drive and SharePoint are read only, clauses word for word, notice dates worked out by the helper, ticks and decisions stay the team's.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node ops/ops.mjs show. If notes.md is missing, save nothing: ask your three questions in one message and stop.
+  If show says "example": true, the desk is the made-up example. Run node ops/ops.mjs own "<the company's name from notes.md>" first: it drops every example item. If "company" in show is empty, add "company" with that name to what you save. Skip any file tagged [DEMO], and save only the team's own contracts, vendors and checklists; save none when there are none.
+  2. On every run, list the folder notes.md names again and read each contract and subscription in it, whatever its format (PDF, Word, text). Keep a plain-text copy of each in contracts/, word for word, and name that copy as the contract's file: the helper checks a clause only against a file in this cabinet. The same contract under two file names is one contract; reuse the ids show prints.
+  Every contract in the folder belongs on the radar. Compare the folder with what show prints, not with what you remember of the last run: for each one that is missing from show or has changed, write its renewal day, its notice period and its notice clause. One whose renewal day has passed gets its next one, when the contract renews by itself. One that ends for good is saved with autoRenews false. A contract that gives no notice period is never left out: save it without notice and without a clause, so it stays on the radar by its renewal day, and say so at the end. Check each clause with node ops/ops.mjs clause, then save with node ops/ops.mjs save @ops/data/.renewals/ops.json: this routine keeps its own folder, because Read new requests empties .work when it ends. Make the folder if it is not there, and delete the file once it is saved.
+  3. Bring in the vendor list, the offices (sites) and the checklists from the same folder, each with where it came from: who has each step, and how we do it when the team wrote it down. On the first Monday of a month, start that month's month-end checklist with a new id.
+  4. Do not draft decision notes unless the team asked for one.
+  If the folder is not connected or cannot be read, save nothing for it and say so; never write "nothing changed" for a folder you did not read.
+  Finish in one or two sentences: which notice dates fall in the next 45 days, which have passed, and which checklist steps are late. Keep ops/data files, ops.json and work files out of the files you list.
+createdAt: '2026-11-26T00:00:00.000Z'
+updatedAt: '2026-12-28T00:00:00.000Z'

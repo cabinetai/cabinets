@@ -1,0 +1,1176 @@
+<!doctype html>
+<!--
+  Operations: the page the cabinet opens on. Seven pages: Today (every open job is one block), Dates, Offices, Requests,
+  Contracts, Checklists and Vendors.
+
+  Where the data comes from: ops/data/latest.json, written by the Ops Coordinator through node ops/ops.mjs and by the
+  team through ops/server/main.mjs. The page never sends anything: a message goes out from the chat, after an OK there.
+  Everything is in this one file: on Cabinet Cloud the page of anyone but the owner cannot load files beside it.
+  In order: the look, the strip and Update now (the same script in other templates), the made-up example, the pages.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>Operations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Lora:wght@400..700&display=swap" rel="stylesheet" />
+<style>
+/* The look: near black, every open job a block, one blue for what is late and for the main button. */
+:root{--bg:#0b0c0f;--card:#1b1e25;--soft:#272b34;--ln:#363c48;--ink:#f1f3f6;--ink2:#a9b0bb;--acc:#2563f0;--on:#fff;--late:#7ea6ff;--tint:#1c2c55;--mid:#4d6fc0;--lo:#39435a;--field:#7a8291;--r:20px;--head:"Lora",Georgia,serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}html{-webkit-text-size-adjust:100%;background:var(--bg);scroll-padding-block:16px 90px}[hidden]{display:none!important}
+body{font:400 14px/1.5 "Inter",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;color:inherit}button{background:none;border:0;padding:0;text-align:start;cursor:pointer;overflow-wrap:inherit}
+h1,h2,h3{font-family:var(--head);font-weight:500;letter-spacing:-.012em;text-wrap:balance;font-variant-numeric:normal}h1{font-size:36px;line-height:1.15}h2{font-size:21px;line-height:1.25}h3{font-size:17px}h1:focus,h2:focus{outline:0}
+b{font-weight:600}small{font-size:13px;color:var(--ink2)}em{font-style:normal}p{text-wrap:pretty}ul,ol{padding:0;list-style:none}
+.i,.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:focus-visible{outline:2px solid var(--late);outline-offset:2px}::selection{background:var(--mid);color:#fff}
+.skip{position:absolute;inset-inline-start:16px;top:-60px;z-index:60;padding:10px 16px;border-radius:99px;background:#f1f3f6;color:#111317;font-weight:600}.skip:focus{top:10px}#slot{display:flow-root}
+.vis{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* frame: the top row, the strip, Update now and the first reading (family-b draws the last three) */
+.wrap{max-width:1320px;margin:0 auto;padding:0 28px 72px}
+.bar{display:flex;align-items:center;gap:14px;padding:16px 0}.logo{font:500 20px/1 var(--head)}
+.pages{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;min-width:0}.pages button{padding:8px 12px;border-radius:99px;white-space:nowrap;font-weight:500;color:var(--ink2)}.pages button:hover{color:var(--ink)}.pages button[aria-current]{background:#2d323d;color:#fff}.pages button:focus-visible{outline-offset:-2px}
+.tools{margin-inline-start:auto;display:flex;gap:2px;align-items:center;flex:none}.tool{display:flex;gap:7px;align-items:center;padding:8px 11px;border-radius:99px;font-weight:500;white-space:nowrap}.tool:hover{background:var(--soft)}
+.runbox{display:flex;align-items:center;gap:10px;margin-inline-start:8px}.runbox .when{font-size:13px;color:var(--ink2);white-space:nowrap}.upd{display:flex;gap:7px;align-items:center;min-height:36px;padding:7px 15px;border-radius:99px;background:#f1f3f6;color:#111317;font-weight:600;white-space:nowrap}.upd:hover{background:#fff}.upd:disabled{background:var(--soft);color:var(--ink2);cursor:default}.spinning{animation:spin 1.2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.strip{position:relative;padding:10px 52px 10px 16px;margin-bottom:14px;border-radius:14px;background:var(--card);border:1px solid var(--ln)}#st-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}.st-ex,.st-owner{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13.5px;color:var(--ink2)}.st-ex b{color:var(--ink)}.tag-example{padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--ink);font-size:12.5px;font-weight:500}
+.st-chips{display:flex;flex-wrap:wrap;gap:6px}.cchip{display:inline-flex;gap:7px;align-items:center;min-height:32px;padding:5px 13px;border-radius:99px;background:var(--soft);font-size:13px;font-weight:600}.cchip:hover{background:var(--ln)}.cchip img{width:17px;height:17px;object-fit:contain}.cchip.broken{box-shadow:inset 0 0 0 1.5px var(--late);color:var(--late)}.st-x{position:absolute;inset-inline-end:9px;top:8px;width:32px;height:32px;display:grid;place-items:center;border-radius:99px;color:var(--ink2)}.st-x:hover{background:var(--soft);color:var(--ink)}
+.runline{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:10px 16px;margin-bottom:14px;border-radius:14px;background:var(--card);color:var(--ink2);font-size:13.5px}.runline.bad{color:var(--ink);box-shadow:inset 0 0 0 1px var(--mid)}.pulse-dot{width:8px;height:8px;border-radius:99px;background:var(--late);animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+.first-read .main>:not(.reading),.first-read .strip{display:none!important}.reading{max-width:680px;margin:7vh auto 0;padding:34px;border-radius:24px;background:var(--card);border:1px solid var(--ln)}.reading h2{font-size:30px}.reading>p{color:var(--ink2);margin-top:8px}.read-lines{display:grid;gap:12px;margin:22px 0}.read-lines li{display:grid;grid-template-columns:18px 1fr;gap:12px;align-items:start}.read-lines .icon{margin-top:3px;color:var(--late)}.read-lines .pulse-dot{margin:7px 0 0 4px}.reading .fine{font-size:13px}
+.bad{padding:12px 16px;margin-bottom:14px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--mid);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.ro :is([data-a=go],[data-a=do],[data-a=bulk],[data-a=fix],[data-a=add],[data-a=paid],[data-a=draft],.ans){display:none}.ro [data-a=tick]{cursor:default}.noask :is([data-a=ask],[data-a=draft]){display:none}
+
+/* controls */
+.un{margin-bottom:16px}.un .rt{flex:1}.un .acts{margin:0;flex:none}.un .rw .btn{max-width:none}
+.card,.bd,.sheet,.ck{background:var(--card);border-radius:var(--r);border:1px solid var(--ln)}.bd,.ck{padding:22px}.bd h2+.rw,.bd h2+.lt{margin-top:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:9px 18px;border-radius:99px;background:var(--acc);color:var(--on);font-weight:600;text-align:center;transition:transform .15s ease-out,background-color .15s ease-out}.btn:hover{background:#3a73f5}.btn:not(:disabled):active{transform:scale(.96)}.btn.sm{min-height:34px;padding:6px 14px;font-size:13px}.btn.q,.runline .btn{background:var(--soft);color:var(--ink)}.btn.q:hover,.runline .btn:hover{background:var(--ln)}
+.lk,.linkb{font-weight:600;font-size:13px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--mid);text-underline-offset:4px;padding-block:3px}.lk:hover{text-decoration-color:currentColor}.lk.allm{margin-top:12px}
+.ib{width:36px;height:36px;display:grid;place-items:center;border-radius:99px;background:var(--soft);flex:none}.ib:hover{background:var(--ln)}.ib:disabled{background:none;color:#5d6573;cursor:default}
+.back{display:inline-flex;gap:4px;align-items:center;font-weight:500;color:var(--ink2);margin:0 0 -8px -4px;padding:4px}.back:hover{color:var(--ink)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.acts:empty{display:none}
+.late,small.late{color:var(--late)}em.late,.why.late{font-weight:600}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--soft);border-radius:14px;padding:3px;margin-top:14px}.seg button{padding:8px 10px;border-radius:11px;font-size:13px;font-weight:500;text-align:center;color:var(--ink2)}.seg button:hover{color:var(--ink)}.seg button[aria-pressed=true]{background:#434a58;color:var(--ink)}.seg.wide{margin:0;display:flex;background:var(--card);overflow-x:auto;scrollbar-width:none;max-width:100%}.seg.wide button{padding:8px 14px;white-space:nowrap}.seg.wide button[aria-pressed=true]{background:var(--acc);color:var(--on)}.seg.wide b{margin-inline-start:3px}
+.s{color:var(--ink2)}.x{margin-top:16px;font-size:13px}.sh{display:flex;align-items:center;justify-content:space-between;gap:14px}.sh>:first-child{min-width:0}.sh small{display:block}.sh .lk{flex:none}
+.in,.fixr input,textarea{border:1px solid var(--field);background:var(--bg);border-radius:11px;padding:9px 12px;width:100%;min-height:40px}.fixr input{width:auto}::placeholder{color:var(--ink2);opacity:1}
+
+/* one job */
+.kd{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:500;color:var(--ink2);min-width:0}.kd em{margin-inline-start:auto;flex:none}
+.one h2{font-size:25px;line-height:1.2;margin-top:10px}.why{margin-top:5px;color:var(--ink2)}.why.late{color:var(--late)}
+.proof{margin-top:16px;background:var(--soft);border-radius:16px;padding:15px 16px}.proof+.proof{margin-top:8px}.proof figcaption,.pft{display:flex;gap:7px;align-items:center;font-size:13px;font-weight:600;margin-bottom:7px}.proof blockquote{font:500 15.5px/1.5 var(--head);font-variant-numeric:normal}mark{background:var(--tint);color:inherit;border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 2px}
+.pf{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin-top:10px;align-items:center;color:var(--ink2)}.pf.flat{margin:0}.pf b{color:var(--ink)}.pf .lk{margin-inline-start:auto}.note{font:500 15px/1.5 var(--head);font-variant-numeric:normal}.note span{font:400 13px/1.4 "Inter",sans-serif;color:var(--ink2);display:block;margin-top:3px}.track+.note{margin-top:12px}
+dl{display:grid;gap:7px;margin-top:12px;font-size:13.5px}dl.flat{margin:0}dl>div{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px}dt{color:var(--ink2)}dd{margin:0}
+.dlb{display:block;height:5px;border-radius:9px;background:var(--lo);overflow:hidden;margin-top:12px}.dlb i{display:block;height:100%;border-radius:9px;background:var(--mid)}.dlb.l3 i,.dlb.l2 i{background:var(--late)}.dlb.ld i{background:#59616f}
+.track{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:14px}.track li{font-size:12px;color:var(--ink2);border-top:3px solid var(--lo);padding-top:5px}.track li.on{border-color:var(--late);color:var(--ink)}
+.pv{display:grid;grid-template-columns:16px 1fr auto;gap:12px;align-items:center;width:100%;margin-top:12px;padding:11px 14px;border-radius:14px;border:1px solid var(--ln)}.pv:hover{background:var(--soft)}.pv span{min-width:0}.pv b{display:block;font-size:13px}.pv small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pv em{font-size:13px;font-weight:600}
+.sq{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0}.sq i{width:16px;height:16px;border-radius:5px;box-shadow:inset 0 0 0 1.5px var(--mid)}.sq i.on{background:var(--mid);box-shadow:none}.sq i.late{box-shadow:inset 0 0 0 5px var(--late)}
+.fixr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.fixr label{width:100%;font-size:13px}
+
+/* Today */
+.blw{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:28px;align-items:stretch}.stage{position:relative;padding:14px 0 0;background:radial-gradient(#2b2f38 1.1px,transparent 1.2px) 0 0/22px 22px;display:flex;flex-direction:column;min-width:0}.stage h1{font-size:40px;position:relative;z-index:1}.stage h1,.stage .brief,.legend{background:var(--bg);width:fit-content;padding-inline-end:16px}.stage .brief{color:var(--ink2);max-width:52ch;padding-block:8px 12px}
+.iso{width:100%;flex:1;min-height:420px;max-height:560px;margin:6px 0;overflow:visible}.iso path{stroke-linejoin:round;stroke-width:1.4}.plat .pt{fill:#14161b;stroke:#14161b}.plat .pl_{fill:#0f1115;stroke:#0f1115}.plat .pr{fill:#1b1e24;stroke:#1b1e24}
+.cube{cursor:pointer;transition:transform .2s cubic-bezier(.2,0,0,1),opacity .15s ease-out;outline:0}.cube .t{fill:#4a505d;stroke:#4a505d}.cube .l{fill:#2a2e37;stroke:#2a2e37}.cube .r{fill:#363b46;stroke:#363b46}.cube.you .t{fill:#e6eaf2;stroke:#e6eaf2}.cube.you .l{fill:#8c95a8;stroke:#8c95a8}.cube.you .r{fill:#b7bfce;stroke:#b7bfce}.cube.hot .t{fill:#8db2ff;stroke:#8db2ff}.cube.hot .l{fill:#1a5cff;stroke:#1a5cff}.cube.hot .r{fill:#4a83ff;stroke:#4a83ff}.cube:focus-visible,.cube.sel{transform:translateY(-9px)}.cube.sel path,.cube:focus-visible path{stroke:#fff;stroke-width:2}.cube:focus-visible path{stroke:var(--late);stroke-width:4}.cube.gone{transform:translateY(-24px);opacity:0;pointer-events:none}
+@media(hover:hover){.cube:not(.gone):hover{transform:translateY(-9px)}}
+.lab{cursor:pointer}.lab text{fill:#a9b0bb;font:500 14px "Inter",sans-serif}.lab .n{fill:#fff;font:500 24px "Lora",serif;font-variant-numeric:normal}.lab:hover text{fill:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--ink2);padding-top:10px}.legend span{display:flex;gap:7px;align-items:center}.legend i{width:12px;height:12px;border-radius:4px;background:#4a505d}.legend .hot{background:#2f6fff}.legend .you{background:#e6eaf2}
+.bp{padding:24px;align-self:start;min-width:0;scroll-margin-top:12px}.fillu{display:grid;gap:14px;margin-top:16px}.fillu li{display:grid;grid-template-columns:16px 1fr;gap:12px}.fillu .i{margin-top:3px;color:var(--late)}.fillu small{display:block}
+.two2{padding:22px;margin-top:20px}.cols{columns:3;column-gap:22px;margin-top:10px}.li{break-inside:avoid;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:9px 8px;border-radius:13px}.li:hover,.li[aria-current]{background:var(--soft)}.li b{display:block;line-height:1.35}.li small{display:block;text-wrap:balance}.li em{font-size:13px;font-weight:600;white-space:nowrap}
+.ri{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--soft)}.li:hover .ri,.li[aria-current] .ri{background:var(--card)}
+.more{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;margin-top:20px}.ren>button{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;padding:11px 0;gap:0 12px}.ren>button+button{border-top:1px solid var(--ln)}.ren>button:hover b{text-decoration:underline;text-decoration-color:var(--mid);text-underline-offset:4px}.ren>button>span:not(.dlb){color:var(--ink2);font-size:13px}.ren .dlb{grid-column:1/-1;margin:8px 0 6px}.ren small{grid-column:1/-1}.dn_ div{display:flex;gap:10px;padding:9px 0}.dn_ h2{margin-bottom:6px}.dn_ .i{margin-top:3px;color:var(--late)}.dn_ small{display:block}.dn_ span{min-width:0}
+.nx{display:grid;gap:4px;justify-items:start}.nx b{font:500 21px/1.25 var(--head)}.nx span{color:var(--ink2);margin-bottom:10px}
+
+/* the other pages */
+.top{display:flex;align-items:end;justify-content:space-between;gap:20px;padding:26px 0 22px}.top>div{min-width:0}.top p{margin-top:4px;color:var(--ink2)}.avg b{font:500 28px/1 var(--head);margin-inline-end:8px;color:var(--ink);font-variant-numeric:normal}.blank p{margin-top:6px;max-width:60ch}
+.dg{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}.dg.nol{grid-template-columns:minmax(0,1fr)}.lt{padding:14px 0;display:grid;gap:10px;justify-items:start}.lt:last-child{padding-bottom:0}.lt+.lt{border-top:1px solid var(--ln)}.lt em{display:block;color:var(--late);font-weight:600;font-size:13px}.lt b{display:block;line-height:1.35}.lt button:first-child:hover b{text-decoration:underline;text-underline-offset:3px}
+.g3{display:grid;gap:8px}.wk{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.dy{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:12px;min-height:112px;display:flex;flex-direction:column;gap:6px}.dy.was{background:none}.dy.was .dn b{color:var(--ink2)}.dy.now{border-color:transparent;box-shadow:inset 0 0 0 2px var(--late)}.dn{display:flex;gap:7px;align-items:baseline;font-size:13px;color:var(--ink2)}.dn b{font:500 21px/1 var(--head);color:var(--ink);font-variant-numeric:normal}.dn em{margin-inline-start:auto;font-weight:600;color:var(--ink)}
+.bk{border-radius:11px;padding:8px 10px;font-size:13px;line-height:1.35;background:var(--soft);display:grid;gap:3px}.bk small{display:flex;gap:5px;align-items:center;font-size:12px;line-height:1.3}.bk .i{width:13px;height:13px}.bk.con{background:var(--tint)}.bk.con small{color:#b9c6e4}.bk .sq{margin:3px 0 0;gap:3px}.bk .sq i{width:9px;height:9px;border-radius:3px}.bk .sq i.late{box-shadow:inset 0 0 0 3px var(--late)}.bk:hover{filter:brightness(1.18)}
+.calc{margin-top:16px}.mv{display:flex;gap:6px}.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:14px 0}.wdh{font-size:12.5px;color:var(--ink2);padding-inline-start:8px}.md_{min-height:64px;border-radius:10px;background:var(--soft);padding:7px 8px;min-width:0}.md_ em{font-size:13px}.md_.now{box-shadow:inset 0 0 0 2px var(--late)}.ev{display:flex;gap:5px;align-items:center;width:100%;min-height:24px;font-size:12.5px;margin-top:2px;min-width:0}.ev b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}.ev:hover b{text-decoration:underline;text-underline-offset:3px}.ev .i{width:14px;height:14px;color:var(--late)}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.chips button{display:flex;gap:6px;align-items:center;padding:6px 12px;border-radius:99px;font-size:13px;color:var(--ink2)}.chips [aria-pressed=true]{background:var(--tint);color:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(148px,auto);gap:12px}.tile{background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:18px 20px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;gap:6px 14px}.tile:hover{background:var(--soft)}.tn{font:500 20px/1.25 var(--head)}.tc{font:500 26px/1 var(--head);font-variant-numeric:normal}.tt{grid-column:1/-1;color:var(--ink2)}.tile.hot .tt{color:var(--late);font-weight:600}.tile.xl{grid-column:span 2;grid-row:span 2}.xl .tn{font-size:28px}.xl .tc{font-size:46px}.tl{grid-column:1/-1;align-self:end}.tl>span{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--ln)}.tl b{font-weight:500}.tl em{color:var(--late);font-weight:600;font-size:13px}.cd{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.cd b{font:500 22px/1 var(--head);font-variant-numeric:normal}.cd .sq{margin:0 0 0 auto}
+.oth{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 18px}.oth button{padding:7px 13px;border-radius:99px;background:var(--card);font-size:13px;font-weight:500}.oth button:hover{background:var(--soft)}.oth em{color:var(--ink2);margin-inline-start:6px}.rr{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}.rr>:only-child{grid-column:1/-1}.ocol{display:grid;gap:16px;min-width:0}.rw{display:flex;gap:10px;align-items:center;padding:8px 0}.rw+.rw{border-top:1px solid var(--ln)}.rm{flex:1;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;min-width:0}.rm:hover b{text-decoration:underline;text-decoration-color:var(--mid);text-underline-offset:4px}.rt b,.rt small{display:block}.rc{font-weight:500}.rw .btn{flex:none;max-width:45%}
+.rqh,.vh_{margin-bottom:14px;flex-wrap:wrap}.sheet{overflow:hidden}#d textarea{field-sizing:content;max-height:52vh}.rc{white-space:nowrap}.rq{display:grid;grid-template-columns:minmax(0,1fr) 92px 250px 170px;gap:20px;align-items:center;padding:15px 22px}.rq+.rq{border-top:1px solid var(--ln)}.rq>button b,.rq small{display:block}.rq>button:hover b{text-decoration:underline;text-decoration-color:var(--mid);text-underline-offset:4px}q{display:block;quotes:none;color:var(--ink2);margin:2px 0}.rq .track{margin:0}.rq>span:last-child{justify-self:end}.pad{padding:22px}.pad0{padding:14px 0}
+.gr{display:grid;grid-template-columns:270px minmax(0,1fr) 92px;gap:20px;align-items:center;padding:12px 22px}.gr+.gr{border-top:1px solid var(--ln)}.gr>button b,.gr>button small{display:block}.gr>button:hover b{text-decoration:underline;text-decoration-color:var(--mid);text-underline-offset:4px}.gr .dlb{margin:6px 0}.ax{position:relative;height:34px}.gh0 .ax{height:18px}.ax i{position:absolute;font-size:12.5px;color:var(--ink2);font-style:normal}.ax i.nowl{width:2px;top:-12px;bottom:-12px;background:#36476f}.ax u{position:absolute;inset-block:0;min-width:92px;border-radius:10px;background:var(--lo);text-decoration:none;display:flex;align-items:center;justify-content:flex-end;padding:0 11px;font-size:13px;font-weight:600;white-space:nowrap}.gr.l3 u{background:var(--acc)}.gr.l2 u{background:#4463ad;color:#fff}.gr>span:last-child{justify-self:end}.key{font-size:13px;color:var(--ink2);margin-top:12px}
+.cks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}.ck .sh{align-items:start}.its button{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:11px;width:100%;padding:9px 0;align-items:start}.its button+button{border-top:1px solid var(--ln)}.its em{font-size:13px;color:var(--ink2)}.its em.late{color:var(--late)}.cb0{width:20px;height:20px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--field);display:grid;place-items:center}.its button:hover .cb0{box-shadow:inset 0 0 0 1.5px var(--late)}.cb0 .i{width:13px;height:13px;stroke-width:3}[aria-checked=true] .cb0{background:var(--acc);color:var(--on);box-shadow:none}[aria-checked=true]{color:var(--ink2)}
+.srch{display:flex;gap:8px;align-items:center;width:230px;border:1px solid var(--field);border-radius:99px;padding:0 14px;min-height:40px}.srch input{border:0;outline:0;background:none;width:100%;min-height:38px}.srch:focus-within{outline:2px solid var(--late);outline-offset:1px}.vr{display:grid;grid-template-columns:38px minmax(0,1.6fr) 90px minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:center;width:100%;padding:12px 22px}.vr+.vr{border-top:1px solid var(--ln)}button.vr:hover{background:var(--soft)}.vh{font-size:13px;color:var(--ink2)}.vr b,.vr small{display:block}.vr small .i{width:13px;height:13px;vertical-align:-2px;margin-inline-end:4px}.vr .dlb{margin:0 0 5px}.lg{width:38px;height:38px;border-radius:12px;background:var(--tint);display:grid;place-items:center;font:500 18px/1 var(--head)}
+
+/* side panel and messages */
+dialog{margin:0 0 0 auto;width:min(500px,100vw);max-width:none;height:100dvh;max-height:none;border:0;border-inline-start:1px solid var(--ln);padding:24px 26px 32px;background:var(--card);color:var(--ink);overflow:auto;overscroll-behavior:contain}dialog::backdrop{background:#050608a6}
+/* The panel slides in from its own side, solid the whole way: only the shade behind it fades. Transitions, so closing half way in turns it round. */
+dialog{transform:translateX(100%);transition:transform .2s ease-out,display .2s allow-discrete,overlay .2s allow-discrete}dialog::backdrop{opacity:0;transition:opacity .2s ease-out,display .2s allow-discrete,overlay .2s allow-discrete}
+dialog[open]{transform:none;transition-duration:.35s;transition-timing-function:cubic-bezier(.2,0,0,1)}dialog[open]::backdrop{opacity:1}@starting-style{dialog[open]{transform:translateX(100%)}dialog[open]::backdrop{opacity:0}}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:14px}dialog>h2,.dh h2{font-size:25px}dialog h3{margin-top:22px}.letter{border:1px solid var(--field);border-radius:16px;margin-top:14px;overflow:hidden}.lh{display:flex;gap:9px;align-items:center;padding:11px 15px;font-size:13px;color:var(--ink2);border-bottom:1px solid var(--ln)}.lh b{color:var(--ink)}.letter textarea{border:0;border-radius:0;padding:13px 15px;resize:vertical;display:block;outline-offset:-2px;background:none}
+.fl{display:block;font-size:13px;font-weight:500;margin:14px 0 6px}.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;align-items:end}.goes{display:flex;gap:9px;align-items:center;margin:18px 0}.rules{margin-top:12px}.rules>div{display:grid;grid-template-columns:minmax(0,1fr) 160px 36px;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}.proc{counter-reset:a;margin-top:16px}.proc li{counter-increment:a;display:grid;grid-template-columns:28px 1fr;padding:9px 0;border-top:1px solid var(--ln)}.proc li::before{content:counter(a);font:500 17px/1.3 var(--head);color:var(--ink2)}.srcs>div{display:grid;grid-template-columns:18px 1fr auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--ln)}.srcs small{display:block}.srcs em{font-size:13px;color:var(--ink2)}.sug{display:grid;gap:6px;margin:14px 0}.sug button{padding:10px 14px;background:var(--soft);border-radius:12px}.sug button:hover{background:var(--ln)}.iss{display:flex;gap:10px;align-items:center;width:100%;margin-top:12px;padding:12px 15px;background:var(--tint);border-radius:14px}.derr{margin-top:16px;padding:11px 15px;border-radius:12px;background:var(--tint);font-weight:500}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#f1f3f6;color:#111317;border-radius:24px;padding:10px 12px 10px 18px;display:flex;gap:11px;align-items:center;z-index:50;box-shadow:0 14px 40px -12px #000c;width:max-content;max-width:min(680px,calc(100vw - 32px));transition:opacity .2s ease-out,transform .2s cubic-bezier(.2,0,0,1)}@starting-style{.toast{transform:translate(-50%,12px);opacity:0}}.toast button{flex:none;min-height:28px;font-weight:600;text-decoration:underline;text-underline-offset:3px}.toast .tx{width:28px;display:grid;place-items:center}.toast span{padding-inline-end:6px}.toast :focus-visible{outline-color:#111317}
+
+/* smaller screens */
+@media(max-width:1280px){.tool span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tool{padding:10px}.pages button{padding:8px 10px}.blw{grid-template-columns:minmax(0,1fr) 390px}}
+@media(max-width:1060px){.bar{flex-wrap:wrap;row-gap:8px}.pages{order:9;width:100%}.blw{grid-template-columns:minmax(0,1fr) 344px;gap:16px}.lab text{font-size:20px}.lab .n{font-size:32px}.cols{columns:2}.cks{grid-template-columns:repeat(2,minmax(0,1fr))}.dg{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.rq{grid-template-columns:minmax(0,1fr) auto}.rq .track{grid-row:2}.gr{grid-template-columns:220px minmax(0,1fr) 84px}.vr{grid-template-columns:38px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.1fr)}.vr>:nth-child(3),.vr>:nth-child(4){display:none}}
+@media(max-width:860px){.blw{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.wrap{padding:0 16px 80px}.bar{padding:12px 0;column-gap:4px}.tools{gap:0}.tool{padding:8px}.pages button,.tool,.upd,.btn,.btn.sm,.ib,.seg button,.cchip,.st-x,.lk,.in{min-height:44px}.tool,.ib,.st-x{min-width:44px;justify-content:center}.lk{display:inline-flex;align-items:center}.runbox .when{display:none}.in,textarea,.srch input,.fixr input{font-size:16px}
+h1,.stage h1{font-size:29px}.more,.rr,.cks,.tiles,.two{grid-template-columns:minmax(0,1fr)}.tile{grid-auto-rows:auto;min-height:0}.tiles{grid-auto-rows:auto}.tile.xl{grid-column:auto;grid-row:auto}.cols{columns:1}.iso{min-height:300px}.lab text{font-size:23px}.lab .n{font-size:34px}.bp{padding:20px}.wk{grid-template-columns:minmax(0,1fr)}.dy{min-height:0}.dy.mt:not(.now),.dy.was{display:none}.md_{min-height:44px;padding:4px}.ev b{display:none}.wdh{padding:0}
+.gr{grid-template-columns:minmax(0,1fr) auto}.gr .ax,.gh0{display:none}.rq{padding:15px 16px;gap:12px 20px}.rq .track,.rq>span:last-child{grid-column:1/-1}.rq>span:last-child{justify-self:start}.vr{grid-template-columns:38px minmax(0,1fr);padding:12px 16px}.vr>:nth-child(5),.vr.vh{display:none}.vr>:nth-child(6){grid-column:2}.srch{width:100%}.toast{bottom:16px}.top{flex-wrap:wrap}.rules>div{grid-template-columns:minmax(0,1fr) 44px}.rules label{grid-column:1/-1}.rw{flex-wrap:wrap}.rm{flex:1 0 100%}.rw .btn{margin-inline-start:44px;max-width:none}.un .acts{flex:1 0 100%;padding-inline-start:44px}.un .btn{margin:0}.un .rt{flex:1 1 60%}.reading{padding:24px 20px;margin-top:20px}}
+/* high contrast: what a background or a shadow says is said with a line */
+@media(forced-colors:active){.btn,.upd,.tool,.cb0,.sq i,.cchip{border:1px solid ButtonBorder}.pages [aria-current],[aria-pressed=true]:not(.cube),.li[aria-current],.dy.now,.md_.now{outline:2px solid Highlight;outline-offset:-2px}.sq i.on,.dlb i,.ax u,.legend i{background:Highlight;forced-color-adjust:none}}
+/* less motion: nothing travels or scales; panels and messages still fade */
+@media(max-width:400px){.lab text{font-size:29px}.lab .n{font-size:40px}.ck .sh{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.btn:active,.cube,.cube:hover,.cube.sel,.cube:focus-visible,dialog{transform:none!important}.cube,.btn{transition:none}.spinning,.pulse-dot{animation-duration:2.4s}dialog{opacity:0;transition:opacity .15s ease-out,display .15s allow-discrete,overlay .15s allow-discrete}dialog[open]{opacity:1}@starting-style{dialog[open]{opacity:0;transform:none}.toast{transform:translateX(-50%)}}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></symbol>
+<symbol id="i-list-checks" viewBox="0 0 24 24"><path d="M13 5h8" /><path d="M13 12h8" /><path d="M13 19h8" /><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" /></symbol>
+<symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" /></symbol>
+<symbol id="i-message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /></symbol>
+<symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="m7 22-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></symbol>
+<symbol id="i-calendar-x" viewBox="0 0 24 24"><path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" /><path d="m14 14-4 4" /><path d="m10 14 4 4" /></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5" /><path d="M15 8V2" /><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" /><path d="M9 8V2" /></symbol>
+</svg>
+<a class="skip" href="#m" data-a="skip">Skip to the page</a>
+<div class="wrap">
+  <header class="bar">
+    <span class="logo">Operations</span>
+    <nav class="pages" id="pages" aria-label="Pages"></nav>
+    <div class="tools">
+      <button type="button" class="tool" data-a="ask"><svg class="i" aria-hidden="true"><use href="#i-message-square" /></svg><span>Ask</span></button>
+      <button type="button" class="tool" data-a="add"><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg><span>Add</span></button>
+      <button type="button" class="tool" data-a="src"><svg class="i" aria-hidden="true"><use href="#i-plug" /></svg><span>Sources</span></button>
+      <div class="runbox" id="runbox"></div>
+    </div>
+  </header>
+  <div id="slot"><div class="strip" id="strip" role="region" aria-label="Connections" hidden><div id="st-main"></div></div></div>
+  <div class="runline" id="runline" role="status" hidden></div>
+  <main class="main"><section class="reading" id="reading" aria-live="polite" hidden></section><div id="m"></div></main>
+</div>
+<dialog id="d"></dialog>
+<div class="toast" id="t" hidden></div>
+<p class="vis" id="said" role="status"></p>
+<script>
+// family-b v4
+// family-b v5 (2026-12-03): the strip has an x that hides it per person; a box then offers its own Connect button.
+// Layout B, shared by every template: the top row (tabs, the ask pill and its short placeholder), the strip under it
+// (the EXAMPLE label, Connect chips, Update now with its "Updated" time), example or own (never mixed, kept in
+// cabinet.mine), and Update now as Gmail for Business does it (runNow, watchRun, setJobs, connect then run, the
+// .first-read reading view fed by data/reading.json, the failure notice). One global: FamilyB(config) returns the
+// template's handle. It needs nothing else from the page and works beside family.js. How a template adopts it:
+// ~/Desktop/tools-round2/v3/FAMILY-B-API.md.
+(function () {
+  "use strict";
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function icon(id, cls) { return '<svg class="icon' + (cls ? " " + cls : "") + '" aria-hidden="true"><use href="#' + id + '" /></svg>'; }
+  function today() { var n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function at(d) { return new Date(d + "T12:00:00Z"); }
+  function addDays(d, n) { return new Date(at(d).getTime() + n * 86400000).toISOString().slice(0, 10); }
+  function localDay(iso) { var t = new Date(iso); return isNaN(t) ? String(iso).slice(0, 10) : new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function dshort(d) { return DAYS[(at(d).getUTCDay() + 6) % 7] + ", " + dmon(d); }
+  function dmon(d) { return MON[at(d).getUTCMonth()] + " " + at(d).getUTCDate(); }
+  function ampm(t) { var h = t.getHours(), m = t.getMinutes(); return (h % 12 || 12) + ":" + ("0" + m).slice(-2) + (h < 12 ? " AM" : " PM"); }
+  /** "7:00 AM" today; "yesterday" or "Mon, Nov 24" before ("Nov 24" with dateWords "short"). */
+  function whenWords(iso, shortDay) { var t = new Date(iso); if (isNaN(t)) return ""; var d = localDay(iso), n = today(); return d === n ? ampm(t) : d === addDays(n, -1) ? "yesterday" : shortDay ? dmon(d) : dshort(d); }
+  function lineHtml(line) { return esc(line).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>"); }
+
+  function FamilyB(t) {
+    var S = t.S, R = t.reading || {};
+    var READ_FRESH_MIN = t.freshMin || 20, REVEAL_MS = 1200;
+    var DATA = t.dataFile || "data/latest.json", READING = t.readingFile || "data/reading.json", LAST_TRY = t.lastTryFile || "data/last-try.json";
+    var CONNECT = t.connect || [], NEEDS = t.needs || [], NAMES = t.names || {}, TABS = t.tabs || [];
+    var ASK_FORM = t.askForm || "tell", ASK_INPUT = t.askInput || "tellText";
+    // ownOnlyWithData(l): true when the saved data holds a record of the person's own. A template that passes it keeps
+    // the example after a run (or a connection) until its data holds such a record, says when the last run found
+    // nothing, and offers its own page by hand. Without it, a template switches as it always has.
+    var KEEP = typeof t.ownOnlyWithData === "function";
+    var defaults = { sample: true, exampleData: false, ownView: false, updated: null, lastTry: null, loaded: false, conns: null, jobs: [],
+      running: false, runErr: "", sawRun: false, runFrom: 0, readFloor: 0, reading: null, readShown: 0, readStartedAt: null, sawReading: false };
+    Object.keys(defaults).forEach(function (k) { if (!(k in S)) S[k] = defaults[k]; });
+    var when = function (iso) { return whenWords(iso, t.dateWords === "short"); };
+    var cab = function () { return t.cab(); }, app = function () { return t.app(); }, role = function () { return t.role ? t.role() : "owner"; };
+    var render = function () { t.render(); };
+    var say = function (text) { if (t.say) t.say(text); };
+
+    /* ── What to connect: the template's declared entries (as in .cabinet), and their state from Cabinet ── */
+    function group(key) { return CONNECT.filter(function (g) { return g.key === key; })[0]; }
+    function conn(id) { return (S.conns || []).filter(function (c) { return c && c.id === id; })[0] || null; }
+    /** Cabinet's name for a service (a name equal to the id is no name); with preferNames, the template's names win. */
+    function name(id) { var c = conn(id), cn = c && c.name && c.name !== id ? c.name : ""; return (t.preferNames ? NAMES[id] || cn : cn || NAMES[id]) || id; }
+    /** "on", "off" (can be connected), "broken" (it stopped connecting), "na" (not here), or null (not listed). */
+    function state(id) {
+      var c = conn(id); if (!c) return null;
+      if (c.state === "not-available-here") return "na";
+      if (c.state === "connected" && !c.problem) return "on";
+      if (c.state === "not-added") return c.canConnect ? "off" : "na";
+      return "broken";
+    }
+    function groupOn(g) { return !!g && g.ids.some(function (id) { return state(id) === "on"; }); }
+    function anyOn() { return CONNECT.some(groupOn); }
+    /** The service an entry's chip names: its first id that Cabinet lists and that is available here. */
+    function chipId(g) { return g.ids.filter(function (id) { var c = conn(id); return c && c.state !== "not-available-here"; })[0] || ""; }
+    function brokenId(g) { return g.ids.filter(function (id) { return state(id) === "broken"; })[0] || ""; }
+    /** An entry's chip: Reconnect the one that stopped connecting, else Connect its first offered id; null once one is on. */
+    function chip(g) {
+      if (groupOn(g)) return null;
+      var b = brokenId(g); if (b) return { id: b, words: "Reconnect " + name(b), broken: true };
+      var id = chipId(g); return id ? { id: id, words: "Connect " + name(id), broken: false } : null;
+    }
+    /** The entries still to connect (or reconnect), as Cabinet reports them (none without the bridge). */
+    function toConnect() { return S.conns ? CONNECT.filter(function (g) { return !!chip(g); }) : []; }
+    function canConnect() { return role() !== "viewer" && (S.conns || []).some(function (c) { return c && c.canConnect; }); }
+    /** Cabinet reports connections often; keep the list and redraw only when a declared one really changed. */
+    function connKey(l) { return JSON.stringify((l || []).filter(function (c) { return c && t.add || c && CONNECT.some(function (g) { return g.ids.indexOf(c.id) >= 0; }); })
+      .map(function (c) { return [c.id, c.state, !!c.canConnect, c.name || "", c.logo || "", !!c.problem]; })); }
+    function setConns(l) {
+      if (!Array.isArray(l)) return false;
+      var changed = !S.conns || connKey(l) !== connKey(S.conns);
+      S.conns = l;
+      if (!KEEP && !S.ownView && CONNECT.length && CONNECT.every(groupOn)) {
+        goOwn();
+        reload();
+      } else if (changed) render();
+      if (changed && t.add) t.add().paint();
+      return changed;
+    }
+    /** A box's empty line: what fills it, or, while its entry is not connected, that it needs connecting. */
+    function fillLine(key, filled) {
+      var g = group(key), c = g && chip(g);
+      if (!c) return filled;
+      if (c.broken) return esc(name(c.id)) + " stopped connecting, so this stopped updating. " + (canConnect() ? "Reconnect it above." : "The owner can reconnect it.");
+      if (!canConnect()) return "The owner can connect " + esc(name(c.id)) + " to fill this.";
+      return S.stripHidden ? '<button type="button" class="linkb" data-act="connect" data-id="' + esc(c.id) + '">Connect ' + esc(name(c.id)) + "</button> to fill this." : "Connect " + esc(name(c.id)) + " above to fill this.";
+    }
+    /** For a box that still shows items: one plain line when its source stopped connecting, else "". */
+    function stoppedLine(key) {
+      var g = group(key), c = g && chip(g);
+      return c && c.broken ? '<p class="from fb-stopped">' + esc(name(c.id)) + " stopped connecting, so this stopped updating. " + (canConnect() ? "Reconnect it above." : "The owner can reconnect it.") + "</p>" : "";
+    }
+
+    /* ── Example or own, never mixed. The page shows the example until the data is the person's own, or an update
+       ran with something connected; from then on, kept in cabinet.mine, no example item shows again. ── */
+    function example() { return S.sample || (S.exampleData && !S.ownView); }
+    function goOwn() {
+      if (S.ownView) return; S.ownView = true;
+      var c = cab();
+      try { if (c && c.mine && typeof c.mine.set === "function") c.mine.set(t.ownKey, true).catch(function () { }); } catch (e) { }
+      // The template clears whatever example it still holds (its data, its caches).
+      if (t.onOwn) t.onOwn();
+    }
+
+    /* ── The top row: tabs, and the ask pill that gives way first ── */
+    function paintPages() {
+      if (!TABS.length || !$("pages")) return;
+      var page = t.page ? t.page() : "";
+      var h = TABS.map(function (p) { return '<button type="button" data-act="go" data-page="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : "") + ">" + p[1] + "</button>"; }).join("");
+      if (h !== paintPages.last) { $("pages").innerHTML = h; paintPages.last = h; }
+    }
+    var ASK_PH = t.askPlaceholders || [];
+    /** When the ask pill's placeholder would not fit, the next shorter one in the template's own words. */
+    function fitAsk() {
+      // One rule: the room is the input's inner width (clientWidth less its padding) less 2px for the caret.
+      var i = $(ASK_INPUT); if (!i || !i.clientWidth || !ASK_PH.length) return;
+      var c = fitAsk.c || (fitAsk.c = document.createElement("canvas").getContext("2d")), cs = getComputedStyle(i), room = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+      c.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      var ph = ASK_PH.filter(function (x) { return c.measureText(x).width <= room; })[0] || ASK_PH[ASK_PH.length - 1];
+      if (i.placeholder !== ph) i.placeholder = ph;
+    }
+    if ($(ASK_INPUT) && ASK_PH.length) {
+      if (window.ResizeObserver) new ResizeObserver(fitAsk).observe($(ASK_INPUT));
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAsk);
+    }
+
+    /* ── The top row in a mid-size frame (721 to 1000px: Cabinet beside its sidebar or chat): the ask pill folds into
+       a 36px round button, so the tabs, "Updated" and Update now keep their room. The button opens the same ask box
+       across the top row; Escape, or leaving it, folds it again. Shown and hidden by family-b.css. ── */
+    (function askButton() {
+      var form = $(ASK_INPUT) && $(ASK_INPUT).closest(".gsearch"), bar = form && form.closest(".gbar");
+      if (!form || !bar || bar.querySelector(".fb-askbtn")) return;
+      var go = form.querySelector(".go"), words = (go && go.textContent.trim()) || $(ASK_INPUT).getAttribute("placeholder") || "Ask";
+      var mark = form.querySelector("svg.icon"), b = document.createElement("button");
+      b.type = "button"; b.className = "fb-askbtn"; b.setAttribute("aria-label", words); b.title = words; b.setAttribute("aria-expanded", "false");
+      b.innerHTML = mark ? mark.outerHTML : '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>';
+      // A pill viewers do not get (data-viewer-off) gives them no button either.
+      if (form.hasAttribute("data-viewer-off")) b.setAttribute("data-viewer-off", "");
+      form.parentNode.insertBefore(b, form);
+      var fold = function () { if (!bar.classList.contains("fb-asking")) return; bar.classList.remove("fb-asking"); b.setAttribute("aria-expanded", "false"); };
+      b.addEventListener("click", function () { bar.classList.add("fb-asking"); b.setAttribute("aria-expanded", "true"); $(ASK_INPUT).focus(); fitAsk(); });
+      // Once asked, the box folds again, so the tabs are back under the person's hand.
+      form.addEventListener("submit", function () { setTimeout(function () { if (!bar.classList.contains("fb-asking")) return; var i = $(ASK_INPUT); if (i && document.activeElement === i) i.blur(); fold(); }, 0); });
+      form.addEventListener("keydown", function (e) { if (e.key === "Escape" && bar.classList.contains("fb-asking")) { fold(); b.focus(); } });
+      form.addEventListener("focusout", function (e) { if (!e.relatedTarget || !form.contains(e.relatedTarget)) setTimeout(function () { if (!form.contains(document.activeElement)) fold(); }, 0); });
+    })();
+
+    /* ── Ideas on a phone (600px and under): the template's own Ideas button sits in a box header; here it moves to the
+       top row, left of Update now, and never gets a row of its own. A copy in the top row presses the original, which
+       family-b.css hides at that width. A template whose Ideas is already in the top row gets no second one. ── */
+    var ideasCopy = null, ideasFrom = null;
+    function ideasSource() {
+      var all = document.querySelectorAll('[data-act="ideas"]');
+      for (var i = 0; i < all.length; i++) {
+        var o = all[i];
+        if (o.closest(".gbar")) return null;
+        // The first one the page really shows (the copy hides it only on a phone, so its parent tells).
+        if (!o.disabled && !o.hidden && !o.closest("[hidden]") && o.parentElement && o.parentElement.getClientRects().length) return o;
+      }
+      return null;
+    }
+    function paintIdeas() {
+      var runbox = $("runbox"), o = ideasSource();
+      if (ideasFrom && ideasFrom !== o) ideasFrom.classList.remove("fb-ideas-from");
+      ideasFrom = o;
+      // Ideas joins the ask box and Update now; where neither shows (a viewer, the sample) it stays in its box.
+      var row = runbox && runbox.closest(".gbar") ? runbox.parentNode : null;
+      var beside = row && [].some.call(row.children, function (el) { return el !== ideasCopy && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"; });
+      if (!o || !beside) { if (ideasCopy) ideasCopy.hidden = true; if (o) o.classList.remove("fb-ideas-from"); ideasFrom = null; return; }
+      o.classList.add("fb-ideas-from");
+      if (!ideasCopy) {
+        ideasCopy = document.createElement("button"); ideasCopy.type = "button"; ideasCopy.className = "btn fb-ideas"; ideasCopy.setAttribute("aria-haspopup", "dialog");
+        ideasCopy.addEventListener("click", function () { if (ideasFrom) ideasFrom.click(); });
+      }
+      if (ideasCopy.nextSibling !== runbox || ideasCopy.parentNode !== runbox.parentNode) runbox.parentNode.insertBefore(ideasCopy, runbox);
+      // Its own words when they are as short as "Ideas"; a longer label ("Plan posts") keeps the icon, its words in the
+      // name and the tooltip, so the ask box keeps room for its short words.
+      var words = o.textContent.replace(/\s+/g, " ").trim(), short = words.length <= 6, h = short ? o.innerHTML : (o.querySelector("svg") ? o.querySelector("svg").outerHTML : "") || esc(words);
+      if (ideasCopy.innerHTML !== h) ideasCopy.innerHTML = h;
+      ideasCopy.classList.toggle("fb-round", !short);
+      if (short) ideasCopy.removeAttribute("aria-label"); else ideasCopy.setAttribute("aria-label", words);
+      if (o.title || !short) ideasCopy.title = o.title || words; else ideasCopy.removeAttribute("title");
+      if (o.hasAttribute("data-viewer-off")) ideasCopy.setAttribute("data-viewer-off", ""); else ideasCopy.removeAttribute("data-viewer-off");
+      ideasCopy.hidden = false;
+    }
+    // Templates draw their boxes after paint(), and some show or hide Ideas on their own: follow the page.
+    var ideasQueued = false;
+    function queueIdeas() { if (ideasQueued) return; ideasQueued = true; (window.requestAnimationFrame || setTimeout)(function () { ideasQueued = false; paintIdeas(); }); }
+    if (window.MutationObserver && document.querySelector(".main")) new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) if (!ideasCopy || !ideasCopy.contains(list[i].target)) return queueIdeas();
+    }).observe(document.querySelector(".main"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled"] });
+
+    /* ── The strip: the Example label, Connect chips, and Update now at the right ── */
+    function logoImg(c) { return c && typeof c.logo === "string" && /^data:image\//.test(c.logo) ? '<img src="' + esc(c.logo) + '" alt="" />' : ""; }
+    function paintStrip() {
+      var ex = example() ? (t.exampleName ? t.exampleName() : "") : "", left = "";
+      if (ex) left += '<p class="st-ex"><span class="tag-example">Example</span><span><b>' + esc(ex) + "</b>, " + esc(t.exampleWords || "a made-up business.") + "</span></p>";
+      if (ex && KEEP && cab()) { var none = foundNothing();
+        left += '<p class="st-owner">' + (none ? esc(none) + " " : "") + '<button type="button" class="cchip" data-act="own-view">' + esc(t.ownWords || "Show my own page") + "</button></p>"; }
+      // t.add (opt-in, family-add.js): "Add a connection" after the Connect chips, or alone beside the Example label.
+      // t.noChips: the template offers its own entries elsewhere.
+      var todo = t.noChips ? [] : toConnect(), add = t.add ? t.add().button() : "";
+      if (todo.length && canConnect()) left += '<div class="st-chips">' + todo.map(function (g) { var c = chip(g), img = logoImg(conn(c.id)), label = c.words;
+        // On a phone a chip with a logo shows the logo only; its name stays in the label and the tooltip.
+        return '<button type="button" class="cchip' + (img ? " has-logo" : "") + (c.broken ? " broken" : "") + '" data-act="connect" data-id="' + esc(c.id) + '"' + (img ? ' aria-label="' + esc(label) + '" title="' + esc(label) + '"' : "") + ">" + img + '<span class="cl">' + (t.add && !c.broken ? '<span class="cw">Connect </span>' + esc(name(c.id)) : esc(label)) + "</span></button>"; }).join("") + add + "</div>";
+      else if (add && (ex || add.indexOf("broken") > 0)) left += '<div class="st-chips">' + add + "</div>";
+      else if (todo.length) left += '<p class="st-owner">Ask the owner to connect what this uses.</p>';
+      // Written only when it changes, so a redraw never swaps a button under a press.
+      // A broken connection is a problem, not a hint: it shows even after the person hid the bar.
+      var broken = todo.some(function (g) { var c = chip(g); return c && c.broken; });
+      if (left) left += '<button type="button" class="st-x" data-act="strip-hide" aria-label="Hide this bar" title="Hide this bar"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>';
+      if (left !== paintStrip.last) { $("st-main").innerHTML = left; paintStrip.last = left; }
+      var off = !left || (S.stripHidden && !broken); paintStrip.off = off;
+      paintRun();
+      $("strip").hidden = off;
+    }
+
+    /* ── Update now: runs the main routine in the background, as Gmail for Business does. It never opens a chat. ── */
+    function canRun() { var c = cab(); return !!(c && c.jobs && typeof c.jobs.run === "function") && role() !== "viewer"; }
+    function mainJob() { return (S.jobs || []).filter(function (j) { return j && j.id === t.job; })[0] || null; }
+    function paintRun() {
+      var upd = !example() && S.updated && !S.running ? when(S.updated) : "";
+      // With no strip to hold it, "Add a connection" is a small button beside Update now.
+      var html = (t.add && paintStrip.off ? t.add().button("mini") : "") + (canRun() ? (upd ? '<span class="when">Updated <span class="nw">' + esc(upd) + "</span></span>" : "") +
+        (S.running ? '<button type="button" class="upd" data-act="run" disabled>' + icon("i-refresh", "spinning") + "Updating…</button>" : '<button type="button" class="upd" data-act="run">Update now</button>') : "");
+      if (html !== paintRun.last) { $("runbox").innerHTML = html; paintRun.last = html; }
+      var line = $("runline"), fail = failure(), last = S.running && !example() ? stillReading() : "";
+      if (last) { line.className = "runline"; line.innerHTML = '<i class="pulse-dot" aria-hidden="true"></i><span>Still reading: ' + lineHtml(last) + "</span>"; line.hidden = false; }
+      else if (S.running && !example()) { line.className = "runline"; line.innerHTML = '<i class="pulse-dot" aria-hidden="true"></i><span>' + esc(t.runningLine || "Updating in the background. This page refreshes when it is done.") + "</span>"; line.hidden = !canRun(); }
+      else if (S.readErr) { line.className = "runline bad"; line.innerHTML = esc(S.readErr) + ' <button type="button" class="btn" data-act="reread">Try again</button>'; line.hidden = false; }
+      else if (S.runErr) { line.className = "runline bad"; line.innerHTML = esc(S.runErr) + (canRun() ? ' <button type="button" class="btn" data-act="run">Try again</button>' : ""); line.hidden = false; }
+      else if (fail && !example()) { line.className = "runline bad"; line.innerHTML = "<b>" + esc(fail.head) + "</b> " + esc(fail.why) + " " + failButtons(false); line.hidden = false; }
+      else { line.hidden = true; line.innerHTML = ""; }
+    }
+    /** While the example shows: the line for a main run that finished and brought nothing of the person's own, or "". */
+    function foundNothing() {
+      var job = mainJob(), r = job && job.lastRun;
+      if (S.running || !r || r.ok === false || !r.at) return "";
+      var w = when(r.at);
+      return (w ? "The update " + (/^\d/.test(w) ? "at " : "") + w : "The last update") + " found nothing of yours yet, so this still shows the example.";
+    }
+    /** A run that did not work, newer than the data on screen: { head, why }, or null. */
+    function failure() {
+      if (S.running) return null;
+      var shown = !example() && S.updated ? Date.parse(S.updated) : 0, job = mainJob();
+      var tryAt = S.lastTry && S.lastTry.ok === false ? Date.parse(S.lastTry.at) : NaN;
+      var jobAt = job && job.lastRun && job.lastRun.ok === false ? Date.parse(job.lastRun.at) : NaN;
+      var at0 = 0, why = "";
+      if (tryAt && tryAt > shown) { at0 = tryAt; why = String(S.lastTry.why || "").slice(0, 240) || t.failureLine || "The update could not read what you connected."; }
+      else if (jobAt && jobAt > shown) { at0 = jobAt; why = "It stopped before it finished."; }
+      if (!at0) return null;
+      var w = when(new Date(at0).toISOString());
+      return { why: why, head: w ? "The update " + (/^\d/.test(w) ? "at " : "") + w + " didn't work." : "The last update didn't work." };
+    }
+    /** Try again, and "Connect <X> again" when a needed entry is the cause. primary: the hero's main button. */
+    function failButtons(primary) {
+      var again = NEEDS.map(group).filter(function (g) { return g && !groupOn(g) && chipId(g) && (conn(chipId(g)) || {}).canConnect; })[0];
+      return (canRun() ? '<button type="button" class="btn' + (primary ? " primary" : "") + '" data-act="run">' + icon("i-refresh") + "Try again</button>" : "") +
+        (again ? '<button type="button" class="btn" data-act="connect" data-id="' + esc(chipId(again)) + '">Connect ' + esc(name(chipId(again))) + " again</button>" : "");
+    }
+    function runNow() {
+      if (!canRun() || S.running) return;
+      // The template may take the press over (competitor-watch opens its questions first); false runs nothing.
+      if (t.beforeRun && t.beforeRun({ example: example() }) === false) return;
+      var need = NEEDS.map(group).filter(function (g) { return g && !groupOn(g); })[0];
+      if (need && S.conns) {
+        var id = need.ids.filter(function (x) { var c = conn(x); return c && c.canConnect; })[0];
+        if (!id) { S.runErr = "Ask the owner to connect " + name(need.ids[0]) + " first."; paintRun(); return; }
+        connect(id); return;
+      }
+      // A run pressed here counts only a reading.json started after the press (a minute's grace for the clock), so an
+      // earlier run's lines never flash up. A run already going (busy) may have started up to 15 minutes before.
+      S.running = true; S.runErr = ""; S.sawRun = false; S.runFrom = Date.now(); S.readFloor = S.runFrom - 60000; S.reading = null; render();
+      cab().jobs.run(t.job).then(watchRun, function (e) {
+        if (e && e.code === "busy") { S.sawRun = true; S.readFloor = S.runFrom - 15 * 60000; watchRun(); return; }
+        S.running = false; S.runErr = (e && e.message) || "The update did not start. Try again."; render();
+      });
+    }
+    /** Connect (or reconnect) one service. When it comes back connected while the example shows, the update starts
+        straight away, so the next thing the person sees is their own page. */
+    function connect(id) {
+      var c = cab(), fromExample = example();
+      if (!c || !c.connectors || typeof c.connectors.connect !== "function") return;
+      c.connectors.connect(id).then(function (result) {
+        return c.connectors.list().then(function (l) { setConns(l); if (result === "connected" && fromExample && canRun()) runNow(); });
+      }).catch(function (e) { say(e && e.message ? e.message : "That did not open. Try again."); });
+    }
+    // jobs.onChange says when the run ends; this is the fallback if a change is ever missed.
+    var runTimer = 0;
+    function watchRun() { clearInterval(runTimer); runTimer = setInterval(function () { if (!S.running) { clearInterval(runTimer); return; } cab().jobs.list().then(setJobs, function () { }); }, 8000); }
+    function setJobs(items) {
+      if (!Array.isArray(items)) return;
+      S.jobs = items; var job = mainJob();
+      if (job && job.running) { if (!S.running) { S.runFrom = Date.now(); S.readFloor = S.runFrom - 15 * 60000; S.running = true; watchRun(); } S.sawRun = true; }
+      else if (S.running && job && (S.sawRun || (job.lastRun && Date.parse(job.lastRun.at) >= S.runFrom - 1000))) {
+        S.running = false; S.sawRun = false;
+        // An update that ran with something connected brings the person's own page, even if it found nothing yet.
+        // ownAfterAnyRun: any run that did not fail does (a template whose main source needs no connection).
+        // With ownOnlyWithData, only data of the person's own does (load()); a run that found nothing keeps the example.
+        if (!KEEP && (t.ownAfterAnyRun ? !(job.lastRun && job.lastRun.ok === false) : S.conns && anyOn())) goOwn();
+        reload();
+      }
+      render();
+    }
+
+    /* ── The reading: lines the routine writes to data/reading.json as it goes (<app>/progress.mjs) ── */
+    function cleanReading(d) {
+      if (!d || typeof d !== "object" || !Array.isArray(d.lines)) return null;
+      var lines = d.lines.map(function (l) { return String(typeof l === "string" ? l : (l && l.text) || "").replace(/\s+/g, " ").trim().slice(0, 200); }).filter(Boolean).slice(-14);
+      return { startedAt: d.startedAt, done: d.done === true, lines: lines };
+    }
+    function fresh() { var a = S.reading ? Date.parse(S.reading.startedAt) : NaN; return !isNaN(a) && (Date.now() - a) / 60000 < READ_FRESH_MIN && a >= S.readFloor; }
+    function freshLines() { return fresh() ? S.reading.lines : []; }
+    // Only this run's reading can say it is done; an earlier run's "done" says nothing about this one.
+    function readDone() { return fresh() && S.reading.done; }
+    function stillReading() { var l = freshLines(); return S.reading && !S.reading.done && l.length ? l[l.length - 1] : ""; }
+    function revealing() { return !!(S.sawReading && S.reading && S.readShown < freshLines().length + (readDone() ? 1 : 0)); }
+    /** The first update from the example fills the page with the reading; with readingWhenEmpty (a function that says
+        the page has no data of its own yet, or true for "no Updated time yet"), so does a first run from an empty page. */
+    function emptyNow() { var e = t.readingWhenEmpty; return typeof e === "function" ? !!e() : e === true ? !S.updated : false; }
+    function firstRead() { return canRun() && ((S.running && (example() || emptyNow())) || revealing()); }
+    function setReading(r) { if (r && r.startedAt !== S.readStartedAt) { S.readShown = 0; S.readStartedAt = r.startedAt; } S.reading = r; }
+    function readingHtml() {
+      var all = freshLines(), lines = all.slice(0, Math.min(S.readShown, all.length)), done = readDone() && lines.length === all.length;
+      S.sawReading = true;
+      return "<h2>" + esc(R.title || "Reading what you connected") + "</h2><p>" + esc(R.lead || "About a minute. You don't need to do anything.") + "</p>" +
+        '<ul class="read-lines">' + lines.map(function (l) { return "<li>" + icon("i-check") + "<span>" + lineHtml(l) + "</span></li>"; }).join("") +
+        '<li class="now"><i class="pulse-dot" aria-hidden="true"></i><span>' + esc(done ? R.together || "Putting your page together…" : lines.length ? R.on || "Reading on…" : R.opening || "Opening what you connected…") + "</span></li></ul>" +
+        '<p class="fine">' + esc(R.fine || "Only reads. Nothing is sent, and it all stays in your cabinet.") + "</p>";
+    }
+    function paintReading() { var on = firstRead(); document.documentElement.classList.toggle("first-read", on); $("reading").hidden = !on; if (!on) { paintReading.last = ""; return; } var h = readingHtml(); if (h !== paintReading.last) { $("reading").innerHTML = h; paintReading.last = h; } }
+    function readJson(path) { var c = cab(); return c && c.files ? c.files.read(app() + "/" + path).then(function (x) { return JSON.parse(x); }).catch(function () { return null; }) : Promise.resolve(null); }
+    setInterval(function () {
+      if (!cab() || (!S.running && !revealing())) return;
+      readJson(READING).then(function (d) {
+        var r = cleanReading(d);
+        if (!r || (S.reading && r.lines.join("\n") === S.reading.lines.join("\n") && r.done === S.reading.done && r.startedAt === S.reading.startedAt)) return;
+        setReading(r); render();
+        if (r.done) reload();
+      });
+    }, 2500);
+    setInterval(function () { if (!revealing()) return; S.readShown++; render(); }, REVEAL_MS);
+
+    /** Tabs, strip and reading view: call once at the top of the template's render(). */
+    function paint() { paintPages(); paintStrip(); paintReading(); queueIdeas(); }
+
+    /* ── Loading: the data file, example or own. A template whose data is not one JSON file passes its own `load`
+       instead; it then sets S.sample, S.exampleData, S.updated and S.lastTry itself and calls goOwn() for own data. ── */
+    function reload() { return t.load ? t.load() : load(); }
+    function load() {
+      // Only a file that is not there is an empty page (the sample, or the own view's empty boxes). A read that fails, or a
+      // file that does not parse (half written, damaged), is tried twice more, then the last good view stays with one
+      // plain line and Try again: a busy Cabinet is not an empty one. A file over the bridge's 2 MiB limit is read from
+      // the app's own assets, which Cabinet serves to this page too, so a big business never falls back to the sample.
+      var FAILED = {}, big = function (e) { if (!e || e.code !== "too-big") throw e; return fetch(DATA, { credentials: "same-origin", cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("unavailable"); return r.text(); }); };
+      var c = cab(), tries = 0, readOnce = function () {
+        return c.files.read(app() + "/" + DATA).then(null, big).then(function (x) { try { return JSON.parse(x); } catch (e) { return FAILED; } }, function (e) { return e && e.code === "not-found" ? null : FAILED; })
+          .then(function (v) { return v === FAILED && ++tries < 3 ? new Promise(function (r) { setTimeout(r, 1500); }).then(readOnce) : v; });
+      };
+      var read = c ? readOnce() : Promise.resolve(null);
+      return Promise.all([read, readJson(LAST_TRY)]).then(function (got) {
+        var l = got[0];
+        S.readErr = l === FAILED ? (S.loaded ? t.readErrLater || "Your latest changes could not be read just now, so this page still shows what it had." : t.readErrFirst || "Your saved page could not be read just now. Nothing was changed.") : "";
+        // Never the sample over it: the last good view stays (on a first load, nothing is drawn over it), with Try again.
+        if (l === FAILED) { S.sample = false; S.loaded = true; if (t.loaded) t.loaded(); else render(); return; }
+        var has = t.hasData ? t.hasData(l) : !!(l && typeof l === "object");
+        S.lastTry = got[1] && typeof got[1] === "object" ? got[1] : null;
+        if (!cab()) { S.sample = true; t.sample(); }
+        else if (!has) { if (S.ownView) { S.sample = false; S.exampleData = false; S.updated = null; t.show(null); } else { S.sample = true; t.sample(); } }
+        else {
+          // Example data is the template's own test (a [DEMO] tag, a flag). Data without it is the person's own, and so is the page from then on.
+          S.sample = false; S.exampleData = !!t.isExample(l);
+          // With ownOnlyWithData, a file with nothing of the person's own in it keeps the example until they open their page.
+          if (KEEP && !S.exampleData && !S.ownView && !t.ownOnlyWithData(l)) { S.sample = true; S.updated = null; t.sample(); }
+          else {
+            if (!S.exampleData) goOwn();
+            S.updated = S.exampleData ? null : (t.updatedOf ? t.updatedOf(l) : l.updated || l.generatedAt) || null;
+            t.show(S.ownView && S.exampleData ? null : l);
+          }
+        }
+        S.loaded = true; if (t.loaded) t.loaded(); else render();
+      });
+    }
+
+    // Templates with their own data loaders attach after their bridge and page are ready.
+    function observe(bridge) {
+      // Pages that start the bridge themselves come through here: the hidden-bar choice is read here too.
+      try { if (bridge.mine && typeof bridge.mine.get === "function" && bridge.mine.get(t.ownKey + ":strip") === true) S.stripHidden = true; } catch (e) { }
+      // The main routine's state, kept live, for Update now.
+      try { if (bridge.jobs && typeof bridge.jobs.list === "function") { bridge.jobs.list().then(setJobs, function () { }); if (typeof bridge.jobs.onChange === "function") bridge.jobs.onChange(setJobs); } } catch (e) { }
+      // Which declared connections are in place, kept live. An older Cabinet has no connectors list: no Connect chips.
+      try {
+        if (bridge.connectors && typeof bridge.connectors.list === "function") bridge.connectors.list().then(setConns, function () { });
+        if (bridge.connectors && typeof bridge.connectors.onChange === "function") bridge.connectors.onChange(setConns);
+      } catch (e) { }
+    }
+    /** Starts the page in Cabinet: waits for the bridge (a second at most, then the sample), reads the own switch,
+        asks where it is, loads, and keeps jobs, connections and the data folder live. Without a bridge: the sample.
+        Inside Cabinet's frame it waits 10s before giving up (1s when opened on its own), so the made-up example never
+        flashes before the person's own page; t.lateMs sets another wait.
+        h.bridge(c): the template's bridge variable (null when Cabinet never answers); h.ready(c): read your own
+        cabinet.mine keys; h.here(info): set your HERE / APP / ROLE; h.hold(): true to put off a reload (a drag). */
+    function start(h) {
+      h = h || {};
+      var bridge = cab(); if (!bridge) { reload(); return; }
+      var answered = false, late = setTimeout(function () { if (!answered) { if (h.bridge) h.bridge(null); reload(); } }, t.lateMs || (window.top === window ? 1000 : 10000));
+      (bridge.ready || Promise.resolve()).then(function () {
+        clearTimeout(late); if (h.bridge) h.bridge(bridge);
+        if (bridge.mine && typeof bridge.mine.get === "function") { S.ownView = bridge.mine.get(t.ownKey) === true; S.stripHidden = bridge.mine.get(t.ownKey + ":strip") === true; }
+        if (h.ready) h.ready(bridge);
+        return bridge.here().then(function (x) { answered = true; if (h.here) h.here(x || {}); }, function () { answered = true; if (h.here) h.here({}); }).then(reload).then(function () {
+          observe(bridge);
+          var again = function () { if (h.hold && h.hold()) return setTimeout(again, 500); reload(); };
+          bridge.files.onChange(app() + "/data", again);
+        });
+      });
+    }
+
+    // Update now, Try again, a Connect chip and "Connect X again" work wherever they are drawn.
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-act]"), act = b && b.getAttribute("data-act");
+      if (act === "run") runNow(); else if (act === "connect") connect(b.getAttribute("data-id"));
+      // The family's own Try again under the strip (a template's own "reread" button elsewhere is the template's).
+      else if (act === "reread" && b.closest("#runline")) reload();
+      // ownOnlyWithData: the person's own page, by hand, from the strip.
+      else if (act === "own-view") { goOwn(); reload(); }
+      else if (act === "strip-hide") {
+        S.stripHidden = true;
+        var c = cab(); try { if (c && c.mine && typeof c.mine.set === "function") c.mine.set(t.ownKey + ":strip", true).catch(function () { }); } catch (err) { }
+        t.render(); if (t.say) t.say("Hidden. Each box that needs a connection has its own Connect button.");
+      }
+    });
+
+    return {
+      paint: paint, paintRun: paintRun, load: reload, start: start, observe: observe, fitAsk: fitAsk,
+      example: example, goOwn: goOwn, canRun: canRun, canConnect: canConnect, mainJob: mainJob,
+      group: group, conn: conn, name: name, state: state, on: function (key) { return groupOn(group(key)); }, groupOn: groupOn, anyOn: anyOn, chipId: chipId, toConnect: toConnect,
+      fillLine: fillLine, stoppedLine: stoppedLine, failure: failure, failButtons: failButtons,
+      runNow: runNow, connect: connect, readJson: readJson, whenWords: when, lineHtml: lineHtml, firstRead: firstRead,
+    };
+  }
+  window.FamilyB = FamilyB;
+})();
+</script>
+<script>
+/* The made-up example. Its days are written for the week of Monday, December 28, 2026, and move by whole weeks to the
+   week the page is opened in, so what is late stays late and nothing that happened is dated after today. */
+window.opsSample = function (week, addDays) {
+  const ANCHOR = "2026-12-28", shift = Math.round((Date.parse(week + "T12:00:00Z") - Date.parse(ANCHOR + "T12:00:00Z")) / 864e5), d = (s) => addDays("20" + s, shift);
+  const last = new Date(Date.UTC(+week.slice(0, 4), +week.slice(5, 7), 0)).toISOString().slice(0, 10), month = new Date(week + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  const SL = "Slack [DEMO]", GM = "Ops inbox [DEMO]", DR = "Google Drive [DEMO]";
+  const q = (id, text, who, site, via, asked, kind, cost, status, x) => Object.assign({ id, text, who, site, via, asked: d(asked), kind, status, from: via === "slack" ? SL : GM }, cost ? { cost } : {}, x);
+  const v = (id, name, supplies, owner, contact) => ({ id, name, supplies, owner, contact, from: DR });
+  const clause = (n) => ({ words: `Either party may end this Agreement at the end of the current term by giving written notice at least ${n} before the renewal date.` });
+  const k = (id, name, owner, renews, notice, words, amount, per, x) => Object.assign({ id, vendor: id, name, what: id === "sable" || id === "tallow" ? "software" : "contract", renews: d(renews), owner, file: `contracts/${id}.txt`, doc: name + " [DEMO]", from: DR, autoRenews: true, clauseState: "ok" }, notice ? { notice, clause: clause(words) } : {}, amount ? { cost: { amount, per } } : {}, x);
+  const s = (id, text, due, owner, on) => Object.assign({ id, text, owner }, due ? { due: d(due) } : {}, on ? { done: true, by: owner, on: d(on) } : {});
+  return {
+    company: "Harborline Clinics [DEMO]", updated: null,
+    sites: ["Ballantyne", "Uptown", "Matthews", "SouthPark", "Huntersville", "Concord", "Mint Hill", "University City"],
+    rules: [["purchase-any", "purchase", 0, "You"], ["purchase-1000", "purchase", 1000, "Grace Kim"], ["purchase-2500", "purchase", 2500, "Renee Ward"], ["software-any", "software", 0, "Priya Shah"], ["facilities-any", "facilities", 0, "Tom Alvarez"], ["other-any", "other", 0, "You"]].map(([id, kind, from, approver]) => ({ id, kind, from, approver })),
+    requests: [
+      q("printers", "Two more label printers for the check-in desk", "Tasha Greene", "SouthPark", "slack", "26-12-21", "purchase", 640, "new", { say: "Both check-in printers jam every morning. Can we get two more?", check: "SouthPark already has two. Are they broken, or too few?" }),
+      q("badges", "Badge access for the 14 new staff before opening day", "Marcus Hill", "Ballantyne", "email", "26-12-21", "facilities", 0, "new", { say: "We have 14 people starting and none of them can open the door yet.", check: "Keystone needs the 14 names before it can make the badges.", need: d("27-01-05"), for: "opening" }),
+      q("logins", "Scheduling system logins for two new medical assistants", "Kendra Osei", "Uptown", "slack", "26-12-22", "software", 0, "new", { say: "Two new medical assistants start next Monday and need the scheduling system.", check: "Tallow Creek charges per login. Does the plan cover two more?", need: d("27-01-04") }),
+      q("logger", "A new temperature logger for the vaccine fridge", "Ray Dunn", "Matthews", "slack", "26-12-22", "purchase", 380, "new", { say: "The logger on the vaccine fridge stopped saving. I am writing it down by hand.", check: "It has to keep a record on its own. Does this model do that?" }),
+      q("wifi", "Guest Wi-Fi for the waiting room", "Marcus Hill", "Ballantyne", "slack", "26-12-22", "software", 1150, "new", { say: "Can patients get Wi-Fi in the waiting room from day one?", check: "Copperline is fitting the internet there. Is guest Wi-Fi included?", need: d("27-01-08"), for: "opening" }),
+      q("monitors", "Second monitors for the six people on the billing team", "Nadia Brooks", "Uptown", "email", "26-12-23", "purchase", 1320, "new", { say: "Billing works off laptops only. Second screens for all six, please.", check: "Six at $220 each. Are any spare from the Uptown move?" }),
+      q("signs", "Two reserved parking signs for patients who use walkers", "Owen Price", "Huntersville", "slack", "26-12-23", "facilities", 220, "new", { say: "Patients with walkers have to cross the whole lot. Two signs would fix it.", check: "The landlord has to agree to signs in the lot." }),
+      q("shred-day", "Move the shredding pickup from Tuesday to Friday", "Sofia Reyes", "Concord", "email", "26-12-23", "other", 0, "new", { say: "The bins are full by Friday. Can the pickup move from Tuesday?", check: "Ardent Shred may charge to change the day." }),
+      q("chairs", "Waiting room chairs and two side tables", "Marcus Hill", "Ballantyne", "email", "26-12-21", "purchase", 4280, "asked", { say: "Here is the quote for the chairs and tables for Ballantyne.", check: "Order them a week before opening day to have them in time.", need: d("27-01-04"), for: "opening", approver: "Renee Ward", askedOn: d("26-12-22") }),
+      q("phone", "A new phone line", "Grant Ellis", "Mint Hill", "slack", "26-12-22", "other", 0, "details", { say: "We need a new phone line here.", check: "Grant did not say what the line is for.", askedOn: d("26-12-23") }),
+      q("lamps", "Two desk lamps for the check-in desk", "Sofia Reyes", "Concord", "slack", "26-12-21", "purchase", 96, "approved", { say: "The check-in desk is dark after 4.", check: "Two at $48 each.", approver: "You", doneOn: d("26-12-22"), reply: "Yes, go ahead." }),
+      q("toner", "Toner for the two nurse station printers", "Kendra Osei", "Uptown", "slack", "26-12-18", "purchase", 310, "ordered", { approver: "You", doneOn: d("26-12-21"), orderedOn: d("26-12-21") }),
+      q("keys", "Two spare keys for the supply room", "Hannah Cole", "University City", "email", "26-12-21", "facilities", 60, "ordered", { approver: "Tom Alvarez", doneOn: d("26-12-22"), orderedOn: d("26-12-22"), reply: "Yes, two is enough." }),
+      q("mop", "A wet floor sign and a mop bucket", "Ray Dunn", "Matthews", "slack", "26-12-22", "purchase", 74, "here", { approver: "You", doneOn: d("26-12-23"), orderedOn: d("26-12-23"), hereOn: d("26-12-24") }),
+      q("desk", "A standing desk for the front desk", "Tasha Greene", "SouthPark", "email", "26-12-21", "purchase", 1900, "declined", { approver: "Grace Kim", doneOn: d("26-12-23"), reply: "Wait for the new budget." }),
+    ],
+    contracts: [
+      k("sable", "Password manager for 140 staff", "Ben Foster", "27-01-17", "30 days", "thirty (30) days", 7560, "year"),
+      k("copperline", "Internet and phones for all 8 offices", "Ben Foster", "27-03-08", "60 days", "sixty (60) days", 4850, "month"),
+      k("ardent", "Locked bins and document shredding", "Rosa Delgado", "27-02-12", "30 days", "thirty (30) days", 310, "month"),
+      k("carolina", "Heating and cooling service", "Mei Lin", "27-02-28", "45 days", "forty-five (45) days", 14800, "year"),
+      k("queen", "Nightly cleaning at all 8 offices", "Mei Lin", "27-04-28", "3 months", "three (3) months", 9200, "month"),
+      k("tallow", "Patient scheduling software", "Ben Foster", "27-05-28", "90 days", "ninety (90) days", 38400, "year"),
+      k("lakeline", "Copier lease for 4 offices", "Rosa Delgado", "27-01-29", "", "", 220, "month", { autoRenews: false, clause: { words: "This lease ends on the date above and does not renew unless both parties sign a new one." } }),
+      k("fernbrook", "Exam room and office supplies", "Rosa Delgado", "27-07-28", "60 days", "sixty (60) days"),
+    ],
+    vendors: [
+      v("sable", "Sable Point Software", "Password manager for 140 staff", "Ben Foster", "help@sablepoint.example"),
+      v("copperline", "Copperline Telecom", "Internet and phones for all 8 offices", "Ben Foster", "accounts@copperline.example"),
+      v("ardent", "Ardent Shred", "Locked bins and document shredding", "Rosa Delgado", "service@ardentshred.example"),
+      v("carolina", "Carolina Air Mechanical", "Heating and cooling service", "Mei Lin", "(704) 555-0188"),
+      v("queen", "Queen City Janitorial", "Nightly cleaning at all 8 offices", "Mei Lin", "(704) 555-0142"),
+      v("tallow", "Tallow Creek Scheduling", "Patient scheduling software", "Ben Foster", "support@tallowcreek.example"),
+      v("lakeline", "Lakeline Copiers", "Copier lease for 4 offices", "Rosa Delgado", "accounts@lakeline.example"),
+      v("fernbrook", "Fernbrook Medical Supply", "Exam room and office supplies", "Rosa Delgado", "orders@fernbrook.example"),
+      v("keystone", "Keystone Access Systems", "Badges and door locks", "Mei Lin", "service@keystoneaccess.example"),
+      v("piedmont", "Piedmont Medical Courier", "Lab sample pickups", "Jamal Carter", "dispatch@piedmontcourier.example"),
+    ],
+    checklists: [
+      { id: "opening", title: "Ballantyne office opening", kind: "opening", site: "Ballantyne", due: d("27-01-11"), from: DR,
+        items: [s("lease-keys", "Lease keys collected", "", "Mei Lin", "26-12-14"), s("occupancy", "Certificate of occupancy on file", "26-12-15", "Dana Whitfield", "26-12-15"), s("extinguishers", "Fire extinguishers inspected and tagged", "26-12-18", "Mei Lin"), s("internet", "Internet and phones live", "27-01-04", "Ben Foster"), s("readers", "Badge readers set up", "27-01-05", "Mei Lin"), s("sign", "Sign up outside", "27-01-06", "Marcus Hill"), s("supplies", "Supply room stocked", "27-01-07", "Rosa Delgado"), s("walk", "Staff walk-through", "27-01-08", "Marcus Hill")],
+        how: { name: "Opening an office", owner: "Mei Lin", review: "Last checked in October", steps: ["Collect the keys and check every lock.", "File the certificate of occupancy before any delivery.", "Get the extinguishers tagged. Ask for the tag numbers by email.", "Test the internet and one phone in every room.", "Walk the staff through the exits and the supply room."], differs: "If the inspector is late, opening day moves. Tell the clinic lead the same day." } },
+      { id: "drill", title: "Fire drill at Matthews", kind: "drill", site: "Matthews", due: d("27-01-07"), from: DR,
+        items: [s("date", "Date agreed with the clinic lead", "", "Mei Lin", "26-12-16"), s("manager", "Building manager told", "26-12-22", "Mei Lin"), s("maps", "Exit maps checked in every hallway", "27-01-05", "Ray Dunn"), s("held", "Drill held and timed", "", "Ray Dunn"), s("report", "Report filed in the safety binder", "", "Mei Lin")],
+        how: { name: "Running a fire drill", owner: "Mei Lin", review: "Due to be checked again soon", steps: ["Agree a date with the clinic lead. Avoid vaccine days.", "Tell the building manager, so nobody calls the fire station.", "Check the exit map in every hallway.", "Hold the drill and time it.", "File the report the same day."], differs: "If a patient is in an exam room, staff stay with them and count as out." } },
+      { id: "month-end", title: `${month} month-end`, kind: "month-end", due: last < addDays(week, 3) ? addDays(week, 3) : last, from: DR,
+        items: [s("courier-logs", "Courier and mileage logs sent to finance", "", "Rosa Delgado", "26-12-23"), s("headcount", "Office headcount sheet updated", "", "Jamal Carter", "26-12-23"), s("orders", "Supply orders reconciled for all 8 offices", "", "Rosa Delgado"), s("invoices", "Vendor invoices matched to purchase orders", "", "Rosa Delgado"), s("petty", "Petty cash counted at each office", "", "Jamal Carter")] },
+    ],
+    incidents: [
+      { id: "courier", title: "Lab courier missed the 4 pm pickup", day: d("26-12-22"), site: "Huntersville", vendor: "piedmont", from: SL, did: "All samples went out at 8:15 the next morning and reached the lab.", followups: [{ id: "why", text: "Ask Piedmont why the pickup was missed", owner: "Jamal Carter", message: "Hello,\n\nOn Tuesday nobody came for the 4 pm pickup at our Huntersville office. What happened, and what will stop it happening again?\n\nThank you" }] },
+      { id: "reader", title: "Front door badge reader stopped working", day: d("26-12-21"), site: "Uptown", vendor: "keystone", from: SL, did: "The front desk covered the door from 7 to 9.", followups: [{ id: "date", text: "Get a date for the new reader", owner: "Mei Lin", message: "Hello,\n\nThe front door badge reader at our Uptown office stopped working. Which day can you come and replace it?\n\nThank you" }] },
+      { id: "hvac", title: "Exam rooms 3 to 5 were too warm", day: d("26-12-16"), site: "SouthPark", vendor: "carolina", from: SL, did: "All three rooms were back at 72 degrees two days later.", followups: [{ id: "report", text: "Get the repair report", owner: "Mei Lin", message: "Hi Mei, can you call Carolina Air and ask for the repair report for exam rooms 3 to 5 at SouthPark? Their number is (704) 555-0188." }] },
+    ],
+    bills: [{ id: "invoice-2281", vendor: "carolina", what: "Invoice 2281", amount: 1480, due: d("27-01-05"), from: GM }, { id: "pickups", vendor: "piedmont", what: "December pickups", amount: 612, due: d("27-01-08"), from: GM }],
+  };
+};
+</script>
+<script>
+// Draws the Operations pages from ops/data/latest.json. What a person does here is saved by the page's own server
+// (ops/server/main.mjs); a message is asked for in the chat, where the Ops Coordinator sends it only after an OK.
+(function () {
+  "use strict";
+  let cab = window.cabinet && window.cabinet.files ? window.cabinet : null, APP = "ops", HERE = null, ROLE = "owner";
+  const AGENT = "ops-coordinator", ASK_MAX = 3900, $ = (q, e = document) => e.querySelector(q);
+  const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Demo records keep their [DEMO] tag on disk; on screen the Example label says it.
+  const plain = (x) => String(x || "").replace(/\s*\[DEMO\]\s*/g, " ").trim();
+  const i = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}" /></svg>`;
+  const first = (n) => plain(n).split(" ")[0], pl = (n, w, p) => n + " " + (n === 1 ? w : p || w + "s");
+  const usd = (n) => "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const up = (s) => s.replace(/^./, (c) => c.toUpperCase()), bare = (s) => String(s).trim().replace(/\.$/, "");
+
+  /* ── Days. Records hold YYYY-MM-DD or an ISO time; on the page a day is its noon, so no clock change moves it ── */
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const D = (s) => { if (!s) return null; const t = /^\d{4}-\d\d-\d\d$/.test(s) ? new Date(s + "T12:00:00") : new Date(new Date(s).setHours(12, 0, 0, 0)); return isNaN(t) ? null : t; };
+  const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12), addDays = (s, n) => iso(plus(D(s), n)), same = (a, b) => a.toDateString() === b.toDateString();
+  let TODAY; const now = () => { TODAY = D(iso(new Date())); }; now();
+  const workMonday = () => { const w = (TODAY.getDay() + 6) % 7; return iso(plus(TODAY, w > 4 ? 7 - w : -w)); };
+  const f_ = (o) => (d) => d.toLocaleDateString("en-US", o), gap = (d) => Math.round((d - TODAY) / 864e5);
+  const mdS = f_({ month: "short", day: "numeric" }), mdY = f_({ month: "short", day: "numeric", year: "numeric" }), md = (d) => (Math.abs(gap(d)) > 300 ? mdY : mdS)(d), mdl = f_({ month: "long", day: "numeric" });
+  const when = (d) => { const g = gap(d); return g < 0 ? pl(-g, "day") + " late" : g === 0 ? "Today" : g === 1 ? "Tomorrow" : "In " + g + " days"; };
+  const ago = (d) => (gap(d) === 0 ? "Today" : gap(d) === -1 ? "Yesterday" : md(d));
+
+  /* ── The desk, and the same records shaped for the page ── */
+  const LISTS = ["rules", "requests", "checklists", "incidents", "contracts", "vendors", "bills"];
+  const TABS = [["home", "Today"], ["dates", "Dates"], ["offices", "Offices"], ["requests", "Requests"], ["contracts", "Contracts"], ["checklists", "Checklists"], ["vendors", "Vendors"]];
+  const KIND = { purchase: "Purchases", software: "Software and accounts", facilities: "Facilities", other: "Anything else", any: "Any request" };
+  const KIND1 = { purchase: "A purchase", software: "Software or an account", facilities: "Facilities", other: "Anything else" };
+  const S = { company: "", tab: "home", room: null, sel: null, choice: {}, text: {}, find: "", flt: "you", vv: "renew", mon: null, types: ["notice", "renewal", "expiry"], fix: null };
+  let DESK = {}, R = [], C = [], L = [], I = [], B = [], V = [], OFF = [], SHOWN = null, readFailed = false, hadDesk = false;
+  const ST = { new: "new", asked: "asked", details: "details", approved: "ok", ordered: "ordered", here: "here", declined: "no", notrequest: "aside" };
+  const VIA = { slack: "Slack", teams: "Teams", email: "Email", typed: "Typed in" };
+  function apply(l) { DESK = l || {}; LISTS.forEach((k) => { if (!Array.isArray(DESK[k])) DESK[k] = []; }); S.company = DESK.company || ""; shape(); }
+  function shape() {
+    const d = DESK; now();
+    V = d.vendors.map((v) => ({ id: v.id, n: plain(v.name), sup: v.supplies, owner: v.owner, contact: v.contact || "" }));
+    R = d.requests.map((q) => ({ id: q.id, t: q.text, who: plain(q.who), office: q.site || "", via: VIA[q.via] || "", on: D(q.asked), kind: q.kind, cost: q.cost || null, st: ST[q.status] || "new", say: q.say, chk: q.check, need: D(q.need), for: q.for, askedOn: D(q.askedOn), ap: q.approver, note: q.reply, doneOn: D(q.doneOn), orderedOn: D(q.orderedOn), hereOn: D(q.hereOn), raw: q }));
+    C = d.contracts.map((c) => {
+      const v = vendor(c.vendor), only = v && d.contracts.filter((x) => x.vendor === c.vendor).length === 1, renews = D(c.renews), ends = c.autoRenews === false ? renews : null, amt = c.cost ? c.cost.amount : 0;
+      return { id: c.id, v: c.vendor, n: only ? v.n : plain(c.name), sup: only ? plain(c.name) : v ? v.n : "", owner: c.owner, contact: v ? v.contact : "", notice: ends ? null : D(c.fixed ? c.fixed.day : c.deadline), renews, ends, fixed: c.fixed, cost: amt, per: c.cost && c.cost.per, year: c.cost ? (c.cost.per === "month" ? amt * 12 : amt) : 0, clause: c.clause && c.clause.words, cs: c.clauseState, doc: plain(c.from || c.doc), over: renews && gap(renews) < 0, dec: c.note && !c.note.pending ? decided(c.note.choice, ends) : "", wait: c.note && c.note.pending ? c.note.choice : "", out: c.note && c.note.out, raw: c, decOn: c.note && D(c.note.on) };
+    });
+    L = d.checklists.map((l) => ({ id: l.id, t: plain(l.title), office: l.site || null, due: D(l.due), how: l.how, src: plain(l.from), items: (l.items || []).map((x) => ({ id: x.id, t: x.text, due: D(x.due) || (gap(D(l.due)) < 0 && !x.done ? D(l.due) : null), own: x.owner, done: !!x.done, on: D(x.on), by: x.by })) }));
+    I = d.incidents.flatMap((n) => (n.followups || []).filter((f) => !f.done).map((f) => ({ id: n.id + "/" + f.id, inc: n.id, fid: f.id, t: n.title, office: n.site || null, on: D(n.day), v: n.vendor, own: f.owner, f: f.text, did: n.did, body: f.message, asked: D(f.askedOn), src: plain(n.from) })));
+    B = d.bills.filter((b) => !b.paid).map((b) => ({ id: b.id, v: b.vendor, n: b.what, amt: b.amount, due: D(b.due) }));
+    OFF = [...new Set([...(d.sites || []), ...R.map((x) => x.office), ...L.map((x) => x.office), ...I.map((x) => x.office)].filter(Boolean))];
+  }
+  const decided = (c, ends) => ({ keep: "Keeping it", renegotiate: ends ? "Asked for an offer" : "Asked for a better price", cancel: ends ? "Letting it end" : "Notice sent", late: "Asked for a late exit", renew: "Letting it renew" }[c] || "Decided");
+  const vendor = (id) => V.find((x) => x.id === id), rules = () => DESK.rules.filter((r) => !r.removed);
+  function rule(k, cost) { return rules().filter((r) => (r.kind === k || r.kind === "any") && (cost || 0) >= (r.from || 0)).sort((a, b) => (a.kind === "any") - (b.kind === "any") || (b.from || 0) - (a.from || 0))[0] || null; }
+  function ruleText(r) { const fl = rules().filter((y) => y.kind === r.kind).map((y) => y.from || 0).sort((a, b) => a - b), n = fl.find((x) => x > (r.from || 0)); return KIND[r.kind] + (r.from ? (n ? ` from ${usd(r.from)} to ${usd(n - 1)}` : ` of ${usd(r.from)} or more`) : n ? ` under ${usd(n)}` : ", any cost,"); }
+  const you = (n) => (n === "You" ? "you" : plain(n)), yr = (x) => (x.cost ? `${usd(x.cost)} a ${x.per}` : "No fixed cost");
+  /** Where a colleague is written to: the chat that is connected. The example shows Slack. */
+  const chat = () => (!demo() && FB.state("microsoft-teams") === "on" && FB.state("slack") !== "on" ? "Teams" : "Slack");
+
+  /* ── Every open thing as one kind of item: what it is, whose turn it is, and the message it would send ── */
+  function reqItem(x) {
+    const ru = rule(x.kind, x.cost), ap = x.ap || (ru && ru.approver) || "", age = Math.max(0, -gap(x.on)), what = bare(x.t), to = x.via === "Typed in" ? chat() : x.via;
+    const b = { id: "r-" + x.id, k: "request", t: x.t, office: x.office, cost: x.cost, x, ap, ru, age, turn: "You", rank: 99 }, list = x.for && L.find((l) => l.id === x.for);
+    if (x.st === "new") {
+      const why = x.need ? `Needed by ${md(x.need)}` : age ? pl(age, "day") + " waiting" : "Came in today", rank = x.need ? 30 + gap(x.need) / 10 : 50 - Math.min(age, 15);
+      const me = ap === "You", ch = S.choice[x.id] || "yes", f = first(x.who);
+      if (!ru && ch === "yes") return { ...b, ch, noRule: true, rank, why: why + ". No rule says who approves it", go: "Set who approves" };
+      const words = { yes: me ? `Hi ${f}, yes to this one: ${what}. ${x.cost ? "I will order it this week." : "I will sort it out this week."}` : `Hi ${first(ap)}, a request from ${x.who}${x.office ? " at " + x.office : ""}: ${what}. ${x.cost ? `It costs ${usd(x.cost)}.` : "There is no price yet."}${x.need ? ` They need it by ${mdl(x.need)}.` : ""}${x.chk ? " " + x.chk : ""} Is that a yes?`,
+        changes: `Hi ${f}, about this one: ${what}. ${x.chk || "Can you tell me a bit more, and what it costs?"}`, no: `Hi ${f}, not this time: ${what}.` };
+      return { ...b, ch, me, rank, why, go: ch === "changes" ? "Ask for changes" : ch === "no" ? "Say no" : me ? "Approve" : "Send to " + first(ap), msg: { via: ch === "yes" && !me ? chat() : to, to: ch === "yes" && !me ? plain(ap) : x.who, body: words[ch], back: ch !== "yes" || me } };
+    }
+    if (x.st === "asked") return { ...b, turn: first(ap), go: "Nudge " + first(ap), rank: 30, why: `${first(ap)} was asked ${ago(x.askedOn || TODAY).replace(/^[TY]/, (c) => c.toLowerCase())}`, msg: { via: chat(), to: plain(ap), body: `Hi ${first(ap)}, one more look please: ${what}${x.office ? " at " + x.office : ""}${x.cost ? ", " + usd(x.cost) : ""}.${list ? ` It is for ${list.t}, ${mdl(list.due)}.` : ""} Is that a yes?` } };
+    if (x.st === "details") return { ...b, turn: first(x.who), go: `Ask ${first(x.who)} again`, rank: 60, why: `${first(x.who)} was asked for details ${ago(x.askedOn || TODAY).replace(/^[TY]/, (c) => c.toLowerCase())}`, msg: { via: to, to: x.who, back: true, body: `Hi ${first(x.who)}, a quick reminder about this one: ${what}. What is it for, what does it cost, and when do you need it?` } };
+    if (x.st === "ok") return { ...b, go: x.cost ? "Mark ordered" : "Mark done", rank: 45, why: `${up(you(ap) === "you" ? "you" : first(ap))} said yes. ${x.cost ? "Not ordered" : "Not done"} yet` };
+    if (x.st === "ordered") return { ...b, turn: "Vendor", go: "It arrived", rank: 90, why: "Ordered, not here yet" };
+    return { ...b, turn: "Done", why: x.st === "no" ? `${ap === "You" ? "You" : first(ap)} said no` : x.st === "aside" ? "Not a request" : x.cost ? "Arrived" : "Done" };
+  }
+  const mail = (x) => x.contact.includes("@");
+  function conItem(x) {
+    const b = { id: "c-" + x.id, k: "contract", t: x.n, short: x.n, office: null, cost: x.year, x, turn: "You" }, way = (body) => (body ? { via: mail(x) ? "Email" : "Phone script", to: x.n, addr: x.contact, body: (x.wait && x.out) || body } : null);
+    // A message is out only when the team says so: until then the contract stays open, with its date.
+    const held = (o) => (x.wait ? { ...o, wait: true, go: mail(x) ? "Yes, it was sent" : "Yes, I called", why: `${o.why}. ${mail(x) ? "Did the message go out?" : "Did you call?"}` } : o);
+    if (x.ends) { const g = gap(x.ends), ch = (x.wait || S.choice[x.id]) === "cancel" ? "cancel" : "renegotiate"; return held({ ...b, date: x.ends, rank: 80 + g, ch, go: ch === "cancel" ? "Let it end" : "Ask for an offer", why: `Ends ${md(x.ends)} and does not renew`, msg: ch === "cancel" ? null : way(`Hello,\n\nOur agreement ends on ${mdl(x.ends)}. Please send us your offer for a new one before then.\n\nThank you`) }); }
+    const day = x.notice || x.renews, g = gap(day), miss = g < 0, ch = x.wait || S.choice[x.id] || (miss ? "late" : g <= 14 ? "renegotiate" : "keep"), by = mdl(day);
+    const words = { late: `Hello,\n\nOur agreement renews on ${mdl(x.renews)}. The notice date was ${by} and we missed it. Will you still let us out of the renewal, or move us to a monthly plan?\n\nThank you`, renegotiate: `Hello,\n\nOur agreement renews on ${mdl(x.renews)}. Before we decide, please send us your best price for the next term. We need it before ${by}.\n\nThank you`, cancel: `Hello,\n\nThis is our written notice. We do not want to renew our agreement, which ends on ${mdl(x.renews)}. Please confirm that you received this.\n\nThank you` };
+    return held({ ...b, t: miss ? `${x.n} renews ${mdl(x.renews)}` : x.n, date: day, late: miss, rank: miss ? 0 : g <= 10 ? 12 : g <= 20 ? 20 + g / 10 : 80 + g, ch, go: { late: "Send late notice", keep: "Keep it", cancel: "Send the notice", renegotiate: "Ask for a better price" }[ch], why: miss ? `Notice date passed ${md(day)}` : x.notice ? `Give notice by ${md(day)}` : `Renews ${md(day)}. No notice period in the contract`, msg: way(words[ch]) });
+  }
+  function stepItem(l, x) { const g = x.due ? gap(x.due) : null, late = g !== null && g < 0; return { id: "s-" + l.id + "/" + x.id, k: "step", t: x.t, office: l.office, x, l, date: x.due, late, turn: "You", rank: late ? 5 : 70 + (g || 20), go: "Mark done", why: `${l.t}.${x.due ? (late ? " Due " : " By ") + md(x.due) : ""}`, msg: x.own ? { via: chat(), to: plain(x.own), body: `Hi ${first(x.own)}, "${x.t}" for ${l.t} ${late ? "was due " + mdl(x.due) : "is due " + mdl(x.due || l.due)}. Is it done?` } : null }; }
+  function incItem(x) {
+    const v = vendor(x.v), em = !!v && mail(v), to = em ? v.n : plain(x.own);
+    return { id: "i-" + x.id, k: "incident", t: x.t, office: x.office, x, v, turn: x.asked ? first(to) : "You", rank: x.asked ? 65 : 40, go: em ? "Send the question" : "Ask " + first(x.own), why: x.f, msg: { via: em ? "Email" : chat(), to, addr: em ? v.contact : "", body: x.body || (em ? `Hello,\n\nAbout this on ${mdl(x.on)}${x.office ? " at our " + x.office + " office" : ""}: ${bare(x.t)}. ${bare(x.f)}. Can you tell us when that will be done?\n\nThank you` : `Hi ${first(x.own)}, about this on ${mdl(x.on)}: ${bare(x.t)}. ${bare(x.f)}. Can you take care of it?`) } };
+  }
+  const all = () => [...R.map(reqItem), ...C.filter((x) => !x.dec && !x.over).map(conItem), ...L.flatMap((l) => l.items.filter((x) => !x.done && x.due).map((x) => stepItem(l, x))), ...I.map(incItem)].filter((x) => x.turn !== "Done").sort((a, b) => a.rank - b.rank);
+  const mine = (A = all()) => A.filter((x) => x.turn === "You" && (x.k !== "step" || x.late || gap(x.date) <= 1) && (x.k !== "contract" || gap(x.date) <= 20));
+  const find = (id) => all().find((x) => x.id === id) || R.map(reqItem).find((x) => x.id === id) || null;
+  /** What was done lately, newest first, read from the records themselves. */
+  function log() {
+    const o = [], add = (t, w, on) => on && o.push({ t, w, on });
+    R.forEach((x) => { const who = x.ap === "You" ? "You" : first(x.ap || ""); if (x.st === "here") add(x.t, (x.cost ? "Arrived" : "Done") + (x.office ? " at " + x.office : ""), x.hereOn); else if (x.st === "ordered") add(x.t, "Ordered", x.orderedOn); else if (x.st === "ok") add(x.t, who + " said yes", x.doneOn); else if (x.st === "no") add(x.t, who + " said no", x.doneOn); });
+    L.forEach((l) => l.items.forEach((x) => x.done && add(x.t, l.t, x.on))); C.forEach((x) => x.dec && add(x.n, x.dec, x.decOn));
+    DESK.incidents.forEach((n) => (n.followups || []).forEach((f) => f.done && add(n.title, f.note || "Follow-up closed", D(f.on)))); DESK.bills.forEach((b) => b.paid && add((vendor(b.vendor) || { n: b.what }).n, "Bill paid", D(b.paid.on)));
+    return o.sort((a, b) => b.on - a.on);
+  }
+
+  /* ── Saying, saving and asking ── */
+  let tt, undoing = null;
+  function hush() { clearTimeout(tt); $("#t").hidden = true; undoing = null; }
+  /** A short message at the bottom, read out by #said. One that went wrong stays; with a panel open it shows inside it. */
+  function say(m, undo, bad) {
+    clearTimeout(tt); undoing = undo || null; $("#said").textContent = m; const d = $("#d"), t = $("#t");
+    if (bad && d.open) { let p = $(".derr", d); if (!p) { p = document.createElement("p"); p.className = "derr"; d.append(p); } p.textContent = m; p.scrollIntoView({ block: "nearest" }); return; }
+    t.hidden = false; t.innerHTML = `${i(bad ? "circle-alert" : "check")}<span>${esc(m)}</span>${undo ? '<button type="button" data-a="undo">Undo</button>' : ""}${bad || undo ? `<button type="button" class="tx" data-a="hush" aria-label="Close this message">${i("x")}</button>` : ""}`;
+    if (!bad && !undo) tt = setTimeout(hush, 6000);
+  }
+  const demo = () => FB.example(), viewer = () => ROLE === "viewer";
+  // On Cabinet Cloud the page runs sealed for everyone but the owner (its origin is "null") and cannot reach its server:
+  // an editor reads it, asks the Ops Coordinator and presses Update now, and only the owner changes the desk here.
+  const canWrite = () => !!cab && !viewer() && self.origin !== "null" && !readFailed && !(S.ownView && S.exampleData);
+  const place = () => (HERE && HERE.cabinetPath) || "", url = (r) => "/api/app-server/run/" + (place() + "/" + APP).split("/").map(encodeURIComponent).join("/") + "/~/" + r;
+  function send(route, body) {
+    return fetch(url(route), { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then((r) => r.json().then((j) => ({ ok: r.ok, j: j || {} }), () => ({ ok: false, j: {} })))
+      .then((x) => { if (x.ok) return x.j; if (x.j.code === "stale" && $("#d").open) $("#d").close(); if (["own-desk", "stale"].includes(x.j.code)) load(); say(x.j.code === "app-not-allowed" ? "Press Allow at the top of this page first, then try again." : x.j.error || "That did not save. Try again.", null, true); return null; }, () => { say("That did not save. Try again.", null, true); return null; });
+  }
+  let line = Promise.resolve();
+  /** Saves one change, after any that is still on its way. Resolves to the server's answer, or null when it did not save. */
+  function post(route, body) {
+    if (!cab) { say("Open this in Cabinet to try it."); return Promise.resolve(null); }
+    if (!canWrite()) { say("Only the owner can change this here."); return Promise.resolve(null); }
+    const ex = demo();
+    const go = () => (ex && SHOWN ? send("example", { example: SHOWN }).then((j) => { if (j) SHOWN = null; return j; }) : Promise.resolve(true)).then((ok) => ok && send(route, ex ? { ...body, example: true } : body)).then((j) => { if (!j || !j.latest) return null; version++; S.sample = false; S.exampleData = /\[DEMO\]/.test(j.latest.company || ""); hadDesk = true; apply(j.latest); return j; });
+    return line = line.then(go, go);
+  }
+  let askLine = Promise.resolve(), askedAt = 0;
+  /** Asks in the chat, one at a time: Cabinet takes one every two seconds. Resolves "sent", "box" or false. */
+  function ask(text) {
+    if (!cab) { say("Open this in Cabinet to ask the Ops Coordinator."); return Promise.resolve(false); }
+    const go = () => new Promise((r) => setTimeout(r, Math.max(0, askedAt + 2300 - Date.now()))).then(() => { askedAt = Date.now(); return cab.ask(text, { agent: AGENT }); }).then((r) => (r && r.conversationId ? "sent" : "box"), (e) => { say((e && e.message) || "The chat did not open. Try again.", null, true); return false; });
+    return askLine = askLine.then(go, go);
+  }
+  const noAsk = () => (!cab ? "Open this in Cabinet to ask the Ops Coordinator." : demo() ? "This is the example. Press Update now to fill it with your own first." : viewer() ? "Only the owner and editors can ask the Ops Coordinator." : "");
+  const where = (m) => (m.back ? `on ${m.via}, in the same thread it came in, or to the address it was sent from` : m.addr ? `by email to ${m.addr}` : `in ${m.via}, or by email if you can't reach them there`);
+  const CARD = "Put these exact words in a card for me now, with no question first: my press on Send is the OK. If it can't go through a card, show me the words as plain text, never as a quote, and wait for my OK.";
+  /** The words of one or more messages for the chat. A long list points at the desk, which holds each one word for word. */
+  function letters(l) {
+    const one = (m, n) => `${l.length > 1 ? n + 1 + ". " : ""}To ${m.to} (${m.about}), ${where(m)}:\n\n${m.body}`;
+    const full = `Send ${l.length > 1 ? "these messages, each one" : "this message"} only after I OK it, word for word.\n\n${l.map(one).join("\n\n")}\n\n${l.length > 1 ? CARD.replace("a card", "one card each") : CARD}`;
+    if (full.length <= ASK_MAX || l.some((m) => !m.req)) return full.length <= ASK_MAX ? full : full.slice(0, ASK_MAX);
+    return `Send the messages I just OK'd on the page for these requests, each only after I OK its card: ${l.map((m) => m.req).join(", ")}. Run node ops/ops.mjs show: "out" on each request holds the exact words. Someone else's approval goes to its "approver", an answer goes back to the person who asked, where they asked. ${CARD.replace("a card", "one card each")}`.slice(0, ASK_MAX);
+  }
+  /** One change on the desk, then its message in the chat. When the chat does not open, the change is put back. */
+  const flying = new Set(); // messages this page is putting in the chat right now
+  async function deliver(route, body, words, msgs, ids) {
+    ids = ids || []; const send = msgs.filter((m) => m.via !== "Phone script"), call = msgs.find((m) => m.via === "Phone script"), ex = demo();
+    const tell = send.length && !ex ? { id: "m-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), label: send.length > 1 ? `${send.length} messages about requests` : `To ${send[0].to}, about ${(find(ids[0]) || { t: "" }).t}`, text: letters(send) } : null;
+    if (tell) { flying.add(tell.id); body = { ...body, tell }; }
+    const saved = post(route, body); await lift(ids); const j = await saved; if (!j) { if (tell) flying.delete(tell.id); draw(true); return false; }
+    ids.forEach((id) => delete S.text[id]); if ($("#d").open) $("#d").close(); S.sel = null; draw();
+    const takeBack = () => post("undo", { was: j.undo, tell: tell && tell.id }), back = () => takeBack().then((k) => { draw(); if (k) say("Taken back." + (send.length && !ex ? " If its card is still in the chat, choose Not now there." : "")); });
+    say(words + (ex && send.length ? ". In the example nothing is sent" : send.length ? ". Its card is on the way to the chat for your OK" : call ? `. Call ${call.addr || call.to}` : ""), back);
+    if (!send.length || ex) return true;
+    const r = await ask(tell.text); if (r === "sent") await post("sent", { id: tell.id });
+    if (r) { flying.delete(tell.id); draw(); if (r === "box") say("It is in the chat box. Press Send there.", back); return true; }
+    const k = await takeBack(); flying.delete(tell.id); draw(); say(k ? "The chat did not open, so nothing was sent and this is back on your list." : "The chat did not open. Nothing was sent. The message is kept on Today, under Not in the chat yet.", null, true); return false;
+  }
+  /** Messages the chat never took: the page was closed in between, or the chat did not open. */
+  const unsent = () => (DESK.unsent || []).filter((x) => !flying.has(x.id));
+  async function again(id) { const x = (DESK.unsent || []).find((y) => y.id === id), why = noAsk(); if (!x) return draw(true); if (why) return say(why, null, true); const r = await ask(x.text); if (r === "sent") { await post("sent", { id }); say("It is in the chat for your OK."); } else if (r) say("It is in the chat box. Press Send there."); draw(); }
+  const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+  /** The block of a finished job lifts off its stack. */
+  function lift(ids) { const l = ids.map((id) => $(`.cube[data-id="${CSS.escape(id)}"]`)).filter(Boolean); if (!l.length || calm()) return Promise.resolve(); l.forEach((c) => c.classList.add("gone")); return new Promise((r) => setTimeout(r, 200)); }
+
+  const body = (it) => S.text[it.id] ?? it.msg.body;
+  /** What the page shows of a record, sent with a press on it. The server refuses the press when it changed since. */
+  const pick = (o, ...k) => Object.fromEntries(k.map((x) => [x, o[x] ?? null])), seenReq = (x) => pick(x.raw, "status", "who", "text", "kind", "cost"), seenCon = (x) => pick(x.raw, "renews", "autoRenews");
+  function act(id, how) {
+    const it = find(id); if (!it) return draw(true); const x = it.x, m = it.msg && { ...it.msg, body: body(it).trim(), about: it.k === "request" ? `request id ${x.id}: ${it.t}` : it.t, req: it.k === "request" ? x.id : "" };
+    if (it.noRule && !how) return rulesDlg();
+    if (m && !m.body && !["aside", "yes", "no", "close", "renew"].includes(how)) return say("The message needs words.", null, true);
+    if (it.k === "request") {
+      const r = (action, words, msg, o) => deliver("request", { id: x.id, action, seen: seenReq(x), ...o }, words, msg ? [m] : [], [id]), note = (S.text["note-" + id] || "").trim();
+      if (how === "aside") return r("notrequest", "Set aside, not a request");
+      if (how === "yes") return r("approved", first(it.ap) + " said yes", false, { reply: note });
+      if (how === "no") return r("declined", first(it.ap) + " said no", false, { reply: note });
+      if (x.st === "new") return r(it.ch, it.ch === "changes" ? "Asking " + first(x.who) + " for changes" : it.ch === "no" ? "You said no" : it.me ? "You said yes" : "On to " + first(it.ap), true, { out: m.body, ...(it.ch === "yes" ? { to: it.ap } : {}) });
+      if (x.st === "ok") return x.cost ? r("ordered", "Marked ordered") : r("here", "Marked done");
+      if (x.st === "ordered") return r("here", "It arrived");
+      return r("again", "Asking " + it.turn + " again", true, { out: m.body });
+    }
+    if (it.k === "contract") {
+      const seen = seenCon(x), ch = how === "renew" ? "renew" : it.ch, words = decided(ch, x.ends);
+      if (it.wait && !how) return deliver("contract", { id: x.id, sent: true, seen }, `${x.n}: ${words.toLowerCase()}`, [], [id]);
+      if (how === "clear") return deliver("contract", { id: x.id, clear: true, seen }, "Open again. Nothing went out", [], []);
+      const out = how !== "renew" && m; return deliver("contract", { id: x.id, choice: ch, seen, ...(out && !demo() ? { pending: true, out: m.body } : {}) }, demo() || !out ? `${x.n}: ${words.toLowerCase()}` : `${x.n} stays here until you say it went out`, out ? [m] : [], out && !demo() ? [] : [id]);
+    }
+    if (it.k === "step") { if (how === "remind") return remind(it, m); return deliver("tick", { checklist: it.l.id, item: x.id, done: true, seen: { text: x.t } }, "Step done", [], [id]); }
+    if (how === "close") return deliver("followup", { incident: x.inc, id: x.fid, seen: { text: x.f, owner: x.own }, note: (S.text["note-" + id] || "").trim() }, "Follow-up closed", [], [id]);
+    return deliver("followup", { incident: x.inc, id: x.fid, asked: true, seen: { text: x.f, owner: x.own } }, "Asking " + m.to, [m], [id]);
+  }
+  function remind(it, m) { const why = noAsk(); if (demo() && cab) { if ($("#d").open) $("#d").close(); return say(`${m.to} would get this reminder. In the example nothing is sent.`); } if (why) return say(why, null, true); if ($("#d").open) $("#d").close(); ask(letters([m])).then((r) => r && say(r === "sent" ? "The reminder is in the chat for your OK." : "It is in the chat box. Press Send there.")); }
+  function bulk() {
+    const l = all().filter((x) => x.k === "request" && x.x.st === "new" && x.ru).map((x) => { const c = S.choice[x.x.id]; delete S.choice[x.x.id]; const y = reqItem(x.x); if (c) delete S.text[y.id]; return y; }), n = l.filter((x) => x.me).length, o = l.length - n;
+    const ms = l.map((it) => ({ ...it.msg, body: body(it), about: `request id ${it.x.id}: ${it.t}`, req: it.x.id }));
+    return deliver("bulk", { items: ms.map((m, n) => ({ id: m.req, out: m.body, seen: seenReq(l[n].x), to: l[n].ap })) }, [n && `${n} approved`, o && `${o} sent on`].filter(Boolean).join(", "), ms, l.map((x) => x.id));
+  }
+
+  /* ── Shared pieces ── */
+  const initial = (n) => { const t = String(n).trim(); return (window.Intl && Intl.Segmenter ? ([...new Intl.Segmenter().segment(t)][0] || {}).segment || "" : [...t][0] || "").toUpperCase(); };
+  const btn = (a, id, label, cls = "") => `<button type="button" class="btn ${cls}" data-a="${a}" data-id="${esc(id)}">${esc(label)}</button>`;
+  const primary = (it, cls = "") => (it.go ? btn("go", it.id, it.go, cls) : "");
+  const squares = (l) => { const n = l.items.filter((x) => x.done).length; return `<span class="sq" role="img" aria-label="${n} of ${l.items.length} steps done">${l.items.map((x) => `<i class="${x.done ? "on" : x.due && gap(x.due) < 0 ? "late" : ""}"></i>`).join("")}</span>`; };
+  const kic = { request: "inbox", contract: "file-text", step: "list-checks", incident: "circle-alert" };
+  const dl = (x) => x.notice || x.ends || x.renews, lvl = (g) => (g < 0 ? "l3" : g <= 14 ? "l2" : g <= 35 ? "l1" : "l0");
+  const left = (x) => { const g = gap(dl(x)); return x.over ? (x.ends ? "Ended " : "Renewed ") + md(x.renews) : x.dec ? x.dec : g < 0 ? `${pl(-g, "day")} past the notice date` : x.ends ? `${pl(g, "day")} until it ends` : x.notice ? `${pl(g, "day")} left to give notice` : `Renews in ${pl(g, "day")}`; };
+  const bar_ = (x) => { const g = gap(dl(x)), done = x.dec || x.over; return `<span class="dlb ${done ? "ld" : lvl(g)}"><i style="width:${done || g < 0 ? 100 : Math.max(7, Math.min(100, g / 1.6))}%"></i></span>`; };
+  const byDl = () => C.slice().sort((a, b) => !!(a.dec || a.over) - !!(b.dec || b.over) || dl(a) - dl(b));
+  /** The clause, with the part that sets the notice (or the end) marked. */
+  const CLAUSE = [/(?:written )?notice[^.,;]*\b(?:days|months)\b[^.,;]*/i, /(?:in writing )?(?:no|not) (?:later|less|fewer) than[^.,;]*\b(?:days|months)\b[^.,;]*/i, /\bends? on[^.,;]*/i, /[^.,;]*\b(?:days|months)\b[^.,;]*/i];
+  const clause = (w) => { const t = esc(w), re = CLAUSE.find((x) => x.test(t)); return re ? t.replace(re, (m) => m.replace(/^(\s*)(.*?)(\s*)$/s, "$1<mark>$2</mark>$3")) : t; };
+  function proof(it) {
+    const x = it.x;
+    if (it.k === "contract") {
+      const text = x.clause && x.cs === "ok" ? `<blockquote>${clause(x.clause)}</blockquote>` : `<p class="s">${x.clause ? "These words are no longer in the contract file. Check the date yourself." : x.ends ? "The contract does not renew by itself." : x.notice ? "The words that set this date are not on file. Check it yourself." : "The contract gives no notice period."}</p>`;
+      return `<figure class="proof"><figcaption>${i("file-text")}From the contract</figcaption>${text}${bar_(x)}<div class="pf"><span>${x.ends ? "Ends" : "Renews"} ${md(x.renews)}</span><span>${yr(x)}</span>${x.fixed ? `<span>Date fixed by ${esc(x.fixed.by)}</span>` : ""}${x.ends ? "" : `<button type="button" class="lk" data-a="fix" data-id="${esc(it.id)}">Fix the date</button>`}</div>${S.fix === it.id ? `<div class="fixr"><label for="fixd">Last day to give notice</label><input type="date" id="fixd" value="${iso(dl(x))}" max="${iso(x.renews)}"><button type="button" class="btn sm" data-a="fixsave" data-id="${esc(it.id)}">Save</button></div>` : ""}</figure>`;
+    }
+    if (it.k === "request") {
+      const ch = it.ap === "You" ? ["You"] : ["You", it.ap], n = x.st === "new" || x.st === "details" ? 0 : x.st === "asked" ? 1 : ch.length, ru = it.ru;
+      return `<div class="proof"><p class="pft">Why ${it.turn === "You" ? "it is on you" : "it is with " + esc(it.turn)}</p>${x.say ? `<p class="note">“${esc(x.say)}” <span>${esc([x.who, x.office].filter(Boolean).join(", "))}</span></p>` : `<p class="s">${esc([x.who, x.office].filter(Boolean).join(", "))}. ${esc(x.via)}, ${md(x.on)}</p>`}<dl><div><dt>Cost</dt><dd>${x.cost ? usd(x.cost) : "No price yet"}</dd></div>${x.need ? `<div><dt>Needed by</dt><dd>${mdl(x.need)}</dd></div>` : ""}${x.chk ? `<div><dt>Check</dt><dd>${esc(x.chk)}</dd></div>` : ""}<div><dt>Rule</dt><dd>${ru ? `${esc(ruleText(ru))} go to ${esc(you(ru.approver))}. ${x.st === "no" ? "The answer was no." : `${n} of ${ch.length} said yes.`}` : "No rule covers this yet."} <button type="button" class="lk" data-a="rules">${ru ? "Change" : "Add one"}</button></dd></div></dl>${track(x)}${x.note ? `<p class="note">“${esc(x.note)}” <span>${esc(you(it.ap) === "you" ? "You" : plain(it.ap))}</span></p>` : ""}</div>`;
+    }
+    if (it.k === "step") return `<div class="proof"><p class="pft">${esc(it.l.t)}</p>${squares(it.l)}<div class="pf"><span>${it.l.items.filter((y) => y.done).length} of ${it.l.items.length} done</span>${x.own ? `<span>${esc(plain(x.own))} has this step</span>` : ""}${it.l.how ? `<button type="button" class="lk" data-a="proc" data-id="${esc(it.l.id)}">How we do it</button>` : ""}</div></div>`;
+    return `<div class="proof">${x.did ? `<p class="note">${esc(x.did)}</p>` : `<p class="s">${esc(x.f)}</p>`}<div class="pf"><span>${esc([x.office, md(x.on)].filter(Boolean).join(", "))}</span>${it.v ? `<span>${esc(it.v.n)}</span>` : ""}<span>${esc(plain(x.own))} follows up</span></div></div>`;
+  }
+  function track(x) { const n = { details: 0, no: 1, new: 0, asked: 1, ok: 2, ordered: 3, here: 4 }[x.st]; return `<ol class="track" aria-label="Progress">${["Asked", x.st === "no" ? "Declined" : "Approved", x.cost ? "Ordered" : "Started", x.cost ? "Arrived" : "Done"].map((w, k) => `<li class="${(x.st === "no" ? k < 2 : n >= [0, 2, 3, 4][k]) ? "on" : ""}">${w}</li>`).join("")}</ol>`; }
+  const mic = (m) => i(m.via === "Email" ? "mail" : m.via === "Phone script" ? "phone" : "message-square");
+  const rows = (t) => Math.min(16, Math.max(3, t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 50)), 0)));
+  const letter = (it) => (it.msg ? `<div class="letter"><div class="lh">${mic(it.msg)}<span>${esc(it.msg.via)} to <b>${esc(it.msg.to)}</b></span></div><textarea id="msg-${esc(it.id)}" aria-label="Message to ${esc(it.msg.to)}" data-t="${esc(it.id)}" rows="${rows(body(it))}" ${canWrite() || !cab ? "" : "readonly"}>${esc(body(it))}</textarea></div>` : "");
+  function chooser(it) { const q = it.k === "request" && it.x.st === "new"; if (!q && (it.k !== "contract" || it.late || it.wait)) return ""; return `<div class="seg ans" role="group" aria-label="Your answer">${(q ? [["yes", it.me || !it.ap ? "Approve" : "Send to " + first(it.ap)], ["changes", "Ask for changes"], ["no", "Say no"]] : it.x.ends ? [["renegotiate", "New offer"], ["cancel", "Let it end"]] : [["keep", "Keep"], ["renegotiate", "Renegotiate"], ["cancel", "Cancel"]]).map(([a, b]) => `<button type="button" data-a="choose" data-id="${esc(it.id)}" data-v="${a}" aria-pressed="${it.ch === a}">${esc(b)}</button>`).join("")}</div>`; }
+  function more(it) {
+    const o = []; if (it.k === "request") { if (["new", "details"].includes(it.x.st)) o.push(["aside", "Not a request"]); if (it.x.st === "asked") o.push(["yes", first(it.ap) + " said yes"], ["no", first(it.ap) + " said no"]); }
+    if (it.wait) o.push(...(mail(it.x) ? [["again", "Put it in the chat again"]] : []), ["clear", "No, decide again"]); else if (it.k === "contract" && it.late) o.push(["renew", "Let it renew"]); if (it.k === "step" && it.msg) o.push(["remind", "Remind " + first(it.x.own)]); if (it.k === "incident") o.push(["close", "Close it"]);
+    return o.map(([a, b]) => `<button type="button" class="btn q" data-a="do" data-v="${a}" data-id="${esc(it.id)}">${esc(b)}</button>`).join("");
+  }
+  const noteIn = (it) => { const l = it.k === "request" && it.x.st === "asked" ? `What ${first(it.ap)} said` : it.k === "incident" ? "What was done, when you close it" : ""; return l && canWrite() ? `<label class="fl" for="note-in">${esc(l)}</label><input class="in" id="note-in" maxlength="300" data-t="note-${esc(it.id)}" value="${esc(S.text["note-" + it.id] || "")}" placeholder="Optional">` : ""; };
+  const place_ = (it) => it.office || (it.k === "contract" ? it.x.sup : "") || "All offices", sub = (it) => (it.office && !it.why.includes(it.office) ? it.office + ". " : "") + it.why;
+  const row = (it) => `<div class="rw"><button type="button" class="rm" data-a="open" data-id="${esc(it.id)}"><span class="ri ${it.late ? "late" : ""}">${i(kic[it.k])}</span><span class="rt"><b>${esc(it.t)}</b><small>${esc(sub(it))}</small></span>${it.cost ? `<span class="rc">${usd(it.cost)}</span>` : ""}</button>${primary(it, "sm")}</div>`;
+  const big = (n, l, h, x = "") => `<header class="top"><div><h1 tabindex="-1">${esc(n + " " + l)}</h1>${h ? `<p>${esc(h)}</p>` : ""}</div>${x}</header>`;
+  const fill = (key, words) => FB.fillLine(key, esc(words)), blank = (h, p) => `<section class="bd blank"><h2>${h}</h2><p class="s">${p}</p></section>`;
+
+  /* ── Panels ── */
+  function dlg(h) { const d = $("#d"); d.innerHTML = h; const t = $("h2", d); if (t) { t.id = "dt"; d.setAttribute("aria-labelledby", "dt"); } if (d.open) { if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } } else d.showModal(); d.scrollTop = 0; }
+  const X = `<button type="button" class="ib" data-a="x" aria-label="Close">${i("x")}</button>`, head = (h) => `<div class="dh"><h2>${esc(h)}</h2>${X}</div>`;
+  function openItem(id) { const it = find(id); if (!it) return; dlg(`<div class="dh"><span class="kd">${i(kic[it.k])}<span>${esc(place_(it))}</span></span>${X}</div><h2>${esc(it.t)}</h2><p class="why ${it.late ? "late" : ""}">${esc(it.why)}</p>${proof(it)}${chooser(it)}${letter(it)}${noteIn(it)}<div class="acts">${primary(it)}${more(it)}</div>`); }
+  function rulesDlg() {
+    const l = rules().sort((a, b) => Object.keys(KIND).indexOf(a.kind) - Object.keys(KIND).indexOf(b.kind) || (a.from || 0) - (b.from || 0)), ro = canWrite() ? "" : "disabled";
+    dlg(`${head("Who approves what")}<p class="s">Write You when the ops team says yes itself.</p><div class="rules">${l.map((r) => `<div><label for="rule-${esc(r.id)}">${esc(ruleText(r).replace(/,$/, ""))}</label><input class="in" id="rule-${esc(r.id)}" data-rule="${esc(r.id)}" maxlength="60" value="${esc(plain(r.approver))}" ${ro}><button type="button" class="ib" data-a="rule-x" data-id="${esc(r.id)}" aria-label="Remove the rule: ${esc(ruleText(r).replace(/,$/, ""))}" ${ro}>${i("x")}</button></div>`).join("") || '<p class="s pad0">No rules yet. Add the first one below.</p>'}</div>${canWrite() ? `<form id="rulef"><h3>Add a rule</h3><div class="two"><div><label class="fl" for="rf-k">Kind</label><select class="in" id="rf-k">${Object.entries(KIND).map(([a, b]) => `<option value="${a}">${b}</option>`).join("")}</select></div><div><label class="fl" for="rf-f">From this cost</label><input class="in" id="rf-f" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div></div><label class="fl" for="rf-a">Who approves</label><input class="in" id="rf-a" required maxlength="60"><div class="acts"><button class="btn q">Add rule</button></div></form>` : ""}<p class="s x">Kind and cost decide who approves. Who asked never does.</p>`);
+  }
+  function procDlg(id) { const p = L.find((l) => l.id === id).how; dlg(`${head(p.name)}<p class="s">${esc([p.owner && plain(p.owner) + " keeps this up to date", p.review].filter(Boolean).join(". "))}</p><ol class="proc">${p.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>${p.differs ? `<div class="proof"><p class="pft">When it goes differently</p><p>${esc(p.differs)}</p></div>` : ""}`); }
+  function addDlg() { dlg(`${head("Add a request")}<form id="addf"><label class="fl" for="af-t">What do they need?</label><input class="in" id="af-t" required maxlength="200"><div class="two"><div><label class="fl" for="af-w">Who asked?</label><input class="in" id="af-w" required maxlength="80"></div><div><label class="fl" for="af-o">Office</label><input class="in" id="af-o" list="offs" maxlength="60"><datalist id="offs">${OFF.map((o) => `<option value="${esc(o)}">`).join("")}</datalist></div><div><label class="fl" for="af-k">Kind</label><select class="in" id="af-k">${Object.entries(KIND1).map(([a, b]) => `<option value="${a}">${b}</option>`).join("")}</select></div><div><label class="fl" for="af-c">Cost in dollars, if you know it</label><input class="in" id="af-c" type="number" min="0" step="any" inputmode="decimal"></div></div><p class="goes" id="goes"></p><button class="btn">Add request</button></form>`); goes(); }
+  const goes = () => { const r = rule($("#af-k").value, +$("#af-c").value); $("#goes").innerHTML = `${i("route")}<span>${r ? `Goes to <b>${esc(you(r.approver))}</b>` : "No rule says who approves this yet"}</span>`; };
+  const GROUPS = [["chat", "message-square", "Requests and incidents"], ["mail", "mail", "Requests and bills in the ops inbox"], ["files", "folder", "Contracts, checklists and vendors"]];
+  function srcDlg() {
+    dlg(`${head("Where this comes from")}<div class="srcs">${GROUPS.map(([k, ic, w]) => { const g = FB.group(k), on = g.ids.find((id) => FB.state(id) === "on"), id = on || FB.chipId(g) || g.ids[0]; return `<div>${i(ic)}<span><b>${esc(FB.name(id))}</b><small>${w}</small></span>${on ? "<em>Connected</em>" : FB.canConnect() && FB.chipId(g) ? `<button type="button" class="btn sm q" data-act="connect" data-id="${esc(id)}">${FB.state(id) === "broken" ? "Reconnect" : "Connect"}</button>` : "<em>Not connected</em>"}</div>`; }).join("")}</div>${S.updated && !demo() ? `<p class="s x">Last read ${esc(FB.whenWords(S.updated))}.</p>` : ""}<p class="s x">Files you put in the incoming folder are read too. Drive is read only. Nothing is sent without your OK, and nothing is bought or paid here.</p>`);
+  }
+  function askDlg() {
+    const l = L.find((x) => x.items.some((y) => !y.done)), n = I.length;
+    dlg(`${head("Ask the Ops Coordinator")}<form id="askf"><label class="fl" for="askt">Your question</label><textarea class="in" id="askt" rows="3" required maxlength="3000"></textarea><div class="sug">${["Which contracts have a notice date in the next 45 days?", l && `What is still open on ${l.t}?`, "Write this week’s ops report for Monday’s meeting", n && "Which incidents still have an open follow-up?"].filter(Boolean).map((x) => `<button type="button" data-a="sugg">${esc(x)}</button>`).join("")}</div><button class="btn">Ask</button></form>`);
+  }
+  function venDlg(id) {
+    const v = vendor(id); if (!v) return; const cs = byDl().filter((c) => c.v === id), b = B.filter((y) => y.v === id), f = I.filter((y) => y.v === id);
+    dlg(`<div class="dh"><span class="lg" aria-hidden="true">${esc(initial(v.n))}</span>${X}</div><h2>${esc(v.n)}</h2><p class="s">${esc(v.sup)}</p><div class="proof"><dl class="flat">${v.contact ? `<div><dt>Call or write</dt><dd>${esc(v.contact)}</dd></div>` : ""}${v.owner ? `<div><dt>On our side</dt><dd>${esc(plain(v.owner))}</dd></div>` : ""}${cs.length ? "" : "<div><dt>Contract</dt><dd>None on file</dd></div>"}</dl></div>${cs.map((x) => `<div class="proof"><p class="pft">${esc(cs.length > 1 ? x.n : "Contract")}</p><p class="s">${yr(x)}. ${x.ends ? "Ends" : "Renews"} ${mdl(x.renews)}</p>${bar_(x)}<div class="pf"><span>${esc(left(x))}</span>${x.dec || x.over ? "" : `<button type="button" class="lk" data-a="open" data-id="c-${esc(x.id)}">Decide</button>`}</div></div>`).join("")}${b.map((y) => `<div class="proof"><div class="pf flat"><b>${esc(y.n)}</b><span>${usd(y.amt)}, due ${md(y.due)}</span><button type="button" class="lk" data-a="paid" data-id="${esc(y.id)}">Mark paid</button></div></div>`).join("")}${f.map((y) => `<button type="button" class="iss" data-a="open" data-id="i-${esc(y.id)}">${i("circle-alert")}<span>${esc(y.t)}</span></button>`).join("")}`);
+  }
+
+  /* ── Today: every open job is one block ── */
+  const NUM = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+  const title = (M) => { const n = M.filter((x) => x.late).length; return n ? `${NUM[n] || n} ${n === 1 ? "thing is" : "things are"} late` : M.length ? `${pl(M.length, "thing")} ready for you` : log().some((x) => same(x.on, TODAY)) ? "All done for today" : "Nothing needs you today"; };
+  function brief(A) {
+    const nw = A.filter((x) => x.k === "request" && x.x.st === "new"), n = nw.filter((x) => x.me).length, m = nw.filter((x) => !x.me && !x.noRule).length, z = nw.filter((x) => x.noRule).length, c = A.filter((x) => x.k === "contract").sort((p, q) => p.date - q.date), l = c.find((x) => x.late), f = c.find((x) => !x.late), o = [];
+    if (n) o.push(`${pl(n, "request")} ${n === 1 ? "waits" : "wait"} for your approval${m ? ` and ${m} can go to ${m === 1 ? "its approver" : "their approvers"}` : ""}.`); else if (m) o.push(`${pl(m, "request")} can go to ${m === 1 ? "its approver" : "their approvers"}.`); else if (!z) o.push("No request waits for you.");
+    if (z) o.push(`${pl(z, "request")} ${z === 1 ? "has" : "have"} no rule for who approves.`);
+    if (l) o.push(`${l.short} needed notice by ${mdl(l.date)}.`); if (f) o.push(f.x.ends ? `${f.short} ends ${mdl(f.date)}.` : f.x.notice ? `${f.short} needs an answer by ${mdl(f.date)}.` : `${f.short} renews ${mdl(f.date)}.`); return esc(o.join(" "));
+  }
+  // At most this many blocks a stack: four layers of three by three. The number under a stack always counts them all.
+  const MOST = 36;
+  function blocks(A, sel) {
+    const u = 33, h = 33, E = 0.42, steps = L.flatMap((l) => l.items.filter((x) => !x.done).map((x) => ({ ...stepItem(l, x), id: x.due ? `s-${l.id}/${x.id}` : "", chk: 1 })));
+    const g = [["Requests", A.filter((x) => x.k === "request"), -2.2, 2, "requests"], ["Contracts", A.filter((x) => x.k === "contract"), 3.4, -4.2, "contracts"], ["Checklist steps", steps, 6.2, 4.6, "checklists"], ["Incidents", A.filter((x) => x.k === "incident"), 10, -1.4, "offices"], ["Bills", B.map((b) => ({ id: b.v, t: `${(vendor(b.v) || { n: "" }).n}, ${b.n}`, bill: 1, late: gap(b.due) < 0 })), 1.2, 9.6, "vendors"]];
+    const wide = g.some((x) => x[1].length > 16) ? 1.32 : 1, X_ = (x, y) => (x - y) * u * 0.866, Y_ = (x, y, z) => (x + y) * u * 0.5 - z * h, path = (p, c) => `<path class="${c}" d="M${p.map((q) => q.map((v) => v.toFixed(1)).join(" ")).join("L")}Z"/>`;
+    let out = "", lab = "", x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const focus = sel && A.some((x) => x.id === sel);
+    let tab = !focus;
+    for (const [n, its, gx, gy, to] of [...g].sort((a, b) => a[2] + a[3] - b[2] - b[3])) {
+      const W = its.length > 16 ? 3 : 2, ox = gx * wide, oy = gy * wide, P = (x, y, z) => { const a = X_(ox + x, oy + y), b = Y_(ox + x, oy + y, z); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); return [a, b]; };
+      out += `<g class="plat">${path([P(-E, -E, 0), P(W + E, -E, 0), P(W + E, W + E, 0), P(-E, W + E, 0)], "pt")}${path([P(-E, W + E, 0), P(W + E, W + E, 0), P(W + E, W + E, -0.22), P(-E, W + E, -0.22)], "pl_")}${path([P(W + E, -E, 0), P(W + E, W + E, 0), P(W + E, W + E, -0.22), P(W + E, -E, -0.22)], "pr")}</g>`;
+      const slot = Array.from({ length: W * W }, (_, k) => [k % W, Math.floor(k / W)]).sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+      const s = [...its].sort((a, b) => !!a.late - !!b.late || (a.turn === "You") - (b.turn === "You")).slice(-MOST);
+      s.map((x, k) => ({ x, p: slot[k % (W * W)], z: Math.floor(k / (W * W)) })).sort((a, b) => a.z - b.z || a.p[0] + a.p[1] - b.p[0] - b.p[1]).forEach(({ x, p: [a, b], z }) => {
+        const q = 0.05, a0 = a + q, b0 = b + q, a1 = a + 1 - q, b1 = b + 1 - q, z1 = z + 0.93, c = x.late ? "hot" : x.turn === "You" && !x.chk && !x.bill ? "you" : "", here = x.id && x.id === sel, name = `${x.short || x.t}${x.late ? ", late" : c ? ", ready for you" : ""}`, t = here || tab ? 0 : -1; if (tab) tab = false;
+        out += `<g class="cube ${c} ${here ? "sel" : ""}" tabindex="${t}" role="button" ${x.id ? `data-a="${x.bill ? "ven" : "sel"}" data-id="${esc(x.id)}"` : 'data-act="go" data-page="checklists"'} aria-label="${esc(name)}"${here ? ' aria-pressed="true"' : x.id && !x.bill ? ' aria-pressed="false"' : ""}><title>${esc(x.short || x.t)}</title>${path([P(a0, b1, z1), P(a1, b1, z1), P(a1, b1, z), P(a0, b1, z)], "l")}${path([P(a1, b0, z1), P(a1, b1, z1), P(a1, b1, z), P(a1, b0, z)], "r")}${path([P(a0, b0, z1), P(a1, b0, z1), P(a1, b1, z1), P(a0, b1, z1)], "t")}</g>`;
+      });
+      const [lx, ly] = P(W / 2, W + E, -0.22), yy = ly + 30; lab += `<g class="lab" data-act="go" data-page="${to}"><text x="${lx.toFixed(0)}" y="${yy.toFixed(0)}" text-anchor="middle"><tspan class="n">${its.length}</tspan><tspan dx="7">${its.length === 1 ? n.replace(/s$/, "") : n}</tspan></text></g>`; y1 = Math.max(y1, yy + 12);
+    }
+    const pad = 26; return `<svg class="iso" viewBox="${(x0 - pad).toFixed(0)} ${(y0 - pad).toFixed(0)} ${(x1 - x0 + pad * 2).toFixed(0)} ${(y1 - y0 + pad * 1.6).toFixed(0)}" role="group" aria-label="Open work as blocks. Arrow keys move between them.">${out}${lab}</svg>`;
+  }
+  const said = (it) => up(body(it).replace(/^(Hello|Hi [^,]+),\s*/, "").replace(/\s+/g, " "));
+  const pv = (it) => (it.msg ? `<button type="button" class="pv" data-a="open" data-id="${esc(it.id)}">${mic(it.msg)}<span><b>${esc(it.msg.via)} to ${esc(it.msg.to)}</b><small>${esc(said(it))}</small></span><em>Read</em></button>` : "");
+  const note = (x) => (x.k === "request" && x.x.st === "new" ? [x.office, x.me ? "you approve" : x.noRule ? "no rule yet" : "goes to " + first(x.ap)].filter(Boolean).join(", ") : sub(x));
+  const li = (x, cur) => `<button type="button" class="li" data-a="sel" data-id="${esc(x.id)}" ${cur ? 'aria-current="true"' : ""}><span class="ri">${i(kic[x.k])}</span><span class="lt_"><b>${esc(x.short || x.t)}</b><small>${esc(up(note(x)))}</small></span>${x.late ? `<em class="late">${when(x.date)}</em>` : x.k === "request" && x.cost ? `<em>${usd(x.cost)}</em>` : ""}</button>`;
+  const nextUp = (A) => { const n = A.filter((x) => x.date && !x.late).sort((a, b) => a.date - b.date)[0]; return n ? `<div class="nx"><small>Next</small><b>${esc(n.short || n.t)}</b><span>${mdl(n.date)}</span>${btn("open", n.id, "Look at it now", "q")}</div>` : '<div class="nx"><b>Nothing is coming up</b><span>New requests, notice dates and steps show here.</span></div>'; };
+  const LMOST = 24;
+  function home() {
+    const A = all(), M = mine(A), it = (S.sel && A.find((x) => x.id === S.sel)) || M[0], k = M.indexOf(it), none = LISTS.every((x) => x === "rules" || !DESK[x].length), nw = M.filter((x) => x.k === "request" && x.x.st === "new" && x.ru).length;
+    if (none) return `<div class="blw"><section class="stage"><h1 tabindex="-1">${S.asked ? "The Ops Coordinator needs your answer first" : "Your desk is empty"}</h1><p class="brief">${S.asked ? "It asked you a few short questions in the chat. Answer there, and the blocks fill with your own work." : "Every open job becomes one block. Press Update now to read your own."}</p>${blocks(A)}</section><section class="card bp"><h2>What fills it</h2><ul class="fillu">${GROUPS.map(([key, ic, w]) => `<li>${i(ic)}<span><b>${w}</b><small>${fill(key, "Connected. The next update brings them in.")}</small></span></li>`).join("")}<li>${i("folder")}<span><b>Files</b><small>Put saved emails or exports in the incoming folder.</small></span></li></ul><div class="acts">${btn("add", "", "Add a request", "q")}</div></section></div>`;
+    const un = unsent();
+    return `${un.length ? `<section class="bd un"><h2>Not in the chat yet</h2>${un.map((x) => `<div class="rw"><span class="ri">${i("mail")}</span><span class="rt"><b>${esc(x.label)}</b><small>This may not have reached the chat</small></span>${canWrite() ? `<span class="acts"><button type="button" class="btn sm" data-a="again" data-id="${esc(x.id)}">Put it in the chat</button><button type="button" class="btn sm q" data-a="sorted" data-id="${esc(x.id)}">It's sorted</button></span>` : ""}</div>`).join("")}</section>` : ""}<div class="blw"><section class="stage"><h1 tabindex="-1">${title(M)}</h1><p class="brief">${brief(A)}</p>${blocks(A, it && it.id)}<p class="legend"><span><i class="hot"></i>Late</span><span><i class="you"></i>Ready for you</span><span><i></i>Not yet, or with someone else</span></p></section><section class="card bp" aria-label="The block you picked">${it ? `<div class="one"><p class="kd">${i(kic[it.k])}<span>${esc(place_(it))}</span>${k >= 0 ? `<em>${k + 1} of ${M.length}</em>` : ""}</p><h2>${esc(it.t)}</h2><p class="why ${it.late ? "late" : ""}">${esc(it.why)}</p>${proof(it)}${chooser(it)}${pv(it)}<div class="acts">${primary(it)}${more(it)}${k >= 0 && M.length > 1 ? `<button type="button" class="btn q" data-a="sel" data-id="${esc(M[(k + 1) % M.length].id)}">Next</button>` : ""}</div></div>` : nextUp(A)}</section></div>
+ <section class="card two2">${M.length ? `<div class="sh"><h2>${M.length} ready for your OK</h2>${nw > 1 ? `<button type="button" class="lk" data-a="bulk">OK all ${nw} requests</button>` : ""}</div><div class="cols">${(S.allM ? M : M.slice(0, LMOST)).map((x) => li(x, x === it)).join("")}</div>${M.length > LMOST && !S.allM ? `<button type="button" class="lk allm" data-a="allm">Show all ${M.length}</button>` : ""}` : "<h2>Nothing is waiting for your OK</h2>"}</section>
+ <div class="more"><section class="bd ren"><div class="sh"><h2>Renewals</h2><button type="button" class="lk" data-act="go" data-page="contracts">All contracts</button></div>${byDl().filter((x) => !x.over).slice(0, 5).map((x) => `<button type="button" data-a="${x.dec ? "ven" : "open"}" data-id="${x.dec ? esc(x.v) : "c-" + esc(x.id)}"><b>${esc(x.n)}</b><span>${x.year ? usd(x.year) + " a year" : "No fixed cost"}</span>${bar_(x)}<small class="${gap(dl(x)) < 0 && !x.dec ? "late" : ""}">${esc(left(x))}</small></button>`).join("") || `<p class="s">${fill("files", "No contracts yet. They come from the folder you name.")}</p>`}</section><section class="bd dn_"><h2>Recently done</h2>${log().slice(0, 5).map((x) => `<div>${i("check")}<span><b>${esc(x.t)}</b><small>${esc(x.w)}, ${ago(x.on)}</small></span></div>`).join("") || '<p class="s">What you finish shows here.</p>'}</section></div>`;
+  }
+
+  /* ── Dates ── */
+  const TY = { notice: ["bell", "Last day for notice", "Notice"], renewal: ["repeat", "Renews", "Renewal"], expiry: ["calendar-x", "Ends", "Expiry"] };
+  function calendar() {
+    const ev0 = C.flatMap((x) => [x.notice && ["notice", x.notice, x], !x.ends && ["renewal", x.renews, x], x.ends && ["expiry", x.ends, x]]).filter(Boolean);
+    if (S.mon === null) { const n = ev0.map((e) => e[1]).filter((d) => gap(d) >= 0).sort((a, b) => a - b)[0]; S.mon = n ? Math.min(11, (n.getFullYear() - TODAY.getFullYear()) * 12 + n.getMonth() - TODAY.getMonth()) : 0; }
+    const m = new Date(TODAY.getFullYear(), TODAY.getMonth() + S.mon, 1, 12), n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), lead = (m.getDay() + 6) % 7, ev = ev0.filter((e) => S.types.includes(e[0]) && e[1].getMonth() === m.getMonth() && e[1].getFullYear() === m.getFullYear()), can = (x) => !x.dec && !x.over;
+    return `<section class="bd calc"><div class="sh"><h2>${m.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</h2><span class="mv"><button type="button" class="ib" data-a="mon" data-v="-1" aria-label="Month before" ${S.mon < 0 ? "disabled" : ""}>${i("chevron-left")}</button><button type="button" class="ib" data-a="mon" data-v="1" aria-label="Month after" ${S.mon > 10 ? "disabled" : ""}>${i("chevron-right")}</button></span></div><div class="mg">${["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => `<span class="wdh">${d}</span>`).join("")}${"<span></span>".repeat(lead)}${Array.from({ length: n }, (_, k) => { const day = plus(m, k), e = ev.filter((x) => same(x[1], day)); return `<span class="md_ ${same(day, TODAY) ? "now" : ""}"><em>${k + 1}</em>${e.map((x) => `<button type="button" class="ev" data-a="${can(x[2]) ? "open" : "ven"}" data-id="${can(x[2]) ? "c-" + esc(x[2].id) : esc(x[2].v)}" title="${esc(x[2].n)}: ${TY[x[0]][1]}" aria-label="${esc(x[2].n)}, ${TY[x[0]][1]}, ${md(x[1])}">${i(TY[x[0]][0])}<b>${esc(x[2].n)}</b></button>`).join("")}</span>`; }).join("")}</div>${ev.length ? "" : '<p class="s">No contract dates this month.</p>'}<div class="chips" role="group" aria-label="Show">${Object.entries(TY).map(([k, v]) => `<button type="button" data-a="ty" data-v="${k}" aria-pressed="${S.types.includes(k)}">${i(v[0])}${v[2]}</button>`).join("")}</div></section>`;
+  }
+  function dates() {
+    const A = all(), dated = A.filter((x) => x.date), late = dated.filter((x) => x.late).sort((a, b) => a.date - b.date), start = D(workMonday()), days = [0, 1, 2].map((w) => [0, 1, 2, 3, 4].map((k) => plus(start, w * 7 + k))), end = plus(days[2][4], 2), nxt = dated.filter((x) => !x.late && x.date <= end), ends = L.filter((l) => l.items.some((x) => !x.done) && gap(l.due) >= 0), nx = [...nxt].sort((a, b) => a.date - b.date)[0], c = nxt.filter((x) => x.k === "contract").length;
+    // A date on a weekend shows on the Friday before, with its own day written on it.
+    const on = (x, d) => same(x, d) || (x < start && same(d, start)) || (d.getDay() === 5 && (same(x, plus(d, 1)) || same(x, plus(d, 2)))), wk = (x) => (x.getDay() % 6 ? "" : " (" + f_({ weekday: "short", month: "short", day: "numeric" })(x) + ")");
+    return big(late.length || nxt.length, late.length ? (late.length === 1 ? "thing is late" : "things are late") : nxt.length === 1 ? "date in the next three weeks" : "dates in the next three weeks", c ? `${pl(c, "contract")} ${c === 1 ? "needs" : "need"} an answer by ${mdl(end)}` : nx ? `Next is ${nx.short || nx.t}, ${mdl(nx.date)}` : "Nothing is due in the next three weeks") +
+      `<div class="dg ${late.length ? "" : "nol"}">${late.length ? `<section class="bd ltc"><h2>Late</h2>${late.map((x) => `<div class="lt"><button type="button" data-a="open" data-id="${esc(x.id)}"><em>${when(x.date)}</em><b>${esc(x.short || x.t)}</b><small>${esc(x.k === "contract" ? "Renews " + md(x.x.renews) + (x.cost ? ", " + usd(x.cost) + " a year" : "") : x.office || x.l.t)}</small></button>${primary(x, "sm")}</div>`).join("")}</section>` : ""}<div class="g3">${days.map((w, wi) => `<div class="wk">${w.map((d) => { const its = nxt.filter((x) => on(x.date, d)), e = ends.filter((l) => on(l.due, d)), t = same(d, TODAY); return `<div class="dy ${t ? "now" : ""} ${its.length + e.length ? "" : "mt"} ${gap(d) < 0 ? "was" : ""}"><p class="dn"><b>${d.getDate()}</b><span>${d.toLocaleDateString("en-US", { weekday: "short" })}${d.getDate() === 1 || d === days[wi][0] ? ", " + d.toLocaleDateString("en-US", { month: "short" }) : ""}</span>${t ? "<em>Today</em>" : ""}</p>${e.map((l) => `<button type="button" class="bk" data-act="go" data-page="checklists"><b>${esc(l.t + wk(l.due))}</b><small>${esc(l.office || "All offices")}</small>${squares(l)}</button>`).join("")}${its.map((x) => (x.k === "contract" ? `<button type="button" class="bk con" data-a="open" data-id="${esc(x.id)}"><small>${i(x.x.ends ? "calendar-x" : x.x.notice ? "bell" : "repeat")}${x.x.ends ? "Ends" : x.x.notice ? "Last day for notice" : "Renews"}</small><b>${esc(x.short + wk(x.date))}</b>${x.cost ? `<span>${usd(x.cost)} a year</span>` : ""}</button>` : `<button type="button" class="bk" data-a="open" data-id="${esc(x.id)}">${esc(x.t + wk(x.date))}</button>`)).join("")}</div>`; }).join("")}</div>`).join("")}</div></div>${calendar()}`;
+  }
+
+  /* ── Offices: what each place needs, and a page for each one ── */
+  function offices() {
+    const A = all(), g = [...OFF, null].map((o) => { const its = A.filter((x) => (x.office || null) === o && x.turn !== "Vendor" && (x.k !== "contract" || gap(x.date) <= 20)); return { o, n: o || "All offices", its, you: its.filter((x) => x.turn === "You" && (x.k !== "step" || x.late)), late: its.filter((x) => x.late) }; }).sort((a, b) => (b.late.length > 0) - (a.late.length > 0) || !!b.o - !!a.o || b.you.length - a.you.length || b.its.length - a.its.length);
+    if (S.room !== null) {
+      const x = g.find((y) => y.n === S.room); if (!x) { S.room = null; return offices(); } const l = L.filter((y) => y.office === x.o), wt = x.its.filter((y) => y.turn !== "You"), rest = x.its.filter((y) => y.turn === "You" && !x.you.includes(y)), dn = R.filter((y) => (y.office || null) === x.o && ["ordered", "here", "no"].includes(y.st)).map(reqItem);
+      const box = (h, a) => (a.length ? `<section class="bd"><h2>${h}</h2>${a.map(row).join("")}</section>` : ""), cols = [box("On you", x.you) + box("Waiting on someone", wt) + (!x.its.length && !dn.length && !l.length ? blank("All quiet here", "New requests and incidents from this office show up here.") : ""), l.map(chk).join("") + box("Coming up", l.length ? [] : rest) + box("Bought or decided", dn)].filter(Boolean);
+      return `<button type="button" class="back" data-a="room" data-v="">${i("chevron-left")}All places</button><header class="top"><div><h1 tabindex="-1">${esc(x.n)}</h1><p>${pl(x.you.length, "thing")} on you</p></div>${l.filter((y) => gap(y.due) >= 0).map((y) => `<p class="ow">${pl(gap(y.due), "day")} to ${esc(y.t)}</p>`).join("")}</header><nav class="oth" aria-label="Other places">${g.filter((y) => y !== x && y.you.length).map((y) => `<button type="button" data-a="room" data-v="${esc(y.n)}">${esc(y.n)}<em>${y.you.length}</em></button>`).join("")}</nav><div class="rr">${cols.map((c) => `<div class="ocol">${c}</div>`).join("")}</div>`;
+    }
+    const need = g.filter((x) => x.late.length).map((x) => (x.o ? x.n : "a contract")), w = g.filter((x) => x.o && x.you.length).length, few = need.length > 3 ? [`${need.length} places`] : need, words = up(few.join(", ").replace(/, ([^,]*)$/, " and $1"));
+    if (!OFF.length && !A.length) return big(0, "offices wait for you", "") + blank("No offices yet", fill("chat", "Requests, incidents and checklists bring in the offices they name."));
+    return big(w, w === 1 ? "office waits for you" : "offices wait for you", need.length ? `${words} ${need.length > 1 ? "have" : "has"} something late`.replace(/^A contract has something late$/, "A contract is late") : "Every office is on track") + `<div class="tiles">${g.map((x, k) => {
+      const l = L.find((y) => y.office === x.o && gap(y.due) >= 0 && y.items.some((z) => !z.done)), xl = k === 0 && x.its.length, a = x.late[0];
+      return `<button type="button" class="tile ${a ? "hot" : ""} ${xl ? "xl" : ""}" data-a="room" data-v="${esc(x.n)}"><span class="tn">${esc(x.n)}</span><span class="tc">${x.you.length || ""}</span>${xl ? `<span class="tl">${x.you.slice(0, 4).map((y) => `<span>${i(kic[y.k])}<b>${esc(y.t)}</b>${y.late ? `<em>${when(y.date)}</em>` : ""}</span>`).join("")}</span>` : `<span class="tt">${esc(a ? `${a.short || a.t}, ${when(a.date)}` : x.you[0] ? x.you[0].t : x.its[0] ? x.its[0].why : "Nothing open")}</span>`}${l && xl ? `<span class="cd"><b>${gap(l.due)}</b> ${gap(l.due) === 1 ? "day" : "days"} to ${esc(l.t)}${squares(l)}</span>` : ""}</button>`;
+    }).join("")}</div>`;
+  }
+
+  /* ── Requests, Contracts, Checklists, Vendors ── */
+  const avg = () => { const a = R.filter((x) => x.doneOn && x.st !== "aside"); return a.length ? `<p class="avg"><b>${(a.reduce((s, x) => s + Math.max(0, Math.round((x.doneOn - x.on) / 864e5)), 0) / a.length).toFixed(1)}</b><span>days from asked to answered</span></p>` : ""; };
+  const more_ = (key, n, m) => (n > m ? `<div class="pad"><button type="button" class="btn q" data-a="grow" data-v="${key}">Show ${Math.min(50, n - m)} more</button></div>` : ""), lim = (key) => (S.lim || (S.lim = {}))[key] || 50;
+  function requests() {
+    const F = { you: ["With you", (x) => ["new", "ok"].includes(x.x.st)], wait: ["Waiting on someone", (x) => ["asked", "details"].includes(x.x.st)], order: ["On order", (x) => x.x.st === "ordered"], done: ["Done", (x) => ["here", "no", "aside"].includes(x.x.st)] };
+    const A = R.map(reqItem).sort((a, b) => a.rank - b.rank || b.x.on - a.x.on), a = A.filter(F[S.flt][1]), n = A.filter(F.you[1]).length, m = lim("req-" + S.flt);
+    return `${big(n, n === 1 ? "request is with you" : "requests are with you", "", avg())}<div class="sh rqh"><div class="seg wide" role="group" aria-label="Show">${Object.entries(F).map(([k, f]) => `<button type="button" data-a="flt" data-v="${k}" aria-pressed="${S.flt === k}">${f[0]} <b>${A.filter(f[1]).length}</b></button>`).join("")}</div><button type="button" class="lk" data-a="rules">Who approves what</button></div><div class="sheet">${a.slice(0, m).map((x) => `<div class="rq"><button type="button" data-a="open" data-id="${esc(x.id)}"><b>${esc(x.t)}</b>${x.x.say ? `<q>${esc(x.x.say)}</q>` : ""}<small>${esc([x.x.who, x.office].filter(Boolean).join(", "))}. ${esc(x.why)}</small></button><span class="rc">${x.cost ? usd(x.cost) : ""}</span>${x.x.st === "aside" ? "<span></span>" : track(x.x)}<span>${primary(x, "sm q")}</span></div>`).join("") || `<p class="s pad">${R.length ? "No requests here right now." : fill("chat", "No requests yet. They are read every weekday at 8:00.")}</p>`}${more_("req-" + S.flt, a.length, m)}</div>`;
+  }
+  function contracts() {
+    const a = byDl(); if (!a.length) return big(0, "contracts", "") + blank("No contracts yet", fill("files", "Name the folder that holds them in the chat, and each one shows here with its notice date."));
+    const t = a.filter((x) => !(x.ends && x.over)).reduce((s, x) => s + x.year, 0), t0 = plus(TODAY, -14), far = Math.max(150, ...a.map((x) => gap(x.renews) + 20)), t1 = plus(TODAY, Math.min(380, far)), p = (d) => Math.max(0, Math.min(100, ((d - t0) / (t1 - t0)) * 100)), step = far > 260 ? 2 : 1, ms = []; for (let m = new Date(t0.getFullYear(), t0.getMonth() + 1, 1, 12); m < t1; m = new Date(m.getFullYear(), m.getMonth() + step, 1, 12)) if (p(m) < 97) ms.push(m);
+    const n = a.filter((x) => !x.dec && !x.over && gap(dl(x)) <= 35).length;
+    return `${big(n, n === 1 ? "contract to decide on soon" : "contracts to decide on soon", usd(t) + " a year in contracts")}<div class="sheet gantt"><div class="gr gh0"><span></span><span class="ax" aria-hidden="true">${ms.map((m) => `<i style="left:${p(m)}%">${m.toLocaleDateString("en-US", { month: "short" })}</i>`).join("")}</span><span></span></div>${a.map((x) => { const g = gap(dl(x)), s = x.ends ? TODAY : dl(x), e = x.renews, open = !x.dec && !x.over; return `<div class="gr ${open ? lvl(g) : ""}"><button type="button" data-a="${open ? "open" : "ven"}" data-id="${open ? "c-" + esc(x.id) : esc(x.v)}"><b>${esc(x.n)}</b><small>${yr(x)}</small>${bar_(x)}<small>${esc(left(x))}</small></button><span class="ax" role="img" aria-label="${x.ends ? "Ends" : x.notice ? "Notice by " + md(x.notice) + ", renews" : "Renews"} ${md(e)}"><i class="nowl" style="left:${p(TODAY)}%"></i><u style="left:min(${p(s).toFixed(1)}%, 100% - 92px);width:${Math.max(0, p(e) - p(s)).toFixed(1)}%"><em>${x.ends ? "Ends " : ""}${md(e)}</em></u></span><span>${open ? `<button type="button" class="btn sm q dec" data-a="open" data-id="c-${esc(x.id)}">${g < 0 ? "Fix it" : "Decide"}</button>` : i("check")}</span></div>`; }).join("")}</div><p class="key">Each bar starts on the last day to give notice and ends on the renewal day.</p>`;
+  }
+  const chk = (l) => `<section class="ck"><div class="sh"><div><h2>${esc(l.t)}</h2><small>${mdl(l.due)}</small></div>${l.how ? `<button type="button" class="lk" data-a="proc" data-id="${esc(l.id)}">How we do it</button>` : `<button type="button" class="lk" data-a="draft" data-id="${esc(l.id)}">Write how we do it</button>`}</div>${squares(l)}<div class="its">${l.items.map((x) => { const late = !x.done && x.due && gap(x.due) < 0; return `<button type="button" data-a="tick" data-l="${esc(l.id)}" data-id="${esc(x.id)}" role="checkbox" aria-checked="${x.done}"><span class="cb0">${x.done ? i("check") : ""}</span><span>${esc(x.t)}</span><em class="${late ? "late" : ""}">${x.done || !x.due ? "" : late ? when(x.due) : md(x.due)}</em></button>`; }).join("")}</div></section>`;
+  function checklists() { const n = L.flatMap((l) => l.items).filter((x) => !x.done).length, a = [...L].sort((x, y) => x.items.every((z) => z.done) - y.items.every((z) => z.done) || x.due - y.due); return `${big(n, n === 1 ? "step left" : "steps left", !L.length ? "" : n ? "On " + pl(L.filter((l) => l.items.some((x) => !x.done)).length, "checklist") : "Every checklist is done")}${L.length ? `<div class="cks">${a.map(chk).join("")}</div>` : blank("No checklists yet", fill("files", "Openings, month-end and drills from your folder show here, step by step."))}`; }
+  const next = (v) => { if (NEXT.of !== C) { NEXT.of = C; NEXT.by = new Map(); byDl().forEach((c) => { if (!c.over && !NEXT.by.has(c.v)) NEXT.by.set(c.v, c); }); } return NEXT.by.get(v.id); }, open_ = (c) => c && !c.dec;
+  const NEXT = {}; // each vendor's next contract, worked out once for each reading of the desk
+  const VW = { renew: ["To renew", (v) => { const c = next(v); return open_(c) && gap(dl(c)) <= 60; }], pay: ["To pay", (v) => B.some((b) => b.v === v.id)], iss: ["With an issue", (v) => I.some((f) => f.v === v.id)], all: ["All", () => true] };
+  const vendors = () => `${big(V.length, V.length === 1 ? "vendor" : "vendors", "")}${V.length ? `<div class="sh vh_"><div class="seg wide" role="group" aria-label="Show">${Object.entries(VW).map(([k, f]) => `<button type="button" data-a="vv" data-v="${k}" aria-pressed="${S.vv === k && !S.find}">${f[0]} <b>${V.filter(f[1]).length}</b></button>`).join("")}</div><label class="srch">${i("search")}<input id="vfind" placeholder="Find a vendor" aria-label="Find a vendor" value="${esc(S.find)}"></label></div><div class="sheet" id="vs">${vlist()}</div>` : blank("No vendors yet", fill("files", "Your vendor list and the companies on your contracts show here."))}`;
+  function vlist() {
+    const a = V.map((v) => ({ v, c: next(v), b: B.find((y) => y.v === v.id), f: I.find((y) => y.v === v.id) })).filter(({ v }) => (S.find ? (v.n + v.sup + v.owner).toLowerCase().includes(S.find.toLowerCase()) : VW[S.vv][1](v))).sort((x, y) => (S.vv === "all" || S.find ? x.v.n.localeCompare(y.v.n) : S.vv === "pay" ? x.b.due - y.b.due : (x.c ? dl(x.c) : 9e15) - (y.c ? dl(y.c) : 9e15))), pay = S.vv === "pay" && !S.find, m = lim("ven");
+    return a.length ? `<div class="vr vh"><span></span><span>Vendor</span><span>A year</span><span>On our side</span><span>Renews or ends</span><span>${pay ? "Bill" : "Days left"}</span></div>` + a.slice(0, m).map(({ v, c, b, f }) => `<button type="button" class="vr" data-a="ven" data-id="${esc(v.id)}"><span class="lg" aria-hidden="true">${esc(initial(v.n))}</span><span><b>${esc(v.n)}</b><small>${f ? i("circle-alert") + esc(f.t) : esc(v.sup)}</small></span><span class="rc">${c && c.year ? usd(c.year) : ""}</span><span>${esc(plain(v.owner))}</span><span>${c ? mdY(c.renews) : "No contract"}</span><span>${pay && b ? `<b>${usd(b.amt)}</b><small class="${gap(b.due) < 0 ? "late" : ""}">Due ${md(b.due)}</small>` : c ? bar_(c) + `<small>${esc(left(c))}</small>` : ""}</span></button>`).join("") + more_("ven", a.length, m) : `<p class="s pad">${S.find ? "No vendor by that name." : "Nothing here right now."}</p>`;
+  }
+
+  /* ── The strip, Update now and the first reading (family-b above) ── */
+  const FB = window.FamilyB({
+    S, cab: () => cab, app: () => APP, role: () => ROLE, page: () => S.tab, render: () => draw(), say: (m) => say(m), tabs: TABS, preferNames: true,
+    ownKey: "operations-own@1", job: "read-new-requests", needs: [],
+    connect: [{ key: "chat", ids: ["slack", "microsoft-teams"] }, { key: "mail", ids: ["gmail", "outlook"] }, { key: "files", ids: ["google-drive", "sharepoint"] }],
+    names: { slack: "Slack", "microsoft-teams": "Microsoft Teams", gmail: "Gmail", outlook: "Outlook", "google-drive": "Google Drive", sharepoint: "SharePoint" },
+    exampleName: () => plain(S.company), exampleWords: "a made-up group of clinics.", load: () => load(),
+    readingWhenEmpty: () => LISTS.every((k) => k === "rules" || !(DESK[k] || []).length),
+    reading: { title: "Reading your requests", lead: "New requests, incidents, bills and contract dates from what you connected. A few minutes. You don't need to do anything." },
+  });
+
+  /* ── Loading. A read that fails, or a file that is not a desk (half written, damaged), never turns the team's page into
+     the example or an empty desk: the last one loaded stays, with Try again ── */
+  let version = 0;
+  function useSample() { const l = window.opsSample(workMonday(), addDays); SHOWN = l; S.sample = true; const c = JSON.parse(JSON.stringify(l)); c.contracts.forEach((k) => { k.deadline = notice(k.renews, k.notice); }); apply(c); }
+  /** The example's notice dates, worked out as the helper does it. */
+  function notice(renews, n) { const m = /^(\d+) (days|months)$/.exec(n || ""); if (!m) return null; if (m[2] === "days") return addDays(renews, -m[1]); const d = D(renews), t = new Date(d.getFullYear(), d.getMonth() - m[1], 1, 12), e = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); return iso(new Date(t.getFullYear(), t.getMonth(), Math.min(e, d.getDate()), 12)); }
+  function readDesk() {
+    if (!cab) return Promise.resolve(null);
+    let tries = 0; const list = (r) => Array.isArray(r) && r.every((x) => x && typeof x === "object" && !Array.isArray(x));
+    const once = () => cab.files.read(APP + "/data/latest.json").then(JSON.parse, (e) => {
+      if (e && (e.code === "not-found" || e.code === "no-file") && !hadDesk) return undefined;
+      if (!e || e.code !== "too-big") throw e;
+      // Past Cabinet's text limit the file is read through the app's own file route.
+      return fetch("data/latest.json", { credentials: "same-origin", cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("no desk"); return r.json(); });
+    }).then((v) => { if (v === undefined) return null; if (!v || !(Array.isArray(v.requests) || Array.isArray(v.contracts)) || LISTS.some((k) => v[k] !== undefined && !list(v[k]))) throw new Error("not a desk"); return v; });
+    const again = (e) => { if (++tries < 3) return new Promise((r) => setTimeout(r, 1200)).then(() => once().catch(again)); throw e; };
+    return once().catch(again);
+  }
+  function load() {
+    const v = ++version;
+    return Promise.all([readDesk(), FB.readJson("data/reading.json")]).then(([l, reading]) => {
+      if (v !== version) return;
+      readFailed = false; const ran = reading && reading.done && reading.startedAt ? new Date(reading.startedAt).toISOString() : "";
+      S.asked = !!(cab && !l && reading && reading.done);
+      if (!cab) useSample();
+      else if (!l) { if (S.ownView) { S.sample = S.exampleData = false; S.updated = ran || null; apply({}); } else useSample(); }
+      else { S.sample = false; S.exampleData = /\[DEMO\]/.test(l.company || ""); SHOWN = null; if (!S.exampleData) FB.goOwn(); S.updated = S.exampleData ? null : ran || null; apply(S.ownView && S.exampleData ? {} : l); hadDesk = true; }
+      S.loaded = true; draw();
+    }, () => { if (v !== version) return; readFailed = true; S.loaded = true; S.sample = false; if (!hadDesk) apply({}); draw(); });
+  }
+
+  /* ── Drawing. What is focused stays focused, and nothing is redrawn that did not change ── */
+  let last = "", drawnOn = "";
+  const PAGE = { home, dates, offices, requests, contracts, checklists, vendors };
+  const key = (e) => (e && e.closest("#m") ? (e.id ? "#" + e.id : ["data-a", "data-act", "data-id", "data-v", "data-l", "data-page"].filter((a) => e.hasAttribute(a)).map((a) => `[${a}="${CSS.escape(e.getAttribute(a))}"]`).join("")) : "");
+  // The connect row is drawn once Cabinet has answered. Its height is remembered, so the page below does not jump.
+  const ROOM = "ops.strip"; let settled = false; try { $("#slot").style.minHeight = (sessionStorage.getItem(ROOM) || 0) + "px"; } catch (e) { }
+  function keepRoom() { const here = !$("#strip").hidden; if (!here && !settled) return; $("#slot").style.minHeight = ""; try { sessionStorage.setItem(ROOM, here ? $("#slot").offsetHeight : 0); } catch (e) { } }
+  setTimeout(() => { settled = true; keepRoom(); }, 4000);
+  function draw(force) {
+    if (!S.loaded) return; if (iso(new Date()) !== drawnOn) { drawnOn = iso(new Date()); if (S.sample) useSample(); else shape(); }
+    const root = document.documentElement; root.classList.toggle("ro", !!cab && !canWrite()); root.classList.toggle("noask", !!cab && viewer()); document.body.dataset.tab = S.tab;
+    FB.paint(); keepRoom(); document.title = (S.tab === "home" ? "" : $("#pages [aria-current]").textContent.trim() + ", ") + "Operations";
+    const h = (readFailed ? `<p class="bad" role="alert">${hadDesk ? "Your latest changes could not be read just now, so this still shows what it had." : "Your saved desk could not be read just now. Nothing was changed."} <button type="button" class="btn sm q" data-a="reload">Try again</button></p>` : "") + (readFailed && !hadDesk ? "" : PAGE[S.tab]());
+    if (h === last && !force) return; last = h; const m = $("#m"), at = key(document.activeElement), pos = document.activeElement && document.activeElement.selectionStart; m.innerHTML = h;
+    if (at) { const e = $("#m " + at) || $("#m .one h2, #m h1"); if (e) { if (!e.matches("button,input,g,[tabindex]")) e.tabIndex = -1; e.focus({ preventScroll: true }); try { if (pos != null && e.setSelectionRange) e.setSelectionRange(pos, pos); } catch (x) { } } }
+    const c = $("#pages [aria-current]"), n = $("#pages"); if (c && n.scrollWidth > n.clientWidth) c.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+  }
+
+  /* ── Places: each is a step in the browser's history, kept for this tab because Cabinet reloads the page without its address ── */
+  const PLACE = "ops.place", at = () => S.tab + (S.tab === "offices" && S.room !== null ? "/" + encodeURIComponent(S.room) : "");
+  function from(h) { const [p, x] = String(h || "").replace(/^#/, "").split("/"); S.tab = Object.hasOwn(PAGE, p) ? p : "home"; S.room = null; if (S.tab === "offices" && x) try { S.room = decodeURIComponent(x); } catch (e) { } S.sel = null; }
+  function visit(o) { hush(); if ($("#d").open) $("#d").close(); Object.assign(S, { room: null, sel: null, find: "" }, o); try { history.pushState(null, "", location.pathname + location.search + "#" + at()); sessionStorage.setItem(PLACE, at()); } catch (e) { } draw(); scrollTo(0, 0); const h = $("#m h1"); if (h) h.focus({ preventScroll: true }); }
+  addEventListener("popstate", () => { from(location.hash); try { sessionStorage.setItem(PLACE, at()); } catch (e) { } draw(); });
+  let begin = location.hash; if (!begin) try { begin = sessionStorage.getItem(PLACE) || ""; } catch (e) { }
+  from(begin);
+
+  /* ── What each press does ── */
+  const inDlg = () => $("#d").open, shut = () => inDlg() && $("#d").close();
+  const CHANGES = ["go", "do", "bulk", "tick", "fixsave", "rule-x", "paid", "choose", "fix", "add"];
+  const DO = {
+    again: (b, id) => again(id), sorted: (b, id) => post("sent", { id }).then((j) => { draw(); if (j) say("Taken off this list."); }),
+    go: (b, id) => act(id), do: (b, id) => act(id, b.dataset.v), bulk, undo() { const f = undoing; hush(); if (f) f(); }, hush, x: shut, skip() { const h = $("#m h1"); if (h) h.focus(); }, reload: () => load(),
+    open: (b, id) => openItem(id), ven: (b, id) => venDlg(id), rules: rulesDlg, src: srcDlg, add: addDlg, ask: askDlg, proc: (b, id) => procDlg(id),
+    sel: (b, id) => { S.sel = id; S.fix = null; draw(); if (innerWidth < 1061) { const e = $(".bp"); if (e) e.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }); } },
+    allm: () => { S.allM = true; draw(); }, grow: (b) => { S.lim[b.dataset.v] = lim(b.dataset.v) + 50; draw(); },
+    room: (b) => visit({ tab: "offices", room: b.dataset.v || null }), flt: (b) => { S.flt = b.dataset.v; draw(); }, vv: (b) => { S.vv = b.dataset.v; S.find = ""; draw(); },
+    mon: (b) => { S.mon += +b.dataset.v; draw(); }, ty: (b) => { const v = b.dataset.v; S.types = S.types.includes(v) ? S.types.filter((x) => x !== v) : [...S.types, v]; draw(); },
+    sugg: (b) => { $("#askt").value = b.textContent; $("#askt").focus(); },
+    choose: (b, id) => { S.choice[id.slice(2)] = b.dataset.v; delete S.text[id]; if (inDlg()) { openItem(id); const e = $(`#d .ans [data-v="${b.dataset.v}"]`); if (e) e.focus(); } draw(); },
+    fix: (b, id) => { S.fix = S.fix === id ? null : id; if (inDlg()) openItem(id); draw(); const e = $(inDlg() ? "#d #fixd" : "#m #fixd"); if (e) e.focus(); },
+    fixsave: (b, id) => { const v = b.closest(".fixr").querySelector("input").value; if (!v) return say("Choose the last day to give notice.", null, true); return change("contract", { id: id.slice(2), notice: v, seen: seenCon(C.find((x) => x.id === id.slice(2))) }, "Date changed", () => { S.fix = null; shut(); }); },
+    tick: (b, id) => { const l = L.find((x) => x.id === b.dataset.l), x = l && l.items.find((y) => y.id === id); if (x) return change("tick", { checklist: l.id, item: id, done: !x.done, seen: { text: x.t } }, x.done ? "Step opened again" : "Step done"); },
+    paid: (b, id) => change("bill", { id, seen: pick(DESK.bills.find((x) => x.id === id) || {}, "amount", "due") }, "Marked paid. Nothing was paid from here", shut),
+    "rule-x": (b, id) => change("rule", { id, remove: true }, "Rule removed", rulesDlg),
+    draft: (b, id) => { const l = L.find((x) => x.id === id), why = noAsk(); if (why) return say(why); ask(`Write how we do "${l.t}" (checklist id ${l.id}) from its steps and what you find in our own files: a short numbered list in plain words, who keeps it up to date, and what to do when it goes differently. Show it to me here first. When I say yes, save it as "how" on that checklist.`).then((r) => r && say(r === "sent" ? "Asked. The draft comes in the chat." : "It is in the chat box. Press Send there.")); },
+  };
+  /** A change with no message to send. */
+  function change(route, data, words, then) { return post(route, data).then((j) => { if (!j) { draw(true); return; } if (then) then(); draw(); say(words, () => post("undo", { was: j.undo }).then((k) => { if (k) { draw(); say("Taken back."); } })); }); }
+  document.addEventListener("click", (e) => {
+    if (e.target.id === "d") return shut();
+    const b = e.target.closest && e.target.closest("[data-a],[data-act=go]"); if (!b || b.getAttribute("aria-disabled") === "true") return;
+    if (b.dataset.act === "go") return visit({ tab: b.dataset.page });
+    const a = b.dataset.a; if (!DO[a]) return; if (a === "skip") e.preventDefault(); if (CHANGES.includes(a) && cab && !canWrite()) return say(viewer() ? "Only the owner and editors can change this." : "Only the owner can change this here.");
+    if (["go", "do", "bulk", "fixsave", "paid", "again", "sorted"].includes(a)) { if (b.dataset.busy) return; b.dataset.busy = "1"; const r = DO[a](b, b.dataset.id); Promise.resolve(r).finally(() => { delete b.dataset.busy; }); return; }
+    DO[a](b, b.dataset.id);
+  });
+  document.addEventListener("keydown", (e) => {
+    const c = e.target.closest && e.target.closest(".cube"); if (!c) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); c.dispatchEvent(new MouseEvent("click", { bubbles: true })); return; }
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault();
+    const l = [...document.querySelectorAll(".cube")], n = l[(l.indexOf(c) + d + l.length) % l.length]; c.setAttribute("tabindex", -1); n.setAttribute("tabindex", 0); n.focus();
+  });
+  let found = 0;
+  document.addEventListener("input", (e) => { const t = e.target; if (t.dataset.t) { S.text[t.dataset.t] = t.value; last = ""; } if (t.id === "vfind") { S.find = t.value; $("#vs").innerHTML = vlist(); last = ""; clearTimeout(found); found = setTimeout(() => { $("#said").textContent = S.find ? pl(document.querySelectorAll("#vs button.vr").length, "vendor") + " found" : ""; }, 600); document.querySelectorAll("#m [data-a=vv]").forEach((b) => b.setAttribute("aria-pressed", !S.find && b.dataset.v === S.vv)); } if (/^af-[kc]$/.test(t.id)) goes(); });
+  document.addEventListener("change", (e) => { const id = e.target.dataset && e.target.dataset.rule; if (!id) return; const v = e.target.value.trim(); if (!v) { rulesDlg(); return say("A rule needs the name of who approves.", null, true); } change("rule", { id, approver: v }, "Rule changed"); });
+  document.addEventListener("submit", (e) => {
+    e.preventDefault(); const f = e.target.id, v = (s) => $(s).value.trim();
+    if (f === "addf") change("add", { text: v("#af-t"), who: v("#af-w"), site: v("#af-o"), kind: v("#af-k"), cost: v("#af-c") }, "Request added", shut);
+    if (f === "rulef") change("rule", { id: "rule-" + Date.now().toString(36), add: true, kind: v("#rf-k"), from: v("#rf-f"), approver: v("#rf-a") }, "Rule added", rulesDlg);
+    if (f === "askf") { const why = noAsk(); if (why) return say(why, null, true); const q = v("#askt"); shut(); ask(q).then((r) => r && say(r === "sent" ? "Asked. The answer comes in the chat." : "It is in the chat box. Press Send there.")); }
+  });
+  // A page left open overnight moves to the new day.
+  setInterval(() => { if (drawnOn && iso(new Date()) !== drawnOn) draw(); }, 60000);
+  FB.start({ bridge: (c) => { cab = c; }, here: (h) => { HERE = h; if (h.appPath) APP = h.appPath; if (h.role) ROLE = h.role; } });
+})();
+</script>
+</body>
+</html>
