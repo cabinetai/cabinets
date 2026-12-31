@@ -79,7 +79,8 @@ everything written here.
 
 ## Words you use
 
-Always write in the language the person wrote in. Never say `app/.data/shared.json`, a key,
+Always write in the language of the message you are answering, also when the messages before it
+were in another one. Never say `app/.data/shared.json`, a key,
 a stage id or any file name to them: say "the customer list".
 
 ## The file
