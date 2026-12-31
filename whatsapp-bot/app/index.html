@@ -144,6 +144,15 @@ section > .hero.tight { margin: 34px 0 22px; }
 
 /* What sits under the block */
 .under { display: grid; gap: 16px; }
+.under .cta { margin-top: 10px; }
+.under .cta .btn { min-height: 48px; padding: 10px 32px; font-size: 16px; background: var(--veil); color: var(--on); }
+.under .cta .btn:hover { background: var(--veil-over); }
+.under .cta .btn.main { background: var(--press); color: var(--on-press); }
+.under .cta .btn.main:hover { background: var(--press-over); }
+.ideas { align-items: center; }
+.ideas > span { flex: none; margin-inline-end: 6px; font-size: 14.5px; color: var(--quiet); }
+.trades.ideas .btn { min-height: 40px; padding: 8px 14px; font-size: 14.5px; white-space: normal; text-align: start; }
+.trades.ideas .btn[aria-pressed="true"] { background: var(--on); color: var(--field); }
 .panel { background: var(--surface); border-radius: 14px; box-shadow: var(--lift); }
 .pad { padding: 20px 22px; }
 .trades { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -244,7 +253,7 @@ button.card:hover { transform: translateY(-2px); }
 .bot .wall { min-height: 164px; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 4px 22px 22px; }
 .why { margin: -6px 0 12px; }
-.bot .rules { padding: 14px 16px; background: var(--surface); box-shadow: var(--lift); color: var(--text); }
+.rules { padding: 14px 16px; background: var(--surface); box-shadow: var(--lift); color: var(--text); }
 .named { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; margin-top: 16px; }
 .named .label { color: var(--quiet); }
 .named .box { background: var(--surface); box-shadow: var(--lift); min-height: 48px; padding-inline: 16px; }
@@ -284,7 +293,8 @@ button.card:hover { transform: translateY(-2px); }
   .hero h1 { font-size: clamp(32px, 9vw, 40px); }
   .hero.poster h1 { font-size: clamp(38px, 11.4vw, 50px); }
   .hero.poster h1.long { font-size: clamp(32px, 9vw, 40px); }
-  .hero .btn { flex: 1 1 auto; }
+  .hero .btn, .under .cta .btn { flex: 1 1 auto; }
+  .under .cta { display: flex; }
   .steps button:not([aria-current]) span:not(.n) { display: none; }
   .steps button:not([aria-current]) { padding-inline: 5px; }
   .top:has(.who) { flex-wrap: wrap; }
@@ -341,47 +351,49 @@ button.card:hover { transform: translateY(-2px); }
 var IDS = ["new", "quote", "booked", "work", "done"];
 var TRADES = {
   garage: { like: /\b(garage|mechanics?|cars?|auto\w*|brakes?|ty?ires?)\b|מוסך|מכונא|רכב|צמיג|פחח/i,
-    en: { name: "Garage", who: "Customers", one: "customer", stages: ["New call", "Price sent", "Booked", "In the shop", "Done"], fields: ["Car", "Plate"], what: ["front brakes", "yearly service", "AC not cooling"] },
-    he: { name: "מוסך", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "קיבלו מחיר", "נקבע תור", "במוסך", "הסתיים"], fields: ["רכב", "מספר רישוי"], what: ["בלמים קדמיים", "טיפול שנתי", "המזגן לא מקרר"] } },
+    en: { name: "Garage", who: "Customers", one: "customer", stages: ["New call", "Price sent", "Booked", "In the shop", "Done"], fields: ["Car", "Plate"], rule: "For every car, ask for the plate number.", what: ["front brakes", "yearly service", "AC not cooling"] },
+    he: { name: "מוסך", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "קיבלו מחיר", "נקבע תור", "במוסך", "הסתיים"], fields: ["רכב", "מספר רישוי"], rule: "על כל רכב, לבקש מספר רישוי.", what: ["בלמים קדמיים", "טיפול שנתי", "המזגן לא מקרר"] } },
   contractor: { like: /\b(contract(or|ing)\w*|construction|renovat\w*|plumb\w*|electric\w*|roof\w*|handyman|build(er|ing)s?|carpent\w*|paint(er|ers|ing)|hvac|landscap\w*)\b|קבלן|שיפוצ|אינסטל|חשמלא|נגר|גינון|בנייה/i,
-    en: { name: "Contractor", who: "Customers", one: "customer", stages: ["New call", "Quote sent", "Approved", "On site", "Paid"], fields: ["Address", "Job"], what: ["bathroom redo", "leak in the roof", "new kitchen"] },
-    he: { name: "קבלן", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "נשלחה הצעה", "אושר", "בעבודה", "שולם"], fields: ["כתובת", "עבודה"], what: ["שיפוץ מקלחת", "נזילה מהגג", "מטבח חדש"] } },
+    en: { name: "Contractor", who: "Customers", one: "customer", stages: ["New call", "Quote sent", "Approved", "On site", "Paid"], fields: ["Address", "Job"], rule: "Before a quote, ask for the address and photos.", what: ["bathroom redo", "leak in the roof", "new kitchen"] },
+    he: { name: "קבלן", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "נשלחה הצעה", "אושר", "בעבודה", "שולם"], fields: ["כתובת", "עבודה"], rule: "לפני הצעת מחיר, לבקש כתובת ותמונות.", what: ["שיפוץ מקלחת", "נזילה מהגג", "מטבח חדש"] } },
   clinic: { like: /\b(clinic\w*|doctors?|dent(al|ist)\w*|therap\w*|physio\w*|medical|vets?|veterinar\w*|psycholog\w*)\b|קליניק|מרפא|רופא|שיניים|פיזיו|וטרינר|פסיכולוג/i,
-    en: { name: "Clinic", who: "Patients", one: "patient", stages: ["Asked", "Plan sent", "Booked", "In treatment", "Finished"], fields: ["Treatment", "Insurance"], what: ["first visit", "whitening", "checkup"] },
-    he: { name: "קליניקה", who: "מטופלים", one: "מטופל", stages: ["פנייה חדשה", "נשלחה תוכנית", "נקבע תור", "בטיפול", "הסתיים"], fields: ["טיפול", "ביטוח"], what: ["פגישה ראשונה", "הלבנה", "בדיקה תקופתית"] } },
+    en: { name: "Clinic", who: "Patients", one: "patient", stages: ["Asked", "Plan sent", "Booked", "In treatment", "Finished"], fields: ["Treatment", "Insurance"], rule: "Never give medical advice. Send them to the doctor.", what: ["first visit", "whitening", "checkup"] },
+    he: { name: "קליניקה", who: "מטופלים", one: "מטופל", stages: ["פנייה חדשה", "נשלחה תוכנית", "נקבע תור", "בטיפול", "הסתיים"], fields: ["טיפול", "ביטוח"], rule: "לא לתת ייעוץ רפואי. להפנות לרופא.", what: ["פגישה ראשונה", "הלבנה", "בדיקה תקופתית"] } },
   salon: { like: /\b(salons?|hair\w*|barber\w*|nails?|beauty|spa|lash\w*)\b|מספרה|שיער|ציפורניים|קוסמטיק|יופי|ספא/i,
-    en: { name: "Salon", who: "Clients", one: "client", stages: ["Asked", "Picking a time", "Booked", "Was here", "Regular"], fields: ["Usual service", "Works with"], what: ["cut and color", "bridal hair", "gel nails"] },
-    he: { name: "מספרה", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "מחפשים שעה", "נקבע תור", "היו כאן", "קבועים"], fields: ["שירות קבוע", "אצל מי"], what: ["תספורת וצבע", "תסרוקת כלה", "לק ג׳ל"] } },
+    en: { name: "Salon", who: "Clients", one: "client", stages: ["Asked", "Picking a time", "Booked", "Was here", "Regular"], fields: ["Usual service", "Works with"], rule: "For every booking, ask who they want to work with.", what: ["cut and color", "bridal hair", "gel nails"] },
+    he: { name: "מספרה", who: "לקוחות", one: "לקוח", stages: ["פנייה חדשה", "מחפשים שעה", "נקבע תור", "היו כאן", "קבועים"], fields: ["שירות קבוע", "אצל מי"], rule: "בכל תור, לשאול אצל מי רוצים.", what: ["תספורת וצבע", "תסרוקת כלה", "לק ג׳ל"] } },
   estate: { like: /\b(real estate|realt\w*|propert\w*|broker\w*|apartments?)\b|נדל|תיווך|מתווכ|דירות/i,
-    en: { name: "Real estate", who: "Clients", one: "client", stages: ["New lead", "Looking", "Viewing set", "Offer made", "Closed"], fields: ["Budget", "Area"], what: ["3 rooms, near the park", "selling a loft", "first home"] },
-    he: { name: "נדל״ן", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "מחפשים", "נקבע ביקור", "הוגשה הצעה", "נסגר"], fields: ["תקציב", "אזור"], what: ["3 חדרים ליד הפארק", "מכירת לופט", "דירה ראשונה"] } },
+    en: { name: "Real estate", who: "Clients", one: "client", stages: ["New lead", "Looking", "Viewing set", "Offer made", "Closed"], fields: ["Budget", "Area"], rule: "For every new client, ask for the budget and the area.", what: ["3 rooms, near the park", "selling a loft", "first home"] },
+    he: { name: "נדל״ן", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "מחפשים", "נקבע ביקור", "הוגשה הצעה", "נסגר"], fields: ["תקציב", "אזור"], rule: "לכל לקוח חדש, לבקש תקציב ואזור.", what: ["3 חדרים ליד הפארק", "מכירת לופט", "דירה ראשונה"] } },
   shop: { like: /\b(shops?|stores?|boutique|baker\w*|florist|flowers?|e-?commerce)\b|חנות|מאפי|פרחים|בוטיק/i,
-    en: { name: "Shop", who: "Customers", one: "customer", stages: ["Asked", "Price sent", "Ordered", "Ready", "Picked up"], fields: ["Item", "Size"], what: ["oak table", "gift basket", "size 42 boots"] },
-    he: { name: "חנות", who: "לקוחות", one: "לקוח", stages: ["התעניינו", "קיבלו מחיר", "הוזמן", "מוכן", "נאסף"], fields: ["פריט", "מידה"], what: ["שולחן אלון", "סל מתנה", "מגפיים מידה 42"] } },
+    en: { name: "Shop", who: "Customers", one: "customer", stages: ["Asked", "Price sent", "Ordered", "Ready", "Picked up"], fields: ["Item", "Size"], rule: "For every order, ask for the size and the pickup day.", what: ["oak table", "gift basket", "size 42 boots"] },
+    he: { name: "חנות", who: "לקוחות", one: "לקוח", stages: ["התעניינו", "קיבלו מחיר", "הוזמן", "מוכן", "נאסף"], fields: ["פריט", "מידה"], rule: "בכל הזמנה, לבקש מידה ויום איסוף.", what: ["שולחן אלון", "סל מתנה", "מגפיים מידה 42"] } },
   agency: { like: /\b(agency|agencies|marketing|design\w*|studio|consult\w*|freelanc\w*|software|law|lawyers?|account(ant|ing)\w*|ads)\b|סוכנות|שיווק|עיצוב|ייעוץ|יועצ|עורכ/i,
-    en: { name: "Agency", who: "Clients", one: "client", stages: ["New lead", "Proposal sent", "Signed", "In work", "Delivered"], fields: ["Company", "Budget"], what: ["new website", "monthly ads", "logo"] },
-    he: { name: "סוכנות", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "נשלחה הצעה", "נחתם", "בעבודה", "נמסר"], fields: ["חברה", "תקציב"], what: ["אתר חדש", "קמפיין חודשי", "לוגו"] } },
+    en: { name: "Agency", who: "Clients", one: "client", stages: ["New lead", "Proposal sent", "Signed", "In work", "Delivered"], fields: ["Company", "Budget"], rule: "For every new lead, ask for the budget and the deadline.", what: ["new website", "monthly ads", "logo"] },
+    he: { name: "סוכנות", who: "לקוחות", one: "לקוח", stages: ["ליד חדש", "נשלחה הצעה", "נחתם", "בעבודה", "נמסר"], fields: ["חברה", "תקציב"], rule: "לכל ליד חדש, לבקש תקציב ותאריך יעד.", what: ["אתר חדש", "קמפיין חודשי", "לוגו"] } },
   other: {
-    en: { name: "Something else", who: "Customers", one: "customer", stages: ["New", "Price sent", "Agreed", "In work", "Done"], fields: ["Address", "Came from"], what: ["wants a price", "asked about Friday", "second order"] },
-    he: { name: "משהו אחר", who: "לקוחות", one: "לקוח", stages: ["חדש", "קיבלו מחיר", "סוכם", "בעבודה", "הסתיים"], fields: ["כתובת", "הגיעו דרך"], what: ["רוצים מחיר", "שאלו על יום שישי", "הזמנה שנייה"] } }
+    en: { name: "Something else", who: "Customers", one: "customer", stages: ["New", "Price sent", "Agreed", "In work", "Done"], fields: ["Address", "Came from"], rule: "For every new customer, ask how they heard about us.", what: ["wants a price", "asked about Friday", "second order"] },
+    he: { name: "משהו אחר", who: "לקוחות", one: "לקוח", stages: ["חדש", "קיבלו מחיר", "סוכם", "בעבודה", "הסתיים"], fields: ["כתובת", "הגיעו דרך"], rule: "לכל לקוח חדש, לשאול איך הגיעו אלינו.", what: ["רוצים מחיר", "שאלו על יום שישי", "הזמנה שנייה"] } }
 };
 var WORDS = {
   en: {
-    setup: "Setting up", "s-kind": "Business", "s-name": "Name", "s-tone": "Voice", "s-phone": "Phone", what: "Your team texts it on WhatsApp, like they text anyone.", nameWhy: "This is who your team will text.", toneSub: "The same question, three ways.", toneAsk: "Can Dana come on Thursday?", isOn: "On", isOff: "Off", artAsk: "What did we quote Sam?", artTell: "$450. Sent on Monday.", artWho: "Hi, who is this?", artName: "This is {bot}, from the office.", artNameAt: "This is {bot}, from {company}.", artHi: "Hi {bot}", artBack: "Hello. Ask me about any customer.", artJoin: "Dana joined", artJoined: "Hi Dana, I'm {bot}.", artAdded: "Added.", quietTitle: "{bot} is on.", quietWhy: "Text it like you text anyone.", weekSub: "Tap a name to see what they asked.", wOnlyOne: "1 customer updated.", wOnlyMany: "{n} customers updated.", whoOne: "1 {one}.", whoMany: "{n} {who}.", setTitle: "Make {bot} yours.",
+    setup: "Setting up", "s-kind": "Business", "s-bot": "Your bot", "s-rules": "How you work", "s-phone": "Phone", what: "Your team texts it on WhatsApp, like they text anyone.", toneAsk: "Can Dana come on Thursday?", isOn: "On", isOff: "Off", artAsk: "What did we quote Sam?", artTell: "$450. Sent on Monday.", artHi: "Hi {bot}", artBack: "Hello. Ask me about any customer.", artJoin: "Dana joined", artJoined: "Hi Dana, I'm {bot}.", artAdded: "Added.", quietTitle: "{bot} is on.", quietWhy: "Text it like you text anyone.", weekSub: "Tap a name to see what they asked.", wOnlyOne: "1 customer updated.", wOnlyMany: "{n} customers updated.", whoOne: "1 {one}.", whoMany: "{n} {who}.", setTitle: "Make {bot} yours.",
     team: "Your team", joined: "Connected", waiting: "Has not opened the link yet", expired: "The link ran out. Make a new one.", notYet: "Connected. Has not texted yet.", nobody: "Nobody yet.",
     tryTitle: "Things to text {bot}", tries: ["Add Maya Brooks, wants a price, call her tomorrow", "Who do we need to call today?", "How many vacation days do we get?"],
-    sub: "Answers your team on WhatsApp", filmLine: "Pick a name and how it talks.", ownerOnly: "Only the owner adds people.",
+    sub: "Answers your team on WhatsApp", filmLine: "Pick its name, its voice and your rules.", ownerOnly: "Only the owner adds people.",
     cantReach: "Cabinet can't reach its number right now", tryAgain: "Try again", waTeamWhy: "They can ask about everything in this workspace",
     waRead: "Learn from customer chats", waReadWhy: "Extra. Connect the WhatsApp your customers text, and the list fills itself. {bot} never answers them. It is not an official connection, so WhatsApp can block that number.",
     people: ["Maya Brooks", "Sam Ortiz", "Dana Levi"], botName: "Moti",
     yes: "Yes", another: "No, another business",
     knownDoes: "You told Cabinet: \"{does}\".", knownName: "A bot for {name}?", knownThat: "A bot for your business?",
     kindTitle: "What do you do?", kindOf: "What does {name} do?", kindField: "Or in your own words",
-    nameTitle: "Give it a name.", nameField: "Or another name", nameIdeas: ["Moti", "Ruby", "Leo"],
+    botTitle: "Who is your bot?", botWhy: "Pick how it talks, or describe it yourself.",
+    rulesTitle: "What should {bot} do for you?", rulesSub: "Say what you need and how you work. It talks to your team, never to customers.", skip: "Skip for now",
+    ideasTitle: "Ideas", ideas: ["For every new customer, ask for a phone number.", "Never give a price. Only the owner does.", "After every answer about a customer, say what comes next."],
     watch: "Watch the example",
     name: "Name", talk: "How it talks",
     rules: "How we work", rulesWhy: "{bot} follows these in every answer.", rulesHint: "One rule on each line, in your own words. For example:\nFor every new customer, ask for the phone number and address.\nNever give a price before we have a photo.",
-    toneTitle: "How should {bot} talk?", toneField: "Or in your own words",
+    toneField: "Or describe how it talks", toneHint: "Like an old friend from the neighborhood. Short, funny, calls everyone boss.",
     warm: "Warm", warmWhy: "Sure! Dana is booked for Thursday at 10.", straight: "Straight", straightWhy: "Dana. Thursday, 10:00.", cheeky: "Witty", cheekyWhy: "Done. Dana, Thursday at 10. Coffee before that, please.",
     ready: "{bot} is ready.", later: "Do it later", done: "Done",
     phoneTitle: "Now say hi.", phoneWhy: "{bot} answers in WhatsApp, on Cabinet's number. There is nothing to buy or install.", phoneGo: "Connect my phone",
@@ -414,21 +426,23 @@ var WORDS = {
     failed: "That did not save. Try again.", outside: "Open this page inside Cabinet.", viewer: "You can look, but only editors can change things."
   },
   he: {
-    setup: "הקמה", "s-kind": "העסק", "s-name": "שם", "s-tone": "סגנון", "s-phone": "טלפון", what: "הצוות כותב לו בוואטסאפ, כמו לכל אחד.", nameWhy: "לזה הצוות שלכם יכתוב.", toneSub: "אותה שאלה, שלוש תשובות.", toneAsk: "דנה יכולה לבוא בחמישי?", isOn: "פועל", isOff: "כבוי", artAsk: "כמה הצענו ליוסי?", artTell: "450 ₪. נשלח ביום שני.", artWho: "היי, מי זה?", artName: "זה {bot}, מהמשרד.", artNameAt: "זה {bot}, מ־{company}.", artHi: "היי {bot}", artBack: "שלום. אפשר לשאול אותי על כל לקוח.", artJoin: "דנה הצטרפה", artJoined: "היי דנה, אני {bot}.", artAdded: "נוסף.", quietTitle: "{bot} פועל.", quietWhy: "כותבים לו כמו לכל אחד.", weekSub: "לחיצה על שם מראה מה שאלו.", wOnlyOne: "לקוח אחד עודכן.", wOnlyMany: "{n} לקוחות עודכנו.", whoOne: "{one} אחד.", whoMany: "{n} {who}.", setTitle: "{bot}, בדרך שלכם.",
+    setup: "הקמה", "s-kind": "העסק", "s-bot": "הבוט שלכם", "s-rules": "איך עובדים", "s-phone": "טלפון", what: "הצוות כותב לו בוואטסאפ, כמו לכל אחד.", toneAsk: "דנה יכולה לבוא בחמישי?", isOn: "פועל", isOff: "כבוי", artAsk: "כמה הצענו ליוסי?", artTell: "450 ₪. נשלח ביום שני.", artHi: "היי {bot}", artBack: "שלום. אפשר לשאול אותי על כל לקוח.", artJoin: "דנה הצטרפה", artJoined: "היי דנה, אני {bot}.", artAdded: "נוסף.", quietTitle: "{bot} פועל.", quietWhy: "כותבים לו כמו לכל אחד.", weekSub: "לחיצה על שם מראה מה שאלו.", wOnlyOne: "לקוח אחד עודכן.", wOnlyMany: "{n} לקוחות עודכנו.", whoOne: "{one} אחד.", whoMany: "{n} {who}.", setTitle: "{bot}, בדרך שלכם.",
     team: "הצוות שלכם", joined: "מחובר", waiting: "עוד לא פתחו את הקישור", expired: "תוקף הקישור נגמר. צריך ליצור חדש.", notYet: "מחובר. עוד לא כתב הודעה.", nobody: "עדיין אין אף אחד.",
     tryTitle: "מה אפשר לכתוב ל{bot}", tries: ["תוסיף את מאיה ברק, רוצה מחיר, להתקשר אליה מחר", "למי צריך להתקשר היום?", "כמה ימי חופשה יש לנו?"],
-    sub: "עונה לצוות שלכם בוואטסאפ", filmLine: "רק שם, ואיך הוא מדבר.", ownerOnly: "רק הבעלים מוסיפים אנשים.",
+    sub: "עונה לצוות שלכם בוואטסאפ", filmLine: "שם, סגנון, והכללים שלכם.", ownerOnly: "רק הבעלים מוסיפים אנשים.",
     cantReach: "אין כרגע קשר למספר של Cabinet", tryAgain: "לנסות שוב", waTeamWhy: "הם יכולים לשאול על כל מה שבסביבת העבודה",
     waRead: "ללמוד מהשיחות עם לקוחות", waReadWhy: "תוספת. מחברים את הוואטסאפ שהלקוחות כותבים אליו, והרשימה מתמלאת לבד. {bot} אף פעם לא עונה להם. זה לא חיבור רשמי, אז וואטסאפ יכולה לחסום את המספר הזה.",
     people: ["מאיה ברק", "יוסי לוי", "דנה כהן"], botName: "מוטי",
     yes: "כן", another: "לא, עסק אחר",
     knownDoes: "סיפרתם ל־Cabinet: \"{does}\".", knownName: "בוט בשביל {name}?", knownThat: "בוט בשביל העסק שלכם?",
     kindTitle: "מה אתם עושים?", kindOf: "מה {name} עושה?", kindField: "או במילים שלכם",
-    nameTitle: "איך קוראים לו?", nameField: "או שם אחר", nameIdeas: ["מוטי", "רותי", "נועם"],
+    botTitle: "מי הבוט שלכם?", botWhy: "בוחרים איך הוא מדבר, או מתארים אותו במילים שלכם.",
+    rulesTitle: "מה {bot} יעשה בשבילכם?", rulesSub: "כתבו מה אתם צריכים ואיך אתם עובדים. הוא מדבר עם הצוות, אף פעם לא עם לקוחות.", skip: "לדלג בינתיים",
+    ideasTitle: "רעיונות", ideas: ["לכל לקוח חדש, לבקש מספר טלפון.", "לא לתת מחיר. רק הבעלים נותנים.", "אחרי כל תשובה על לקוח, להגיד מה השלב הבא."],
     watch: "לצפות בדוגמה",
     name: "שם", talk: "איך הוא מדבר",
     rules: "ככה עובדים אצלנו", rulesWhy: "{bot} פועל לפי זה בכל תשובה.", rulesHint: "כלל אחד בכל שורה, במילים שלכם. למשל:\nלכל לקוח חדש לבקש טלפון וכתובת.\nלא לתת מחיר לפני שיש תמונה.",
-    toneTitle: "איך {bot} ידבר?", toneField: "או במילים שלכם",
+    toneField: "או לתאר איך הוא מדבר", toneHint: "כמו חבר ותיק מהשכונה. קצר, מצחיק, קורא לכולם בוס.",
     warm: "חם", warmWhy: "בשמחה! לדנה נקבע תור ליום חמישי ב־10.", straight: "ישיר", straightWhy: "דנה. חמישי, 10:00.", cheeky: "שנון", cheekyWhy: "סגור. דנה, חמישי ב־10. קפה לפני, בבקשה.",
     ready: "{bot} מוכן.", later: "אחר כך", done: "סיום",
     phoneTitle: "עכשיו תגידו שלום.", phoneWhy: "{bot} עונה בוואטסאפ, במספר של Cabinet. אין מה לקנות ואין מה להתקין.", phoneGo: "לחבר את הטלפון שלי",
@@ -470,8 +484,8 @@ var wa;                  // the WhatsApp connection and Cabinet's own number, as
 var reading = false;     // the Read Chats routine is running now
 var learning = false;    // the Learn Business routine is running now
 var view = "activity", query = "", tab = null, open = null, sure = false;
-var draft = { trade: null, kind: "", company: "", name: "", tone: "" };
-var step = null;         // where the setup is: known, kind, name, tone or phone
+var draft = { trade: null, kind: "", company: "", name: "", tone: "warm", own: "", rules: "" };
+var step = null;         // where the setup is: known, kind, bot, rules or phone
 var entered = null;      // the screen that already made its entrance
 var demo = null;         // the made-up garage, while the example film shows
 var fresh = {};          // customers that changed while the page was open
@@ -603,7 +617,7 @@ function button(label, press, main, glyph) { return el("button", { class: "btn" 
 
 /* ── Setting up: four steps ────────────────────────────────────────────── */
 /* It starts from what Cabinet already knows about the company (here().company), so nobody is asked twice. */
-var STEPS = ["kind", "name", "tone", "phone"];
+var STEPS = ["kind", "bot", "rules", "phone"];
 function trade(id) { return (TRADES[id] || TRADES.other)[lang()]; }
 function names() { return WORDS[lang()].people; }
 /** The trade whose word comes first in what they wrote. The steps start from it, and the bot changes them later. */
@@ -621,22 +635,39 @@ function known() {
 }
 function firstStep() { var k = known(); return k.name || k.does ? "known" : "kind"; }
 function move(to) { step = to; draw(); scrollTo(0, 0); }
-function gotKind(id, words) { draft.trade = id; draft.kind = words; move("name"); }
-function gotName(text) { draft.name = text; move("tone"); }
-/* One of the three, or their own words: the bot reads either from its role. */
-function gotTone(tone) { draft.tone = tone; move("phone"); }
+function gotKind(id, words) { draft.trade = id; draft.kind = words; move("bot"); }
 /* The box to write in looks like the one in a chat. */
-function writeBox(label, max, value, got, typing) {
-  var field = el("input", { id: "say-it", dir: "auto", autocomplete: "off", maxlength: max, placeholder: label, "aria-label": label, value: value || "", oninput: function () { send.disabled = !field.value.trim(); if (typing) typing(field.value.trim()); } });
+function writeBox(label, max, value, got) {
+  var field = el("input", { id: "say-it", dir: "auto", autocomplete: "off", maxlength: max, placeholder: label, "aria-label": label, value: value || "", oninput: function () { send.disabled = !field.value.trim(); } });
   var send = el("button", { class: "send", type: "submit", disabled: !value, "aria-label": t("send") }, icon("send-horizontal"));
   return el("form", { class: "write", onsubmit: function (e) { e.preventDefault(); var text = field.value.trim().replace(/\s+/g, " "); if (text) got(text); } }, field, send);
 }
 /* The same question, answered three ways, each as it looks in the chat. */
-function voices(now, pick, over) {
+function voices(now, pick) {
   return el("div", { class: "three voices" }, TONES.map(function (id) {
-    return el("button", { class: "voice", type: "button", "aria-pressed": String(now === id), disabled: !can(), onclick: function () { pick(id); }, onpointerenter: over && function () { over(id); } },
+    return el("button", { class: "voice", type: "button", "aria-pressed": String(now === id), disabled: !can(), onclick: function () { pick(id); } },
       el("b", {}, t(id)), el("div", { class: "wall" }, el("div", { class: "say me", dir: "auto" }, t("toneAsk")), el("div", { class: "say", dir: "auto" }, t(id + "Why"))));
   }));
+}
+/* Its name, and any way to talk that is not one of the three. The bot reads their words as they wrote them. */
+function named(name, own, event, onName, onOwn) {
+  function box(tag, id, label, more) { more[event] = function (e) { (tag === "input" ? onName : onOwn)(e.target.value.trim().replace(/\s+/g, " ")); }; return el("label", {}, el("span", { class: "label" }, label), el(tag, Object.assign({ class: "box", id: id, dir: "auto", autocomplete: "off", disabled: !can() }, more))); }
+  return el("div", { class: "named" }, box("input", "b-name", t("name"), { maxlength: 24, value: name }), box("textarea", "b-tone", t("toneField"), { maxlength: 400, rows: 2, placeholder: t("toneHint"), value: own }));
+}
+/* How they work: a box for their own words, and a few ideas for their trade. A press on an idea writes it in the box, a second press takes it out. */
+function rulesBox(id, value, typed, kept) {
+  function lines() { return field.value.split("\n").map(function (one) { return one.trim(); }).filter(Boolean); }
+  function look() { var have = lines(); chips.forEach(function (one) { one.setAttribute("aria-pressed", String(have.indexOf(one.textContent) >= 0)); }); if (typed) typed(field.value.trim()); }
+  var field = el("textarea", { class: "box rules", id: "b-rules", rows: 6, maxlength: 2000, dir: "auto", disabled: !can(), "aria-label": t("rules"), placeholder: t("rulesHint"), value: value, oninput: look, onchange: function () { if (kept) kept(field.value.trim()); } });
+  var chips = [trade(id).rule].concat(t("ideas")).map(function (idea) {
+    return el("button", { class: "btn", type: "button", dir: "auto", disabled: !can(), onclick: function () {
+      var have = lines(), at = have.indexOf(idea); if (at < 0) have.push(idea); else have.splice(at, 1);
+      if (have.join("\n").length > 2000) return;
+      field.value = have.join("\n"); look(); if (kept) kept(field.value);
+    } }, idea);
+  });
+  look();
+  return [field, el("div", { class: "trades ideas", role: "group", "aria-label": t("ideasTitle") }, el("span", {}, t("ideasTitle")), chips)];
 }
 /* One step: its block, and what to pick from under it. */
 function setupStep() {
@@ -647,15 +678,17 @@ function setupStep() {
   if (step === "kind") return { hero: { title: draft.company ? t("kindOf", { name: draft.company }) : t("kindTitle"), sub: t("what"), art: talk }, under: [
     el("div", { class: "trades" }, Object.keys(TRADES).filter(function (id) { return id !== "other"; }).map(function (id) { return button(trade(id).name, function () { gotKind(id, ""); }); })),
     writeBox(t("kindField"), 200, draft.kind, function (text) { gotKind(tradeOf(text), text); })] };
-  if (step === "name") {
-    var words = function (one) { return t(draft.company ? "artNameAt" : "artName", { bot: one || t("botName"), company: draft.company }); };
-    var say = function (one) { hint(1, words(one)); };
-    return { hero: { title: t("nameTitle"), sub: t("nameWhy"), art: [bubble(t("artWho"), true, 0), bubble(words(name), false, 1)] }, under: [
-      el("div", { class: "three" }, t("nameIdeas").map(function (one) { return el("button", { class: "contact", type: "button", "aria-pressed": String(draft.name === one), onclick: function () { gotName(one); }, onpointerenter: function () { say(one); } }, face(one, "bot"), one); })),
-      writeBox(t("nameField"), 24, t("nameIdeas").indexOf(draft.name) < 0 ? draft.name : "", gotName, say)] };
+  if (step === "bot") return { hero: { title: t("botTitle"), sub: t("botWhy") }, under: [
+    voices(draft.own ? null : draft.tone, function (id) { draft.tone = id; draft.own = ""; draw(); }),
+    named(name, draft.own, "oninput", function (text) { draft.name = text; }, function (text) {
+      draft.own = text; document.querySelectorAll(".voice").forEach(function (one, i) { one.setAttribute("aria-pressed", String(!text && TONES[i] === draft.tone)); });
+    }),
+    el("div", { class: "cta" }, button(t("next"), function () { move("rules"); }, true))] };
+  if (step === "rules") {
+    var go = button(t("next"), function () { move("phone"); }, true);
+    return { hero: { title: t("rulesTitle", { bot: name }), sub: t("rulesSub") }, under: [
+      rulesBox(draft.trade, draft.rules, function (text) { draft.rules = text; go.textContent = t(text ? "next" : "skip"); go.classList.toggle("main", !!text); }), el("div", { class: "cta" }, go)] };
   }
-  if (step === "tone") return { hero: { title: t("toneTitle", { bot: name }), sub: t("toneSub") }, under: [
-    voices(draft.tone, gotTone), writeBox(t("toneField"), 200, TONES.indexOf(draft.tone) < 0 ? draft.tone : "", gotTone)] };
   var hi = [bubble(t("artHi", { bot: name }), true, 0), bubble(t("artBack"), false, 1)], later = button(t("later"), function () { finish(false); });
   function last(title, sub, go, glyph) { return { hero: { kind: "poster", title: title, sub: sub, art: hi, press: [button(go, function () { finish(true); }, true, glyph), later] } }; }
   if (here.role !== "owner") return { hero: { kind: "poster", title: t("ready", { bot: name }), sub: t("ownerOnly"), art: hi, press: button(t("done"), function () { finish(false); }, true) } };
@@ -682,7 +715,7 @@ function finish(link) {
   var name = draft.name || t("botName"), one = trade(draft.trade);
   if (link && inCloud()) toNumber(name);
   var list = { who: one.who, one: one.one, stages: one.stages.map(function (label, i) { var s = { id: IDS[i], name: label }; if (i === 4) s.done = true; return s; }), fields: one.fields.map(function (label, i) { return { id: "f" + (i + 1), label: label }; }) };
-  save("houseVoice", draft.tone).then(function () { return save("bot", { name: name, trade: draft.trade, business: about() }); })
+  save("houseVoice", draft.own || draft.tone).then(function () { return draft.rules && save("houseRules", draft.rules); }).then(function () { return save("bot", { name: name, trade: draft.trade, business: about() }); })
     .then(function () { return save("crm", list); })
     .then(function () { return save("setup", Object.assign({}, setup(), { done: true })); })
     .then(function () {
@@ -926,11 +959,8 @@ function settings() {
   function talks(patch) { save("bot", Object.assign({}, bot(), patch)).then(draw, function () {}); }
   function press(label, fn) { return mine && el("button", { class: "btn", type: "button", onclick: fn }, label); }
   return [hero({ title: t("setTitle", { bot: name }) }), el("div", { class: "bot under" },
-    el("section", {}, el("h2", {}, t("talk")), voices(voice, sounds), el("div", { class: "named" },
-      el("label", {}, el("span", { class: "label" }, t("name")), el("input", { class: "box", id: "b-name", maxlength: 24, dir: "auto", disabled: off, value: name, onchange: function (e) { var v = e.target.value.trim(); if (v) talks({ name: v }); } })),
-      el("label", {}, el("span", { class: "label" }, t("toneField")), el("input", { class: "box", id: "b-tone", maxlength: 200, dir: "auto", disabled: off, value: TONES.indexOf(voice) < 0 ? voice : "", onchange: function (e) { sounds(e.target.value.trim() || "warm"); } })))),
-    el("section", {}, el("h2", {}, t("rules")), el("p", { class: "why" }, t("rulesWhy", { bot: name })), el("textarea", { class: "box rules", id: "b-rules", rows: 6, maxlength: 2000, dir: "auto", disabled: off, "aria-label": t("rules"), placeholder: t("rulesHint"), value: all.houseRules || "",
-      onchange: function (e) { save("houseRules", e.target.value.trim()).catch(function () {}); } })),
+    el("section", {}, el("h2", {}, t("talk")), voices(voice, sounds), named(name, TONES.indexOf(voice) < 0 ? voice : "", "onchange", function (v) { if (v) talks({ name: v }); }, function (v) { sounds(v || "warm"); })),
+    el("section", {}, el("h2", {}, t("rules")), el("p", { class: "why" }, t("rulesWhy", { bot: name })), el("div", { class: "under" }, rulesBox(bot().trade, all.houseRules || "", null, function (text) { save("houseRules", text).catch(function () {}); }))),
     rows(t("wa"), !mine ? el("p", { class: "row dim" }, t("ownerOnly")) : [
       !inCloud() ? row(t("cloudTitle", { bot: name }), t("cloudWhy"), press(t("cloudGo"), managePeople))
         : [row(t("waTeam", { bot: name }), !number() ? t("cantReach") : live() ? t("waTeamWhy") : t("waOff"), press(live() ? t("manage") : t("connect"), managePeople)),
@@ -954,7 +984,7 @@ function draw() {
   // A screen comes in once: drawn again for a change, it stands still.
   var place = demo ? "demo" : setting ? step : ready ? view : ""; root.className = place === entered ? "" : "enter"; entered = place;
   root.replaceChildren(demo ? demoScreen() : setting ? setupScreen() : ready ? el("main", { class: "page" }, header(), view === "settings" ? settings() : view === "customers" ? customers() : activity(next)) : el("p", { class: "none" }, t("viewer")));
-  var write = setting && document.getElementById("say-it"); if (write && root.className && matchMedia("(pointer: fine)").matches) write.focus({ preventScroll: true });
+  var write = setting && document.getElementById(step === "rules" ? "b-rules" : "say-it"); if (write && root.className && matchMedia("(pointer: fine)").matches) write.focus({ preventScroll: true });
   if (open && ready && !demo) put(root, panel());
   document.body.style.overflow = open ? "hidden" : "";
   board = document.querySelector(".board"); if (board) board.scrollLeft = left;

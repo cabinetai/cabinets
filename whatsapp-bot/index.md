@@ -21,12 +21,13 @@ The cabinet opens on the bot:
 ## Set it up
 
 1. **Say which business it is for.**
-2. **Name the bot, and pick how it talks.**
-3. **Say hi from your phone.** Scan one code and press send.
-4. **Add your team.** Each person gets a link. They tap it, press send, and they are in.
+2. **Make the bot yours.** Give it a name, and pick how it talks or describe it in your own words.
+3. **Say what you need and how you work.** Write your rules, or tap the ideas for your trade. You can skip this.
+4. **Say hi from your phone.** Scan one code and press send.
+5. **Add your team.** Each person gets a link. They tap it, press send, and they are in.
 
-That is all. To make it work your way, write your rules in Settings, under **How we work**, such as
-"For every new customer, ask for the address". The bot then follows them in every answer.
+That is all. The bot follows your rules in every answer. Change them, its name and its voice at any
+time in Settings.
 
 The bot also reads what your company already keeps in Cabinet, by itself. To add
 to what it knows, open Settings, or tell it in a chat.
