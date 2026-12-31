@@ -1,0 +1,52 @@
+schemaVersion: 1
+id: construction-root
+name: Construction
+kind: root
+version: 0.1.5
+description: Run your job sites from one page. Questions to the architect, drawing sheets, punch lists, daily site logs, inspections and safety certificates.
+entry: index.md
+domain: Operations
+app: site
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: plan sets, crew chats and card lists can also be dropped into the cabinet's folders.
+connectors:
+  - anyOf: [google-drive, dropbox, sharepoint]
+    need: better-with
+    access: [read]
+    why: Reads the drawing sets your architect shares, so every sheet and revision is on Drawings.
+    usedBy: [agents/project-coordinator, jobs/morning-rfis-inspections]
+  - anyOf: [gmail, outlook]
+    need: better-with
+    access: [read, send]
+    why: Reads the architect's answers. Sends a question only after you say yes in the chat.
+    usedBy: [agents/project-coordinator, jobs/morning-rfis-inspections]
+  - anyOf: [google-calendar, outlook-calendar]
+    need: better-with
+    access: [read]
+    why: Finds the inspections on your calendar, so each site sees what is coming.
+    usedBy: [agents/project-coordinator, jobs/morning-rfis-inspections]
+  - id: whatsapp
+    need: better-with
+    access: [read]
+    why: Reads your crews' site chats to draft the daily logs. It never writes in them.
+    usedBy: [agents/site-reporter, jobs/draft-site-logs]
+  # Open: the page's "Add a connection" can also offer every other service Cabinet connects.
+  - anyOf: [microsoft-teams, slack]
+    open: true
+    need: better-with
+    access: [read]
+    why: Reads any other app you add on the page, for questions, inspections and drawings.
+    usedBy: [agents/project-coordinator, jobs/morning-rfis-inspections]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: Which questions to the architect have waited more than a week?
+  - text: Draft today's daily logs from the crew chats
+    connector: whatsapp
+  - text: What inspections do we have this week?
+    connector: google-calendar
+  - text: Check my mail for answers from the architect
+    connector: gmail
+  - text: List the fixes still open by trade for Friday's walk
+  - text: Whose safety certificates expire this month?
