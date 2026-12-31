@@ -24,7 +24,7 @@
 //   POST /own      {}                            the owner's own watch from here: drops every example item
 // Any change can carry example: true (the page shows its example): with no watch saved yet, it is made on the example.
 import http from "node:http";
-import { build, commit, current, setIntake, decide, setStatus, track, setPaused, untrack, setMine, setMyFact, addFile, removeFile, MAX_FILE, addItem, removeItem, setNewsHidden, setMentionHidden, setMyNumber, setHeard, setThreat, setNote, setDraft, setPrefs, isExample, dropExample, Refused } from "./lib.mjs";
+import { build, commit, current, setIntake, decide, setStatus, track, setPaused, untrack, setMine, setMyFact, addFile, removeFile, MAX_FILE, addItem, removeItem, setNewsHidden, setMentionHidden, setMyNumber, setHeard, setThreat, setNote, setDraft, setPrefs, isExample, dropExample, locked, plainly, Refused } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -59,7 +59,7 @@ const ROUTES = {
   "/suggestion": (l, b, me) => { const s = decide(l, b.id, b.action, me); return s.status === "kept" ? "Suggestion kept and watched" : s.status === "skipped" ? "Suggestion skipped" : "Suggestion put back"; },
   "/news": (l, b, me) => { setNewsHidden(l, b.id, b.hidden !== false, me); return b.hidden !== false ? "News item hidden" : "News item shown again"; },
   "/mention": (l, b, me) => { setMentionHidden(l, b.id, b.hidden !== false, me); return b.hidden !== false ? "Quote hidden" : "Quote shown again"; },
-  "/status": (l, b, me) => { const x = setStatus(l, b.change, b.status, me); return { answered: "Change answered", matched: "Price matched", held: "Price held", left: "Change left alone", wrong: "Change taken out as wrong" }[x.status] || "Change marked new again"; },
+  "/status": (l, b, me) => { const x = setStatus(l, b.change, b.status, me); return { answered: "Change answered", matched: "Matching their price", held: "Price held", left: "Change left alone", wrong: "Change taken out as wrong" }[x.status] || "Change marked new again"; },
   "/draft": (l, b, me) => { setDraft(l, b.change, b.kind, b.text, me); return "Answer edited"; },
   "/threat": (l, b, me) => { setThreat(l, b.competitor, b.level, me); return "Threat level set"; },
   "/note": (l, b, me) => { setNote(l, b.competitor, b.text, me); return "Note saved"; },
@@ -86,9 +86,11 @@ async function handle(req, res) {
   try {
     // On the page's example with no watch saved yet (example: true), the change lands on the example, which is saved with it.
     // A file is read in full before the watch is opened, so nothing saved meanwhile is lost.
-    const b = route === "/file" ? await bytes(req) : await body(req), { l } = build(current(b.example === true));
-    const message = route === "/file" ? (addFile(l, url.searchParams.get("name"), b, me.name), "File added") : ROUTES[route](l, b, me.name);
-    const paths = commit(l);
+    const b = route === "/file" ? await bytes(req) : await body(req), { l, message, paths } = locked(() => {
+      const { l } = build(current(b.example === true));
+      const message = route === "/file" ? (addFile(l, url.searchParams.get("name"), b, me.name), "File added") : ROUTES[route](l, b, me.name);
+      return { l, message, paths: commit(l) };
+    });
     if (typeof process.send === "function") process.send({ type: "changed", paths: paths.map((p) => `${APP.split("/").slice(0, -1).join("/")}/${p}`), message });
     return json(res, 200, { ok: true, latest: l });
   } catch (e) {
@@ -96,7 +98,7 @@ async function handle(req, res) {
     throw e;
   }
 }
-const server = http.createServer((req, res) => { handle(req, res).catch((e) => json(res, 500, { error: "The page's server hit a snag: " + (e && e.message ? e.message : String(e)) })); });
+const server = http.createServer((req, res) => { handle(req, res).catch((e) => json(res, 500, { error: plainly(e) })); });
 server.listen(0, "127.0.0.1", () => { if (typeof process.send === "function") process.send({ type: "ready", port: server.address().port }); });
 process.on("message", () => { });
 const stop = () => server.close(() => process.exit(0));

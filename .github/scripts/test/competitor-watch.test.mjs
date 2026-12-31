@@ -59,7 +59,7 @@ test("a price or a number whose quote is not in the copy is refused", async () =
   assert.equal((await d.read({ prices: [{ ...price, price: "$75", quote: "Business $75" }] })).ok, false); assert.equal((await d.read({ numbers: [{ ...num, value: 13000 }] })).ok, false);
 });
 
-test("a changed page becomes a change, and matching it moves your own price until you undo", async () => {
+test("a changed page becomes a change, and saying you will match it never changes your own price", async () => {
   const d = await watching(); saved(await d.read({ prices: [{ competitor: "Northfield", item: "Business plan", price: "$85", path: d.copy("prices"), quote: "Business $85" }] }));
   d.yesterday(); d.pages["/pricing"] = d.pages["/pricing"].replace("$85", "$69"); saved(await d.run("check"));
   const x = d.now().changes[0]; assert.ok(x.removed.includes("Business $85") && x.added.includes("Business $69"));
@@ -69,7 +69,7 @@ test("a changed page becomes a change, and matching it moves your own price unti
   try {
     assert.equal((await s.go("mine", { item: "Business plan", price: "$79" })).status, 200);
     const mine = (r) => r.body.latest.prices[0].mine.price;
-    assert.equal(mine(await s.go("status", { change: x.id, status: "matched" })), "$69"); assert.equal(mine(await s.go("status", { change: x.id, status: "new" })), "$79");
+    assert.equal(mine(await s.go("status", { change: x.id, status: "matched" })), "$79"); assert.equal(mine(await s.go("status", { change: x.id, status: "new" })), "$79");
     const r = await s.go("draft", { change: x.id, kind: "post", text: "Our own words." }); assert.equal(r.body.latest.changes[0].mine.post.text, "Our own words."); assert.equal(r.body.latest.changes[0].draft.post, "Our Business plan includes phone support.");
     assert.equal((await s.go("status", { change: x.id, status: "held" }, "viewer")).status, 403);
   } finally { s.close(); }
@@ -230,10 +230,51 @@ test("a change marked wrong brings the whole earlier reading back, and a second 
   try {
     assert.deepEqual((await set("wrong")).theirs.northfield, first); assert.deepEqual((await set("new")).theirs.northfield, now);
     await s.go("mine", { item: "Business plan", price: "$79" }); await s.go("draft", { change: id, kind: "post", text: "Our own words." });
-    assert.equal((await set("matched")).mine.price, "$69");
+    assert.equal((await set("matched")).mine.price, "$79");
     d.pages["/pricing"] += "\nStart free"; saved(await d.run("check")); // the same day's change is built again, with one more line
     const x = d.now().changes[0]; assert.ok(x.added.includes("Start free")); assert.equal(x.title, undefined); assert.equal(x.status, "matched"); assert.equal(x.mine.post.text, "Our own words.");
     assert.equal((await set("new")).mine.price, "$79"); await set("wrong");
     d.pages["/pricing"] += "\nCall us"; saved(await d.run("check")); assert.deepEqual((await set("new")).theirs.northfield, now);
+  } finally { s.close(); }
+});
+
+test("prices are read as they are written, in any currency and unit", async () => {
+  const { parsePrice: p, unitOf: u } = await import(pathToFileURL(path.join(SRC, "server/price.mjs")));
+  for (const [t, v, cur] of [["$1,299", 1299, "$"], ["€1.299,50", 1299.5, "€"], ["99 Kč", 99, "Kč"], ["$1.2k", 1200, "$"], ["$0.002", 0.002, "$"]]) { const r = p(t); assert.deepEqual([r.v, r.cur], [v, cur], t); }
+  assert.ok(!p("Talk to sales")); assert.equal(u("a seat each month"), u("per seat a month")); assert.notEqual(u("a seat each month"), u("a month, flat"));
+});
+
+test("a number inside a longer number is no proof, and an answer uses only what it can show", async () => {
+  const d = await watching(), at = { competitor: "Northfield", item: "Business plan", path: d.copy("prices") };
+  assert.equal((await d.read({ prices: [{ ...at, price: "$8", quote: "Business $85" }] })).ok, false);
+  assert.equal((await d.read({ prices: [{ ...at, price: "$85", seats: "Up to 50 seats", quote: "Business $85" }] })).ok, false); // the page names no limit
+  saved(await d.read({ prices: [{ ...at, price: "$85", quote: "Business $85" }] }));
+  d.yesterday(); d.pages["/pricing"] = d.pages["/pricing"].replace("$85", "$69\nNew customers only, up to 50 seats"); saved(await d.run("check"));
+  saved(await d.read({ prices: [{ ...at, path: d.copy("prices"), price: "$69", seats: "Up to 50 seats", terms: "New customers only", quote: "Business $69" }] }));
+  const c = d.now().prices[0].theirs.northfield; assert.deepEqual([c.seats, c.terms], ["Up to 50 seats", "New customers only"]);
+  const x = d.now().changes[0], say = (kind, draft) => d.read({ changes: [{ id: x.id, title: "Business plan is down to $69", kind, weight: "major", mark: "act", quote: "Business $69", sowhat: "It is lower.", draft }] });
+  for (const post of ["Unlike Northfield, we answer the phone.", "Switch to us and save 43%."]) assert.equal((await say("price", { post })).ok, false, post);
+  assert.equal((await say("jobs", { post: "We are hiring." })).ok, false); saved(await say("jobs", { mail: { subject: "They list fewer jobs", text: "Please keep this inside the team." } }));
+});
+
+test("an empty page is said to be unread, in the briefing too, and never becomes a change", async () => {
+  const d = await watching(); d.yesterday(); d.pages["/pricing"] = " "; saved(await d.run("check"));
+  assert.equal(d.now().changes.length, 0); const c = d.now().checks.at(-1), day = c.day; assert.equal(d.now().checks.filter((k) => k.page === "prices").at(-1).result, "blocked");
+  saved(await d.read({ week: day, headline: "A quiet week.", moves: [], todo: [] }, "brief"));
+  assert.equal(d.now().briefings[0].unchecked[0].page, "prices"); assert.match((await d.run("briefing")).text, /not checked/i);
+});
+
+test("names in any alphabet stay apart, and a company the owner removed stays removed", async () => {
+  const d = await watching(); saved(await d.run("track", "Северное поле", d.url)); saved(await d.run("track", "Южное поле", d.url));
+  assert.equal(new Set(d.now().competitors.map((c) => c.id)).size, 3);
+  const s = await server(d); try { assert.equal((await s.go("untrack", { competitor: "northfield" })).status, 200); } finally { s.close(); }
+  const left = () => d.now().competitors.filter((c) => c.id === "northfield"); const was = left(); await d.read({ competitors: [{ name: "Northfield", site: d.url }] }); assert.deepEqual(left(), was);
+});
+
+test("saves at the same moment all stay", async () => {
+  const d = await watching(), s = await server(d);
+  try {
+    const r = await Promise.all([..."abcdef"].map(async (k, i) => { await s.go("item", { item: `Plan ${k}` }); return s.go("mine", { item: `Plan ${k}`, price: `$${i + 1}` }); }));
+    assert.ok(r.every((x) => x.status === 200), JSON.stringify(r.find((x) => x.status !== 200))); assert.equal(d.now().prices.filter((x) => /^Plan /.test(x.item) && x.mine).length, 6);
   } finally { s.close(); }
 });
