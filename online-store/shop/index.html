@@ -49,7 +49,7 @@ b { font-weight: 600; }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 .big { font-family: var(--head); font-weight: 500; letter-spacing: -.035em; line-height: 1; font-variant-numeric: lining-nums; }
 .s { color: var(--ink2); } .x { font-size: 13px; } .row { display: flex; align-items: center; gap: 10px; } .sp { justify-content: space-between; } .wrapx { flex-wrap: wrap; } .g { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
-html[data-role="viewer"] [data-viewer-off] { display: none !important; }
+html[data-role="viewer"] [data-viewer-off], html[data-locked] [data-saves] { display: none !important; }
 
 /* What the glass sits on: one still picture of window light on a plaster wall, by day and by night */
 .sky { position: fixed; inset: 0; z-index: -1; background: var(--wall); }
@@ -1616,12 +1616,14 @@ function familyCopy(text) {
   function hasAny() { return !!(orders().length || stock().length || emails().length); }
   // The example can be changed too, unless it plays as a film or is only shown over the person's own shop.
   function peeking() { return S.sample && (previewingSample || location.hash === "#sample" || filming()); }
-  function canEdit() { return !!cab && !peeking() && ROLE !== "viewer"; }
+  // On Cabinet Cloud only the owner's page can save. Everyone else opens it in a sealed frame, which cannot reach the shop's server.
+  function sealed() { return !!cab && self.origin === "null"; }
+  function canEdit() { return !!cab && !peeking() && ROLE !== "viewer" && !sealed(); }
   function whyNot() {
     if (!cab) say(S.sample ? "This is the example. Open this in Cabinet to work on your own shop." : "Open this in Cabinet to change your shop's page.");
     else if (filming()) say("This is the example, so nothing here is saved.");
     else if (peeking()) say("This is the example. Go back to your own shop to change it.");
-    else say("Only the owner and editors can change this.");
+    else say(sealed() ? "Only the owner can change this on Cabinet Cloud." : "Only the owner and editors can change this.");
   }
   /** Why Shop Assistant can't be asked from here, or "" when it can. */
   function noAsk() { return S.sample || (S.d && S.d.example) ? "These work once your own shop is here." : !cab ? "Open this in Cabinet to ask Shop Assistant." : ROLE === "viewer" ? "Only the owner and editors can ask Shop Assistant." : ""; }
@@ -1665,6 +1667,7 @@ function familyCopy(text) {
   function serverUrl(route) { var p = ((HERE && HERE.cabinetPath) || "") + "/" + APP; return "/api/app-server/run/" + p.split("/").filter(Boolean).map(encodeURIComponent).join("/") + "/~/" + route; }
   // The first change on the example saves the example as this shop's data (only when there is none yet), then the change.
   function post(route, body, quiet) {
+    if (sealed()) return Promise.resolve(false);
     if (!S.sample || route === "sync") return send(route, body, quiet);
     return send("example", { shop: S.d.shop, orders: S.d.orders, stock: S.d.stock, emails: S.d.emails, hand: S.d.hand }, quiet).then(function (ok) { return ok && send(route, body, quiet); });
   }
@@ -1913,7 +1916,7 @@ function familyCopy(text) {
     else {
       var ro = reorderWords(top);
       spot = '<div><div class="row sp" style="align-items:start"><h2>' + esc(top.name) + "</h2>" + stockTag(top) + '</div><p style="margin-top:8px;font-weight:500">' + esc(num(top.onHand) + " on the shelf, " + num(top.promised) + " ordered") + "</p></div>" + pieces(top) +
-        '<div class="row sp wrapx"><span class="x">' + esc(ro ? ro.charAt(0).toUpperCase() + ro.slice(1) : "Nothing on order") + "</span>" + (top.reorder && top.reorder.late ? btn("ask-late", "Ask the supplier", { id: top.key, i: "mail", c: "sm" }) : btn("item", top.reorder ? "Open" : "Reorder", { id: top.key, c: "sm", view: 1 })) + "</div>";
+        '<div class="row sp wrapx"><span class="x">' + esc(ro ? ro.charAt(0).toUpperCase() + ro.slice(1) : "Nothing on order") + "</span>" + (top.reorder && top.reorder.late ? btn("ask-late", "Ask the supplier", { id: top.key, i: "mail", c: "sm" }) : btn("item", top.reorder || sealed() ? "Open" : "Reorder", { id: top.key, c: "sm", view: 1 })) + "</div>";
     }
     return '<div class="hi"><div><h1>' + esc(headline()) + '</h1></div><div class="row wrapx" data-cabinet-pdf="skip">' + (ts.length ? btn("pick", "Pick list", { c: "q", i: "list", view: 1 }) + btn("order", toPack().length ? (ts.length === 1 ? "Pack the order" : "Start packing") : ts.some(function (o) { return o.packed; }) ? "Send the packed" : "Open the order", { id: (toPack().filter(function (o) { return !lack(o); })[0] || toPack()[0] || ts.filter(function (o) { return o.packed; })[0] || ts[0]).id, i: "box", view: 1 }) : "") + "</div></div>" + asOf() +
       '<div class="bento"><section class="glass sales"><div class="row sp wrapx" style="align-items:start"><div><p style="font-weight:600;margin-bottom:12px">Sold in 7 days</p><span class="big">' + esc(round(t.last7)) + "</span></div>" + changeTag() + "</div>" + salesChart() + "</section>" +
@@ -2083,8 +2086,22 @@ function familyCopy(text) {
       else if (own && $(own)) $(own).focus({ preventScroll: true });
     }
     if (S.sheet && S.sheet !== "return") paintSheet();
+    lock($("view"));
     if ($("q").value && document.activeElement === $("q")) paintSugg();
     paintFilm();
+  }
+  // What saves is hidden from a person who cannot save here, and saved values stay to read. What only asks in the chat stays.
+  var OPENERS = ["order-add", "add-tracking", "return-add", "return-order", "item", "costs"];
+  function lock(root) {
+    var on = sealed() && !filming(), off = function (el) { el.setAttribute("data-saves", ""); };
+    document.documentElement.toggleAttribute("data-locked", on); if (!on) return;
+    root.querySelectorAll("[data-act]").forEach(function (b) {
+      var act = b.getAttribute("data-act");
+      if (act === "outcome" && b.getAttribute("aria-pressed") === "true") b.disabled = true;
+      else if (WRITES[act] ? !CHATS[act] : OPENERS.indexOf(act) >= 0 && b.hasAttribute("data-viewer-off")) off(b);
+    });
+    root.querySelectorAll("label.fld[data-viewer-off], .form[data-viewer-off]").forEach(off);
+    root.querySelectorAll("input, select").forEach(function (i) { if (i.matches("[data-why]") && !i.value) off(i); else if (i.id !== "off") i.disabled = true; });
   }
   function show(page) {
     if (!VIEWS[page]) page = "today";
@@ -2165,7 +2182,7 @@ function familyCopy(text) {
     out += '<ol class="tl" aria-label="What happened">' + story(o).map(function (x) { return '<li class="' + (x.next ? "next" : "") + '"><b>' + esc(x.b) + '</b>' + (x.next ? '<button type="button" class="s x ol" data-act="ship-days">' + esc(x.s) + "</button>" : '<span class="s x">' + esc(x.s) + "</span>") + "</li>"; }).join("") + "</ol>";
     out += '<dl class="facts">' + (o.email ? "<dt>Email</dt><dd>" + esc(o.email) + "</dd>" : "") + "<dt>Total</dt><dd>" + esc(money(o.total, o.currency)) + "</dd></dl>";
     if (o.state === "shipped") out += '<div class="row wrapx">' + btn("return-order", "Add a return", { id: o.id, c: "q sm", i: "return" }) + (o.byHand && o.byHand.shipped && o.exportSays !== "shipped" ? btn("unship", "Not shipped after all", { id: o.id, c: "q sm", i: "undo" }) : "") + "</div>";
-    if (waiting) out += '<p class="fine">Mark it shipped in ' + esc(o.channel) + " too, so the customer hears from the shop.</p>";
+    if (waiting && !sealed()) out += '<p class="fine">Mark it shipped in ' + esc(o.channel) + " too, so the customer hears from the shop.</p>";
     return out;
   }
   // One order from the day it was placed, step by step, with who did what.
@@ -2246,6 +2263,7 @@ function familyCopy(text) {
       return '<li data-sup="' + esc(x.id) + '"><span class="tx"><b>' + esc(nm(x.name)) + "</b><span class=\"s\">" + esc(x.email || "No email") + "</span></span>" +
         '<button type="button" class="btn sm q" data-act="supplier-remove" data-id="' + esc(x.id) + '">Remove<span class="sr">' + esc(" " + nm(x.name)) + '</span></button></li>';
     }).join("");
+    if (sealed()) return list ? '<ul class="rows">' + list + "</ul>" : '<p class="fine">No suppliers yet.</p>';
     return (list ? '<ul class="rows">' + list + "</ul>" : '<p class="fine">No suppliers yet. Add the ones you reorder from.</p>') +
       '<h3>Add a supplier</h3><div class="form"><label class="fld" for="sup-name">Name<input class="field" id="sup-name" maxlength="80" autocomplete="off" /></label>' +
       '<label class="fld" for="sup-email">Email<input class="field" type="email" id="sup-email" maxlength="120" autocomplete="off" /></label>' +
@@ -2296,6 +2314,7 @@ function familyCopy(text) {
     $("sheet-title").textContent = nm(d[0]); $("sheet-sub").textContent = nm(d[1]); $("sheet-sub").hidden = !d[1]; $("sheet-body").innerHTML = undemo(d[2]); $("sheet-nav").innerHTML = S.sheet === "order" ? orderNav() : S.sheetBack ? '<button type="button" class="lnk" data-act="sheet-back">' + icon("i-prev") + "Back</button>" : "";
     Object.keys(kept).forEach(function (k) { if ($(k)) $(k).value = kept[k]; });
     var back = fid ? $(fid) : act ? box.querySelector('[data-act="' + act + '"]' + (aid ? '[data-id="' + cssq(aid) + '"]' : "")) : null;
+    lock($("sheet"));
     if (back && !back.disabled) back.focus({ preventScroll: true }); else if (act || fid) box.querySelector(".panel").focus();
   }
   function openSheet(mode, o) {
@@ -2422,6 +2441,8 @@ function familyCopy(text) {
     var to = e.relatedTarget; if (to && to.getAttribute && to.getAttribute("data-act") === "reply" && to.getAttribute("data-id") === t.getAttribute("data-draft")) return;
     var id = t.getAttribute("data-draft"), em = emailOf(id), was = nm((em && em.draft) || "").trim(), now_ = t.value.trim();
     if (!em || now_ === was) return;
+    // Kept on the open page only, so "Send for my OK" can use the new words.
+    if (sealed() && ROLE !== "viewer" && now_) { em.draft = now_; return; }
     if (!canEdit()) { t.value = was; return whyNot(); }
     if (!now_) { t.value = was; return tell("A reply cannot be empty. The draft is back."); }
     saveDraft(id, now_);
@@ -2482,6 +2503,8 @@ function familyCopy(text) {
     // Asked for again, the example plays from its start.
     sample: function () { previewingSample = true; S.d = SAMPLE; S.sample = true; show("today"); if (filming()) cab.film.replay(); }
   };
+  // These also open a chat, which an editor can do where they cannot save.
+  var CHATS = { reply: true, promo: true, "promo-pick": true };
   // These write, so only the owner and editors reach them.
   var WRITES = {
     ship: function (id, t) {
@@ -2552,7 +2575,7 @@ function familyCopy(text) {
           "Sent to Shop Assistant. Confirm the draft in the chat before it goes.")) post("asked", { email: id }, true);
       };
       // Changed words are saved first, so the newest ones go.
-      if (text && text !== nm(em.draft || "").trim()) saveDraft(id, text).then(function (ok) { if (ok) send_(); }); else send_();
+      if (!sealed() && text && text !== nm(em.draft || "").trim()) saveDraft(id, text).then(function (ok) { if (ok) send_(); }); else send_();
     },
     unask: function (id) { post("unasked", { email: id }); },
     answered: function (id) { post("done", { email: id, done: true }).then(function (ok) { if (ok) tell("Marked answered."); }); }
@@ -2561,7 +2584,7 @@ function familyCopy(text) {
     var t = e.target.closest("[data-act]"); if (!t) return;
     var act = t.getAttribute("data-act"), id = t.getAttribute("data-id");
     if (ACTS[act]) return ACTS[act](id, t, e);
-    if (WRITES[act]) return canEdit() ? WRITES[act](id, t) : whyNot();
+    if (WRITES[act]) return canEdit() || CHATS[act] && sealed() && !peeking() && ROLE !== "viewer" ? WRITES[act](id, t) : whyNot();
   });
   window.addEventListener("hashchange", function () { var p = location.hash.slice(1); if (VIEWS[p]) show(p); });
 
