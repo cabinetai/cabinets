@@ -1,0 +1,50 @@
+schemaVersion: 1
+id: customer-support-root
+name: Customer Support
+kind: root
+version: 0.2.4
+description: A Customer Manager for a small business that answers customers by email and WhatsApp. Every conversation is a ticket with its wait against your reply target, a reply drafted from your saved answers, and refunds or angry customers brought to you undrafted. Nothing goes out without your OK.
+entry: index.md
+domain: Operations
+app: desk
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: exports and chats dropped into incoming/ work too.
+connectors:
+  - id: gmail
+    need: better-with
+    access: [read, draft, send]
+    why: Reads your customer email. A reply goes out only when you approve its card.
+    usedBy: [agents/customer-manager, jobs/reply-round, jobs/rating-questions]
+  - id: whatsapp
+    need: better-with
+    access: [read]
+    why: Reads the customer chats you pick. You copy a reply and send it there yourself.
+    usedBy: [agents/customer-manager, jobs/reply-round]
+  - id: shopify
+    need: better-with
+    access: [read]
+    why: Reads each customer's orders, so a reply can name the order and its tracking.
+    usedBy: [agents/customer-manager, jobs/reply-round]
+  # Open: the page's "Add a connection" can also offer every other service Cabinet connects.
+  - anyOf: [notion, slack]
+    open: true
+    need: better-with
+    access: [read]
+    why: Reads any other app you add on the page, for facts to use in replies.
+    usedBy: [agents/customer-manager, jobs/reply-round]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: Who has waited longest for an answer?
+  - text: Read my messages and draft the replies
+    connector: gmail
+  - text: Which messages did you not draft, and why?
+  - text: Which customers went quiet after our question?
+  - text: Add our prices and opening hours to the saved answers
+  - text: Make my replies shorter and warmer
+  - text: Which problems keep coming back this month?
+  - text: Write a help article from last week's delivery questions
+  - text: How fast did we answer this week?
+  - text: Where is the order for the customer who wrote this morning?
+    connector: shopify

@@ -1,0 +1,1967 @@
+<!doctype html>
+<!--
+  Customer support: the page the cabinet opens on. The desk of the Customer Manager, for a small business that answers
+  customers by email and WhatsApp: one window (on a soft gradient of the template's colours at 1100 px and wider), a
+  rail of pages (labelled below 1100 px, a tab bar at the foot on a phone), the command bar at the top centre for finding a ticket or asking the Customer Manager, and Update now.
+
+  Six pages: Inbox (who waits now against the reply target, today's messages by channel, the drafts ready for your
+  OK; then the list of what needs you as split tabs, Needs you, To decide and Drafts, with the selected conversation in a
+  reading pane beside it at wide sizes), Views (one ticket table filtered one way at a time: all open, mine, at risk or
+  late and refunds as tabs; unassigned, urgent, waiting on the customer, on hold, new today and closed under More views), Customers (each with their tickets,
+  Shopify orders, notes and VIP), Answers (saved replies with placeholders, help articles with review days, what keeps
+  coming back), Rules (what the Customer Manager does alone, only with your OK and never; routing rules in plain words;
+  reply targets per priority; support hours) and Report (the week's tickets, first reply, time to solve, replies past
+  target, ratings, top topics). A conversation opens beside the list at wide sizes and as a full view at 888: the
+  thread, the draft with the saved answer or article it came from, Approve (the one primary action), status, assignee,
+  priority, snooze, tags, a private note, and the customer beside it. Keys: j and k move, Enter opens, e closes, a
+  approves, / searches, u runs a round.
+
+  Where the data comes from: desk/data/support.json, written only through the helper (desk/server/lib.mjs): by the
+  Customer Manager with node desk/desk.mjs, and by this page through its own server (desk/server/main.mjs, routes in
+  desk/server/routes/) for what a person does by hand. The page reads the file through Cabinet (cabinet.files, or the
+  server's /ledger past 2 MiB) and works with its times as minutes from midnight today (core.js, toModel).
+  The page never sends. Approve on an email records the reply as a send card through the server, then asks the
+  Customer Manager in the chat (cabinet.ask) to show it as a SEND_EMAIL card (node desk/desk.mjs card <id>): it goes
+  out from Gmail only when the owner approves that card. The page cannot see that OK, so it never marks an email sent:
+  the Customer Manager's next reply round finds the reply in Gmail's Sent mail and records it (node desk/desk.mjs sent
+  <id> <time>); until then the card says it waits for the OK in the chat. A WhatsApp reply is copied for the owner to
+  send there, then "I sent it". An escalation (refund, cancellation, legal, an upset customer) is never drafted, and no reply goes out
+  before the owner's decision is recorded on it. Update now runs the reply round in the background (cabinet.jobs.run) and
+  shows its lines (desk/progress.mjs). Connect uses cabinet.connectors, for the services .cabinet declares. The example
+  (sample.js, moved so it happened today) shows until the desk is the person's own; the two never mix.
+
+  Files: server/core.js (times, the example's shift and the sums, shared with the server), sample.js.
+  Font: Cabinet's own Inter Variable and Lora Variable, copied from the app when the page runs inside it; Inter and Lora
+  from Google Fonts otherwise.
+  Built from the design in cabinets-niche-research/designs/support-v1 (template/build-template.js).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Customer support</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Lora:wght@400..700&display=swap" rel="stylesheet" />
+<style>
+/* Customer support, Quiet inbox (after Superhuman). One window on a soft gradient of the template's own colours (band
+   #1c1f45, lavender #c9ccf5, indigo #3b43a0), nothing drawn on it. A thin icon rail, a command bar at the top
+   centre, split tabs with grey counts, one-line rows with the wait clock on the right, and a reading pane with one
+   button and a light line of key hints. Four text sizes: 13, 14, 18 and 28. Shadows only on floating things. */
+:root {
+  --p-band: #1c1f45; --p-lav: #c9ccf5; --p-ink: #3b43a0;
+  --sheet: #ffffff; --bg: #f4f4f7; --tx: #1d1f27; --t2: #555966; --t3: #676b78; --ln: #ececf1; --ln2: #dcdde5;
+  --acc: #3b43a0; --acc-h: #2f3688; --on-acc: #ffffff; --acc-50: color-mix(in srgb, var(--p-ink) 6%, #fff); --acc-100: color-mix(in srgb, var(--p-ink) 12%, #fff);
+  --em: #3b43a0; --wa: #a3a8ee; --dark: color-mix(in srgb, var(--p-band) 26%, #15171d);
+  --red: #b9382a; --red-50: #fbeceb; --amber: #985700; --amber-50: #fcefdc; --green: #2c6b3a; --green-50: #e5f1e6;
+  --note: #fbf6e2; --note-ln: #eee2b0;
+  --s1: color-mix(in oklab, var(--p-lav) 50%, #fff); --s2: color-mix(in oklab, color-mix(in oklab, var(--p-lav) 62%, var(--p-ink)) 62%, #fff);
+  --s3: color-mix(in oklab, var(--p-band) 58%, #fff); --s4: color-mix(in oklab, var(--p-ink) 30%, #fff);
+  --win-sh: 0 0 0 1px rgba(255, 255, 255, .5), 0 1px 0 rgba(255, 255, 255, .7) inset, 0 2px 4px rgba(18, 20, 34, .08), 0 18px 36px -12px rgba(18, 20, 34, .26), 0 48px 90px -30px rgba(18, 20, 34, .42);
+  --sh: 0 1px 2px rgba(18, 20, 34, .1), 0 12px 30px -10px rgba(18, 20, 34, .32);
+  --f: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fh: "Lora Variable", Lora, Georgia, serif;
+  --m: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+:root.dark {
+  --sheet: #15172a; --bg: #1d2036; --tx: #e7e8f3; --t2: #b3b6c9; --t3: #9093a9; --ln: #24273f; --ln2: #32365a;
+  --acc: #aab0f7; --acc-h: #c2c6fb; --on-acc: #14163a; --acc-50: #1b1e38; --acc-100: #262a4f;
+  --em: #8f96f0; --wa: #4f56b3; --dark: #0b0c18;
+  --red: #f0806f; --red-50: #3a1f22; --amber: #e7a855; --amber-50: #362914; --green: #7cc690; --green-50: #18301f;
+  --note: #2d2a18; --note-ln: #4a4426;
+  --s1: color-mix(in oklab, var(--p-ink) 42%, #0c0d1a); --s2: color-mix(in oklab, var(--p-ink) 30%, #0c0d1a);
+  --s3: color-mix(in oklab, var(--p-band) 85%, #000); --s4: color-mix(in oklab, var(--p-ink) 22%, #0c0d1a);
+  --win-sh: 0 0 0 1px rgba(255, 255, 255, .06), 0 18px 36px -12px rgba(0, 0, 0, .6), 0 48px 90px -30px rgba(0, 0, 0, .7);
+  --sh: 0 0 0 1px rgba(255, 255, 255, .07), 0 14px 32px -10px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { position: relative; min-height: 100vh; color: var(--tx); font: 400 14px/1.45 var(--f); font-feature-settings: "tnum" 1, "cv11" 1; -webkit-font-smoothing: antialiased;
+  background-color: var(--s2); background-image: radial-gradient(620px 420px at 6% 0%, var(--s1), transparent 70%), radial-gradient(700px 520px at 100% 100%, var(--s1), transparent 72%), linear-gradient(104deg in oklab, var(--s4) 0%, var(--s2) 35%, var(--s1) 65%, var(--s2) 100%); background-repeat: no-repeat; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.num, .tm, .big, td.num { font-variant-numeric: tabular-nums; }
+.mut { color: var(--t3); } .nin { color: var(--t3); font-style: italic; }
+.red { color: var(--red); } .amber { color: var(--amber); } .green { color: var(--green); } .acc { color: var(--acc); }
+.red-t { color: var(--red); display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+.red-t .ic { width: 14px; height: 14px; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+::selection { background: color-mix(in srgb, var(--acc) 22%, transparent); }
+input, textarea { caret-color: var(--acc); }
+::placeholder { color: var(--t3); opacity: 1; }
+p, li, dd { text-wrap: pretty; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html { accent-color: var(--acc); scrollbar-color: color-mix(in srgb, var(--t3) 40%, transparent) transparent; }
+.pn, .cl, .mn { scrollbar-width: thin; overscroll-behavior: contain; }
+kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln2), 0 1px 0 var(--ln2); font: 500 13px var(--f); color: var(--t3); }
+
+/* ---------- the window, on the body's gradient ---------- */
+.nb-sky { position: relative; z-index: 2; padding: 16px 40px; }
+.nb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 6px; border-radius: 999px; background: var(--sheet); color: var(--tx); font-size: 13px; font-weight: 500; white-space: nowrap; box-shadow: 0 1px 2px rgba(20, 22, 35, .1), 0 8px 20px -8px rgba(20, 22, 35, .28); }
+button.pill { padding-left: 12px; }
+button.pill:hover { background: var(--acc-50); }
+.pill .ic { width: 14px; height: 14px; color: var(--acc); }
+.pill em { font-style: normal; color: var(--t3); }
+.pill.ex { font-weight: 400; color: var(--t2); min-width: 0; }
+.pill.ex > span { overflow: hidden; text-overflow: ellipsis; }
+.pill.ex b { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--dark); color: #fff; font-weight: 500; }
+.pill .lnk { font-size: 13px; }
+.W { position: relative; z-index: 1; display: flex; margin: 0 40px 40px; min-height: calc(100vh - 108px); border-radius: 18px; background: var(--sheet); background-image: linear-gradient(to bottom, transparent 70%, color-mix(in srgb, var(--p-ink) 7%, transparent) 100%); box-shadow: var(--win-sh); overflow: clip; }
+.Wm { flex: 1; min-width: 0; display: flex; flex-direction: column; box-shadow: inset 1px 0 0 var(--ln); }
+
+/* the rail: icons only, the label shows on hover and focus */
+.R { position: sticky; top: 0; align-self: flex-start; height: 100vh; max-height: 100%; flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 0; }
+.R-app { width: 36px; height: 36px; border-radius: 10px; overflow: hidden; margin-bottom: 14px; background: var(--p-band); box-shadow: 0 1px 2px rgba(18, 20, 34, .2), 0 6px 12px -6px rgba(18, 20, 34, .4); }
+.R-app { display: grid; place-items: center; color: #fff; }
+.R-app b { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.R-b { position: relative; display: grid; place-items: center; width: 44px; height: 40px; border-radius: 10px; color: var(--t3); }
+.R-b:hover { color: var(--tx); }
+.R-b:hover { background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.R-b.on { color: var(--acc); background: var(--acc-100); }
+.R-i .ic { width: 20px; height: 20px; display: block; }
+.R-l { display: none; }
+.R-d { position: absolute; top: 8px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--sheet); }
+.R-d.bad { background: var(--red); }
+.tip { position: absolute; left: calc(100% + 8px); top: 50%; transform: translate(-4px, -50%) scale(.96); transform-origin: 0 50%; z-index: 30; display: inline-flex; gap: 6px; padding: 5px 9px; border-radius: 7px; background: var(--dark); color: #fff; font-size: 13px; font-weight: 500; white-space: nowrap; visibility: hidden; opacity: 0; transition: opacity .12s, transform .18s cubic-bezier(.2, .8, .2, 1), visibility 0s .12s; pointer-events: none; }
+.R-b:hover .tip, .R-b:focus-visible .tip { transition-delay: 0s; }
+.tip em { font-style: normal; color: rgba(255, 255, 255, .62); }
+.R-b:hover .tip, .R-b:focus-visible .tip { visibility: visible; opacity: 1; transform: translate(0, -50%); }
+
+/* top bar: the page on the left, the command bar at the centre, Run now on the right */
+.T { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr minmax(260px, 440px) 1fr; align-items: center; gap: 16px; height: 64px; padding: 0 20px 0 32px; background: color-mix(in srgb, var(--sheet) 80%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); transition: box-shadow .2s; }
+/* the blur ignores the window's own rounding, so the bar rounds its corner itself until it sticks */
+.T { border-top-right-radius: 18px; }
+.scrolled .T { border-top-right-radius: 0; box-shadow: 0 1px 0 color-mix(in srgb, var(--ln2) 70%, transparent), 0 10px 18px -14px rgba(18, 20, 34, .28); }
+.T-n { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.T-n b { font-weight: 600; letter-spacing: -.01em; }
+.T-n span { color: var(--t3); }
+.T-c { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px 0 14px; border-radius: 12px; background: color-mix(in srgb, var(--bg) 85%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ln2) 45%, transparent); color: var(--t3); min-width: 0; transition: background .12s, box-shadow .12s, transform .1s; }
+.T-c:hover { background: var(--acc-50); box-shadow: inset 0 0 0 1px var(--acc-100); }
+.T-c span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.T-r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.upd { font-size: 13px; color: var(--t3); white-space: nowrap; margin-right: 4px; }
+.T-u { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 10px; border-radius: 10px; font-weight: 500; white-space: nowrap; }
+.T-u:hover { background: var(--bg); }
+.T-u .ic { width: 15px; height: 15px; color: var(--t3); }
+
+/* ---------- buttons ---------- */
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln2); font-weight: 500; white-space: nowrap; transition: background .12s, box-shadow .12s; }
+.btn:hover { background: var(--acc-50); }
+.btn, .pill, .T-u, .R-b, .tab, .src, .lnk { transition-property: background, box-shadow, color, transform; transition-duration: .12s; transition-timing-function: cubic-bezier(.2, .8, .2, 1); }
+.btn:active, .pill:active, .T-u:active, .T-c:active, .R-b:active, .src:active { transform: scale(.97); transition-duration: .06s; }
+.tab:active { transform: scale(.98); }
+.rw:not(.nm):active { background: var(--acc-50); }
+.btn.sm { height: 32px; padding: 0 10px; }
+.btn.ghost { box-shadow: none; color: var(--t2); background: none; }
+.btn.ghost:hover { background: var(--bg); color: var(--tx); }
+.btn.primary { min-height: 40px; padding: 0 16px; background: var(--acc); background-image: linear-gradient(to bottom, rgba(255, 255, 255, .1), transparent); color: var(--on-acc); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(18, 20, 34, .18), 0 8px 18px -8px color-mix(in srgb, var(--acc) 80%, transparent); }
+.btn.primary.sm { min-height: 32px; height: 32px; padding: 0 12px; }
+.btn.primary:hover { background: var(--acc-h); }
+.btn.primary[disabled] { cursor: not-allowed; background: var(--ln2); background-image: none; color: var(--t2); box-shadow: none; }
+.btn.primary[disabled]:active { transform: none; }
+.blk { font-size: 13px; color: var(--t2); }
+.dark .btn.primary { background-image: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 1px 2px rgba(0, 0, 0, .4), 0 8px 18px -8px rgba(0, 0, 0, .7); }
+.btn .ic { width: 15px; height: 15px; }
+.lnk { color: var(--acc); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
+.lnk:hover { text-decoration: underline; }
+.lnk .ic { width: 14px; height: 14px; }
+
+/* ---------- layout ---------- */
+.G { display: block; flex: 1; }
+.has-pn .G { display: grid; grid-template-columns: minmax(380px, 460px) 1fr; align-items: start; }
+.M { min-width: 0; container-type: inline-size; }
+.wrap { max-width: 1240px; padding: 8px 32px 32px; }
+.wrap.in { padding: 8px 0 24px; max-width: none; }
+.wrap.in > .H, .wrap.in > .bp-d, .wrap.in > .tabs { padding-left: 32px; padding-right: 32px; }
+.has-pn .wrap { padding: 4px 20px 24px; }
+.has-pn .wrap.in { padding: 4px 0 24px; }
+.has-pn .wrap.in > .H, .has-pn .wrap.in > .tabs { padding-left: 24px; padding-right: 20px; }
+.pn { position: sticky; top: 64px; max-height: calc(100vh - 72px); overflow: auto; margin: 4px 20px 20px 0; border-radius: 16px; background: var(--acc-50); }
+.pn-new { animation: slide .18s ease-out; }
+@keyframes slide { from { opacity: 0; transform: translateX(10px); } }
+.rec { padding: 18px 26px 28px; }
+.wrap.full { padding-top: 4px; }
+.wrap.full .rec { border-radius: 16px; background: var(--acc-50); padding: 18px 22px 26px; }
+.rec-x { display: flex; justify-content: space-between; gap: 8px; margin: -4px -8px 8px; }
+
+/* the quiet header on every screen */
+.H { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 18px 36px; padding: 18px 0 0; }
+.H-t { flex: 1 1 380px; min-width: 0; }
+.H h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 300; letter-spacing: -.02em; }
+.H h1 b { font-weight: 500; color: var(--acc); }
+.H p { margin: 6px 0 0; color: var(--t2); }
+.H-r { display: flex; align-items: flex-start; gap: 28px; flex-wrap: wrap; }
+.ph { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.sec { margin-top: 32px; }
+.sh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.sh h2 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: -.01em; display: flex; align-items: baseline; gap: 8px; }
+.sh .mut { font-size: 13px; }
+.gh, .h3 { margin: 18px 0 4px; font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 8px; color: var(--t2); }
+h4 { margin: 18px 0 6px; font-size: 13px; font-weight: 500; color: var(--t2); display: flex; gap: 8px; align-items: baseline; }
+h4 .mut { font-weight: 400; }
+.sh em, .gh em, .h3 em, .b-h em, h4 em { font-style: normal; font-weight: 400; color: var(--t3); }
+.lede { color: var(--t2); margin: 0 0 8px; max-width: 70ch; }
+.empty { color: var(--t3); padding: 18px 0; }
+.wrap.in .empty { padding: 18px 32px; }
+.empty.clear { display: flex; align-items: center; gap: 8px; color: var(--green); }
+
+/* ---------- the band, small and quiet: two marks to the right of the header ---------- */
+.bp { width: 236px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.b-h { font-size: 13px; color: var(--t3); font-weight: 500; margin: 0; }
+button.b-h { min-height: 24px; margin: -4px 0 -2px; }
+button.b-h:hover { color: var(--acc); }
+.H .bk-n, .bk-n { margin: 2px 0 12px; color: var(--t2); white-space: nowrap; }
+.bk-n b { font-size: 18px; font-weight: 600; color: var(--tx); letter-spacing: -.01em; margin-right: 2px; }
+.bk-n .mut { font-size: 13px; }
+/* one block per waiting customer, the latest on the left */
+.bk { display: flex; gap: 3px; width: 100%; height: 12px; }
+.wd { flex: 1; min-width: 4px; height: 100%; border-radius: 3px; transition: transform .12s cubic-bezier(.2, .8, .2, 1), box-shadow .12s; }
+.wd.red { background: var(--red); }
+.wd.amber { background: var(--amber); }
+.wd.green { background: color-mix(in srgb, var(--green) 55%, var(--sheet)); }
+.H .bk-l, .bk-l { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 0; font-size: 13px; }
+.bk-c { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--t2); white-space: nowrap; }
+button.bk-c { padding: 0 6px; margin: 0 -6px; border-radius: 6px; }
+button.bk-c:hover { background: var(--bg); }
+.bk-c i { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.bk-c b { font-weight: 600; }
+.bk-c.red b { color: var(--red); } .bk-c.red i { background: var(--red); }
+.bk-c.amber b { color: var(--amber); } .bk-c.amber i { background: var(--amber); }
+.bk-c.green b { color: var(--green); } .bk-c.green i { background: color-mix(in srgb, var(--green) 55%, var(--sheet)); }
+button.bk-c:hover { color: var(--tx); }
+.H .bk-t, .bk-t { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 13px; line-height: 12px; }
+.bk-t .chn .ic { width: 13px; height: 13px; }
+.H .bk-t + .bk-t { margin-top: 10px; color: var(--t3); }
+.bp-h2 { width: 200px; }
+.bp-d { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 14px 0 0; color: var(--t2); }
+.bp-d b { font-weight: 500; color: var(--tx); }
+.did { display: flex; gap: 10px; align-items: flex-start; margin: 0; color: var(--t2); }
+.did .ic { width: 16px; height: 16px; color: var(--acc); margin-top: 2px; }
+.L > .did { padding: 22px 32px 0; }
+
+/* ---------- split tabs ---------- */
+.tabs { position: relative; display: flex; align-items: baseline; gap: 26px; margin: 26px 0 0; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.wrap:not(.in) > .tabs { margin: 22px 0 10px; }
+.tab { position: relative; flex: none; padding: 0 0 11px; font-size: 18px; font-weight: 400; letter-spacing: -.015em; color: var(--t3); }
+.tab em { font-style: normal; font-size: 13px; color: var(--t3); margin-left: 6px; letter-spacing: 0; }
+.tab em.bad { color: var(--red); opacity: 1; }
+.tab em.amb { color: var(--amber); }
+.tab:hover { color: var(--tx); }
+.tab.on { color: var(--tx); }
+.tab.on em:not(.bad):not(.amb) { color: var(--acc); opacity: 1; }
+.tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--tx); }
+.tabs:has(.tab-ul) .tab.on::after { display: none; }
+.tab-ul { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--tx); transform-origin: 0 50%; pointer-events: none; }
+.tab { transition: color .15s; }
+.tabs-g { flex: none; width: 1px; height: 16px; background: var(--ln2); align-self: center; margin: 0 -6px 11px; }
+.has-pn .tabs { gap: 16px; }
+@media (max-width: 1099px) { .tabs { gap: 22px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); } }
+.has-pn .tabs { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+
+/* ---------- one-line rows ---------- */
+.B { display: flex; align-items: flex-start; gap: 28px; padding: 12px 24px 0 0; }
+.has-pn .B { padding-right: 0; }
+.L { flex: 1; min-width: 0; }
+.side { flex: 0 0 420px; min-width: 0; position: sticky; top: 76px; }
+.rl { margin: 2px 0; }
+.rw { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 10px; cursor: pointer; transition: background .1s; min-height: 50px; }
+.rw.nm { cursor: default; }
+.rw.sm { min-height: 46px; }
+.rw:not(.nm):hover { background: var(--bg); }
+.rw.off .rw-t b { color: var(--t3); }
+.rw.q { gap: 12px; height: 48px; min-height: 0; padding: 0 16px 0 32px; border-radius: 0 12px 12px 0; transition: background .08s; }
+.rw.q.cur { background: var(--acc-100); }
+.rl, .L { position: relative; }
+.has-g > .rw.q.cur { background: none; }
+.has-g > .rw { position: relative; z-index: 1; }
+.glide { position: absolute; z-index: 0; top: 0; left: 0; right: 0; border-radius: 0 12px 12px 0; background: var(--acc-100); pointer-events: none; will-change: transform; }
+.rk .glide, .cu .glide { border-radius: 10px; }
+.rk .rw.q, .cu .rw.q { padding-left: 12px; border-radius: 10px; }
+.has-pn .rw.q { padding-left: 24px; }
+.q-n { flex: 0 0 184px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.q-n b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.005em; }
+.chi { display: grid; flex: none; color: var(--t3); }
+.chi .ic { width: 15px; height: 15px; }
+.chi.chn-wa { color: color-mix(in srgb, var(--wa) 60%, var(--tx)); } .chi.chn-email { color: var(--em); }
+.q-d { flex: 1; min-width: 0; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-s { color: var(--t3); margin-left: 10px; }
+.rw.q.cur .q-d { color: var(--tx); }
+.q-f { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 104px; font-size: 13px; white-space: nowrap; }
+.chip { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 13px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.c-red { background: var(--red-50); color: var(--red); } .c-amb { background: var(--amber-50); color: var(--amber); } .c-acc { background: var(--acc-100); color: var(--acc); }
+.rw-c { flex: none; display: grid; place-items: center; width: 24px; }
+.rw-c.ico { color: var(--acc); }
+.rw-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rw-t > b, .c2 > b { font-weight: 500; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.rw-t > b .nm, .c2 > b .nm { flex: none; }
+.gs { color: var(--t2); font-weight: 400; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rw-t > span, .c2 > span { font-size: 13px; color: var(--t3); display: flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rw-t > span.pv { display: block; }
+.rw-n { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; color: var(--t3); }
+.rw-n b { font-size: 14px; color: var(--tx); font-weight: 500; }
+.rw-sp { flex: none; width: 190px; display: flex; justify-content: flex-end; font-size: 13px; }
+.rw-t .src { height: auto; padding: 0; box-shadow: none; background: none; }
+.rw-t button.src:hover { background: none; text-decoration: underline; }
+.rw .btn { flex: none; }
+.sp { margin: 0 7px; color: var(--ln2); }
+.chn { display: inline-flex; align-items: center; gap: 4px; color: var(--t2); }
+.chn .ic { width: 14px; height: 14px; }
+.chn-wa .ic { color: color-mix(in srgb, var(--wa) 60%, var(--tx)); } .chn-email .ic { color: var(--em); }
+.from { display: inline-flex; align-items: center; gap: 4px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; }
+.from .ic { width: 14px; height: 14px; color: var(--acc); }
+.tg { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln2); font-size: 13px; color: var(--t2); }
+.tg.x button { display: grid; color: var(--t3); }
+.tg.x .ic { width: 12px; height: 12px; }
+.vip { flex: none; font: 500 13px var(--f); color: var(--amber); background: var(--amber-50); border-radius: 5px; padding: 0 6px; line-height: 20px; }
+.st { display: inline-flex; align-items: center; gap: 6px; color: var(--t2); white-space: nowrap; }
+.st i, .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--t3); display: inline-block; flex: none; }
+.st.acc i { background: var(--acc); } .st.amber { color: var(--amber); } .st.amber i, .dot.amber { background: var(--amber); }
+.st.green { color: var(--green); } .st.green i, .dot.green { background: var(--green); } .dot.red { background: var(--red); }
+.st.mut i { background: var(--ln2); }
+
+/* the wait clock */
+.rg { display: block; overflow: visible; flex: none; }
+.rg-t { fill: none; stroke: var(--ln2); stroke-width: 2.5; }
+.rg-t.dash { stroke: var(--ln2); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.rg-f { fill: none; stroke-width: 2.5; stroke-linecap: round; }
+.rg.green .rg-f { stroke: var(--green); } .rg.amber .rg-f { stroke: var(--amber); } .rg.red .rg-f { stroke: var(--red); }
+.rg-d { fill: var(--red); }
+
+/* ---------- the reading pane: the selected row, large, with one button and the key hints ---------- */
+.rp { border-radius: 16px; background: var(--acc-50); padding: 22px 24px 18px; overflow: hidden; }
+.rp-k { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin: 0; font-size: 13px; color: var(--t2); }
+.rp-k .sp { margin: 0; }
+.rp h2 { margin: 12px 0 0; font-size: 28px; line-height: 1.2; font-weight: 500; letter-spacing: -.022em; }
+.rp-s { margin: 6px 0 0; color: var(--t2); font-weight: 500; }
+.rp-l { display: flex; align-items: center; gap: 7px; margin: 22px 0 0; font-size: 13px; color: var(--t2); }
+.rp-l .ic { width: 14px; height: 14px; }
+.rp-d { margin: 8px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -.012em; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+.rp-a { margin-top: 22px; }
+.ok { display: flex; align-items: center; gap: 7px; margin: 14px 0 0; font-size: 13px; color: var(--t2); }
+.ok .ic { width: 14px; height: 14px; }
+.side .did { margin: 20px 4px 0 24px; }
+
+/* ---------- tables ---------- */
+.tw { overflow-x: auto; }
+.tb { width: 100%; border-collapse: separate; border-spacing: 0; }
+.tb th { font-size: 13px; font-weight: 400; color: var(--t3); text-align: left; padding: 8px 10px; white-space: nowrap; }
+.tb td { padding: 11px 10px; vertical-align: middle; }
+.tb tbody tr + tr td { box-shadow: inset 0 1px 0 var(--ln); }
+.tb tr[data-act] { cursor: pointer; }
+.tb tr[data-act]:hover td { background: var(--bg); }
+.tb tr.cur td { background: var(--acc-100); }
+.tb td:first-child { border-radius: 10px 0 0 10px; } .tb td:last-child { border-radius: 0 10px 10px 0; }
+.tb .r { text-align: right; }
+.tb.q1 tbody tr + tr td { box-shadow: none; }
+.tb.q1 td { padding-top: 0; padding-bottom: 0; height: 48px; }
+.q-l { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; }
+.q-l .q-n { flex-basis: 170px; }
+.c2 { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 100%; }
+td:first-child { max-width: 0; width: 100%; }
+.tb.nr td:first-child, tr.nr td:first-child { max-width: none; width: auto; }
+.c-w, .c-s, .c-a { white-space: nowrap; }
+@container (max-width: 600px) { .c-s, .c-a { display: none; } }
+@container (max-width: 470px) { .c-w { display: none; } }
+
+/* search, selects */
+.sr { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; background: var(--bg); color: var(--t3); }
+.sr:focus-within { box-shadow: inset 0 0 0 2px var(--acc); }
+.sr input { border: 0; outline: 0; background: none; width: 170px; color: var(--tx); }
+.sl { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 26px 0 10px; border-radius: 9px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln2); font-size: 13px; }
+.sl > span { color: var(--t3); }
+.sl select { appearance: none; border: 0; background: none; outline: 0; font-weight: 500; cursor: pointer; font-size: 14px; padding-right: 2px; }
+.sl > .ic { position: absolute; right: 7px; width: 13px; height: 13px; color: var(--t3); pointer-events: none; }
+.sl.bare { box-shadow: none; padding-left: 0; background: none; }
+.sl:focus-within { box-shadow: 0 0 0 2px var(--acc); }
+
+/* ---------- conversation ---------- */
+.cv-h { padding-bottom: 16px; }
+.cv-k { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin: 0; font-size: 13px; color: var(--t3); }
+.cv-k .sp { margin: 0; }
+.cv-t { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.cv-t h2, .rc-t { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 500; letter-spacing: -.022em; display: flex; align-items: center; gap: 10px; }
+.cv-s { margin: 4px 0 0; color: var(--t2); font-weight: 500; }
+.cv-m { display: flex; align-items: center; flex-wrap: wrap; gap: 0; margin: 10px 0 14px; font-size: 13px; color: var(--t2); }
+.cv-m .rg { margin-right: 8px; }
+.cv-m > span { flex: 1; min-width: 0; }
+.cv-c, .cv-g { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cv-g { margin-top: 10px; }
+.tg-a { display: inline-flex; align-items: center; gap: 4px; height: 24px; color: var(--t3); font-size: 13px; }
+.tg-a .ic { width: 13px; height: 13px; }
+.tg-a input { border: 0; background: none; outline: 0; width: 90px; font-size: 13px; }
+.why { font-size: 13px; }
+.mw { position: relative; display: inline-flex; }
+.mn, .cx-m { position: absolute; z-index: 30; background: var(--sheet); border-radius: 12px; box-shadow: var(--sh); padding: 6px; display: flex; flex-direction: column; min-width: 200px; animation: pop .14s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); filter: blur(3px); } }
+.stay { animation: none !important; }
+.mn { top: calc(100% + 6px); left: 0; width: 300px; max-height: 340px; overflow: auto; }
+.mn.up { top: auto; bottom: calc(100% + 6px); }
+.mn button { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 7px; gap: 1px; }
+.mn button:hover { background: var(--acc-50); }
+.mn button span { font-size: 13px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cv-b { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 28px; align-items: start; }
+.cv-main { min-width: 0; padding-top: 4px; }
+.sum { display: flex; gap: 8px; margin: 0 0 10px; color: var(--t2); font-size: 13px; }
+.sum .ic { color: var(--acc); width: 15px; height: 15px; margin-top: 1px; }
+.th { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 18px; }
+.ms { max-width: 88%; padding: 10px 13px; border-radius: 14px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln); }
+.ms.us { align-self: flex-end; background: var(--acc-100); box-shadow: none; }
+.ms.note { align-self: stretch; max-width: none; background: var(--note); box-shadow: inset 0 0 0 1px var(--note-ln); }
+.ms-h { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--t3); margin-bottom: 3px; }
+.ms-h b { color: var(--tx); font-weight: 500; margin-right: 2px; }
+.ms-h .ic { width: 14px; height: 14px; }
+.ms p { margin: 0; white-space: pre-wrap; }
+.tr { display: flex; gap: 6px; margin-top: 6px !important; font-size: 13px; color: var(--t2); }
+.tr .ic { width: 14px; height: 14px; margin-top: 2px; color: var(--t3); }
+/* the draft: large, plain, naming its source */
+.dr { padding: 4px 0 0; }
+.dr.esc { padding: 12px 14px 14px; border-radius: 12px; background: color-mix(in srgb, var(--red-50) 70%, var(--sheet)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 18%, transparent); }
+.dr.esc.ok { background: var(--sheet); box-shadow: inset 0 0 0 1px var(--acc-100); margin: 14px 0; }
+.dr.esc.ok p { display: flex; gap: 8px; margin: 0 0 10px; }
+.dr-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--t2); }
+.dr-l { font-size: 13px; color: var(--t2); }
+.src { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--sheet); box-shadow: 0 0 0 1px var(--acc-100); color: var(--acc); font-size: 13px; font-weight: 500; max-width: 100%; }
+.src span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.src:hover { background: var(--acc-100); }
+.src .ic { width: 14px; height: 14px; }
+.dr-x { display: block; overflow: hidden; min-height: 120px; width: 100%; border: 0; border-radius: 12px; padding: 14px 16px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln); resize: vertical; font-size: 14px; line-height: 1.6; outline: 0; }
+.dr-x:focus { box-shadow: 0 0 0 2px var(--acc); }
+.dr-n { display: flex; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--note); font-size: 13px; color: var(--t2); }
+.dr-n .ic { width: 15px; height: 15px; color: var(--amber); margin-top: 1px; }
+.dr-n b { font-weight: 500; color: var(--tx); margin-right: 4px; }
+.dr-a { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.dr-b { display: flex; gap: 7px; margin: 12px 0 0; font-size: 13px; color: var(--t2); }
+.dr-b .ic { width: 14px; height: 14px; margin-top: 2px; }
+.esc-r { margin: 0 0 6px; }
+.dec-f { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px; }
+.dec-f[role="radiogroup"] { flex-direction: column; flex-wrap: nowrap; gap: 6px; margin: 12px 0 16px; }
+.dec-q { margin: 0 0 2px; color: var(--t2); }
+.dec-q b { color: var(--tx); font-weight: 600; }
+.rd { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border-radius: 10px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln2); font-weight: 500; }
+.rd:hover { box-shadow: 0 0 0 1.5px var(--acc); background: var(--acc-50); }
+.rd i { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--t3); }
+.dec { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 10px; color: var(--t2); }
+.dec .ic { color: var(--green); margin-top: 2px; }
+.err { color: var(--red); margin: 8px 0 0; font-size: 13px; }
+/* the send card floats: it stands for the card in Cabinet's chat */
+.card { border-radius: 14px; background: var(--sheet); box-shadow: var(--sh); padding: 14px 16px; animation: pop .16s ease-out; }
+.card-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.card-h .ic { color: var(--acc); }
+.card-h .mut { font-size: 13px; }
+.card-b { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); font: 14px/1.5 var(--f); white-space: pre-wrap; }
+.phd { color: var(--acc); background: var(--acc-50); border-radius: 4px; padding: 0 3px; font-size: 13px; }
+.nt { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; }
+.nt textarea, .cs textarea, .fm textarea, .fm input, .add input { flex: 1; border: 0; border-radius: 10px; padding: 8px 11px; background: var(--sheet); box-shadow: 0 0 0 1px var(--ln2); outline: 0; resize: vertical; width: 100%; }
+.nt textarea:focus, .cs textarea:focus, .fm textarea:focus, .fm input:focus, .add input:focus { box-shadow: 0 0 0 2px var(--acc); }
+/* the customer column */
+.cs { position: sticky; top: 14px; padding: 4px 0 0 20px; box-shadow: inset 1px 0 0 var(--ln2); font-size: 13px; color: var(--t2); min-width: 0; }
+.cs-h { display: flex; gap: 10px; align-items: center; }
+.cs-h div { display: flex; flex-direction: column; min-width: 0; }
+.cs-h b { font-size: 14px; color: var(--tx); font-weight: 500; }
+.av { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 500; background: hsl(var(--h) 40% 90%); color: hsl(var(--h) 45% 28%); }
+.dark .av { background: hsl(var(--h) 25% 22%); color: hsl(var(--h) 45% 80%); }
+.av.lg { width: 38px; height: 38px; }
+.cs-c { display: flex; flex-direction: column; gap: 3px; margin: 10px 0; }
+.cs-c span { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.cs-c .ic { width: 14px; height: 14px; color: var(--t3); }
+.tgl { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--t2); }
+.tgl i { position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--ln2); transition: background .15s; flex: none; }
+.tgl i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+.tgl.on i { background: var(--acc); } .tgl.on i::after { transform: translateX(12px); }
+.ol, .pt { list-style: none; margin: 0; padding: 0; }
+.ol li { display: grid; grid-template-columns: auto 1fr auto; gap: 0 8px; padding: 6px 0; }
+.ol li b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ol li span:nth-of-type(1) { color: var(--tx); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol li span:nth-of-type(2) { grid-column: 1 / 3; }
+.ol li em { font-style: normal; color: var(--tx); grid-row: 1; grid-column: 3; }
+.pt li button { display: flex; flex-direction: column; width: 100%; padding: 6px 0; }
+.pt li button:hover b { color: var(--acc); }
+.pt b { color: var(--tx); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt { display: flex; flex-direction: column; margin: 0; font-weight: 500; }
+.cs textarea { margin-bottom: 6px; }
+.kv { display: grid; gap: 4px; margin: 10px 0; }
+.kv div { display: grid; grid-template-columns: 120px 1fr; gap: 12px; }
+.kv dt { color: var(--t3); font-size: 13px; padding-top: 1px; } .kv dd { margin: 0; }
+.rk { max-width: 760px; }
+.rk > .mut:first-child { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 8px; }
+.rk > .mut .ic { width: 14px; height: 14px; }
+.ab p { margin: 12px 0; max-width: 64ch; }
+.cu > .mut { margin: 4px 0 0; }
+.cu .cv-b { margin-top: 8px; }
+
+/* forms */
+.fm { display: flex; flex-direction: column; gap: 10px; padding: 14px 0 18px; margin-bottom: 8px; max-width: 680px; }
+.fm label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--t3); }
+.fm label input, .fm label textarea { font-size: 14px; color: var(--tx); }
+.add { display: flex; gap: 8px; margin-top: 12px; max-width: 680px; }
+/* topics */
+.gb { flex: none; width: 200px; display: flex; align-items: center; gap: 10px; }
+.gb svg { flex: 1; }
+.gb b { width: 26px; text-align: right; font-weight: 500; }
+.gb-t { fill: var(--bg); } .gb-f { fill: var(--acc); } .gb-f.red { fill: var(--red); }
+/* rules */
+.bnds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-bottom: 14px; }
+.bnd .gh { margin-top: 6px; }
+.bnd ul { margin: 0; padding: 0; list-style: none; }
+.bnd li { padding: 6px 0; color: var(--t2); }
+.hrs { display: flex; flex-wrap: wrap; gap: 8px; }
+.hrs .sl > span { min-width: 78px; }
+/* report: the figures line, large and light */
+.kps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 28px; margin-top: 26px; }
+.kp { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--t2); }
+.kp-l { font-size: 13px; }
+.kp .big { font-size: 28px; font-weight: 400; letter-spacing: -.03em; line-height: 1.1; color: var(--tx); }
+.kp em { font-style: normal; font-size: 13px; font-weight: 500; }
+.kp-r { margin: 4px 0 6px; }
+.hi { display: inline-flex; align-items: center; gap: 4px; }
+.hi .ic { width: 14px; height: 14px; }
+@media (max-width: 760px) { .kps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wk { display: block; margin: 8px 0 10px; overflow: visible; }
+.wk-b { fill: var(--acc); } .part .wk-b { fill: var(--acc-100); }
+.wk-n { font: 500 13px var(--f); fill: var(--tx); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+.two .lnk { margin-top: 10px; }
+
+/* footer (inside the window when there is no room above it), connect, toast, command bar, review strip */
+.ft { padding: 16px 32px 22px; }
+.ft .pill { box-shadow: 0 0 0 1px var(--ln2); }
+.cx { position: relative; }
+.cx-m { top: 44px; left: 0; }
+.ft .cx-m { top: auto; bottom: 44px; }
+.cx-m button { display: flex; justify-content: space-between; gap: 16px; padding: 8px 10px; border-radius: 7px; }
+.cx-m button:hover { background: var(--acc-50); }
+.cx-m span { color: var(--acc); font-size: 13px; }
+.toast { position: fixed; left: 24px; bottom: 20px; z-index: 50; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 12px; background: var(--dark); color: #fff; box-shadow: var(--sh); animation: up .3s cubic-bezier(.2, .9, .25, 1.05); pointer-events: none; }
+.toast .ic { color: var(--p-lav); }
+.toast-u { color: var(--p-lav); font-weight: 600; pointer-events: auto; }
+@keyframes up { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+.scrim { position: fixed; inset: 0; z-index: 40; background: rgba(18, 20, 40, .26); }
+.cmd { position: fixed; z-index: 41; top: 76px; left: 50%; transform: translateX(-50%); transform-origin: 50% 0; width: min(560px, calc(100vw - 32px)); background: color-mix(in srgb, var(--sheet) 88%, transparent); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); border-radius: 16px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), var(--sh), 0 30px 60px -20px rgba(18, 20, 34, .35); overflow: hidden; animation: cmd-in .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes cmd-in { from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(.97); filter: blur(4px); } }
+.scrim { animation: fade .18s ease-out; }
+@keyframes fade { from { opacity: 0; } }
+.cmd label { display: flex; align-items: center; gap: 10px; padding: 13px 16px; box-shadow: inset 0 -1px 0 var(--ln); color: var(--t3); }
+.cmd input { flex: 1; border: 0; outline: 0; background: none; color: var(--tx); }
+.cl { max-height: 360px; overflow: auto; padding: 6px; }
+.cl button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 8px; }
+.cl button.on, .cl button:hover { background: var(--acc-50); }
+.cl span { color: var(--t3); font-size: 13px; white-space: nowrap; }
+.cl-n { margin: 4px 10px 6px; font-size: 13px; color: var(--t2); }
+.cl b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch { margin: 0; padding: 9px 16px; box-shadow: inset 0 1px 0 var(--ln); font-size: 13px; color: var(--t3); display: flex; gap: 6px; align-items: center; }
+#review { position: fixed; right: 12px; bottom: 12px; z-index: 45; max-width: min(560px, calc(100vw - 24px)); }
+.rv { background: var(--sheet); color: var(--t2); font-size: 13px; padding: 6px 10px; border-radius: 8px; box-shadow: 0 0 0 1px var(--ln2); }
+.rv b { color: var(--tx); margin-right: 6px; }
+.framed #review { display: none; }
+
+/* ---------- narrower ---------- */
+@container (max-width: 760px) {
+  .H { flex-direction: column; align-items: stretch; gap: 16px; }
+  .H-t { flex: none; }
+  .H-r { justify-content: flex-start; }
+  .wrap.in .H-r { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+}
+@container (max-width: 520px) {
+  .wrap.in .H-r { grid-template-columns: 1fr; gap: 18px; }
+  .bp { width: auto; }
+}
+@container (max-width: 600px) { .q-s { display: none; } .q-n { flex-basis: 150px; } }
+/* beside an open conversation the list keeps the customer, the chip and the wait */
+@container (max-width: 480px) {
+  .has-pn .rw.q { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; height: auto; min-height: 58px; padding-top: 8px; padding-bottom: 8px; gap: 2px 10px; }
+  .has-pn .rw.q .q-n { grid-column: 1; grid-row: 1; flex: none; max-width: 200px; }
+  .has-pn .rw.q .chip { grid-column: 2; grid-row: 1; justify-self: start; }
+  .has-pn .rw.q .q-f { grid-column: 3; grid-row: 1; min-width: 0; }
+  .has-pn .rw.q .q-d { grid-column: 1 / -1; grid-row: 2; padding-left: 23px; font-size: 13px; color: var(--t3); }
+  .has-pn .rw.q > .btn { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+  .has-pn .rw.q:has(> .btn) .q-d { grid-column: 1 / 3; }
+  .has-pn .q-l .q-d, .has-pn .q-l .chip { display: none; }
+}
+/* below 1100 px the rail writes each page's name under its icon */
+@media (max-width: 1099px) {
+  .R { flex-basis: 84px; gap: 2px; }
+  .R-b { width: 76px; height: 54px; grid-template-rows: auto auto; align-content: center; gap: 4px; }
+  .R-i .ic { margin: 0 auto; }
+  .R-l { display: block; font-size: 13px; line-height: 1; font-weight: 500; letter-spacing: -.01em; }
+  .R-d { top: 6px; right: 20px; }
+  .tip { display: none; }
+  .W { margin: 12px; min-height: calc(100vh - 24px); border-radius: 14px; }
+  .cv-b { grid-template-columns: minmax(0, 1fr) 216px; gap: 22px; }
+  .T { grid-template-columns: auto minmax(200px, 1fr) auto; padding-left: 28px; border-top-right-radius: 14px; }
+  .upd { display: none; }
+  .wrap { padding-left: 28px; padding-right: 28px; }
+  .wrap.in > .H, .wrap.in > .bp-d, .wrap.in > .tabs { padding-left: 28px; padding-right: 28px; }
+  .rw.q { padding-left: 28px; }
+  .B { padding-right: 16px; }
+  .L > .did, .wrap.in .empty { padding-left: 28px; padding-right: 12px; }
+  .ft { padding-left: 28px; }
+}
+@media (max-width: 900px) { .two { grid-template-columns: 1fr; gap: 6px; } }
+@media (max-width: 760px) { .bnds { grid-template-columns: 1fr; gap: 6px; } }
+/* a phone: a flat page, and the rail becomes a labelled bar at the foot */
+@media (max-width: 640px) {
+  body { background: var(--sheet); }
+  .W { flex-direction: column; margin: 0; min-height: 100vh; border-radius: 0; box-shadow: none; overflow: visible; }
+  .R { position: fixed; z-index: 35; top: auto; bottom: 0; left: 0; right: 0; height: auto; max-height: none; flex-direction: row; justify-content: space-between; gap: 0; padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); background: var(--sheet); box-shadow: inset 0 1px 0 var(--ln2); }
+  .R-app { display: none; }
+  .R-b { flex: 1 1 0; min-width: 0; width: auto; height: 52px; border-radius: 10px; }
+  .R-l { font-size: 12px; letter-spacing: 0; }
+  .R-d { right: calc(50% - 16px); }
+  .W { padding-bottom: 64px; }
+  .toast { left: 12px; right: 12px; bottom: 74px; }
+  .T { border-radius: 0; grid-template-columns: minmax(0, 1fr) auto; height: 56px; padding: 0 12px 0 16px; gap: 8px; }
+  .T-n { display: none; }
+  .T-c kbd, .T-u kbd { display: none; }
+  .wrap, .wrap.in > .H, .wrap.in > .bp-d, .wrap.in > .tabs { padding-left: 16px; padding-right: 16px; }
+  .H h1 { font-size: 28px; }
+  .tabs { gap: 20px; }
+  .B { padding-right: 0; }
+  .rw.q { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; height: auto; min-height: 58px; padding: 8px 16px; gap: 3px 8px; border-radius: 0; }
+  .rw.q.cur { height: auto; }
+  .rw.q .q-n { grid-column: 1 / 3; grid-row: 1; }
+  .rw.q .q-f { grid-column: 3; grid-row: 1; min-width: 0; }
+  .rw.q .chip { grid-column: 1; grid-row: 2; margin-left: 23px; justify-self: start; }
+  .rw.q .q-d { grid-column: 2 / -1; grid-row: 2; font-size: 13px; }
+  .rw.q .q-n + .q-d { grid-column: 1 / -1; padding-left: 23px; }
+  .L > .did, .wrap.in .empty, .ft { padding-left: 16px; padding-right: 16px; }
+  .cv-b { grid-template-columns: 1fr; }
+  .cs { position: static; box-shadow: inset 0 1px 0 var(--ln2); padding: 4px 0 0; }
+  .wrap.full .rec { padding: 16px 16px 22px; }
+  .kps { gap: 14px 28px; }
+  .gb { width: 110px; } .rw-sp { width: auto; }
+  .ms { max-width: 96%; }
+  .sr input { width: 120px; }
+  .pill.ex { flex-wrap: wrap; height: auto; padding: 6px 14px 6px 6px; border-radius: 18px; white-space: normal; }
+}
+.rw-t > span > .from, .rw-t > span > .red-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.rw-t > span > .from .ic, .rw-t > span > .red-t .ic { vertical-align: -3px; margin-right: 4px; }
+
+/* less transparency, more contrast: the glass turns solid */
+@media (prefers-reduced-transparency: reduce) {
+  .T, .cmd, .T-c { background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .T-c, .rp, .cmd { box-shadow: inset 0 0 0 1px var(--t3); }
+  .glide { box-shadow: inset 0 0 0 1px var(--acc); }
+}
+@media (max-width: 640px) { .glide { border-radius: 0; } }
+
+/* the list: a listbox the keyboard can enter; its two groups in Needs you */
+.lb { position: relative; outline: none; }
+.lb:focus-visible { box-shadow: inset 0 0 0 2px var(--acc); border-radius: 12px; }
+.gl { display: flex; align-items: baseline; gap: 6px; margin: 14px 0 4px; padding: 0 16px 0 32px; font-size: 13px; font-weight: 500; color: var(--t2); }
+.gl:first-child { margin-top: 4px; }
+.gl em { font-style: normal; font-weight: 400; color: var(--t3); }
+.has-pn .gl { padding-left: 24px; }
+.svq { margin-top: 10px; }
+.svq .rw.q { cursor: default; }
+.svq .q-d { color: var(--t3); }
+.tabs-r { display: flex; align-items: baseline; gap: 20px; }
+.tabs-r .tabs { flex: 1; min-width: 0; }
+.tabs-r > .lnk { flex: none; font-size: 13px; padding-bottom: 11px; }
+.wrap.in > .tabs-r { padding-left: 32px; padding-right: 32px; }
+.has-pn .wrap.in > .tabs-r { padding-left: 24px; padding-right: 20px; }
+.rp-a { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.rp-a .lnk { font-size: 13px; }
+tr[data-act]:focus-visible td { box-shadow: inset 0 0 0 2px var(--acc); }
+/* key hints only where there is a keyboard */
+/* below 1100 px (and inside Cabinet's frame) the window sits on a flat tint of the template's colour */
+@media (max-width: 1099px) { body { background-image: none; background-color: var(--s2); } }
+@media (max-width: 1099px) { .wrap.in > .tabs-r { padding-left: 28px; padding-right: 28px; } .gl { padding-left: 28px; } }
+@media (max-width: 640px) { .wrap.in > .tabs-r { padding-left: 16px; padding-right: 16px; } .gl { padding-left: 16px; } .tabs-r > .lnk { display: none; } }
+.H .bp-d { margin: 20px 0 0; }
+/* Views: four tabs and More views */
+.wrap:not(.in) > .tabs-v { margin: 22px 0 10px; align-items: baseline; }
+.tabs-v .tabs { margin: 0; }
+.tabs-v > .mw { flex: none; }
+.tab.vm { display: inline-flex; align-items: center; gap: 4px; }
+.tab.vm .ic { width: 15px; height: 15px; }
+.mn.mn-r { left: auto; right: 0; width: 240px; }
+@media (min-width: 641px) { .mn-r .vt { display: none; } }
+@media (max-width: 640px) {
+  .tabs-v .tab:not(.on):not(.vm) { display: none; }
+  /* a ticket table row: the name on the first line, the chip and the subject under it */
+  .tb.q1 td { height: auto; padding-top: 8px; padding-bottom: 8px; }
+  .q-l { flex-wrap: wrap; gap: 2px 8px; }
+  .q-l .q-n { flex: 1 0 100%; }
+  .q-l .q-d { font-size: 13px; }
+}
+/* a name in a table row is the row's button for the keyboard */
+button.nb { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; border-radius: 4px; }
+button.nb:hover { text-decoration: underline; }
+.q-n .nb b { display: block; overflow: hidden; text-overflow: ellipsis; }
+.rw[role="button"]:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.lnk.shl { display: inline; font: inherit; font-weight: 500; }
+/* type as in the Cabinet app: text in Inter, every heading in Lora at one weight */
+:root:root :is(h1, h2, h3, h4, h5, h6) { font-family: var(--fh); font-weight: 500; letter-spacing: -.015em; }
+:root:root .H h1 b { font-weight: 600; }
+/* F25: on a phone, Approve and Insert stay in thumb reach while the draft is read: the action row sticks above the page bar */
+@media (max-width: 640px) {
+  .cv .dr .dr-a { position: sticky; bottom: 64px; z-index: 5; margin: 10px -16px 0; padding: 10px 16px; background: var(--sheet); box-shadow: 0 -1px 0 var(--ln); }
+}
+:root:root kbd { font-family: var(--m); }
+:root:root:root :is(h1, h2, h3, h4, h5, h6) { font-variant-numeric: normal; font-feature-settings: normal; }
+
+/* brand logos keep their own colours and draw a touch larger than line icons */
+.ic.ic.lg { stroke: none; fill: none; color: inherit; } .chi .ic.lg { width: 16px; height: 16px; } .chn .ic.lg, .bk-t .chn .ic.lg, .cs-c .ic.lg, .src .ic.lg { width: 15px; height: 15px; }
+.cx-m button { align-items: center; justify-content: flex-start; gap: 10px; } .cx-m button > span { margin-left: auto; padding-left: 16px; }
+h4:has(.chn) { align-items: center; }
+
+/* ---------- in Cabinet: Run now while a round runs, the round's lines, and a draft saved answer ---------- */
+.T-u[disabled] { cursor: default; opacity: .8; }
+.T-u[disabled]:active { transform: none; }
+.spinning { animation: spin .9s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+.runl { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 32px; font-size: 13px; color: var(--t2); background: var(--acc-50); box-shadow: inset 0 -1px 0 var(--ln); }
+.runl > span { flex: 1; min-width: 0; }
+.runl.bad { background: var(--red-50); color: var(--red); }
+.runl .btn { flex: none; }
+.pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.rw-t .chip { vertical-align: 1px; margin-left: 6px; }
+@media (max-width: 640px) { .runl { padding: 8px 16px; } }
+
+/* "Add a connection": the list family-add.js draws, in this page's colours */
+:root { --cxn-bg: var(--sheet); --cxn-tx: var(--tx); --cxn-mut: var(--t2); --cxn-line: var(--ln2); --cxn-soft: var(--bg); --cxn-font: var(--f); }
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.cchip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--sheet); color: var(--tx); font-size: 13px; font-weight: 500; white-space: nowrap; box-shadow: 0 1px 2px rgba(20, 22, 35, .1), 0 8px 20px -8px rgba(20, 22, 35, .28); }
+.cchip:hover { background: var(--acc-50); } .cchip.broken { color: var(--red); } .cchip .ic { width: 16px; height: 16px; }
+.nb-in { padding: 12px 32px 0; } .nb-in:empty { display: none; } .nb-in .cchip, .nb-in .pill { box-shadow: 0 0 0 1px var(--ln2); } .nb-in .st-chips { margin-left: 0; }
+@media (max-width: 640px) { .nb-in { padding: 12px 16px 0; } }
+@media (max-width: 640px) { .cchip.has-logo .cn-l { display: none; } .cchip.has-logo { width: 44px; height: 44px; padding: 0; justify-content: center; } .cxn-add { height: 44px; } .st-chips { margin-left: 0; } }
+.cchip .ic.ic.lg { margin: 0; width: 16px; height: 16px; } .cchip .cn-w { white-space: pre; }
+@media (min-width: 641px) and (max-width: 1150px) { .st-chips:has(.has-logo)::before { content: 'Connect'; align-self: center; font-size: 13px; color: var(--t2); } .cchip.has-logo .cn-w { display: none; } }
+
+.chi .cxn-src, .chn .cxn-src { margin: 0; }
+
+</style>
+<script>
+// Theme and type from Cabinet. Inside Cabinet the frame shares the app's origin: follow the `dark` class on the
+// parent's <html> and copy the app's own Inter Variable, Lora Variable and Geist Mono Variable faces, so the type matches exactly.
+// A sealed frame or a plain browser tab cannot read a parent; it follows the system setting and loads Inter itself.
+// data-theme-src says where the theme came from.
+(function () {
+  var root = document.documentElement;
+  function set(dark, src) { root.classList.toggle('dark', dark); root.classList.toggle('light', !dark); root.dataset.themeSrc = src; }
+  var forced = /[?&]theme=(dark|light)/.exec(location.search);
+  if (forced) { set(forced[1] === 'dark', 'forced'); return; }
+  var P = null, pd = null;
+  try { if (window.parent && window.parent !== window) { P = window.parent; pd = P.document; void pd.documentElement; } } catch (e) { P = null; pd = null; }
+  if (window.parent && window.parent !== window) root.classList.add('framed');
+  if (pd) {
+    var sync = function () { set(pd.documentElement.classList.contains('dark'), 'parent'); };
+    sync();
+    new P.MutationObserver(sync).observe(pd.documentElement, { attributes: true, attributeFilter: ['class'] });
+    var faces = [];
+    for (var i = 0; i < pd.styleSheets.length; i++) {
+      var sh = pd.styleSheets[i], rules;
+      try { rules = sh.cssRules; } catch (e) { continue; }
+      var base = sh.href || P.location.href;
+      for (var j = 0; j < rules.length; j++) {
+        var r = rules[j];
+        if (r.type === 5 && /Inter Variable|Geist Mono Variable|Lora Variable/.test(r.style.getPropertyValue('font-family'))) {
+          faces.push(r.cssText.replace(/url\((['"]?)([^'")]+)\1\)/g, function (m, q, u) { return 'url("' + new URL(u, base).href + '")'; }));
+        }
+      }
+    }
+    if (faces.length) { var s = document.createElement('style'); s.textContent = faces.join('\n'); document.head.appendChild(s); }
+    return;
+  }
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  set(mq.matches, 'system');
+  if (mq.addEventListener) mq.addEventListener('change', function (e) { set(e.matches, 'system'); });
+})();
+
+</script>
+</head>
+<body>
+<div id="live" class="sr-only" aria-live="polite"></div>
+<div id="app"></div>
+<script src="server/core.js"></script>
+<script src="sample.js"></script>
+<script src="family-add.js"></script>
+<script>
+/* Customer support: the Customer Manager's desk. Every wait, count and status below is worked out from the saved file
+   against now (the example keeps its own clock). Times are minutes from midnight today. Reply targets count support
+   hours only (D.hours). */
+// D: the saved file as the screens work with it (t-bridge.js, setBoard)
+let D = null;
+
+/* ---------- time ---------- */
+let TODAY = new Date();
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const day = (n) => new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() + n);
+const dayOf = (at) => Math.floor(at / 1440);
+const wdOf = (n) => day(n).getDay();
+const long = (n) => { const d = day(n); return `${WEEKDAY[d.getDay()]}, ${MONTH[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
+const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const tod = (at) => hm(((at % 1440) + 1440) % 1440);
+const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+const rel = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 0 ? (n < 7 ? WEEKDAY[wdOf(n)] : n < 14 ? `in ${days(n)}` : `in ${Math.round(n / 7)} weeks`) : -n < 7 ? `${WEEKDAY[wdOf(n)]}` : -n < 14 ? `${days(-n)} ago` : -n < 60 ? `${Math.round(-n / 7)} weeks ago` : `${Math.round(-n / 30)} months ago`);
+const Rel = (n) => rel(n)[0].toUpperCase() + rel(n).slice(1);
+// when, in words: "17:05", "Mon 16:20", "Dec 9" (the full date on hover)
+const when = (at) => { const n = dayOf(at); return n === 0 ? tod(at) : n > -7 ? `${WD[wdOf(n)]} ${tod(at)}` : `${MON[day(n).getMonth()]} ${day(n).getDate()}`; };
+const whenT = (at) => `<time class="tm" title="${long(dayOf(at))}, ${tod(at)}">${when(at)}</time>`;
+// a length of time: 25 m, 3 h 10 m, 2 d
+const dur = (m) => { m = Math.max(0, Math.round(m)); if (m < 60) return `${m} m`; if (m < 1440) { const h = Math.floor(m / 60), r = m % 60; return r ? `${h} h ${r} m` : `${h} h`; } return `${Math.round(m / 1440)} d`; };
+const NOW = () => D.now;
+
+// minutes inside support hours between two moments
+const bmin = (a, b) => SupportCore.bmin(D, a, b);
+
+/* ---------- helpers ---------- */
+// The logo of the service a source names; the template fills this in (family-add.js), the design alone has none.
+let srcMark = () => '';
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NIN = '<span class="nin">Not in notes</span>';
+const money = (n) => (n == null ? NIN : '$' + Math.round(n).toLocaleString('en-US'));
+const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many || one + 's'}`;
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const andList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '');
+const tk = (id) => D.tickets.find((t) => t.id === id);
+const cu = (id) => D.customers.find((c) => c.id === id);
+const ans = (id) => D.answers.find((a) => a.id === id);
+const art = (id) => D.articles.find((a) => a.id === id);
+const mate = (id) => D.team.find((m) => m.id === id);
+const first = (c) => c.name.split(' ')[0];
+const CH = { email: 'Gmail', wa: 'WhatsApp' };
+const PRI = { urgent: 'Urgent', normal: 'Normal', low: 'Low' };
+const STATUS = { open: 'Open', pending: 'Pending', hold: 'On hold', closed: 'Closed' };
+
+/* ---------- a ticket against now ---------- */
+const lastAt = (t, from) => { const l = t.msgs.filter((m) => m[0] === from); return l.length ? l[l.length - 1][1] : null; };
+// a pending or closed ticket opens again when the customer writes after its status was set
+const reopened = (t) => SupportCore.reopened(t);
+const status = (t) => SupportCore.status(t);
+const snoozed = (t) => t.snooze != null && t.snooze > 0;
+// the customer waits from their first message after our last reply
+const since = (t) => SupportCore.since(t);
+const target = (t) => D.targets[t.pri].first;
+const sla = (t) => SupportCore.sla(D, t);
+const waiting = () => D.tickets.filter((t) => since(t) != null);
+const kind = (t) => (since(t) != null ? (t.esc ? 'esc' : !t.nod && t.draft && t.draft.text ? 'draft' : 'nod') : t.draft && t.draft.nudge && status(t) === 'pending' ? 'nudge' : null);
+// what needs you: every waiting customer, plus a nudge drafted for one who went quiet; snoozed ones sleep
+const needs = () => D.tickets.filter((t) => !snoozed(t) && (since(t) != null || kind(t) === 'nudge') && !t.card && !t.copied);
+const sentWaiting = () => D.tickets.filter((t) => t.card || t.copied);
+const byUrgency = (a, b) => ((sla(b) || { r: -1 }).r - (sla(a) || { r: -1 }).r);
+const drafts = () => needs().filter((t) => kind(t) === 'draft' || kind(t) === 'nudge');
+const yours = () => needs().filter((t) => kind(t) === 'esc' || kind(t) === 'nod');
+const lateN = () => waiting().filter((t) => sla(t).tone === 'red').length;
+
+/* ---------- views: one ticket table, filtered ---------- */
+const VIEWS = [
+  ['open', 'All open', (t) => status(t) !== 'closed'],
+  ['unassigned', 'Unassigned', (t) => status(t) !== 'closed' && !t.who],
+  ['mine', 'Mine', (t) => status(t) !== 'closed' && t.who === D.me],
+  ['urgent', 'Urgent', (t) => status(t) !== 'closed' && t.pri === 'urgent'],
+  ['risk', 'At risk or late', (t) => sla(t) && sla(t).tone !== 'green'],
+  ['waiting', 'Waiting on customer', (t) => status(t) === 'pending'],
+  ['hold', 'On hold', (t) => status(t) === 'hold'],
+  ['refunds', 'Refunds', (t) => status(t) !== 'closed' && (t.tags.some((g) => /refund|cancel/.test(g)) || (t.esc && /refund|cancel/.test(t.esc.kind)))],
+  ['today', 'New today', (t) => t.msgs.some((m) => m[0] === 'them' && dayOf(m[1]) === 0)],
+  ['closed', 'Closed', (t) => status(t) === 'closed'],
+];
+const view = (k) => VIEWS.find((v) => v[0] === k);
+const inView = (k) => D.tickets.filter(view(k)[2]);
+const allTags = () => [...new Set(D.tickets.flatMap((t) => t.tags))].sort();
+
+/* ---------- where a draft or reply came from ---------- */
+function source(s) {
+  if (!s) return null;
+  const [k, ...r] = s.split(':'), id = r.join(':');
+  if (k === 'a') { const a = ans(id); return { k, icon: 'quote', kind: 'Saved answer', name: a ? a.title : id, act: `rec|ans:${id}` }; }
+  if (k === 'k') { const a = art(id); return { k, icon: 'book', kind: 'Article', name: a ? a.title : id, act: `rec|art:${id}` }; }
+  if (k === 'o') return { k, icon: 'bag', kind: 'Shopify', name: `Order ${id}`, act: null };
+  if (k === 'f') return { k, icon: 'file', kind: 'File', name: id, act: null };
+  if (k === 'n') return { k, icon: 'clock', kind: 'Nudge', name: id, act: null };
+  if (s === 'typed') return { k: 't', icon: 'edit', kind: 'Typed', name: 'by you', act: null };
+  return { k: 'x', icon: 'quote', kind: '', name: s, act: null };
+}
+const usesOf = (s) => D.tickets.filter((t) => (t.draft && (t.draft.src === s || t.draft.via === s)) || t.fromSrc === s);
+
+/* ---------- today in numbers (the same sums feed Inbox, Views and Report) ---------- */
+const incoming = (a, b) => D.tickets.flatMap((t) => t.msgs.filter((m) => m[0] === 'them' && m[1] >= a && m[1] < b).map((m) => ({ t, at: m[1], ch: (m[3] && m[3].ch) || t.ch })));
+function byHour() {
+  const l = incoming(0, NOW()), hs = [];
+  for (let h = 8; h <= Math.floor(NOW() / 60); h++) { const x = l.filter((m) => Math.floor(m.at / 60) === h); hs.push({ h, email: x.filter((m) => m.ch === 'email').length, wa: x.filter((m) => m.ch === 'wa').length }); }
+  return { hs, total: l.length, email: l.filter((m) => m.ch === 'email').length, wa: l.filter((m) => m.ch === 'wa').length };
+}
+// what the Customer Manager did alone today, counted from the tickets it touched
+function didToday() {
+  const read = incoming(0, NOW()).length;
+  const drafted = D.tickets.filter((t) => (t.draft && t.draft.round && !t.draft.nudge && t.msgs.some((m) => m[0] === 'them' && dayOf(m[1]) === 0)) || (t.fromSrc && t.fromSrc !== 'typed' && dayOf(t.stAt) === 0)).length;
+  // of those, the replies already sent with the owner's OK
+  const sent = D.tickets.filter((t) => t.fromSrc && t.fromSrc !== 'typed' && dayOf(t.stAt) === 0 && status(t) !== 'open').length;
+  return { read, drafted, sent, escalated: D.tickets.filter((t) => t.esc && !t.esc.decision).length + D.tickets.filter((t) => t.nod).length, merged: D.tickets.filter((t) => t.dup).length, articles: D.articles.filter((a) => a.status === 'draft').length };
+}
+function nextRound() {
+  const on = (n) => D.roundDays.includes(wdOf(n)), mins = (r) => { const [h, m] = r.split(':').map(Number); return h * 60 + m; };
+  const later = on(0) && D.rounds.find((r) => mins(r) > NOW()); if (later) return `today at ${later}`;
+  for (let n = 1; n < 8; n++) if (on(n)) return `${n === 1 ? 'tomorrow' : WEEKDAY[wdOf(n)]} at ${D.rounds[0]}`;
+  return 'at the next round';
+}
+const lastRound = () => (D.roundAt != null && dayOf(D.roundAt) === 0 ? tod(D.roundAt) : null);
+
+/* ---------- the week, for Report ---------- */
+const median = (l) => { if (!l.length) return null; const s = [...l].sort((a, b) => a - b), k = Math.floor(s.length / 2); return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+const thisWeek = () => SupportCore.thisWeek(D);
+const surveys = () => D.tickets.filter((t) => t.survey);
+
+/* ---------- state ---------- */
+const S = { screen: 'inbox', itab: 'needs', sel: null, rec: null, view: 'open', tag: '', atab: 'answers', q: {}, form: null, menu: false, vmore: false, cmd: null, conn: false, ins: null, snz: null, toast: null, undo: null, err: null, copied: {} };
+function save() { /* the server saves; see t-bridge.js */ }
+const snap = () => '';
+const hasQ = (k, text) => !S.q[k] || text.toLowerCase().includes(S.q[k].trim().toLowerCase());
+
+// fill a saved answer for one ticket; a placeholder with no fact in the records stays marked
+function fill(text, t) {
+  const c = cu(t.c), o = (c.orders || [])[0];
+  return text.replace(/\{(\w+)\}/g, (m, k) => {
+    if (k === 'first_name') return first(c);
+    if (k === 'signoff') return D.signoff;
+    if (k === 'order_number' && o) return String(o.no);
+    if (k === 'tracking' && o && o.track) return o.track;
+    if (k === 'day' && o && o.shipped != null) return rel(o.shipped);
+    if (k === 'business' && D.business) return D.business;
+    return m;
+  });
+}
+
+/* ---------- icons ---------- */
+const P = {
+  refresh: '<path d="M19.5 12a7.5 7.5 0 01-13 5.1M4.5 12a7.5 7.5 0 0113-5.1"/><path d="M17.5 3.5v3.5H14M6.5 20.5V17H10"/>',
+  chev: '<path d="M7 10l5 5 5-5"/>', right: '<path d="M10 7l5 5-5 5"/>', left: '<path d="M14 7l-5 5 5 5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 6v12M6 12h12"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  quote: '<path d="M5 6h14v9H9l-4 3.5z"/><path d="M9 10h6"/>',
+  book: '<path d="M5 5.5A1.5 1.5 0 016.5 4H19v14H6.5A1.5 1.5 0 005 19.5z"/><path d="M5 19.5A1.5 1.5 0 006.5 21H19v-3"/>',
+  file: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  send: '<path d="M20.5 3.5L10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/>',
+  note: '<path d="M5 4.5h14v10l-5 5H5z"/><path d="M14 19.5v-5h5"/>',
+  hand: '<path d="M12 3.5l8.5 15h-17z"/><path d="M12 10v4M12 16.5h.01"/>',
+  tag: '<path d="M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5z"/><circle cx="8.5" cy="8.5" r="1.3"/>',
+  agent: '<rect x="4" y="6" width="16" height="12" rx="4"/><path d="M9.5 11.5v1M14.5 11.5v1M12 3.5V6"/>',
+  merge: '<path d="M7 4v5a5 5 0 005 5h5M17 14l-3-3M17 14l-3 3"/><path d="M7 20v-6"/>',
+  inbox: '<path d="M4 13.5l2.2-7.4A1.5 1.5 0 017.6 5h8.8a1.5 1.5 0 011.4 1.1l2.2 7.4V18a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z"/><path d="M4 13.5h4.5l1 2h5l1-2H20"/>',
+  views: '<rect x="4" y="4.5" width="16" height="15" rx="2.5"/><path d="M4 9.5h16M9.5 9.5v10"/>',
+  people: '<circle cx="9.5" cy="9" r="3.2"/><path d="M3.8 19a5.8 5.8 0 0111.4 0"/><path d="M15.5 6.2a3 3 0 010 5.6M17.5 14.4a5.6 5.6 0 012.7 4.6"/>',
+  sliders: '<path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  chart: '<path d="M4.5 19.5h15"/><path d="M7 16v-4M11 16V8M15 16v-6M19 16V5"/>',
+  lock: '<rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>',
+  globe: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16"/>',
+};
+// The real logos of the services this desk reads: Gmail and WhatsApp as the Cabinet app ships them, Shopify from Simple Icons.
+const LOGO = {
+  env: ['0 0 24 24', '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></g>'],
+  mail: ['52 42 88 66', '<path fill="#4285f4" d="M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6"/><path fill="#34a853" d="M120 108h14c3.32 0 6-2.69 6-6V59l-20 15"/><path fill="#fbbc04" d="M120 48v26l20-15v-8c0-7.42-8.47-11.65-14.4-7.2"/><path fill="#ea4335" d="M72 74V48l24 18 24-18v26L96 92"/><path fill="#c5221f" d="M52 51v8l20 15V48l-5.6-4.2c-5.94-4.45-14.4-.22-14.4 7.2"/>'],
+  wa: ['0 0 24 24', '<g fill="#25D366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></g>'],
+  bag: ['0 0 24 24', '<g fill="#7AB55C"><path d="M15.337 23.979l7.216-1.561s-2.604-17.613-2.625-17.73c-.018-.116-.114-.192-.211-.192s-1.929-.136-1.929-.136-1.275-1.274-1.439-1.411c-.045-.037-.075-.057-.121-.074l-.914 21.104h.023zM11.71 11.305s-.81-.424-1.774-.424c-1.447 0-1.504.906-1.504 1.141 0 1.232 3.24 1.715 3.24 4.629 0 2.295-1.44 3.76-3.406 3.76-2.354 0-3.54-1.465-3.54-1.465l.646-2.086s1.245 1.066 2.28 1.066c.675 0 .975-.545.975-.932 0-1.619-2.654-1.694-2.654-4.359-.034-2.237 1.571-4.416 4.827-4.416 1.257 0 1.875.361 1.875.361l-.945 2.715-.02.01zM11.17.83c.136 0 .271.038.405.135-.984.465-2.064 1.639-2.508 3.992-.656.213-1.293.405-1.889.578C7.697 3.75 8.951.84 11.17.84V.83zm1.235 2.949v.135c-.754.232-1.583.484-2.394.736.466-1.777 1.333-2.645 2.085-2.971.193.501.309 1.176.309 2.1zm.539-2.234c.694.074 1.141.867 1.429 1.755-.349.114-.735.231-1.158.366v-.252c0-.752-.096-1.371-.271-1.871v.002zm2.992 1.289c-.02 0-.06.021-.078.021s-.289.075-.714.21c-.423-1.233-1.176-2.37-2.508-2.37h-.115C12.135.209 11.669 0 11.265 0 8.159 0 6.675 3.877 6.21 5.846c-1.194.365-2.063.636-2.16.674-.675.213-.694.232-.772.87-.075.462-1.83 14.063-1.83 14.063L15.009 24l.927-21.166z"/></g>'],
+};
+const logoOf = { gmail: 'mail', whatsapp: 'wa', shopify: 'bag' };
+const ic = (n, cls = '') => (LOGO[n] ? `<svg class="ic lg ${cls}" viewBox="${LOGO[n][0]}" aria-hidden="true">${LOGO[n][1]}</svg>` : `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`);
+
+/* ---------- small parts ---------- */
+const btn = (label, a, cls = '', extra = '') => `<button class="btn ${cls}" data-act="${a}" ${extra}>${label}</button>`;
+const st = (t, k = '') => `<span class="st ${k}"><i></i>${esc(t)}</span>`;
+const sep = '<span class="sp" aria-hidden="true">·</span>';
+const line2 = (...xs) => xs.filter(Boolean).join(sep);
+// An email read through Outlook carries Outlook's logo, and one from a saved file a plain envelope.
+const mailOf = (t) => (t && t.file ? 'File' : t && t.via === 'outlook' ? 'Outlook' : 'Gmail');
+const chName = (ch, t) => (ch === 'wa' ? CH.wa : { File: 'Email, from a file you added' }[mailOf(t)] || mailOf(t));
+const chLogo = (ch, t) => (ch === 'wa' ? ic('wa') : mailOf(t) === 'Gmail' ? ic('mail') : srcMark(mailOf(t)) || ic('env'));
+const chan = (ch, t) => `<span class="chn chn-${ch}">${chLogo(ch, t)}${mailOf(t) === 'File' && ch !== 'wa' ? 'Email' : chName(ch, t)}</span>`;
+const tagT = (g) => `<span class="tg">${esc(g)}</span>`;
+const av = (name, cls = '') => `<span class="av ${cls}" style="--h:${[...name].reduce((n, c) => n + c.charCodeAt(0) * 7, 0) % 360}" aria-hidden="true">${esc(name.split(' ').map((w) => w[0]).slice(0, 2).join(''))}</span>`;
+// split tabs, after Superhuman: one row, a grey count on each, a thin underline on the open one; '|' is a divider
+const tabs = (items, cur, act, label) => `<div class="tabs" role="tablist" aria-label="${label}">${items.map((x) => (x === '|' ? '<span class="tabs-g" aria-hidden="true"></span>' : `<button class="tab ${cur === x[0] ? 'on' : ''}" role="tab" aria-selected="${cur === x[0]}" data-act="${act}|${x[0]}">${x[1]}${x[2] != null ? `<em class="${x[3] === true ? 'bad' : x[3] || ''}">${x[2]}</em>` : ''}</button>`)).join('')}</div>`;
+const search = (k, ph) => `<label class="sr">${ic('search')}<input data-q="${k}" value="${esc(S.q[k] || '')}" placeholder="${ph}" aria-label="${ph}"></label>`;
+const head = (title, right = '', sub = '') => `<div class="ph"><h1>${title}</h1>${sub ? `<span class="mut">${sub}</span>` : ''}<span class="ph-r">${right}</span></div>`;
+const toastHtml = () => (S.toast ? `<div class="toast" role="status">${ic('check')}<span>${esc(S.toast)}</span>${S.undo ? '<button class="toast-u" data-act="undo">Undo</button>' : ''}</div>` : '');
+const kv = (pairs) => `<dl class="kv">${pairs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+const srcChip = (s, cls = '') => { const x = source(s); if (!x) return ''; const inner = `${ic(x.icon)}<span>${x.kind ? `${x.kind}: ` : ''}${esc(x.name)}</span>`; return x.act ? `<button class="src ${cls}" data-act="${x.act}">${inner}</button>` : `<span class="src ${cls}">${inner}</span>`; };
+const srcWords = (s) => { const x = source(s); return x ? `${x.kind ? `${x.kind}: ` : ''}${x.name}` : ''; };
+
+/* ---------- the wait clock: time used of the reply target, as a ring ---------- */
+// A full ring is the target. Late fills it red and adds a notch; a pending ticket shows an empty dashed ring.
+function ring(t, size = 26) {
+  const s = sla(t), r = size / 2 - 3, C = 2 * Math.PI * r, c = size / 2;
+  if (!s) return `<svg class="rg rg-idle" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${r}" class="rg-t dash"/></svg>`;
+  const f = Math.min(1, s.r);
+  return `<svg class="rg ${s.tone}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${s.word}: ${dur(s.used)} of a ${dur(s.target)} target"><circle cx="${c}" cy="${c}" r="${r}" class="rg-t"/><circle cx="${c}" cy="${c}" r="${r}" class="rg-f" stroke-dasharray="${(f * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>${s.r >= 1 ? `<circle cx="${c}" cy="${c}" r="2.6" class="rg-d"/>` : ''}</svg>`;
+}
+// the wait in words, coloured by the clock
+function waitWords(t) {
+  const s = sla(t);
+  if (s) return `<span class="${s.tone}">${s.tone === 'red' ? `${dur(-s.left)} late` : `${dur(s.left)} left`}</span>`;
+  if (status(t) === 'pending') { const us = lastAt(t, 'us'); return `<span class="mut">${us == null ? 'Waiting on the customer' : `No reply for ${dur(NOW() - us)}`}</span>`; }
+  if (snoozed(t)) return `<span class="mut">Snoozed to ${WD[wdOf(t.snooze)]}</span>`;
+  if (status(t) === 'hold') return '<span class="mut">On hold</span>';
+  return `<span class="mut">Closed${t.stAt == null ? '' : ` ${when(t.stAt)}`}</span>`;
+}
+const statusWord = (t) => { const s = status(t); return reopened(t) ? st('Reopened', 'amber') : st(STATUS[s], s === 'open' ? 'acc' : s === 'closed' ? 'mut' : ''); };
+
+/* ---------- a ticket row: one line ---------- */
+// the customer in medium weight, a small coloured chip when it needs a decision, the gist and its source in grey, and
+// the wait clock as the one fact on the right
+const escWord = (t) => (t.esc.kind === 'angry' ? 'Upset customer' : t.esc.kind === 'cancel' ? 'Cancellation' : t.esc.kind === 'refund' ? 'Refund' : 'Escalated');
+function chip(t) {
+  if (t.card) return '<span class="chip c-acc">Send card</span>';
+  if (t.copied) return '<span class="chip c-acc">Copied</span>';
+  const k = kind(t);
+  if (k === 'esc') return `<span class="chip c-red">${escWord(t)}${t.esc.amount && /refund|cancel/.test(t.esc.kind) ? `, ${money(t.esc.amount)}` : ''}</span>`;
+  if (k === 'nod') return '<span class="chip c-amb">No draft</span>';
+  if (k === 'nudge') return '<span class="chip c-acc">Nudge</span>';
+  return '';
+}
+const chIc = (ch, t) => `<span class="chi chn-${ch}" title="${chName(ch, t)}" role="img" aria-label="${chName(ch, t)}">${chLogo(ch, t)}</span>`;
+function detail(t) {
+  const k = kind(t), src = t.draft && t.draft.src && (k === 'draft' || k === 'nudge') ? srcWords(t.draft.src) : '';
+  return `<span class="q-d">${esc(t.subj)}${src ? `<span class="q-s">${esc(src)}</span>` : ''}</span>`;
+}
+// the cursor: the open ticket, else the row j and k last moved to. Without a reading pane beside the list (below
+// 1100 px) the first row is not marked until j or k picks a row, so on a phone no row looks selected for no reason.
+let CUR = null;
+const isCur = (id) => (S.rec ? S.rec === `t:${id}` : CUR === id && (wide() || S.sel === id));
+const row = (t, inList) => { const c = cu(t.c); return `<div class="rw q ${isCur(t.id) ? 'cur' : ''}" ${inList ? `id="row-${t.id}" role="option" aria-selected="${isCur(t.id)}"` : 'tabindex="0" role="button"'} data-tid="${t.id}" data-act="rec|t:${t.id}"><span class="q-n">${chIc(t.ch, t)}<b>${esc(c.name)}</b>${c.vip ? '<span class="vip">VIP</span>' : ''}</span>${chip(t)}${detail(t)}<span class="q-f">${ring(t, 18)}${waitWords(t)}</span></div>`; };
+const undecided = (t) => !!(t.esc && !t.esc.decision && !t.esc.replied && status(t) !== 'closed');
+const canApprove = (t) => !t.card && !t.copied && !!(t.draft && t.draft.text) && !undecided(t);
+
+/* ---------- shell: one window on a soft gradient of the template's colours, after Superhuman. A thin icon rail holds
+   the pages (labels on hover and focus at wide sizes, written under the icons below 1100 px, a labelled bar at the foot
+   on a phone); the top bar has the page, the command bar at the centre and Update now. ---------- */
+const toReview = () => D.articles.filter((a) => a.status === 'draft' || (a.review != null && a.review < 0)).length + D.answers.filter((a) => a.status === 'draft').length;
+const NAV = [
+  ['inbox', 'Inbox', 'inbox', () => needs().length, () => lateN() > 0],
+  ['views', 'Views', 'views', () => inView('open').length],
+  ['customers', 'Customers', 'people'],
+  ['answers', 'Answers', 'book', () => toReview()],
+  ['rules', 'Rules', 'sliders'],
+  ['report', 'Report', 'chart'],
+];
+const wide = () => innerWidth >= 1100;
+function rail() {
+  return `<nav class="R" aria-label="Pages"><button class="R-app" data-act="go|inbox" title="${esc(D.business || 'Customer support')}${D.about ? `, ${esc(D.about.toLowerCase())}` : ''}" aria-label="${esc(D.business || 'Customer support')}"><b>${esc((D.business || 'Customer support').split(/\s+/).filter((w) => /^[A-Z]/.test(w)).map((w) => w[0]).join('').slice(0, 2))}</b></button>
+    ${NAV.map(([k, l, icon, n, bad]) => { const c = n ? n() : 0, on = S.screen === k; return `<button class="R-b ${on ? 'on' : ''}" data-k="${k}" data-act="go|${k}" aria-label="${l}${c ? `, ${c}` : ''}" ${on ? 'aria-current="page"' : ''}><span class="R-i">${ic(icon)}</span><span class="R-l">${l}</span>${c && (k !== 'views') ? `<i class="R-d ${bad && bad() ? 'bad' : ''}" data-n="${c}"></i>` : ''}<span class="tip">${l}${c ? `<em>${c}</em>` : ''}</span></button>`; }).join('')}</nav>`;
+}
+function topBarDesign() {
+  const page = NAV.find((x) => x[0] === S.screen)[1];
+  return `<header class="T"><div class="T-n"><b>${esc(D.business)}</b><span>${page}</span></div>
+    <button class="T-c" data-act="cmd" aria-label="Find a ticket, or ask the Customer Manager">${ic('search')}<span>Find a ticket, or ask the Customer Manager</span><kbd>/</kbd></button>
+    <div class="T-r"><span class="upd" title="When the Customer Manager last read Gmail and WhatsApp">${lastRound() ? `Checked ${lastRound()}` : 'Not checked yet'}</span><button class="T-u" data-act="update" title="Read Gmail and WhatsApp for new messages now">${ic('refresh')}<span>Update now</span><kbd>U</kbd></button></div></header>`;
+}
+// the example notice: above the window when there is room, under the top bar when there is not
+const noticeDesign = () => `<div class="nb"><span class="pill ex"><b>Example</b><span>${esc(D.business)}, a made-up pottery studio and shop.</span><button class="lnk" data-act="reset">Reset the example</button></span>
+  <span class="cx"><button class="pill" data-act="conn" aria-expanded="${S.conn}">${ic('plus')}Connect more<em>${D.connect.length}</em></button>${S.conn ? `<span class="cx-m">${D.connect.map(([id, n]) => `<button data-act="connect|${id}">${logoOf[id] ? ic(logoOf[id]) : ''}${esc(n)}<span>Connect</span></button>`).join('')}</span>` : ''}</span></div>`;
+function shell(content) {
+  const panel = S.rec && wide();
+  return `${wide() ? `<div class="nb-sky">${notice()}</div>` : ''}<div class="A W ${panel ? 'has-pn' : ''}">${rail()}<div class="Wm">${topBar()}${runLine()}${wide() || S.rec ? '' : `<div class="nb-in">${notice()}</div>`}
+    <div class="G"><main class="M">${S.rec && !wide() ? fullRec() : content}</main>${panel ? `<aside class="pn" aria-label="Record">${recView(S.rec)}</aside>` : ''}</div></div></div>${S.cmd ? cmdView() : ''}${toastHtml()}`;
+}
+const fitNav = () => {};
+const wrap = (h) => `<div class="wrap">${h}</div>`;
+// every screen opens with the same quiet header: a large light title, a grey line and its controls on the right
+const hello = (title, sub = '', right = '', more = '') => `<div class="H"><div class="H-t"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}${more}</div>${right ? `<div class="H-r">${right}</div>` : ''}</div>`;
+
+/* ---------- the lists j and k move through ---------- */
+const lastIn = (t) => t.msgs[t.msgs.length - 1][1];
+const byView = (a, b) => byUrgency(a, b) || lastIn(b) - lastIn(a);
+function inboxList() {
+  const k = S.itab;
+  if (k === 'needs') return [...yours().sort(byUrgency), ...drafts().sort(byUrgency), ...sentWaiting()];
+  if (k === 'yours') return yours().sort(byUrgency);
+  if (k === 'drafts') return drafts().sort(byUrgency);
+  if (k === 'sent') return sentWaiting();
+  return inView(k).sort(byView);
+}
+const viewsList = () => inView(S.view).filter((t) => (!S.tag || t.tags.includes(S.tag)) && hasQ('views', `${cu(t.c).name} ${t.subj} ${t.tags.join(' ')} ${t.id}`)).sort(byView);
+// the order Needs you shows: yours to decide, then the drafts, each by urgency; Next follows it
+const needOrder = () => { const y = yours().sort(byUrgency); return [...y, ...needs().filter((t) => !y.includes(t)).sort(byUrgency)]; };
+const queue = () => (S.screen === 'inbox' ? inboxList() : S.screen === 'views' ? viewsList() : []).map((t) => t.id);
+function cursor() { const q = queue(), open = S.rec && S.rec.startsWith('t:') ? S.rec.slice(2) : null; return q.includes(open) ? open : q.includes(S.sel) ? S.sel : q[0] || null; }
+
+/* ================= Inbox ================= */
+/* The band, in plain words above the tabs: (1) who waits now, one block per customer, the latest first, coloured by
+   where they stand against their reply target, with the three counts written under it, (2) today's messages, written
+   out, (3) the drafts ready for your OK. */
+function waitLane() {
+  // the customers waiting who need you: the title's count is these plus the nudges
+  const l = waiting().filter((t) => needs().includes(t)).sort((a, b) => sla(b).r - sla(a).r), late = l.filter((t) => sla(t).tone === 'red').length, risk = l.filter((t) => sla(t).tone === 'amber').length, fine = l.length - late - risk, nudges = needs().filter((t) => kind(t) === 'nudge').length;
+  const cnt = (n, tone, word, act) => (n ? (act ? `<button class="bk-c ${tone}" data-act="${act}"><i></i><span><b>${n}</b> ${word}</span></button>` : `<span class="bk-c ${tone}"><i></i><span><b>${n}</b> ${word}</span></span>`) : '');
+  return `<div class="bp bp-w"><p class="b-h">Waiting now</p><p class="bk-n"><b class="num">${l.length}</b> ${l.length === 1 ? 'customer' : 'customers'}${nudges ? `<span class="mut">, plus ${plural(nudges, 'nudge')}</span>` : ''}</p>
+    ${l.length ? `<div class="bk" role="img" aria-label="${l.length} waiting: ${late} late, ${risk} at risk, ${fine} on time">${l.map((t) => `<span class="wd ${sla(t).tone}"></span>`).join('')}</div>
+    <p class="bk-l">${cnt(late, 'red', 'late', 'view|risk')}${cnt(risk, 'amber', 'at risk', 'view|risk')}${cnt(fine, 'green', 'on time')}</p>` : '<p class="empty">Nobody is waiting for a reply.</p>'}</div>`;
+}
+function hourBars() {
+  const v = byHour(), top = [...v.hs].sort((a, b) => (b.email + b.wa) - (a.email + a.wa))[0];
+  return `<div class="bp bp-h2"><button class="b-h" data-act="view|today">Today</button><p class="bk-n"><b class="num">${v.total}</b> ${v.total === 1 ? 'message' : 'messages'}</p>
+    <p class="bk-t"><span class="chn chn-email">${ic('mail')}${v.email} Gmail</span><span class="chn chn-wa">${ic('wa')}${v.wa} WhatsApp</span></p>
+    ${top && top.email + top.wa ? `<p class="bk-t mut">Busiest at ${hm(top.h * 60)}, with ${top.email + top.wa}</p>` : ''}</div>`;
+}
+// the drafts ready for your OK: the one primary action when no reading pane carries it
+function draftsPart(primary) {
+  const top = drafts().sort(byUrgency)[0];
+  return top ? `<p class="bp-d">${btn(`Review drafts${ic('right')}`, `rec|t:${top.id}`, primary ? 'primary sm' : 'sm')}</p>` : '';
+}
+function didLine() {
+  const d = didToday();
+  if (!D.example && (D.roundAt == null || dayOf(D.roundAt) !== 0)) return `<p class="did">${ic('agent')}<span>No reply round has run yet today. It reads Gmail and the WhatsApp chats you picked every two hours from 09:00 on weekdays.</span></p>`;
+  return `<p class="did">${ic('agent')}<span>Today the Customer Manager read ${plural(d.read, 'message')}, drafted ${plural(d.drafted, 'reply', 'replies')}${d.sent ? ` (${d.sent} already sent with your OK)` : ''}, brought you ${d.escalated} it would not draft and merged ${d.merged}. Nothing went out without you.</span></p>`;
+}
+const itabs = () => [['needs', 'Needs you', needs().length, lateN() > 0], ['yours', 'To decide', yours().length], ['drafts', 'Drafts', drafts().length], ...(sentWaiting().length || S.itab === 'sent' ? [['sent', 'To send', sentWaiting().length]] : [])];
+// the selected row, read in a pane beside the list: the title large, the draft, one button and the keyboard hints
+function preview(t) {
+  const c = cu(t.c), k = kind(t), d = t.draft, lastThem = [...t.msgs].reverse().find((m) => m[0] === 'them');
+  const label = k === 'esc' ? `${ic('hand')}Not drafted. Yours to decide` : k === 'nod' ? `${ic('hand')}Not drafted` : d && d.text ? `${ic('edit')}${d.nudge ? 'Nudge' : 'Draft'} from ${esc(srcWords(d.src))}` : `${ic('quote')}${esc(c.name.split(' ')[0])} wrote`;
+  const ready = (k === 'draft' || k === 'nudge') && d && d.text && !t.card && !t.copied;
+  const text = k === 'esc' ? t.esc.reason : k === 'nod' ? (t.nod || 'Nothing in your saved answers or articles covers this.') : d && d.text ? d.text : lastThem ? lastThem[2] : '';
+  return `<section class="rp" aria-label="Selected conversation"><p class="rp-k">${chip(t)}${chan(t.ch, t)}${sep}${waitWords(t)}</p>
+    <h2>${esc(c.name)}</h2><p class="rp-s">${esc(t.subj)}</p>
+    <p class="rp-l ${k === 'esc' || k === 'nod' ? 'red-t' : ''}">${label}</p><p class="rp-d">${esc(text)}</p>
+    ${S.err && S.err.id === t.id ? `<p class="err">${esc(S.err.t)}</p>` : ''}
+    <div class="rp-a">${ready ? `${btn(`${ic('check')}Approve`, `approve|${t.id}`, 'primary')}<button class="lnk" data-act="rec|t:${t.id}">Open the conversation</button>` : btn(`Open ${esc(first(c))}'s message`, `rec|t:${t.id}`, 'primary')}</div>
+    <p class="ok">${ic('lock')}${ready ? (t.ch === 'email' ? 'Approve puts a send card in the chat. Nothing goes out until you OK it there.' : 'Approve copies the reply for you to send in WhatsApp.') : 'Nothing goes out without your OK.'}</p></section>`;
+}
+// the list as one listbox: j and k move the selection, a screen reader hears it. The tabs carry the split (To decide,
+// Drafts), so Needs you is one list: yours to decide first, each marked by its chip, then the drafts.
+function listbox(l) {
+  const html = l.map((t) => row(t, true)).join('');
+  return `<div class="lb" role="listbox" tabindex="0" aria-label="${esc(itabs().find((x) => x[0] === S.itab)[1])}" ${CUR ? `aria-activedescendant="row-${CUR}"` : ''}>${html}</div>`;
+}
+// the words of a rating question, shown on its row before the owner approves it
+const surveyWords = (t) => `How did we do with \u201c${t.subj}\u201d? Reply great, okay or not good.`;
+// rating questions for yesterday's closed tickets wait here, with the other approvals, not in the Report
+function surveyBlock() {
+  const sv = surveys().filter((t) => t.survey === 'draft');
+  if (!sv.length || (S.itab !== 'needs' && S.itab !== 'drafts')) return '';
+  return `<section class="svq" aria-label="Rating questions"><p class="gl">Rating questions for yesterday's closed tickets<em>${sv.length}</em></p>${sv.map((t) => `<div class="rw q nm"><span class="q-n">${chIc(t.ch, t)}<b>${esc(cu(t.c).name)}</b></span><span class="q-d">${esc(surveyWords(t))}</span>${btn('Approve', `survey|${t.id}`, 'sm')}</div>`).join('')}</section>`;
+}
+function screenInbox() {
+  if (!itabs().some((x) => x[0] === S.itab)) S.itab = 'needs';
+  const l = inboxList(), n = needs().length, late = lateN(), side = wide() && !S.rec, cur = l.find((t) => t.id === CUR);
+  const y = yours().length, dn = drafts().length;
+  const sub = `${[y ? `${y} ${y === 1 ? 'is' : 'are'} yours to decide` : '', dn ? `${dn} ${dn === 1 ? 'draft waits' : 'drafts wait'} for your OK` : ''].filter(Boolean).join(' and ') || 'Nothing is yours to decide'}.${late ? ` ${late} ${late === 1 ? 'has' : 'have'} waited past the reply target.` : ''}`;
+  const empty = S.itab === 'needs' ? `<p class="empty clear">${ic('check')}Nothing needs you. The next round runs ${nextRound()}.</p>` : '<p class="empty">No tickets here.</p>';
+  return `<div class="wrap in">${hello(n ? `<b>${n}</b> ${n === 1 ? 'conversation needs' : 'conversations need'} you` : 'Nothing needs you', `${n ? sub : `The next round runs ${nextRound()}.`}`, S.rec && wide() ? '' : `${waitLane()}${hourBars()}`, S.rec && wide() ? '' : draftsPart(!side))}
+    <div class="tabs-r">${tabs(itabs(), S.itab, 'itab', 'Lists')}${S.rec && wide() ? '' : `<button class="lnk" data-act="go|views">All tickets${ic('right')}</button>`}</div>
+    <div class="B"><div class="L">${l.length ? listbox(l) : empty}${surveyBlock()}${side ? '' : didLine()}</div>${side ? `<div class="side">${cur ? preview(cur) : ''}${didLine()}</div>` : ''}</div></div>`;
+}
+
+/* ================= Conversation ================= */
+const sel = (data, opts, cur, label) => `<label class="sl"><span>${label}</span><select data-tset="${data}" aria-label="${label}">${opts.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>${ic('chev')}</label>`;
+function msgView(t, m) {
+  const [from, at, text, x = {}] = m, c = cu(t.c), ch = x.ch || t.ch;
+  if (from === 'note') return `<div class="ms note"><div class="ms-h">${ic('note')}<b>Private note</b><span>${x.by === 'cm' ? 'Customer Manager' : esc(mate(x.by).name)}</span>${sep}${whenT(at)}</div><p>${esc(text)}</p></div>`;
+  const us = from === 'us';
+  return `<div class="ms ${us ? 'us' : ''}"><div class="ms-h">${us ? `<b>${esc(mate(x.by || 'jo').name)}</b>` : `<b>${esc(c.name)}</b>`}${chan(ch, ch === t.ch ? t : null)}${sep}${whenT(at)}</div><p>${esc(text)}</p>${x.en ? `<p class="tr">${ic('globe')}In English: ${esc(x.en)}</p>` : ''}</div>`;
+}
+function insertMenu(t) {
+  return `<span class="mw"><button class="btn" data-act="ins|${t.id}" aria-expanded="${S.ins === t.id}">${ic('quote')}Insert saved answer${ic('chev')}</button>${S.ins === t.id ? `<span class="mn">${D.answers.filter((a) => a.status !== 'draft').map((a) => `<button data-act="insert|${t.id}|${a.id}"><b>${esc(a.title)}</b><span>${esc(fill(a.text, t).split('\n')[0].slice(0, 64))}</span></button>`).join('')}</span>` : ''}</span>`;
+}
+const boundary = (t) => (t.ch === 'email' ? `${ic('send')}Approve puts a send card in the chat. The email goes out from Gmail only when you OK that card.` : `${ic('copy')}Approve copies the reply. You send it yourself in WhatsApp.`);
+function composer(t, ph, blocked) {
+  const d = t.draft || { text: '' };
+  return `${d.notes ? `<p class="dr-n">${ic('agent')}<span><b>From the Customer Manager</b> ${esc(d.notes)}</span></p>` : ''}<textarea class="dr-x" data-draft="${t.id}" rows="${Math.max(4, (d.text || '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 60)), 0) + 1)}" placeholder="${ph}" aria-label="Reply to ${esc(cu(t.c).name)}">${esc(d.text || '')}</textarea>
+    ${d.en ? `<p class="tr">${ic('globe')}In English: ${esc(d.en)}</p>` : ''}
+    ${S.err && S.err.id === t.id && S.err.at !== 'dec' ? `<p class="err">${esc(S.err.t)}</p>` : ''}
+    <div class="dr-a">${blocked ? `<button class="btn primary" disabled aria-describedby="blk-${t.id}">${ic('check')}Approve</button><span class="blk" id="blk-${t.id}">${blocked}</span>` : btn(`${ic('check')}Approve`, `approve|${t.id}`, 'primary')}${insertMenu(t)}${d.orig != null && d.orig !== d.text ? btn('Undo my changes', `revert|${t.id}`, 'ghost') : ''}</div>
+    <p class="dr-b">${boundary(t)}</p>`;
+}
+// the decisions an escalation offers, by its kind
+const escOpts = (t) => (t.esc.kind === 'cancel' ? ['Cancel and refund in full', 'Offer to swap the colour', 'Keep the order'] : t.esc.kind === 'refund' ? ['Refund in full', 'Offer a place in another class', 'No refund'] : ['Post a new one', 'Refund in full', 'Wait for the tracking', 'Other']);
+// an article past its review day is flagged where the draft names it, before the owner reads the draft
+const stale = (s) => { const x = s && /^k:/.test(s) ? art(s.slice(2)) : null; return x && x.review != null && x.review < 0 ? `<span class="chip c-amb">Review ${-x.review} ${-x.review === 1 ? 'day' : 'days'} overdue</span>` : ''; };
+function actionBlock(t) {
+  const c = cu(t.c);
+  if (t.card) return `<section class="card" aria-label="Send card"><div class="card-h">${ic('send')}<b>Send card in the chat</b></div>
+    ${kv([['To', esc(t.card.to)], ['Subject', esc(t.card.subject)]])}<pre class="card-b">${esc(t.card.text)}</pre>
+    <p class="dr-b">${ic('lock')}${D.example ? 'In Cabinet the card waits for your OK in the chat. This is the example, so nothing goes out.' : t.card.asked ? 'Waiting for your OK in Cabinet\'s chat. The email goes out from Gmail only then, and the Customer Manager marks it sent once it is in your Sent mail.' : 'The card is not in the chat yet. Put it there, then OK it to send.'}</p>
+    <div class="dr-a">${t.card.asked || D.example ? nextBtn(t.id, 'primary') : btn(`${ic('send')}Put the card in the chat`, `reask|${t.id}`, 'primary') + nextBtn(t.id)}${btn('Take back', `takeback|${t.id}`)}</div></section>`;
+  if (t.copied) return `<section class="card" aria-label="Copied reply"><div class="card-h">${ic('copy')}<b>Copied for WhatsApp</b><span class="mut">Paste it in your chat with ${esc(first(c))}</span></div><pre class="card-b">${esc(t.copied)}</pre>
+    <div class="dr-a">${btn(`${ic('check')}I sent it`, `sent|${t.id}`, 'primary')}${btn(`${ic('copy')}${S.copied[t.id] ? 'Copied again' : 'Copy again'}`, `copy|${t.id}`)}${btn('Take back', `takeback|${t.id}`)}</div></section>`;
+  const k = kind(t);
+  if (k === 'esc') {
+    const e = t.esc, o = (c.orders || [])[0];
+    return `<section class="dr esc"><div class="dr-h"><span class="red-t">${ic('hand')}Not drafted. Yours to decide</span></div><p class="esc-r">${esc(e.reason)}</p>
+      ${kv([['Amount', e.amount ? money(e.amount) : NIN], ['Order', o ? `${o.no}, ${esc(o.items)}, ${esc(o.state.toLowerCase())}` : NIN]])}
+      ${e.decision ? `<p class="dec">${ic('check')}<span>You decided: <b>${esc(e.decision)}</b>. Logged ${whenT(e.at)}. Now write the reply, or insert a saved answer.</span><button class="lnk" data-act="undecide|${t.id}">Change</button></p>` : `<div class="dec-f" role="radiogroup" aria-labelledby="decq-${t.id}"><p class="dec-q" id="decq-${t.id}"><b>First, your decision.</b> It is logged on the ticket as soon as you choose.</p>${escOpts(t).map((x, i) => `<button class="rd" role="radio" aria-checked="false" data-act="decide|${t.id}|${i}"><i aria-hidden="true"></i>${esc(x)}</button>`).join('')}</div>`}
+      ${composer(t, 'Write the reply yourself, or insert a saved answer. The Customer Manager never writes a money reply.', e.decision || e.replied ? '' : 'Choose a decision first')}</section>`;
+  }
+  if (k === 'nod') return `<section class="dr esc"><div class="dr-h"><span class="red-t">${ic('hand')}Not drafted</span></div><p class="esc-r">${esc(t.nod || 'Nothing in your saved answers or articles covers this.')} ${NIN}.</p>
+    ${t.asked ? `<p class="dec">${ic('check')}<span>Asked for a saved answer. The Customer Manager drafts one at the Friday 15:00 knowledge run, for your OK.</span></p>` : `<div class="dec-f">${btn(`${ic('book')}Ask for a saved answer on this`, `askans|${t.id}`)}</div>`}
+    ${composer(t, 'Write the reply yourself, or insert a saved answer')}</section>`;
+  if (k === 'draft' || k === 'nudge') {
+    const d = t.draft;
+    return `<section class="dr"><div class="dr-h"><span class="dr-l">${d.nudge ? 'Nudge, ready for you to read' : 'Draft, ready for you to read'}</span>${srcChip(d.src)}${stale(d.src)}${d.via ? srcChip(d.via) + stale(d.via) : ''}${(d.ins || []).map((s) => srcChip(s)).join('')}${d.round ? `<span class="mut">Drafted at ${d.round}</span>` : ''}</div>${composer(t, 'The reply')}</section>`;
+  }
+  return '';
+}
+function custSide(c, t) {
+  const others = D.tickets.filter((x) => x.c === c.id && (!t || x.id !== t.id)).sort((a, b) => b.msgs[0][1] - a.msgs[0][1]);
+  const rating = D.tickets.filter((x) => x.c === c.id && x.rating).sort((a, b) => b.rating.at - a.rating.at)[0];
+  return `<aside class="cs" aria-label="About ${esc(c.name)}">
+    <div class="cs-h">${av(c.name, 'lg')}<div><b>${esc(c.name)}</b><span>${c.since == null ? 'Customer' : `Customer since ${rel(c.since)}`}</span></div></div>
+    <p class="cs-c">${c.email ? `<span>${ic('mail')}${esc(c.email)}</span>` : ''}${c.phone ? `<span>${ic('wa')}${esc(c.phone)}</span>` : ''}</p>
+    <button class="tgl ${c.vip ? 'on' : ''}" data-act="vip|${c.id}" aria-pressed="${!!c.vip}"><i></i>VIP customer</button>
+    <h4>Orders<span class="mut chn">${ic('bag')}Shopify</span></h4>${shopOn() ? (c.orders.length ? `<ul class="ol">${c.orders.slice(0, 3).map((o) => `<li><b>${o.no}</b><span>${esc(o.items)}</span><span class="${o.flag ? 'red' : o.state === 'Delivered' ? 'mut' : ''}">${esc(o.state)}${o.shipped != null ? `, left ${rel(o.shipped)}` : ''}${o.flag ? `, ${esc(o.flag.toLowerCase())}` : ''}</span><em>${money(o.amount)}</em></li>`).join('')}</ul>${c.orders.length > 3 ? `<p class="mut">${c.orders.length} orders, ${money(c.orders.reduce((n, o) => n + o.amount, 0))} in all</p>` : ''}` : '<p class="mut">No orders</p>') : `<button class="btn sm" data-act="connect|shopify">Connect Shopify to see orders here</button>`}
+    <h4>Past tickets${others.length ? `<em>${others.length}</em>` : ""}</h4>${others.length ? `<ul class="pt">${others.slice(0, 5).map((x) => `<li><button data-act="rec|t:${x.id}"><b>${esc(x.subj)}</b><span>${STATUS[status(x)]}${sep}${when(x.msgs[0][1])}</span></button></li>`).join('')}</ul>` : `<p class="mut">${t ? 'No other tickets' : 'None'}</p>`}
+    ${rating ? `<h4>Last rating</h4><p class="rt ${rating.rating.score === 'good' ? 'green' : rating.rating.score === 'bad' ? 'red' : 'amber'}">${rating.rating.score === 'good' ? 'Great' : rating.rating.score === 'okay' ? 'Okay' : 'Not good'}${rating.rating.text ? `<span class="mut">"${esc(rating.rating.text)}"</span>` : ''}</p>` : ''}
+    <h4>About ${esc(first(c))}</h4><textarea data-cnote="${c.id}" rows="3" placeholder="Anything to remember about ${esc(first(c))}" aria-label="About ${esc(c.name)}">${esc(c.notes)}</textarea>${btn('Save', `cnote|${c.id}`, 'sm', `aria-label="Save what you know about ${esc(first(c))}"`)}
+  </aside>`;
+}
+const nbs = (x) => x.replace(/ /g, '\u00a0');
+function convView(t) {
+  const c = cu(t.c), s = sla(t), sn = S.snz === t.id;
+  const SN = [[1, `Tomorrow at 09:00`], [2, `${WEEKDAY[wdOf(2)]} at 09:00`], [6, `${WEEKDAY[wdOf(6)]} at 09:00`]];
+  return `<article class="cv">
+    <header class="cv-h"><p class="cv-k">${chip(t)}${chan(t.ch, t)}</p>
+      <div class="cv-t"><h2>${esc(c.name)}${c.vip ? '<span class="vip">VIP</span>' : ''}</h2></div><p class="cv-s">${esc(t.subj)}</p>
+      <p class="cv-m">${ring(t, 20)}<span>${t.card ? 'Reply waiting for your OK in the chat' : t.copied ? 'Reply copied. Waiting for you to send it in WhatsApp' : s ? `${s.word}${sep}waiting since ${when(s.since)}${sep}${s.tone === 'red' ? `${nbs(dur(-s.left))} past` : `${nbs(dur(s.left))} left of`} the ${nbs(dur(s.target))} target, counting <button class="lnk shl" data-act="go|rules" title="The clock runs only in your support hours. Set them on Rules.">support hours</button> only` : waitWords(t)}</span></p>
+      <div class="cv-c">${sel(`st|${t.id}`, Object.entries(STATUS).map(([v, l]) => [v, v === 'open' && reopened(t) ? 'Reopened' : l]), status(t), 'Status')}${sel(`who|${t.id}`, [['', 'Nobody'], ...D.team.map((m) => [m.id, m.name])], t.who || '', 'Assigned')}${sel(`pri|${t.id}`, Object.entries(PRI), t.pri, 'Priority')}
+        <span class="mw"><button class="btn sm" data-act="snz|${t.id}" aria-expanded="${sn}">${ic('clock')}${snoozed(t) ? `Snoozed to ${WD[wdOf(t.snooze)]}` : 'Snooze'}</button>${sn ? `<span class="mn">${SN.map(([n, l]) => `<button data-act="snooze|${t.id}|${n}"><b>${l}</b><span>It comes back to Needs you then</span></button>`).join('')}${snoozed(t) ? `<button data-act="snooze|${t.id}|0"><b>Wake it now</b></button>` : ''}</span>` : ''}</span></div>
+      <div class="cv-g">${t.tags.map((g) => `<span class="tg x">${esc(g)}<button data-act="tag-x|${t.id}|${esc(g)}" aria-label="Remove the tag ${esc(g)}">${ic('x')}</button></span>`).join('')}<label class="tg-a">${ic('tag')}<input data-tagadd="${t.id}" placeholder="Add a tag" aria-label="Add a tag"></label>${t.why ? `<span class="mut why" title="Why this priority">${PRI[t.pri]}: ${esc(/^[A-Z]{2}/.test(t.why) ? t.why : t.why[0].toLowerCase() + t.why.slice(1))}</span>` : ''}</div>
+    </header>
+    <div class="cv-b"><div class="cv-main">
+      ${t.sum ? `<p class="sum">${ic('agent')}<span>${esc(t.sum)}</span></p>` : ''}
+      ${t.dup ? `<p class="sum">${ic('merge')}<span>${esc(t.dup)}</span></p>` : ''}
+      <div class="th">${t.msgs.map((m) => msgView(t, m)).join('')}</div>
+      ${actionBlock(t)}
+      <div class="nt"><textarea data-note="${t.id}" rows="1" placeholder="Private note" title="The customer never sees it" aria-label="Private note. The customer never sees it"></textarea>${btn('Add note', `note|${t.id}`, 'sm')}</div>
+    </div>${custSide(c, t)}</div></article>`;
+}
+
+/* ================= Views: one ticket table ================= */
+// four views as tabs, the rest under More views; the open one always shows as a tab. On a phone only the open one is a
+// tab and More views lists all the others (.vt marks the ones that are tabs on a wider screen).
+const VMAIN = ['open', 'mine', 'risk', 'refunds'];
+function viewTabs() {
+  const all = VIEWS.map(([k, n]) => [k, n, inView(k).length, k === 'risk' && lateN() > 0]), shown = all.filter((x) => VMAIN.includes(x[0]) || x[0] === S.view);
+  return `<div class="tabs-r tabs-v">${tabs(shown, S.view, 'view', 'Views')}<span class="mw"><button class="tab vm" data-act="vmore" aria-expanded="${!!S.vmore}">More views${ic('chev')}</button>${S.vmore ? `<span class="mn mn-r">${all.filter((x) => x[0] !== S.view).map(([k, n, c]) => `<button class="${shown.some((x) => x[0] === k) ? 'vt' : ''}" data-act="view|${k}"><b>${esc(n)}</b><span>${plural(c, 'ticket')}</span></button>`).join('')}</span>` : ''}</span></div>`;
+}
+function screenViews() {
+  const l = viewsList();
+  return wrap(`${hello('Views', `${plural(inView('open').length, 'open ticket')}, ${needs().length} ${needs().length === 1 ? 'needs' : 'need'} you`, `${search('views', 'Find a ticket')}<label class="sl"><span>Tag</span><select data-tagf aria-label="Filter by tag"><option value="">Any tag</option>${allTags().map((g) => `<option ${S.tag === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>${ic('chev')}</label>`)}
+    ${viewTabs()}
+    ${l.length ? `<div class="tw"><table class="tb q1"><thead><tr><th>Customer</th><th class="c-s">Status</th><th class="c-a">Assigned</th><th class="r">Wait</th></tr></thead><tbody>${l.map((t) => { const c = cu(t.c); return `<tr data-tid="${t.id}" data-act="rec|t:${t.id}" class="${isCur(t.id) ? 'cur' : ''}"><td><div class="q-l"><span class="q-n">${chIc(t.ch, t)}<button class="nb" data-act="rec|t:${t.id}"><b>${esc(c.name)}</b></button>${c.vip ? '<span class="vip">VIP</span>' : ''}</span>${chip(t)}${detail(t)}</div></td><td class="c-s">${statusWord(t)}</td><td class="c-a">${t.who ? esc(mate(t.who).name) : '<span class="mut">Nobody</span>'}</td><td class="r"><span class="q-f">${ring(t, 18)}${waitWords(t)}</span></td></tr>`; }).join('')}</tbody></table></div>` : `<p class="empty">No tickets in ${esc(view(S.view)[1].toLowerCase())}${S.tag ? ` tagged ${esc(S.tag)}` : ''}.</p>`}`);
+}
+
+/* ================= Customers ================= */
+const lastThem = (ts) => Math.max(...ts.flatMap((t) => t.msgs.filter((m) => m[0] === 'them').map((m) => m[1])));
+function screenCustomers() {
+  const l = D.customers.filter((c) => hasQ('cust', `${c.name} ${c.email || ''} ${c.phone || ''}`)).map((c) => ({ c, ts: D.tickets.filter((t) => t.c === c.id) })).filter((x) => x.ts.length).sort((a, b) => lastThem(b.ts) - lastThem(a.ts));
+  return wrap(`${hello('Customers', `${D.customers.length} people, newest message first`, search('cust', 'Find a customer'))}
+    <div class="tw"><table class="tb"><thead><tr><th>Customer</th><th class="r">Tickets</th><th class="c-w">Last message</th><th class="r c-s">Orders</th><th class="c-a">Rating</th></tr></thead><tbody>${l.map(({ c, ts }) => { const last = Math.max(...ts.flatMap((t) => t.msgs.filter((m) => m[0] === 'them').map((m) => m[1]))), open = ts.filter((t) => status(t) !== 'closed').length, r = ts.filter((t) => t.rating).sort((a, b) => b.rating.at - a.rating.at)[0];
+      return `<tr data-act="rec|c:${c.id}" class="${S.rec === `c:${c.id}` ? 'cur' : ''}"><td><div class="c2"><b><button class="nb" data-act="rec|c:${c.id}">${esc(c.name)}</button>${c.vip ? '<span class="vip">VIP</span>' : ''}</b><span>${line2(c.email ? chan('email') : '', c.phone ? chan('wa') : '', open ? `<span class="acc">${open} open</span>` : '')}</span></div></td><td class="r num">${ts.length}</td><td class="c-w">${whenT(last)}</td><td class="r num c-s">${c.orders.length ? money(c.orders.reduce((n, o) => n + o.amount, 0)) : '<span class="mut">None</span>'}</td><td class="c-a">${r ? `<span class="${r.rating.score === 'good' ? 'green' : 'amber'}">${r.rating.score === 'good' ? 'Great' : 'Okay'}</span>` : '<span class="mut">None yet</span>'}</td></tr>`; }).join('')}</tbody></table></div>`);
+}
+function custView(c) {
+  const ts = D.tickets.filter((t) => t.c === c.id).sort((a, b) => b.msgs[0][1] - a.msgs[0][1]);
+  return `<div class="cu"><h2 class="rc-t">${esc(c.name)}</h2><p class="mut">${ts.length} ${ts.length === 1 ? 'ticket' : 'tickets'}${c.since == null ? '' : `, customer since ${rel(c.since)}`}</p>
+    <div class="cv-b"><div class="cv-main"><h3 class="h3">History</h3><div class="rl">${ts.map(row).join('')}</div></div>${custSide(c, null)}</div></div>`;
+}
+
+/* ================= Saved answers and knowledge ================= */
+const ph = (t) => esc(t).replace(/\{(\w+)\}/g, '<span class="phd">{$1}</span>');
+function screenAnswers() {
+  const gaps = D.topics.filter((x) => x.n >= 3);
+  // Help articles says how many wait for a review, in amber, and lists those first; Asked often counts what nothing covers
+  const due = (a) => a.status === 'draft' || (a.review != null && a.review < 0), nDue = D.articles.filter(due).length;
+  const atabs = [['answers', 'Saved answers', D.answers.length], ['articles', 'Help articles', nDue ? `${nDue} to review` : D.articles.length, nDue ? 'amb' : false], ['back', 'Asked often', gaps.filter((x) => !x.cov).length || null]];
+  let body = '';
+  if (S.atab === 'answers') {
+    const l = D.answers.filter((a) => hasQ('ans', `${a.title} ${a.text}`));
+    body = `${S.form && S.form.type === 'ans' ? ansForm() : ''}${D.answers.length ? '' : '<p class="empty">No saved answers yet. Add your prices, hours and policies here; the Customer Manager drafts only from them.</p>'}<div class="rl">${l.map((a) => { const now = D.tickets.filter((t) => t.draft && since(t) != null && (t.draft.src === `a:${a.id}` || t.draft.via === `a:${a.id}`)).length; return `<div class="rw ${S.rec === `ans:${a.id}` ? 'cur' : ''}" data-act="rec|ans:${a.id}" tabindex="0" role="button"><span class="rw-c ico">${ic('quote')}</span><span class="rw-t"><b>${esc(a.title)}${a.status === 'draft' ? ' <span class="chip c-amb">Draft, waits for you</span>' : ''}</b><span class="pv">${ph(a.text.split('\n')[0])}</span></span><span class="rw-n"><b class="num">${plural(usedN(a), 'use')}</b><span>${now ? `${now} in drafts now` : '&nbsp;'}</span></span></div>`; }).join('')}</div>`;
+  } else if (S.atab === 'articles') {
+    body = !D.articles.length ? '<p class="empty">No help articles yet. The Friday knowledge run drafts them from solved tickets.</p>' : `<div class="tw"><table class="tb"><thead><tr><th>Article</th><th class="c-s">Status</th><th class="c-w">Review</th><th class="r c-a">From tickets</th></tr></thead><tbody>${[...D.articles].sort((a, b) => due(b) - due(a)).map((a) => `<tr data-act="rec|art:${a.id}" class="${S.rec === `art:${a.id}` ? 'cur' : ''}"><td><div class="c2"><b><button class="nb" data-act="rec|art:${a.id}">${esc(a.title)}</button></b><span>${esc(a.type)}${sep}${esc(a.by.split(',')[0])}</span></div></td><td class="c-s">${a.status === 'draft' ? st('Draft, waits for you', 'amber') : st('Published', 'green')}</td><td class="c-w">${a.review == null ? '<span class="mut">After you publish</span>' : a.review < 0 ? `<span class="red">${-a.review} days overdue</span>` : `<span class="mut">${Rel(a.review)}</span>`}</td><td class="r num c-a">${a.from.length}</td></tr>`).join('')}</tbody></table></div>`;
+  } else {
+    if (!gaps.length) return wrap(`${hello('Answers', 'Saved replies and help articles the drafts are written from')}${tabs(atabs, S.atab, 'atab', 'Answers')}<p class="empty">Nothing has been asked 3 times yet. The Friday knowledge run counts the topics.</p>`);
+    const max = Math.max(...gaps.map((x) => x.n));
+    body = `<p class="lede">Topics asked 3 or more times in the last 14 days, from the Friday knowledge run. ${gaps.filter((x) => !x.cov).length ? 'The ones nothing covers are drafted by hand every time.' : 'Every one has an answer.'}</p><div class="rl">${gaps.map((x, i) => `<div class="rw nm"><span class="rw-t"><b>${esc(x.name)}</b><span>${x.cov ? srcChip(x.cov) : `<span class="red-t">Nothing covers it yet</span>`}</span></span><span class="gb"><svg width="100%" height="8" aria-hidden="true"><rect width="100%" height="8" rx="4" class="gb-t"/><rect width="${(x.n / max) * 100}%" height="8" rx="4" class="gb-f ${x.cov ? '' : 'red'}"/></svg><b class="num">${x.n}</b></span><span class="rw-sp">${x.cov ? '' : x.asked ? '<span class="mut">Asked for Friday</span>' : btn('Ask for a saved answer', `asktopic|${i}`, 'sm')}</span></div>`).join('')}</div>`;
+  }
+  return wrap(`${hello('Answers', 'Saved replies and help articles the drafts are written from', S.atab === 'answers' ? `${search('ans', 'Find a saved answer')}${S.form && S.form.type === 'ans' ? '' : btn(`${ic('plus')}New saved answer`, 'form|ans', 'sm')}` : '')}${tabs(atabs, S.atab, 'atab', 'Answers')}${body}`);
+}
+function ansForm(a) {
+  const f = S.form;
+  return `<div class="fm ${a ? 'in' : ''}">${a ? '' : '<h3 class="h3">New saved answer</h3>'}<label><span>Title</span><input data-f="title" value="${esc(f.title)}" placeholder="Opening hours"></label><label><span>Text</span><textarea data-f="text" rows="5" placeholder="Hi {first_name}, ...">${esc(f.text)}</textarea></label>
+    <p class="mut">Placeholders fill in from the ticket: <span class="phd">{first_name}</span> <span class="phd">{order_number}</span> <span class="phd">{tracking}</span> <span class="phd">{day}</span> <span class="phd">{signoff}</span></p>${f.err ? `<p class="err">${esc(f.err)}</p>` : ''}
+    <div class="dr-a">${btn(a ? 'Save' : 'Add saved answer', a ? `ans-upd|${a.id}` : 'ans-save')}${btn('Cancel', 'form-x', 'ghost')}</div></div>`;
+}
+const usedN = (a) => a.used + D.tickets.filter((t) => t.fromSrc === `a:${a.id}` && dayOf(t.stAt) === 0).length;
+function ansView(a) {
+  const ed = S.form && S.form.type === 'ansedit' && S.form.id === a.id, uses = usesOf(`a:${a.id}`).filter((t) => since(t) != null);
+  return `<div class="rk"><span class="mut">${ic('quote')} Saved answer${sep}${esc(a.topic)}</span><h2 class="rc-t">${esc(a.title)}</h2>
+    ${ed ? ansForm(a) : `<pre class="card-b">${ph(a.text)}</pre>${a.status === 'draft' ? `<p class="dr-b">${ic('agent')}The Customer Manager drafted it${a.from ? ` from ${esc(a.from)}` : ''}. Drafts use it only after you publish it.</p>` : ''}<div class="dr-a">${a.status === 'draft' ? btn(`${ic('check')}Publish`, `ans-pub|${a.id}`, 'primary') : ''}${btn(`${ic('edit')}Edit`, `ans-edit|${a.id}`)}</div>`}
+    ${kv([['Used', `${usedN(a)} times, ${usedN(a) - a.used} of them today`], ['Who changes it', 'You. The Customer Manager proposes new ones and never rewrites yours']])}
+    <h3 class="h3">In drafts waiting now<em>${uses.length}</em></h3>${uses.length ? `<div class="rl">${uses.map(row).join('')}</div>` : '<p class="mut">None right now.</p>'}</div>`;
+}
+function artView(a) {
+  return `<div class="rk"><span class="mut">${ic('book')} ${esc(a.type)}${sep}${esc(a.by)}</span><h2 class="rc-t">${esc(a.title)}</h2>
+    <div class="ab">${a.body.map((p) => `<p>${esc(p)}</p>`).join('')}</div>
+    ${a.status === 'draft' ? `<div class="dr esc ok"><p>${ic('agent')}The Customer Manager wrote this from the solved tickets below. It goes into drafts only after you publish it.</p><div class="dr-a">${btn(`${ic('check')}Publish`, `publish|${a.id}`, 'primary')}${btn('Delete the draft', `art-x|${a.id}`, 'ghost')}</div></div>`
+      : kv([['Status', st('Published', 'green')], ['Review', a.review < 0 ? `<span class="red">Was due ${-a.review} days ago</span>` : `${Rel(a.review)} <span class="mut">(${long(a.review)})</span>`]]) + `<div class="dr-a">${btn(`${ic('check')}Mark reviewed`, `reviewed|${a.id}`, a.review < 0 ? 'primary' : '')}</div>`}
+    <h3 class="h3">Written from<em>${a.from.length}</em></h3><div class="rl">${a.from.map((id) => tk(id)).filter(Boolean).map(row).join('')}</div>
+    <h3 class="h3">Drafts using it now</h3>${usesOf(`k:${a.id}`).filter((t) => since(t) != null).map((t) => `<div class="rl">${row(t)}</div>`).join('') || '<p class="mut">None right now.</p>'}</div>`;
+}
+
+/* ================= Rules and targets ================= */
+const TOPT = [[30, '30 m'], [60, '1 h'], [120, '2 h'], [240, '4 h'], [480, '8 h'], [540, '1 day'], [1080, '2 days'], [1620, '3 days'], [2700, '5 days']];
+const HOPT = [['540-1080', '09:00 to 18:00'], ['600-1080', '10:00 to 18:00'], ['600-960', '10:00 to 16:00'], ['480-1200', '08:00 to 20:00'], ['closed', 'Closed']];
+function screenRules() {
+  const rules = `<section class="sec"><div class="sh"><h2>Routing rules</h2><span class="mut">In plain words. The Customer Manager reads them every round</span></div><div class="rl">${D.rules.map((r) => `<div class="rw nm ${r.on ? '' : 'off'}"><button class="tgl ${r.on ? 'on' : ''}" data-act="rule|${r.id}" aria-pressed="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'}: ${esc(r.text)}"><i></i></button><span class="rw-t"><b>${esc(r.text)}</b><span>${r.on ? (r.hits ? `Used ${plural(r.hits, 'time')} this week` : 'Not used this week') : 'Off'}</span></span><button class="btn sm ghost" data-act="rule-x|${r.id}" aria-label="Remove the rule">${ic('x')}</button></div>`).join('')}</div>
+    <div class="add"><input data-newrule placeholder="Write a rule, for example: Messages about classes go to Sam" aria-label="New rule">${btn(`${ic('plus')}Add rule`, 'rule-add', 'sm')}</div></section>`;
+  const targets = `<section class="sec"><div class="sh"><h2>Reply targets</h2><span class="mut">Counted in support hours only</span></div><div class="tw"><table class="tb"><thead><tr><th>Priority</th><th>First reply within</th><th>Solved within</th><th class="r">Waiting now</th><th class="r">Late now</th></tr></thead><tbody>${Object.keys(PRI).map((p) => { const w = waiting().filter((t) => t.pri === p); return `<tr class="nr"><td>${PRI[p]}</td><td>${tsel(p, 'first')}</td><td>${tsel(p, 'resolve')}</td><td class="r num">${w.length}</td><td class="r num ${w.some((t) => sla(t).tone === 'red') ? 'red' : ''}">${w.filter((t) => sla(t).tone === 'red').length}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+  const hours = `<section class="sec"><div class="sh"><h2>Support hours</h2><span class="mut">The clock stops outside them</span></div><div class="hrs">${[1, 2, 3, 4, 5, 6, 0].map((d) => { const h = D.hours[d], v = h ? `${h[0]}-${h[1]}` : 'closed'; const opts = HOPT.some((o) => o[0] === v) ? HOPT : [[v, `${hm(h[0])} to ${hm(h[1])}`], ...HOPT]; return `<label class="sl"><span>${WEEKDAY[d]}</span><select data-hours="${d}" aria-label="${WEEKDAY[d]}">${opts.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${ic('chev')}</label>`; }).join('')}</div></section>`;
+  const list = (t, l, tone) => `<div class="bnd"><h3 class="gh"><span class="dot ${tone}"></span>${t}</h3><ul>${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  const agent = `<section class="sec"><div class="sh"><h2>What the Customer Manager does</h2></div><div class="bnds">${list('On its own', D.alone, 'green')}${list('Only with your OK', D.ask, 'amber')}${list('Never', D.never, 'red')}</div>
+    <h3 class="gh">Its jobs<em>${D.jobs.length}</em></h3><div class="rl">${D.jobs.map(([n, w, what, ok]) => `<div class="rw nm sm"><span class="rw-c ico">${ic('clock')}</span><span class="rw-t"><b><span class="nm">${esc(n)}</span><span class="gs">${esc(w)}</span></b><span>${esc(what)}${sep}${ok === 'Nothing' ? 'Needs nothing from you' : `<span class="amber">Waits for you: ${esc(ok.toLowerCase())}</span>`}</span></span></div>`).join('')}</div></section>`;
+  return wrap(`${hello('Rules and targets', 'What the Customer Manager may do, where tickets go and how long a reply may take')}${rules}${targets}${hours}${agent}`);
+}
+const tsel = (p, k) => `<label class="sl bare"><select data-target="${p}|${k}" aria-label="${PRI[p]} ${k === 'first' ? 'first reply' : 'solved'} target">${TOPT.map(([v, l]) => `<option value="${v}" ${D.targets[p][k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${ic('chev')}</label>`;
+
+/* ================= Report ================= */
+function screenReport() {
+  const w = thisWeek(), last = D.weeks[D.weeks.length - 1] || null, wk = [...D.weeks.map((x) => ({ ...x, partial: false })), { d: -1, n: w.n, email: w.email, wa: w.wa, first: w.first, res: w.res, breach: w.breach, good: w.good, rated: w.rated, partial: true }];
+  const wlabel = (d) => `${MON[day(d).getMonth()]} ${day(d).getDate()}`;
+  // each figure says in words how it compares with last week: better, worse or the same, never by colour alone
+  const vs = (v, was, better, fmt) => { if (v == null || was == null) return '<em class="mut">No earlier week to compare</em>'; if (fmt(v) === fmt(was)) return `<em class="mut">Same as last week, ${fmt(was)}</em>`; const good = better === 'down' ? v < was : v > was; return `<em class="${good ? 'green' : 'red'}">${good ? 'Better' : 'Worse'} than last week's ${fmt(was)}</em>`; };
+  const kpi = (label, v, fmt, note) => `<div class="kp"><span class="kp-l">${label}</span><b class="big">${v == null ? NIN : fmt(v)}</b>${note}</div>`;
+  // tickets: against the same point last week when it was counted for today's weekday (soFarWd), else the whole week
+  const soFar = last && last.soFar != null && last.soFarWd === wdOf(0) ? `<em class="mut">Last week by ${WD[wdOf(0)]} ${tod(NOW())}: ${last.soFar}</em>` : last ? `<em class="mut">All of last week: ${last.n}</em>` : '<em class="mut">No earlier week yet</em>';
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const max = Math.max(1, ...wk.map((x) => x.n)), H = 140, bw = 100 / wk.length;
+  const chart = `<svg class="wk" width="100%" height="${H + 44}" role="img" aria-label="Tickets per week for ${wk.length} ${wk.length === 1 ? 'week' : 'weeks'}">${wk.map((x, i) => { const h = (x.n / max) * H, xx = i * bw + bw * 0.2; return `<g class="${x.partial ? 'part' : ''}"><rect x="${xx}%" y="${H - h + 18}" width="${bw * 0.6}%" height="${h}" rx="3" class="wk-b"/><text x="${i * bw + bw / 2}%" y="${H - h + 12}" text-anchor="middle" class="wk-n">${x.n}</text><text x="${i * bw + bw / 2}%" y="${H + 38}" text-anchor="middle" class="wl-l">${x.partial ? 'So far' : wlabel(x.d)}</text></g>`; }).join('')}<line x1="0" x2="100%" y1="${H + 18}" y2="${H + 18}" class="wl-ax"/></svg>`;
+  const rated = D.tickets.filter((t) => t.rating).sort((a, b) => b.rating.at - a.rating.at).slice(0, 5), sv = surveys();
+  const gaps = D.topics.slice(0, 6), tmax = gaps.length ? Math.max(1, gaps[0].n) : 1;
+  return wrap(`${hello('Report', D.wd === 1 ? `This week so far: today until ${tod(NOW())}` : `This week so far: Monday to today, ${tod(NOW())}`)}
+    <div class="kps">${kpi('Tickets this week', w.n, (v) => v, soFar)}${kpi('First reply, typical', w.first, dur, vs(w.first, last && last.first, 'down', dur))}${kpi('Solved in, typical', w.res, (v) => dur(v * 60), vs(w.res, last && last.res, 'down', (v) => dur(v * 60)))}${kpi(`Past the target, ${w.breach} of ${w.n}`, pct(w.breach, w.n), (v) => `${v}%`, vs(pct(w.breach, w.n), last ? pct(last.breach, last.n) : null, 'down', (v) => `${v}%`))}</div>
+    <section class="sec"><div class="sh"><h2>Tickets per week</h2><span class="mut">Gmail and WhatsApp together</span></div>${chart}
+    <div class="tw"><table class="tb"><thead><tr><th>Week of</th><th class="r c-s">Gmail</th><th class="r c-s">WhatsApp</th><th class="r">First reply</th><th class="r c-a">Solved in</th><th class="r">Past target</th><th class="r c-w">Rated great</th></tr></thead><tbody>${[...wk].reverse().map((x) => `<tr class="nr"><td>${x.partial ? 'This week, so far' : wlabel(x.d)}</td><td class="r num c-s">${x.email}</td><td class="r num c-s">${x.wa}</td><td class="r num">${x.first == null ? NIN : dur(x.first)}</td><td class="r num c-a">${x.res == null ? NIN : dur(x.res * 60)}</td><td class="r num">${pct(x.breach, x.n) > 5 ? `<span class="red hi" title="More than 5% of the week's tickets">${ic('hand')}<span class="sr-only">Over 5%: </span>${x.breach} (${pct(x.breach, x.n)}%)</span>` : `${x.breach} <span class="mut">(${pct(x.breach, x.n)}%)</span>`}</td><td class="r num c-w">${x.good == null ? NIN : `${x.good}%`} <span class="mut">of ${x.rated}</span></td></tr>`).join('')}</tbody></table></div></section>
+    <div class="two"><section class="sec"><div class="sh"><h2>Top topics</h2><span class="mut">Last 14 days</span></div>${gaps.length ? '' : '<p class="empty">Not counted yet. The Friday knowledge run counts them.</p>'}<div class="rl">${gaps.map((x) => `<div class="rw nm sm"><span class="rw-t"><b>${esc(x.name)}</b><span>${x.cov ? esc(srcWords(x.cov)) : '<span class="red">Nothing covers it</span>'}</span></span><span class="gb"><svg width="100%" height="8" aria-hidden="true"><rect width="100%" height="8" rx="4" class="gb-t"/><rect width="${(x.n / tmax) * 100}%" height="8" rx="4" class="gb-f"/></svg><b class="num">${x.n}</b></span></div>`).join('')}</div><button class="lnk" data-act="atab|back">See what customers ask often${ic('right')}</button></section>
+    <section class="sec"><div class="sh"><h2>Ratings</h2><span class="mut">One question after a ticket closes</span></div>
+      <div class="kp kp-r"><span class="kp-l">Rated great this week, of ${plural(w.rated, 'rating')}</span><b class="big">${w.good == null ? NIN : `${w.good}%`}</b>${w.rated < 5 ? '<em class="mut">Too few to compare</em>' : vs(w.good, last && last.good, 'up', (v) => `${v}%`)}</div>
+      ${sv.length ? `<p class="lede">${sv.filter((t) => t.survey === 'draft').length ? `${plural(sv.filter((t) => t.survey === 'draft').length, 'rating question')} for yesterday's closed tickets ${sv.filter((t) => t.survey === 'draft').length === 1 ? 'waits' : 'wait'} for your OK in the Inbox. <button class="lnk" data-act="go|inbox">Go to the Inbox${ic('right')}</button>` : `${plural(sv.length, 'rating question')} for yesterday's closed tickets approved.`}</p>` : ''}
+      <h3 class="gh">Latest ratings</h3>${rated.length ? '' : '<p class="empty">No ratings yet.</p>'}<div class="rl">${rated.map((t) => `<div class="rw sm" data-act="rec|t:${t.id}" tabindex="0" role="button"><span class="rw-t"><b>${esc(cu(t.c).name)}${sep}<span class="${t.rating.score === 'good' ? 'green' : 'amber'}">${t.rating.score === 'good' ? 'Great' : 'Okay'}</span></b><span>${t.rating.text ? `"${esc(t.rating.text)}"` : 'No comment'}${sep}${when(t.rating.at)}</span></span></div>`).join('')}</div></section></div>`);
+}
+
+/* ================= records ================= */
+function recView(r) {
+  const [k, id] = r.split(':');
+  const body = { t: () => convView(tk(id)), c: () => custView(cu(id)), ans: () => ansView(ans(id)), art: () => artView(art(id)) }[k];
+  return `<div class="rec"><div class="rec-x"><button class="btn sm ghost" data-act="rec-x" aria-label="Close">${wide() ? `${ic('x')}Close` : `${ic('left')}Back`}</button>${k === 't' && !tk(id).card ? nextBtn(id) : ''}</div>${body()}</div>`;
+}
+// after one ticket, the next one that needs you
+function nextBtn(id, cls = 'ghost') { const l = needOrder(), i = l.findIndex((t) => t.id === id), after = i < 0 && S.after && S.after.id === id && S.after.n && tk(S.after.n), n = i >= 0 ? l[i + 1] : after && l.includes(after) ? after : l[0]; return n ? `<button class="btn sm ${cls}" data-act="rec|t:${n.id}">Next: ${esc(first(cu(n.c)))}${ic('right')}</button>` : ''; }
+const fullRec = () => `<div class="wrap full">${recView(S.rec)}</div>`;
+const recExists = (r) => { const [k, id] = r.split(':'); return !!({ t: tk, c: cu, ans, art }[k] || (() => null))(id); };
+
+/* ================= command bar ================= */
+// what a ticket is found by: the customer, the subject, its kind and tags, the customer's email, phone and orders
+function hay(t) { const c = cu(t.c); return [c.name, t.subj, t.id, ...t.tags, t.esc ? `${escWord(t)} ${t.esc.kind}` : '', kind(t) === 'nod' ? 'no draft' : '', kind(t) === 'nudge' ? 'nudge' : '', c.email || '', c.phone || '', ...(c.orders || []).map((o) => `order ${o.no}`)].join(' '); }
+function cmdItems() {
+  const q = (S.cmd.q || '').trim().toLowerCase(), has = (t) => !q || t.toLowerCase().includes(q);
+  return [...NAV.map(([k, l]) => ({ t: l, s: 'Section', act: `go|${k}` })), ...D.tickets.map((t) => ({ t: `${cu(t.c).name}: ${t.subj}`, s: `${STATUS[status(t)]} ticket, ${CH[t.ch]}`, act: `rec|t:${t.id}`, h: hay(t) })), ...D.customers.map((c) => ({ t: c.name, s: 'Customer', act: `rec|c:${c.id}`, h: `${c.email || ''} ${c.phone || ''}` })),
+    ...D.answers.map((a) => ({ t: a.title, s: 'Saved answer', act: `rec|ans:${a.id}` })), ...D.articles.map((a) => ({ t: a.title, s: 'Help article', act: `rec|art:${a.id}` }))].filter((i) => has(`${i.t} ${i.s} ${i.h || ''}`)).slice(0, 8).concat(q ? [{ t: `Ask the Customer Manager: ${S.cmd.q.trim()}`, s: 'In the chat', act: 'ask' }] : []);
+}
+function cmdView() {
+  const items = cmdItems(), q = (S.cmd.q || '').trim(), none = q && !items.some((i) => i.act.startsWith('rec|t:'));
+  return `<div class="scrim" data-act="cmd-x"></div><div class="cmd" role="dialog" aria-label="Search"><label>${ic('search')}<input data-cmd value="${esc(S.cmd.q || '')}" placeholder="A customer, a ticket, a saved answer, or a question" aria-label="Search or ask"></label>
+    <div class="cl">${items.map((i, n) => `${none && i.act === 'ask' ? `<p class="cl-n">No tickets match \u201c${esc(q)}\u201d.</p>` : ''}<button class="${n === (S.cmd.i || 0) ? 'on' : ''}" data-act="${i.act}"><b>${esc(i.t)}</b><span>${esc(i.s)}</span></button>`).join('') || '<p class="mut">Nothing matches.</p>'}</div><p class="ch"><kbd>Enter</kbd> open <kbd>Esc</kbd> close</p></div>`;
+}
+
+const renderReview = () => {};
+
+/* ---------- motion: the page is drawn again on every change, so what moves is carried across the redraw ----------
+   The selection and the tab underline glide from where they are on screen right now (read from the live box, so a
+   fast j j j picks the motion up mid-flight instead of jumping), on a critically damped spring (no overshoot). Floating
+   things (toast, command bar, menus, the send card) play their entrance once, not again on each redraw. */
+const SPRING = (() => { const w = 2 * Math.PI / 0.3, T = 0.44, n = 24, pts = []; for (let i = 0; i <= n; i++) { const t = (i / n) * T; pts.push((1 - (1 + w * t) * Math.exp(-w * t)).toFixed(4)); } pts[n] = '1'; return { e: `linear(${pts.join(', ')})`, ms: T * 1000 }; })();
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FLOATERS = ['.toast', '.cmd', '.scrim', '.mn', '.cx-m', '.card'];
+function motionBefore() {
+  const box = (el) => el && el.getBoundingClientRect();
+  return { g: box(document.querySelector('.glide')), u: box(document.querySelector('.tab-ul')), list: S.screen + '|' + (S.itab || '') + '|' + (S.view || ''), tabs: document.querySelector('.tab-ul') && document.querySelector('.tab-ul').parentElement.getAttribute('aria-label'), sel: CUR, toast: S.toast, here: FLOATERS.filter((f) => document.querySelector(f)) };
+}
+function motionAfter(b) {
+  FLOATERS.forEach((f) => { if (b.here.includes(f) && (f !== '.toast' || b.toast === S.toast)) document.querySelectorAll(f).forEach((el) => el.classList.add('stay')); });
+  // the selection: one highlight behind the selected row
+  const row = document.querySelector('.rw.q.cur');
+  if (row) {
+    const g = document.createElement('i'); g.className = 'glide'; g.setAttribute('aria-hidden', 'true');
+    row.parentElement.classList.add('has-g'); row.parentElement.prepend(g);
+    placeMarks();
+    if (b.g && !calm()) { const n = g.getBoundingClientRect(), dy = b.g.top - n.top; if (Math.abs(dy) > 1 && Math.abs(dy) < 900) g.animate([{ transform: `translateY(${row.offsetTop + dy}px)` }, { transform: `translateY(${row.offsetTop}px)` }], { duration: SPRING.ms, easing: SPRING.e }); }
+    // the reading pane follows the selection with a short cross-fade
+    const rp = document.querySelector('.rp');
+    if (rp && b.sel && b.sel !== CUR && !calm()) rp.animate([{ opacity: 0.4, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+  // the tab underline: one line that slides to the open tab
+  document.querySelectorAll('.tabs').forEach((ts) => {
+    const on = ts.querySelector('.tab.on'); if (!on) return;
+    const u = document.createElement('i'); u.className = 'tab-ul'; u.setAttribute('aria-hidden', 'true'); ts.appendChild(u);
+    placeMarks();
+    if (b.u && b.tabs === ts.getAttribute('aria-label') && !calm()) { const n = u.getBoundingClientRect(), dx = b.u.left - n.left, sw = b.u.width / Math.max(1, n.width); if (Math.abs(dx) > 1 || Math.abs(sw - 1) > 0.02) u.animate([{ transform: `translateX(${on.offsetLeft + dx}px) scaleX(${sw})` }, { transform: `translateX(${on.offsetLeft}px) scaleX(1)` }], { duration: SPRING.ms, easing: SPRING.e }); }
+  });
+}
+// where the highlight and the underline sit, again after a resize or once the fonts arrive
+function fitDrafts() { document.querySelectorAll('.dr-x').forEach((x) => { x.style.height = 'auto'; x.style.height = x.scrollHeight + 2 + 'px'; }); }
+// a menu near the window's foot opens upward, so the window's rounded edge never cuts it off
+function flipMenus() {
+  document.querySelectorAll('.mw > .mn').forEach((m) => {
+    const w = m.closest('.W'); if (!w) return; m.classList.remove('up');
+    const wb = w.getBoundingClientRect(), mb = m.getBoundingClientRect(), pb = m.parentElement.getBoundingClientRect();
+    if (mb.bottom > wb.bottom - 8 && pb.top - wb.top > mb.height + 16) m.classList.add('up');
+  });
+}
+function placeMarks() {
+  fitDrafts(); flipMenus();
+  const row = document.querySelector('.rw.q.cur'), g = document.querySelector('.glide');
+  if (row && g) { g.style.transform = `translateY(${row.offsetTop}px)`; g.style.height = row.offsetHeight + 'px'; }
+  document.querySelectorAll('.tabs').forEach((ts) => { const on = ts.querySelector('.tab.on'), u = ts.querySelector('.tab-ul'); if (on && u) { u.style.width = on.offsetWidth + 'px'; u.style.transform = `translateX(${on.offsetLeft}px)`; } });
+}
+// the top bar turns to frosted glass once the list scrolls under it
+addEventListener('scroll', () => document.documentElement.classList.toggle('scrolled', scrollY > 4), { passive: true });
+
+/* ---------- render + events ---------- */
+const SCREENS = { inbox: screenInbox, views: screenViews, customers: screenCustomers, answers: screenAnswers, rules: screenRules, report: screenReport };
+let wasWide = wide();
+function renderDesign() {
+  if (S.rec && !recExists(S.rec)) S.rec = null;
+  CUR = cursor();
+  const nv = document.querySelector('.nv'), nvx = nv ? nv.scrollLeft : 0;
+  const pn = document.querySelector('.pn'), pnt = pn && render.rec === S.rec ? pn.scrollTop : 0;
+  const ae = document.activeElement, keep = ae && ae.dataset && (ae.dataset.draft || ae.dataset.note || ae.dataset.cnote) ? [ae.dataset.draft ? 'draft' : ae.dataset.note ? 'note' : 'cnote', ae.dataset.draft || ae.dataset.note || ae.dataset.cnote, ae.selectionStart] : null;
+  const before = motionBefore();
+  document.getElementById('app').innerHTML = shell(SCREENS[S.screen]());
+  motionAfter(before);
+  fitDrafts(); flipMenus();
+  const nv2 = document.querySelector('.nv'); if (nv2) nv2.scrollLeft = nvx;
+  const pn2 = document.querySelector('.pn'); if (pn2) { pn2.scrollTop = pnt; if (render.rec !== S.rec) pn2.classList.add('pn-new'); }
+  render.rec = S.rec;
+  fitNav();
+  renderReview();
+  if (keep) { const el = document.querySelector(`[data-${keep[0]}="${keep[1]}"]`); if (el) { el.focus(); el.setSelectionRange(keep[2], keep[2]); } }
+  const q = S.cmd && document.querySelector('[data-cmd]');
+  if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}
+let toastT;
+const say = (t) => { const el = document.getElementById('live'); if (el) { el.textContent = ''; setTimeout(() => { el.textContent = t; }, 30); } };
+function toastDesign(t, canUndo) {
+  S.toast = t; say(t);
+  if (!canUndo) S.undo = null;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { S.toast = null; S.undo = null; const el = document.querySelector('.toast'); if (el) el.remove(); }, canUndo ? 20000 : 2800);
+}
+const val = (s) => { const el = document.querySelector(s); return el ? el.value.trim() : ''; };
+const clearViews = { rec: null, form: null, menu: false, vmore: false, cmd: null, conn: false, ins: null, snz: null, err: null };
+const toTop = () => { if (!wide() || !S.rec) window.scrollTo(0, 0); };
+const copyText = (t) => { try { navigator.clipboard.writeText(t).catch(() => {}); } catch (e) { /* no clipboard: the text stays on screen */ } };
+function ensureDraft(t) { if (!t.draft) t.draft = { text: '', src: 'typed' }; if (t.draft.orig == null) t.draft.orig = t.draft.text; return t.draft; }
+// put a saved answer into the reply: whole when the reply is empty, else its middle goes in before the sign-off
+function insertAnswer(t, a) {
+  const d = ensureDraft(t), filled = fill(a.text, t);
+  if (!d.text.trim()) { d.text = filled; if (d.src === 'typed') d.src = `a:${a.id}`; }
+  else {
+    let mid = filled.replace(`\n\n${D.signoff}`, '').replace(/^Hi [^,]+, /, '');
+    mid = mid[0].toUpperCase() + mid.slice(1);
+    const k = d.text.lastIndexOf(`\n\n${D.signoff}`);
+    d.text = k >= 0 ? `${d.text.slice(0, k)}\n\n${mid}${d.text.slice(k)}` : `${d.text}\n\n${mid}`;
+    d.ins = [...new Set([...(d.ins || []), `a:${a.id}`])];
+  }
+}
+function sendNow(t) {
+  const text = t.card ? t.card.text : t.copied;
+  t.msgs.push(['us', NOW(), text, { by: D.me }]);
+  t.fromSrc = t.draft ? t.draft.src : 'typed';
+  // a reply that asks something waits on the customer; anything else closes
+  t.st = /\?/.test(text) ? 'pending' : 'closed'; t.stAt = NOW();
+  if (t.esc) t.esc.replied = true;
+  t.draft = null; t.card = null; t.copied = null;
+}
+function actView(a) {
+  const [k, v, w] = a.split('|');
+  if (k !== 'undo' && S.toast) { S.toast = null; S.undo = null; }
+  const change = () => { S.undo = snap(); };
+  const t = v && tk(v);
+  switch (k) {
+    case 'go': Object.assign(S, clearViews, { screen: v }); window.scrollTo(0, 0); break;
+    case 'menu': S.menu = !S.menu; break;
+    case 'vmore': S.vmore = !S.vmore; break;
+    case 'conn': S.conn = !S.conn; break;
+    case 'connect': S.conn = false; toast(`${(D.connect.find((c) => c[0] === v) || [v, v === 'shopify' ? 'Shopify' : v])[1]} connects on Cabinet's integrations screen. This example runs on its own records.`); break;
+    case 'update': toast(`A reply round is running in the background: Gmail and WhatsApp since ${lastRound()}`); break;
+    case 'reset': reset(); Object.assign(S, clearViews, { view: 'open', tag: '', q: {} }); toast('The example is back to how it started'); break;
+    case 'undo': undo(); S.toast = null; break;
+    case 'rec': Object.assign(S, { rec: v.includes(':') ? v : `${v}:${w}`, form: null, err: null, cmd: null, menu: false, ins: null, snz: null }); if (!wide()) window.scrollTo(0, 0); break;
+    case 'rec-x': if (S.rec && S.rec.startsWith('t:')) S.sel = S.rec.slice(2); S.rec = null; S.ins = null; S.snz = null; if (S.form && /edit/.test(S.form.type)) S.form = null; break;
+    case 'view': Object.assign(S, clearViews, { screen: 'views', view: v, sel: null }); toTop(); break;
+    case 'itab': Object.assign(S, { itab: v, sel: null, menu: false, conn: false }); break;
+    // e: close the open or selected ticket and move on to the next one in the list
+    // a customer still waiting on a reply is named in the toast, so a close by mistake is caught while Undo is there
+    case 'close': { const q = queue(), i = q.indexOf(v), nx = q[i + 1] || q[i - 1] || null, waits = !!sla(t); change(); t.st = 'closed'; t.stAt = NOW(); if (S.rec === `t:${v}`) S.rec = nx ? `t:${nx}` : null; S.sel = nx; toast(waits ? `Closed without a reply. ${first(cu(t.c))} was still waiting.` : `Closed ${first(cu(t.c))}'s ticket`, true); break; }
+    case 'ask': S.cmd = null; toast('In Cabinet the question goes to the Customer Manager in the chat'); break;
+    case 'atab': Object.assign(S, clearViews, { screen: 'answers', atab: v }); toTop(); break;
+    case 'form': S.form = { type: v, title: '', text: '' }; S.rec = wide() ? S.rec : null; toTop(); break;
+    case 'form-x': S.form = null; break;
+
+    /* the reply */
+    case 'ins': S.ins = S.ins === v ? null : v; S.snz = null; break;
+    case 'insert': { change(); insertAnswer(t, ans(w)); S.ins = null; toast(`Inserted ${ans(w).title}`, true); break; }
+    case 'revert': { change(); t.draft.text = t.draft.orig; t.draft.ins = []; toast('Back to the draft as it was written', true); break; }
+    case 'approve': {
+      if (t.esc && !t.esc.decision && !t.esc.replied) { S.err = { id: v, t: 'Record your decision first. It is logged on the ticket before any reply goes out.' }; break; }
+      const text = ((t.draft && t.draft.text) || '').trim();
+      if (!text) { S.err = { id: v, t: 'Write the reply first, or insert a saved answer.' }; break; }
+      if (/\{\w+\}/.test(text)) { S.err = { id: v, t: `Fill in ${text.match(/\{\w+\}/)[0]} first. It is not in the records for this customer.` }; break; }
+      change(); S.err = null;
+      { const q = needOrder(), i = q.findIndex((x) => x.id === v), n = q[i + 1] || q[i - 1]; S.after = { id: v, n: n ? n.id : null }; if (!S.rec) S.sel = n ? n.id : null; }
+      if (t.ch === 'email') { t.card = { to: cu(t.c).email, subject: `Re: ${t.subj}`, text }; toast('Send card ready in the chat. Nothing is sent until you OK it.', true); }
+      else { t.copied = text; copyText(text); toast(`Copied. Paste it in WhatsApp to ${first(cu(t.c))}.`, true); }
+      break;
+    }
+    case 'sent': { if (!t.copied) break; change(); sendNow(t); toast(`${t.ch === 'email' ? 'Sent from Gmail' : 'Marked sent'}. ${t.st === 'pending' ? `Waiting on ${first(cu(t.c))} now.` : 'Ticket closed.'}`, true); break; }
+    case 'takeback': { change(); t.card = null; t.copied = null; toast('Taken back. The draft is waiting again.', true); break; }
+    case 'copy': copyText(t.copied); S.copied[v] = true; toast('Copied again'); break;
+    case 'decide': { const o = escOpts(t)[Number(w)]; if (!o) break; S.err = null; change(); t.esc.decision = o; t.esc.at = NOW(); toast('Decision logged on the ticket', true); break; }
+    case 'undecide': { change(); delete t.esc.decision; break; }
+    case 'askans': { change(); t.asked = true; const g = D.topics.find((x) => /wholesale/i.test(x.name) && /wholesale/i.test(t.tags.join(' '))); if (g) g.asked = true; toast('Asked. It comes as a draft for your OK after Friday 15:00.', true); break; }
+
+    /* ticket fields */
+    case 'snz': S.snz = S.snz === v ? null : v; S.ins = null; break;
+    case 'snooze': { change(); t.snooze = Number(w) || null; S.snz = null; toast(Number(w) ? `Snoozed to ${WEEKDAY[wdOf(Number(w))]} at 09:00` : 'Awake again', true); break; }
+    case 'tag-x': { change(); t.tags = t.tags.filter((g) => g !== w); toast(`Tag ${w} removed`, true); break; }
+    case 'tag-add': { const g = val(`[data-tagadd="${v}"]`).toLowerCase(); if (!g || t.tags.includes(g)) break; change(); t.tags.push(g); toast(`Tagged ${g}`, true); break; }
+    case 'note': { const n = val(`[data-note="${v}"]`); if (!n) { toast('Type the note first'); break; } change(); t.msgs.push(['note', NOW(), n, { by: D.me }]); toast('Note added. The customer never sees it.', true); break; }
+    case 'vip': { const c = cu(v); change(); c.vip = !c.vip; toast(c.vip ? `${c.name} is a VIP. The rule makes their tickets urgent from the next round.` : `${c.name} is no longer a VIP`, true); break; }
+    case 'cnote': { const c = cu(v); change(); c.notes = val(`[data-cnote="${v}"]`); toast('Notes saved. The Customer Manager reads them before drafting.', true); break; }
+
+    /* answers and knowledge */
+    case 'ans-save': { const f = S.form; if (!f.title.trim() || !f.text.trim()) { f.err = 'Give it a title and a text.'; break; } change(); const id = `${slug(f.title)}-${D.answers.length}`; D.answers.unshift({ id, title: f.title.trim(), topic: 'Any', used: 0, text: f.text.trim() }); S.form = null; S.rec = `ans:${id}`; toast('Saved answer added. Drafts use it from the next round.', true); break; }
+    case 'ans-edit': { const x = ans(v); S.form = { type: 'ansedit', id: v, title: x.title, text: x.text }; break; }
+    case 'ans-upd': { const f = S.form, x = ans(v); if (!f.title.trim() || !f.text.trim()) { f.err = 'Give it a title and a text.'; break; } change(); x.title = f.title.trim(); x.text = f.text.trim(); S.form = null; toast('Saved answer changed', true); break; }
+    case 'publish': { change(); const x = art(v); x.status = 'published'; x.review = 90; x.by = 'Customer Manager, published by you today'; toast('Published. Drafts can quote it from the next round.', true); break; }
+    case 'art-x': { change(); D.articles = D.articles.filter((x) => x.id !== v); S.rec = null; toast('Draft deleted', true); break; }
+    case 'reviewed': { change(); art(v).review = 90; toast('Reviewed. Next review in about 3 months.', true); break; }
+    case 'asktopic': { change(); D.topics[Number(v)].asked = true; toast('Asked. A draft saved answer comes for your OK after Friday 15:00.', true); break; }
+
+    /* rules */
+    case 'rule': { change(); const r = D.rules.find((x) => x.id === v); r.on = !r.on; toast(r.on ? 'Rule on from the next round' : 'Rule off', true); break; }
+    case 'rule-x': { change(); D.rules = D.rules.filter((x) => x.id !== v); toast('Rule removed', true); break; }
+    case 'rule-add': { const r = val('[data-newrule]'); if (!r) { toast('Write the rule first'); break; } change(); D.rules.push({ id: `r${Date.now()}`, text: r, on: true, hits: 0 }); toast('Rule added. The Customer Manager follows it from the next round.', true); break; }
+
+    /* report */
+    case 'survey': { change(); t.survey = 'approved'; if (t.ch === 'wa') copyText(`Hi ${first(cu(t.c))}, how did we do? Reply great, okay or not good. ${D.signoff}`); toast(t.ch === 'email' ? 'Survey approved. Its send card is in the chat.' : 'Survey copied for WhatsApp', true); break; }
+
+    case 'cmd': S.cmd = S.cmd ? null : { q: '', i: 0 }; S.menu = false; break;
+    case 'cmd-x': S.cmd = null; break;
+    default: return;
+  }
+  save();
+  render();
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('input, select, textarea, a')) return;
+  const el = e.target.closest('[data-act]');
+  if (!el) { if (S.menu || S.vmore || S.conn || S.ins || S.snz) { Object.assign(S, { menu: false, vmore: false, conn: false, ins: null, snz: null }); render(); } return; }
+  e.preventDefault(); e.stopPropagation();
+  act(el.dataset.act);
+});
+document.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (e.key === 'Enter' && t.dataset.tagadd) { e.preventDefault(); act(`tag-add|${t.dataset.tagadd}`); return; }
+  if (e.key === 'Enter' && t.dataset.newrule !== undefined) { act('rule-add'); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('g[data-act]')) { e.preventDefault(); act(t.dataset.act); return; }
+  if (e.key === 'Escape') { if (S.cmd || S.menu || S.vmore || S.conn || S.form || S.ins || S.snz) { Object.assign(S, { cmd: null, menu: false, vmore: false, conn: false, form: null, ins: null, snz: null }); render(); } else if (S.rec) act('rec-x'); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); act('cmd'); return; }
+  if (t.dataset.cmd !== undefined) {
+    const items = cmdItems();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); S.cmd.i = Math.max(0, Math.min(items.length - 1, (S.cmd.i || 0) + (e.key === 'ArrowDown' ? 1 : -1))); render(); }
+    if (e.key === 'Enter' && items[S.cmd.i || 0]) act(items[S.cmd.i || 0].act);
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || S.cmd || (t.closest && t.closest('input, textarea, select, [contenteditable]'))) return;
+  const open = S.rec && S.rec.startsWith('t:') ? S.rec.slice(2) : null, k = e.key.toLowerCase();
+  if (e.key === '/') { e.preventDefault(); act('cmd'); }
+  else if (k === 'j' || k === 'k') { e.preventDefault(); move(k === 'j' ? 1 : -1); }
+  else if ((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('tr[data-act], [role="button"][data-act]:not(button)')) { e.preventDefault(); act(t.dataset.act); }
+  else if (e.key === 'Enter' && !open && (t.matches && t.matches('.lb') || !(t.closest && t.closest('button, a, [tabindex]')))) { const c = cursor(); if (c) { e.preventDefault(); act(`rec|t:${c}`); } }
+  else if (k === 'e') { const id = open || cursor(), x = id && tk(id); if (x && x.esc && !x.esc.replied && status(x) !== 'closed') { toast(`${first(cu(x.c))} is waiting on your decision. Close it from the Status menu if you mean to.`); render(); } else if (id) act(`close|${id}`); }
+  else if (k === 'a') { const id = open || (wide() && S.screen === 'inbox' ? cursor() : null), x = id && tk(id); if (x && canApprove(x)) act(`approve|${id}`); }
+  else if (k === 'u') act('update');
+});
+// j and k: the next or previous ticket in the list on screen; with a ticket open, open that one instead
+function move(d) {
+  const q = queue();
+  if (!q.length) return;
+  const i = q.indexOf(cursor()), n = q[Math.max(0, Math.min(q.length - 1, i < 0 ? 0 : i + d))];
+  if (S.rec && S.rec.startsWith('t:')) { act(`rec|t:${n}`); return; }
+  S.sel = n; render();
+  { const x = tk(n), s = sla(x); say(`${cu(x.c).name}, ${x.subj}${s ? `, ${s.tone === 'red' ? `${dur(-s.left)} late` : `${dur(s.left)} left`}` : ''}`); }
+  const el = document.querySelector(`.M [data-tid="${n}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+}
+
+/* ================= the template: Cabinet, the saved file and the example =================
+   Everything above is the design (support-v1). From here the page stops keeping its own records: BOARD is the desk as
+   the helper saved it (desk/data/support.json, real times), D is the same records as the screens work with them
+   (minutes from midnight today, SupportCore.toModel), and every change goes to the page's own server, which writes
+   through the helper and answers with the new file. The page never sends: an email reply goes out only from a
+   SEND_EMAIL card the owner approves in the chat, a WhatsApp reply is copied for the owner to send. */
+let cab = window.cabinet && window.cabinet.files ? window.cabinet : null;
+let APP = 'desk', HERE = null, ROLE = 'owner', BOARD = null, LAST_TYPE = 0;
+const AGENT = 'customer-manager', JOB = 'reply-round', OWN_KEY = 'customer-support-own@1', DATA_FILE = 'data/support.json';
+const SC = window.SupportCore, SAMPLE = window.SUPPORT_SAMPLE || { anchor: SupportCore.dayOf(Date.now()), business: 'Example', tickets: [] };
+const FB = { sample: true, exampleData: false, ownView: false, loaded: false, conns: null, jobs: [], running: false, sawRun: false, runFrom: 0, runErr: '', readErr: '', reading: null };
+// What .cabinet declares, entry by entry.
+const CONNECT = [{ key: 'gmail', ids: ['gmail'] }, { key: 'whatsapp', ids: ['whatsapp'] }, { key: 'shopify', ids: ['shopify'] }];
+const NAMES = { gmail: 'Gmail', whatsapp: 'WhatsApp', shopify: 'Shopify' };
+
+/* ---------- connections, as Cabinet reports them ---------- */
+const conn = (id) => (FB.conns || []).find((c) => c && c.id === id) || null;
+/** "on", "off" (can be connected), "broken" (it stopped connecting), "na" (not here), or null (not listed). */
+function cstate(id) { const c = conn(id); if (!c) return null; if (c.state === 'not-available-here') return 'na'; if (c.state === 'connected' && !c.problem) return 'on'; if (c.state === 'not-added') return c.canConnect ? 'off' : 'na'; return 'broken'; }
+const groupOn = (g) => !!g && g.ids.some((id) => cstate(id) === 'on');
+const on = (key) => groupOn(CONNECT.find((g) => g.key === key));
+const canConnect = () => ROLE !== 'viewer' && (FB.conns || []).some((c) => c && c.canConnect);
+const toConnect = () => (FB.conns ? CONNECT.filter((g) => !groupOn(g) && g.ids.some((id) => cstate(id) && cstate(id) !== 'na')) : []);
+const cname = (id) => { const c = conn(id); return (c && c.name && c.name !== id ? c.name : '') || NAMES[id] || id; };
+const shopOn = () => (D.example ? !!D.connected.shopify : on('shopify'));
+function setConns(l) {
+  if (!Array.isArray(l)) return;
+  const k = JSON.stringify(l.filter((c) => c).map((c) => [c.id, c.state, !!c.canConnect, !!c.problem, c.name || '', c.logo ? 1 : 0]));
+  FB.conns = l; if (k === setConns.k) return; setConns.k = k;
+  if (FB.loaded) { setBoard(BOARD); render(); }
+  ADD.paint();
+}
+function connect(id) {
+  if (!cab || !cab.connectors || typeof cab.connectors.connect !== 'function') { toast(`Open this in Cabinet to connect ${cname(id)}.`); return render(); }
+  if (ROLE === 'viewer') { toast(`Only the owner can connect ${cname(id)}.`); return render(); }
+  cab.connectors.connect(id).then((r) => cab.connectors.list().then((l) => { setConns(l); if (r === 'connected') toast(`${cname(id)} is connected. The next round reads it.`); render(); }))
+    .catch((e) => { toast((e && e.message) || 'That did not open. Try again.'); render(); });
+}
+
+// "Add a connection" (family-add.js): any other service Cabinet offers. The routine reads what is added here.
+const ADD = FamilyAdd({
+  cab: () => cab, role: () => ROLE, conns: () => FB.conns, declared: [].concat(...CONNECT.map((g) => g.ids)), name: (id) => NAMES[id] || '',
+  connect: (id) => connect(id), render: () => render(),
+  lead: 'Your Customer Manager reads what you add here on every round, for facts to use in replies. Customer messages come from Gmail and WhatsApp.',
+});
+srcMark = ADD.mark;
+
+/* ---------- the saved file, as the screens draw it. Nothing is made up: what the file lacks stays empty. ---------- */
+function setBoard(b) {
+  BOARD = b && Array.isArray(b.tickets) ? b : SC.empty();
+  const now = new Date();
+  TODAY = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  D = SC.toModel(BOARD, now.getTime());
+  if (!D.example) D.connected = { gmail: on('gmail'), whatsapp: on('whatsapp'), shopify: on('shopify') };
+}
+function useSample() {
+  FB.sample = true;
+  const x = SC.shift(SAMPLE, SC.daysBetween(SAMPLE.anchor, SC.dayOf(Date.now())));
+  x.business = '[DEMO] ' + x.business; setBoard(x);
+}
+setBoard(null);
+const isEx = () => FB.sample || D.example;
+/** A draft being typed, or typed and not saved yet, stays as typed when the file comes back from a save or a reload. */
+const PENDING = {};
+function keepTyping() {
+  const el = document.activeElement, typed = { ...Object.fromEntries(Object.entries(PENDING).map(([id, v]) => [id, v.text])) };
+  if (el && el.dataset && el.dataset.draft) typed[el.dataset.draft] = el.value;
+  for (const [id, words] of Object.entries(typed)) { const x = tk(id); if (x && !x.card && !x.copied) ensureDraft(x).text = words; }
+}
+function saveDraft(id) {
+  clearTimeout(draftT[id]); const v = PENDING[id], x = tk(id); if (!v || !x) return Promise.resolve(null);
+  const d = ensureDraft(x);
+  return send('draft', { id, text: v.text, src: d.src, ins: d.ins || [] }).then((j) => { if (PENDING[id] === v) delete PENDING[id]; return j; });
+}
+
+/* ---------- saving: every change goes to the page's own server, which writes through the helper ---------- */
+const noWrite = () => (!cab ? 'Open this in Cabinet to change it.' : ROLE === 'viewer' ? 'Only the owner and editors can change this.' : '');
+const noAsk = () => (isEx() ? 'This is the example, so nothing goes to the Customer Manager.' : !cab ? 'Open this in Cabinet to ask the Customer Manager.' : ROLE === 'viewer' ? 'Only the owner and editors can ask the Customer Manager.' : '');
+function serverUrl(route) { const p = ((HERE && HERE.cabinetPath) || '') + '/' + APP; return '/api/app-server/run/' + p.split('/').filter(Boolean).map(encodeURIComponent).join('/') + '/~/' + route; }
+let leaving = false, seeding = null, toastT2;
+window.addEventListener('pagehide', () => { leaving = true; }); window.addEventListener('pageshow', () => { leaving = false; });
+// The toast leaves without a redraw, so it never takes the focus out of a field. undoAt: the saved change Undo takes back.
+function toast(t, undoAt) {
+  S.toast = t; S.undo = undoAt || null; say(t); clearTimeout(toastT2);
+  toastT2 = setTimeout(() => { S.toast = null; S.undo = null; const el = document.querySelector('.toast'); if (el) el.remove(); }, undoAt ? 12000 : 3600);
+}
+function put(route, body) {
+  return fetch(serverUrl(route), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
+    .then((r) => r.json().then((j) => ({ ok: r.ok, j: j || {} }), () => ({ ok: false, j: {} })))
+    .then((x) => { if (x.ok) { if (x.j.data) { setBoard(x.j.data); keepTyping(); } return x.j; } toast(x.j.code === 'app-not-allowed' ? 'Press Allow at the top of this page first, then try again.' : x.j.error || 'That did not save. Try again.'); return null; },
+      () => { if (!leaving) toast('That did not save. Try again.'); return null; });
+}
+/** Saves one change. The first change on the example stores the example as the desk, then lands on it. */
+function send(route, body) {
+  const why = noWrite(); if (why) { toast(why); return Promise.resolve(null); }
+  if (FB.sample) {
+    seeding = seeding || put('example', {}).then((j) => { seeding = null; if (j) { FB.sample = false; FB.exampleData = SC.isExample(j.data); if (!FB.exampleData) goOwn(); } return j; });
+    return seeding.then((j) => (j ? put(route, body) : j));
+  }
+  return put(route, body);
+}
+const did = (words, undoable = true) => (j) => { if (j) toast(words, undoable ? j.undo : null); return j; };
+/** A request to the Customer Manager goes into the chat as a message from the person. The page claims only that it asked. */
+function askAgent(text, done) {
+  const why = noAsk(); if (why) { toast(why); return Promise.resolve(false); }
+  return cab.ask(text, { agent: AGENT }).then((r) => { toast(r && r.conversationId ? done : 'It is in the chat box. Press Send there.'); return !!(r && r.conversationId); }, (e) => { toast((e && e.message) || 'The chat did not open. Try again.'); return false; });
+}
+const cardAsk = (id) => { const t = tk(id), c = cu(t.c); return `I approved my reply to ${c.name} in Customer support (ticket ${id}). Run node desk/desk.mjs card ${id} and put the SEND_EMAIL card it prints in your reply exactly as printed, so it goes out only when I approve the card. Do not mark it sent from the chat: your next reply round marks it sent once it is in my Gmail Sent mail.`; };
+function askCard(id) { return askAgent(cardAsk(id), 'Approved. The send card is in the chat. Nothing goes out until you OK it there.').then((ok) => (ok ? put('asked', { id, which: 'card' }) : null)); }
+const draftT = {};
+function approveIt(id) {
+  const t = tk(id); if (!t || t.card || t.copied) return;
+  if (t.esc && !t.esc.decision && !t.esc.replied) { S.err = { id, t: 'Record your decision first. It is logged on the ticket before any reply goes out.' }; return render(); }
+  const words = ((t.draft && t.draft.text) || '').trim();
+  if (!words) { S.err = { id, t: 'Write the reply first, or insert a saved answer.' }; return render(); }
+  if (/\{\w+\}/.test(words)) { S.err = { id, t: `Fill in ${words.match(/\{\w+\}/)[0]} first. It is not in the records for this customer.` }; return render(); }
+  if (t.ch === 'email' && !cu(t.c).email) { S.err = { id, t: `${cu(t.c).name}'s email address is not in the records, so no send card can be made. Add it to their notes, or reply from your own mail.` }; return render(); }
+  S.err = null; clearTimeout(draftT[id]); delete PENDING[id];
+  { const q = needOrder(), i = q.findIndex((x) => x.id === id), n = q[i + 1] || q[i - 1]; S.after = { id, n: n ? n.id : null }; if (!S.rec) S.sel = n ? n.id : null; }
+  // WhatsApp: copied in the press itself, so the browser allows it
+  if (t.ch === 'wa') copyText(words);
+  const name = first(cu(t.c));
+  render();
+  return send('approve', { id, text: words }).then((j) => {
+    if (!j) return render();
+    if (t.ch === 'wa') { toast(`Copied. Paste it in WhatsApp to ${name}, then press I sent it.`); return render(); }
+    if (D.example) { toast('Send card made. This is the example, so nothing goes to the Customer Manager.'); return render(); }
+    return askCard(id).then(() => render());
+  });
+}
+function surveyIt(id) {
+  const t = tk(id), c = cu(t.c), words = `Hi ${first(c)}, how did we do with "${t.subj}"? Reply great, okay or not good.\n\n${D.signoff || D.business}`.trim();
+  if (t.ch === 'wa') copyText(words);
+  return send('survey', { id }).then((j) => {
+    if (!j) return render();
+    if (t.ch === 'wa') { toast(`Rating question copied for WhatsApp to ${first(c)}`); return render(); }
+    if (D.example) { toast('Rating question approved. This is the example, so nothing goes to the Customer Manager.'); return render(); }
+    return askAgent(`I approved the rating question for ${c.name} (ticket ${id}). Run node desk/desk.mjs card rating-${id} and put the SEND_EMAIL card it prints in your reply exactly as printed. Your next reply round marks it sent once it is in my Gmail Sent mail.`, 'Approved. Its send card is in the chat.')
+      .then((ok) => (ok ? put('asked', { id, which: 'rcard' }) : null)).then(() => render());
+  });
+}
+
+/* ---------- the top bar's right side and the round's lines: the template's ---------- */
+function roundWords() {
+  if (isEx()) return lastRound() ? `Checked ${lastRound()}` : 'Not checked yet';
+  if (D.roundAt == null) return 'Not checked yet';
+  const n = dayOf(D.roundAt); return n === 0 ? `Checked ${tod(D.roundAt)}` : n === -1 ? 'Checked yesterday' : `Checked ${when(D.roundAt)}`;
+}
+function topBar() {
+  const page = NAV.find((x) => x[0] === S.screen)[1];
+  const run = FB.running ? `<button class="T-u" data-act="update" disabled>${ic('refresh', 'spinning')}<span>Updating</span></button>` : `<button class="T-u" data-act="update" title="Read Gmail and WhatsApp for new messages now">${ic('refresh')}<span>Update now</span><kbd>U</kbd></button>`;
+  return `<header class="T"><div class="T-n"><b>${esc(D.business || 'Customer support')}</b><span>${page}</span></div>
+    <button class="T-c" data-act="cmd" aria-label="Find a ticket, or ask the Customer Manager">${ic('search')}<span>Find a ticket, or ask the Customer Manager</span><kbd>/</kbd></button>
+    <div class="T-r"><span class="upd" title="When the Customer Manager last read Gmail and WhatsApp">${roundWords()}</span>${isEx() || (canConnect() && toConnect().length) || ADD.button().includes('broken') ? '' : ADD.button('mini')}${ROLE === 'viewer' ? '' : run}</div></header>`;
+}
+function failure() {
+  const job = (FB.jobs || []).find((j) => j && j.id === JOB);
+  if (FB.running || isEx() || !job || !job.lastRun || job.lastRun.ok !== false) return '';
+  const at = Date.parse(job.lastRun.at), saved = BOARD.roundAt ? Date.parse(BOARD.roundAt) : 0;
+  return at > saved ? `The reply round ${new Date(at).toDateString() === new Date().toDateString() ? `at ${String(new Date(at).getHours()).padStart(2, '0')}:${String(new Date(at).getMinutes()).padStart(2, '0')} ` : ''}did not finish.` : '';
+}
+function runLine() {
+  const lines = FB.reading && Array.isArray(FB.reading.lines) ? FB.reading.lines : [];
+  if (FB.running) return `<p class="runl" role="status"><i class="pulse" aria-hidden="true"></i><span>${lines.length ? `Reading: ${esc(lines[lines.length - 1])}` : 'A reply round is running in the background. Nothing is sent. This page refreshes when it is done.'}</span></p>`;
+  if (FB.readErr) return `<p class="runl bad" role="status"><span>${esc(FB.readErr)}</span><button class="btn sm" data-act="reread">Try again</button></p>`;
+  if (FB.runErr) return `<p class="runl bad" role="status"><span>${esc(FB.runErr)}</span><button class="btn sm" data-act="update">Try again</button></p>`;
+  const f = failure(); if (f) return `<p class="runl bad" role="status"><span>${esc(f)}</span><button class="btn sm" data-act="update">Try again</button></p>`;
+  const none = isEx() && cab ? foundNothing() : ''; if (none) return `<p class="runl" role="status"><span>${esc(none)}</span><button class="btn sm" data-act="own-view">Show my desk</button></p>`;
+  return '';
+}
+// The example label, and Connect for every service .cabinet declares that is not connected yet.
+const notice = () => {
+  const ex = isEx() ? `<span class="pill ex"><b>Example</b><span>${esc(D.business)}, a made-up pottery studio and shop.</span>${FB.exampleData && cab && ROLE !== 'viewer' ? '<button class="lnk" data-act="reset">Reset the example</button>' : ''}${cab ? '<button class="lnk" data-act="own-view">Show my desk</button>' : ''}</span>` : '';
+  const todo = canConnect() ? toConnect() : [];
+  // one chip per declared service that is not on yet, then "Add a connection" for any other (family-add.js)
+  const chips = todo.map((g) => g.ids.find((id) => cstate(id) === 'broken') || g.ids.find((id) => cstate(id) === 'off')).filter(Boolean)
+    .map((id) => { const w = `${cstate(id) === 'broken' ? 'Reconnect' : 'Connect'} ${cname(id)}`; return `<button class="cchip${logoOf[id] ? ' has-logo' : ''}${cstate(id) === 'broken' ? ' broken' : ''}" data-act="connect|${id}" aria-label="${esc(w)}" title="${esc(w)}">${logoOf[id] ? ic(logoOf[id]) : ''}<span class="cn-l">${cstate(id) === 'broken' ? esc(w) : `<span class="cn-w">Connect </span>${esc(cname(id))}`}</span></button>`; }).join('');
+  const add = ADD.button(), cx = chips || (add && (ex || add.includes('broken'))) ? `<span class="st-chips">${chips}${add}</span>` : '';
+  return ex || cx ? `<div class="nb">${ex}${cx}</div>` : '';
+};
+/** While the example shows: the line for a reply round that finished and saved nothing of the person's own, or "". */
+function foundNothing() {
+  const job = (FB.jobs || []).find((j) => j && j.id === JOB), r = job && job.lastRun;
+  if (FB.running || !r || r.ok === false || !r.at) return '';
+  const at = new Date(r.at); if (isNaN(at)) return '';
+  const w = at.toDateString() === new Date().toDateString() ? `at ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : `on ${at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`;
+  return `The reply round ${w} found nothing of yours yet, so this still shows the example.`;
+}
+
+/* ---------- Run now: the reply round in the background, with its lines ---------- */
+const canRun = () => !!(cab && cab.jobs && typeof cab.jobs.run === 'function') && ROLE !== 'viewer';
+function runNow() {
+  if (!cab) { toast('Open this in Cabinet to run a reply round.'); return; }
+  if (!canRun()) { toast('Only the owner and editors can run a reply round.'); return; }
+  if (FB.running) return;
+  FB.running = true; FB.runErr = ''; FB.sawRun = false; FB.runFrom = Date.now(); FB.reading = null;
+  cab.jobs.run(JOB).then(watchRun, (e) => {
+    if (e && e.code === 'busy') { FB.sawRun = true; FB.runFrom -= 15 * 60000; watchRun(); return; }
+    FB.running = false; FB.runErr = (e && e.message) || 'The round did not start. Try again.'; render();
+  });
+}
+function watchRun() { clearInterval(watchRun.t); watchRun.t = setInterval(() => { if (!FB.running) { clearInterval(watchRun.t); return; } cab.jobs.list().then(setJobs, () => {}); }, 8000); }
+function setJobs(items) {
+  if (!Array.isArray(items)) return;
+  FB.jobs = items; const job = items.find((j) => j && j.id === JOB);
+  if (job && job.running) { if (!FB.running) { FB.running = true; FB.runFrom = Date.now() - 15 * 60000; watchRun(); } FB.sawRun = true; }
+  else if (FB.running && job && (FB.sawRun || (job.lastRun && Date.parse(job.lastRun.at) >= FB.runFrom - 1000))) {
+    FB.running = false; FB.sawRun = false;
+    // only a round that saved something of the person's own brings their desk (load); one that found nothing keeps the example
+    load();
+  }
+  if (FB.loaded) render();
+}
+const readJson = (p) => (cab && cab.files ? cab.files.read(APP + '/' + p).then((x) => JSON.parse(x)).catch(() => null) : Promise.resolve(null));
+setInterval(() => {
+  if (!cab || !FB.running) return;
+  readJson('data/reading.json').then((r) => {
+    if (!r || !Array.isArray(r.lines) || !(Date.parse(r.startedAt) >= FB.runFrom - 60000)) return;
+    const k = JSON.stringify(r); if (k === setJobs.rk) return; setJobs.rk = k; FB.reading = r; render();
+  });
+}, 2500);
+
+/* ---------- example or own, never mixed ---------- */
+function goOwn() {
+  if (FB.ownView) return; FB.ownView = true;
+  try { if (cab && cab.mine && typeof cab.mine.set === 'function') cab.mine.set(OWN_KEY, true).catch(() => {}); } catch (e) { /* kept for this visit */ }
+}
+function load() {
+  // a draft being typed is not redrawn under the person's hands
+  if (Date.now() - LAST_TYPE < 1500) { clearTimeout(load.t); load.t = setTimeout(load, 1600); return Promise.resolve(); }
+  if (!cab) { useSample(); FB.loaded = true; render(); return Promise.resolve(); }
+  // Only a file that is not there is an empty desk. A read that fails, or a file that does not parse, is tried twice
+  // more, then the last good view stays with Try again: a busy Cabinet is not an empty one. Past 2 MiB the server reads it.
+  const FAILED = {}; let tries = 0;
+  const big = (e) => { if (!e || e.code !== 'too-big') throw e; return fetch(serverUrl('ledger'), { method: 'GET', credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error('unavailable'); return r.text(); }); };
+  const once = () => cab.files.read(APP + '/' + DATA_FILE).then(null, big).then((x) => { try { return JSON.parse(x); } catch (e) { return FAILED; } }, (e) => (e && e.code === 'not-found' ? null : FAILED))
+    .then((v) => (v === FAILED && ++tries < 3 ? new Promise((r) => setTimeout(r, 1500)).then(once) : v));
+  return once().then((l) => {
+    FB.readErr = l === FAILED ? (FB.loaded ? 'Your latest changes could not be read just now, so this page still shows what it had.' : 'Your saved desk could not be read just now. Nothing was changed.') : '';
+    if (l === FAILED) { if (!FB.loaded) { FB.sample = false; setBoard(null); } FB.loaded = true; render(); return; }
+    if (!(l && Array.isArray(l.tickets))) { if (FB.ownView) { FB.sample = false; FB.exampleData = false; setBoard(null); } else useSample(); }
+    else {
+      FB.sample = false; FB.exampleData = SC.isExample(l);
+      // a file with nothing of the person's own in it (as holdsRecords in server/lib.mjs) keeps the example until they open their desk
+      const mine = ['tickets', 'customers', 'answers', 'articles'].some((k) => Array.isArray(l[k]) && l[k].length > 0) || (l.rules || []).some((r) => r && r.by === 'you');
+      if (!FB.exampleData && !FB.ownView && !mine) { useSample(); keepTyping(); FB.loaded = true; render(); return; }
+      if (!FB.exampleData) goOwn();
+      // the person's own desk while the file still holds the example: the server takes the example out (a copy is kept)
+      if (FB.ownView && FB.exampleData) { setBoard(null); if (cab && ROLE !== 'viewer' && !load.left) { load.left = true; put('leave-example', {}).then((j) => { if (j) FB.exampleData = false; render(); }); } }
+      else setBoard(l);
+    }
+    keepTyping(); FB.loaded = true; render();
+  });
+}
+function start() {
+  if (!cab) { load(); return; }
+  let answered = false;
+  const late = setTimeout(() => { if (!answered) { cab = null; load(); } }, window.top === window ? 1000 : 10000);
+  (cab.ready || Promise.resolve()).then(() => {
+    clearTimeout(late);
+    try { if (cab.mine && typeof cab.mine.get === 'function') FB.ownView = cab.mine.get(OWN_KEY) === true; } catch (e) { /* none kept */ }
+    return cab.here().then((h) => { answered = true; HERE = h || {}; if (HERE.appPath) APP = HERE.appPath; if (HERE.role) ROLE = HERE.role; }, () => { answered = true; }).then(load).then(() => {
+      try { if (cab.jobs && cab.jobs.list) { cab.jobs.list().then(setJobs, () => {}); if (cab.jobs.onChange) cab.jobs.onChange(setJobs); } } catch (e) { /* an older Cabinet: no Run now state */ }
+      try { if (cab.connectors && cab.connectors.list) { cab.connectors.list().then(setConns, () => {}); if (cab.connectors.onChange) cab.connectors.onChange(setConns); } } catch (e) { /* no Connect */ }
+      try { cab.files.onChange(APP + '/data', () => load()); } catch (e) { /* reload by hand */ }
+    });
+  });
+}
+
+/* ---------- what a person does: view changes stay in the page (actView), record changes go to the server ---------- */
+function act(a) {
+  const [k, v, w] = a.split('|');
+  const t = v && tk(v);
+  const go = (p) => { render(); if (p && p.then) p.then(() => render()); };
+  if (k !== 'undo' && S.toast && !['menu', 'vmore', 'ins', 'snz', 'cmd', 'cmd-x'].includes(k)) { S.toast = null; S.undo = null; }
+  switch (k) {
+    case 'update': runNow(); return render();
+    case 'connect': connect(v); return render();
+    case 'reread': return void load();
+    case 'own-view': goOwn(); return void load();
+    case 'reset': return go(send('reset-example', {}).then((j) => { if (j) { Object.assign(S, clearViews, { view: 'open', tag: '', q: {} }); toast('The example is back to how it started'); } }));
+    case 'undo': { const at = S.undo; S.toast = null; S.undo = null; if (!at) return render(); return go(send('undo', { at }).then(did('Undone', false))); }
+    case 'ask': { const q = S.cmd && S.cmd.q ? S.cmd.q.trim() : ''; S.cmd = null; if (!q) return render(); return go(askAgent(q, 'Asked. The Customer Manager answers in the chat.')); }
+    // e: close the open or selected ticket and move on to the next one in the list
+    case 'close': { const q = queue(), i = q.indexOf(v), nx = q[i + 1] || q[i - 1] || null, name = first(cu(t.c)), waits = !!sla(t); if (S.rec === `t:${v}`) S.rec = nx ? `t:${nx}` : null; S.sel = nx; return go(send('close', { id: v }).then(did(waits ? `Closed without a reply. ${name} was still waiting.` : `Closed ${name}'s ticket`))); }
+    case 'approve': return approveIt(v);
+    case 'reask': return go(askCard(v));
+    case 'sent': if (!t || !t.copied) return render(); return go(send('sent', { id: v }).then((j) => { if (j) { const x = tk(v); toast(`Marked sent. ${x && status(x) === 'pending' ? `Waiting on ${first(cu(x.c))} now.` : 'Ticket closed.'}`, j.undo); } }));
+    case 'takeback': { const asked = t && t.card && t.card.asked; return go(send('takeback', { id: v }).then(did(asked ? 'Taken back. If its card is still in the chat, do not approve it there.' : 'Taken back. The draft is waiting again.'))); }
+    case 'copy': copyText(t.copied); S.copied[v] = true; toast('Copied again'); return render();
+    case 'insert': { insertAnswer(t, ans(w)); S.ins = null; PENDING[v] = { text: t.draft.text }; return go(saveDraft(v).then(did(`Inserted ${ans(w).title}`))); }
+    case 'revert': clearTimeout(draftT[v]); delete PENDING[v]; return go(send('revert', { id: v }).then(did('Back to the draft as it was written')));
+    case 'decide': { const o = t && t.esc && escOpts(t)[Number(w)]; if (!o) return render(); S.err = null; return go(send('decide', { id: v, decision: o }).then(did('Decision logged on the ticket'))); }
+    case 'undecide': return go(send('undecide', { id: v }).then(did('Decision cleared')));
+    case 'askans': return go(send('askans', { id: v }).then(did('Asked. It comes as a draft for your OK after Friday 15:00.')));
+    case 'snooze': { const n = Number(w) || 0; S.snz = null; return go(send('snooze', { id: v, days: n }).then(did(n ? `Snoozed to ${WEEKDAY[wdOf(n)]} at 09:00` : 'Awake again'))); }
+    case 'tag-x': return go(send('tag', { id: v, tag: w, op: 'remove' }).then(did(`Tag ${w} removed`)));
+    case 'tag-add': { const g = val(`[data-tagadd="${v}"]`).toLowerCase(); if (!g || t.tags.includes(g)) return; return go(send('tag', { id: v, tag: g, op: 'add' }).then(did(`Tagged ${g}`))); }
+    case 'note': { const n = val(`[data-note="${v}"]`); if (!n) { toast('Type the note first'); return render(); } return go(send('note', { id: v, text: n }).then(did('Note added. The customer never sees it.'))); }
+    case 'vip': { const c = cu(v), to = !c.vip; return go(send('vip', { id: v }).then(did(to ? `${c.name} is a VIP. The rule makes their tickets urgent from the next round.` : `${c.name} is no longer a VIP`))); }
+    case 'cnote': return go(send('cnote', { id: v, text: val(`[data-cnote="${v}"]`) }).then(did('Notes saved. The Customer Manager reads them before drafting.')));
+    case 'ans-save': { const f = S.form; if (!f.title.trim() || !f.text.trim()) { f.err = 'Give it a title and a text.'; return render(); }
+      return go(send('ans-add', { title: f.title.trim(), text: f.text.trim() }).then((j) => { if (j) { S.form = null; S.rec = `ans:${j.answer}`; toast('Saved answer added. Drafts use it from the next round.', j.undo); } })); }
+    case 'ans-upd': { const f = S.form; if (!f.title.trim() || !f.text.trim()) { f.err = 'Give it a title and a text.'; return render(); }
+      return go(send('ans-edit', { id: v, title: f.title.trim(), text: f.text.trim() }).then((j) => { if (j) { S.form = null; toast('Saved answer changed', j.undo); } })); }
+    case 'ans-pub': return go(send('ans-publish', { id: v }).then(did('Published. Drafts use it from the next round.')));
+    case 'publish': return go(send('art-publish', { id: v }).then(did('Published. Drafts can quote it from the next round.')));
+    case 'art-x': return go(send('art-delete', { id: v }).then((j) => { if (j) { S.rec = null; toast('Draft deleted', j.undo); } }));
+    case 'reviewed': return go(send('art-reviewed', { id: v }).then(did('Reviewed. Next review in about 3 months.')));
+    case 'asktopic': { const g = D.topics.filter((x) => x.n >= 3)[Number(v)]; if (!g) return; return go(send('asktopic', { name: g.name }).then(did('Asked. A draft saved answer comes for your OK after Friday 15:00.'))); }
+    case 'rule': { const r = D.rules.find((x) => x.id === v), to = r && !r.on; return go(send('rule', { op: 'toggle', id: v }).then(did(to ? 'Rule on from the next round' : 'Rule off'))); }
+    case 'rule-x': return go(send('rule', { op: 'remove', id: v }).then(did('Rule removed')));
+    case 'rule-add': { const r = val('[data-newrule]'); if (!r) { toast('Write the rule first'); return render(); } return go(send('rule', { op: 'add', text: r }).then(did('Rule added. The Customer Manager follows it from the next round.'))); }
+    case 'survey': return surveyIt(v);
+    default: actView(a);
+  }
+}
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.f && S.form) { S.form[t.dataset.f] = t.value; return; }
+  if (t.dataset.draft) {
+    t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px';
+    const id = t.dataset.draft, x = tk(id), d = ensureDraft(x), was = d.orig !== d.text, nod = kind(x) === 'nod';
+    d.text = t.value; LAST_TYPE = Date.now(); PENDING[id] = { text: t.value };
+    // saved a moment after the last key, through the server; Approve sends the words it shows
+    clearTimeout(draftT[id]); draftT[id] = setTimeout(() => saveDraft(id), 700);
+    if (was !== (d.orig !== d.text) || nod) render();
+    return;
+  }
+  if (t.dataset.cmd !== undefined) { S.cmd.q = t.value; S.cmd.i = 0; render(); return; }
+  const k = t.dataset.q;
+  if (k) { S.q[k] = t.value; const pos = t.selectionStart; render(); const el = document.querySelector(`[data-q="${k}"]`); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target, label = t.options && t.selectedIndex >= 0 ? t.options[t.selectedIndex].text : '';
+  const after = (p) => p.then(() => render());
+  if (t.dataset.tset) {
+    const [f, id] = t.dataset.tset.split('|'), v = t.value;
+    const words = f === 'st' ? `Status: ${STATUS[v].toLowerCase()}` : f === 'who' ? (v ? `Assigned to ${mate(v).name}` : 'Unassigned') : `Priority: ${PRI[v].toLowerCase()}. The wait clock uses its target now.`;
+    after(send('field', { id, k: f, v }).then(did(words))); return;
+  }
+  if (t.dataset.tagf !== undefined) { S.tag = t.value; render(); return; }
+  if (t.dataset.target) { const [p, k] = t.dataset.target.split('|'); after(send('target', { pri: p, k, value: Number(t.value) }).then(did(`${PRI[p]} ${k === 'first' ? 'first reply' : 'solved'} target set to ${label}`))); return; }
+  if (t.dataset.hours) { after(send('hours', { day: Number(t.dataset.hours), value: t.value }).then(did(`${WEEKDAY[Number(t.dataset.hours)]}: ${label.toLowerCase()}`))); return; }
+  if (t.dataset.f && S.form) S.form[t.dataset.f] = t.value;
+});
+function render() { if (!FB.loaded) { document.getElementById('app').innerHTML = ''; return; } renderDesign(); }
+addEventListener('resize', () => { const w = wide(); if (w !== wasWide) { wasWide = w; render(); } else fitNav(); placeMarks(); });
+if (document.fonts) document.fonts.ready.then(() => { fitNav(); placeMarks(); });
+window.nav = (o) => { Object.assign(S, o); render(); };
+window.pageState = () => ({ S, D, FB, board: BOARD, role: ROLE });
+start();
+
+</script>
+</body>
+</html>
