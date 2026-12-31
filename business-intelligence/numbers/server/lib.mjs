@@ -34,7 +34,9 @@ const CAUSE = /\b(?:because|caus(?:e|es|ed|ing)|due to|thanks to|owing to|as a r
 const DATES = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}(?:st|nd|rd|th)?(?:(?: to | and |, )\d{1,2})*(?:, \d{4})?\b|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi;
 const JUDGE = /^(score|scores|rank|ranking|rating|ratings|grade|performance)$/i;
 
-export const isDay = (d) => { if (!DAY.test(d || "")) return false; const t = new Date(d + "T12:00:00Z"); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === d; };
+/** A long till export asks the same few hundred days and products a hundred thousand times over: each is worked out once. */
+const once = (fn) => { const had = new Map(); return (v) => { let x = had.get(v); if (x === undefined) { if (had.size > 20000) had.clear(); had.set(v, (x = fn(v))); } return x; }; };
+export const isDay = once((d) => { if (!DAY.test(d || "")) return false; const t = new Date(d + "T12:00:00Z"); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === d; });
 export const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 const weekday = (d) => (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7;
@@ -43,7 +45,7 @@ const line = (v, max) => String(v == null || typeof v === "object" ? "" : v).rep
 const round2 = (n) => Math.round(n * 100) / 100;
 // Letters of any alphabet are kept, so two products named in Hebrew or with accents stay two segments.
 // So do C++ and C#, and two products named with a picture alone.
-const slug = (s) => { const t = String(s || "").toLowerCase().replace(/\[demo\]/g, "").trim(); return t.replace(/(?<=\p{L}[+#]*)[+#]/gu, (c) => (c === "+" ? "-plus" : "-sharp")).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || (t ? "u-" + [...t].map((c) => c.codePointAt(0).toString(16)).join("-") : "other"); };
+const slug = once((s) => { const t = String(s || "").toLowerCase().replace(/\[demo\]/g, "").trim(); return t.replace(/(?<=\p{L}[+#]*)[+#]/gu, (c) => (c === "+" ? "-plus" : "-sharp")).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || (t ? "u-" + [...t].map((c) => c.codePointAt(0).toString(16)).join("-") : "other"); });
 const no = (status, message) => Object.assign(new Error(message), { status });
 
 /* ── The numbers: what each one means, where it comes from, and how it splits ── */
@@ -84,6 +86,7 @@ const sameMoney = (c, base) => !c || c === base || (c === "$" && /\$/.test(signO
 
 /* ── Reading the exports. A file is known by its header row, so any name works and a dropped file is read as it is ── */
 function cells(l, sep = ",") {
+  if (!l.includes('"')) return l.split(sep).map((x) => x.trim());
   const out = []; let cur = "", q = false;
   for (let i = 0; i < l.length; i++) {
     const c = l[i];
@@ -103,8 +106,10 @@ const decode = (buf) => { if (buf[0] === 0xff && buf[1] === 0xfe) return buf.toS
 /** The lines of a file. A quoted cell with a line break in it (an address, a note) stays one line, under the number it
     starts on, and the lines it runs over are empty, so every other line keeps its number. A quote nothing closes in the
     next lines is only a quote, and so is one that would swallow a line with every column of the header in it. */
-function linesOf(text) {
-  const L = text.split(/\r\n|\n|\r/), sep = sepOf(L), wide = Math.max(...L.slice(0, 10).map((l) => cells(l, sep).length)), open = (l) => { let q = false, start = true; for (let i = 0; i < l.length; i++) { const c = l[i]; if (q) { if (c === '"') { if (l[i + 1] === '"') i++; else q = false; } } else if (c === '"' && start) { q = true; start = false; } else if (/[,;\t]/.test(c)) start = true; else if (c !== " ") start = false; } return q; };
+let lined = { text: null, lines: [] }; // the file just read: it is asked for again with every choice
+const linesOf = (text) => { if (lined.text !== text) lined = { text, lines: linesIn(text) }; return lined.lines; };
+function linesIn(text) {
+  const L = text.split(/\r\n|\n|\r/), sep = sepOf(L), wide = Math.max(...L.slice(0, 10).map((l) => cells(l, sep).length)), open = (l) => { let q = false, start = true; for (let i = 0; i < l.length; i++) { const c = l[i]; if (q) { if (c === '"') { if (l[i + 1] === '"') i++; else q = false; } } else if (c === '"' && start) { q = true; start = false; } else if (c === "," || c === ";" || c === "\t") start = true; else if (c !== " ") start = false; } return q; };
   for (let i = 0; i < L.length; i++) {
     if (!L[i].includes('"') || !open(L[i])) continue;
     let t = L[i], j = i, whole = false; while (j < i + 30 && j + 1 < L.length && open(t)) { t += " " + L[++j]; if (open(t) && wide > 2 && !open(L[j]) && cells(L[j], sep).length >= wide) { whole = true; break; } }
@@ -134,6 +139,13 @@ function commaIn(f) {
 }
 /** The same, or null when the cell holds no amount ("n/a", empty): such a line is left out and said, never counted as zero. */
 const amountOf = (v, comma) => (/\d/.test(String(v || "")) ? money(v, comma) : null);
+/** What a line is worth: its amount, or the price of one piece times how many. No count that can be read, no amount. */
+function worth(f, r, comma) {
+  if (r.v !== undefined) return r.v;
+  const v = amountOf(r.c[COLUMN[f.kind].amount], comma), q = r.c._qty; if (v == null || q == null) return (r.v = v);
+  const n = /^\s*-?\d+\.\d{1,2}\s*$/.test(q) ? parseFloat(q) : amountOf(q, comma); // "1.0" piece stays one where prices are written 0,90
+  return (r.v = n == null ? null : round2(v * n));
+}
 // A day as an export writes it: 2026-11-05, 2026-11-05 14:02:11, 11/5/2026, 11/05/26 (a spreadsheet's short year), with or
 // without a time after it. In a file where some first number is above 12, the day comes first (25/11/2026).
 const SLASHED = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})(?!\d)/;
@@ -167,7 +179,7 @@ function dayFirstIn(f) {
   f.dateAsk = true; return (f.dayFirst = false);
 }
 // A payment counts once the money was taken: paid, and also refunded later (the refund is counted on its own day).
-const TAKEN = /^(paid|succeeded|refunded|partially refunded|partial refund|disputed)$/, NOT_TAKEN = /^(failed|canceled|cancelled|uncaptured|pending|processing|incomplete|blocked|expired|requires_\w+)$/;
+const TAKEN = /^(paid|succeeded|refunded|partially refunded|partial refund|disputed)$/, NOT_TAKEN = /^(failed|canceled|cancelled|uncaptured|pending|processing|incomplete|blocked|expired|voided|authorized|requires_\w+)$/;
 const SPENT = /^Amount spent \(([A-Z]{3})\)$/;
 const KINDS = [
   ["stripe", (h) => h.includes("id") && h.includes("Created date (UTC)") && h.includes("Amount")],
@@ -184,6 +196,7 @@ function exportsList() {
   walk(EXPORTS, "");
   return { read: read.sort(), other: other.sort() };
 }
+const LOOSE = /\.(jpe?g|png|heic|gif|webp|pdf|eml|msg|html?|docx?|pages|zip)$/i;
 export const exportFiles = () => exportsList().read;
 
 /* ── An Excel workbook (.xlsx), read as it is: the bookkeeping tool's "Export to Excel" needs no saving as CSV first.
@@ -219,7 +232,7 @@ function sheetList(z, get) {
   return full.length ? full : list;
 }
 export function workbookText(buf, names = [], want = "") {
-  const z = unzip(buf), get = (n) => (z[n] ? z[n]() : "");
+  const z = unzip(buf), got = {}, get = (n) => (got[n] != null ? got[n] : (got[n] = z[n] ? z[n]() : ""));
   const strings = (get("xl/sharedStrings.xml").match(/<si\b[^>]*?(?:\/>|>[\s\S]*?<\/si>)/g) || []).map((si) => xml((si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join("")));
   // Which cell styles are dates: Excel's own date formats, or a custom one made of d, m, y, h or s.
   const styles = get("xl/styles.xml"), custom = {};
@@ -258,6 +271,14 @@ export function workbookText(buf, names = [], want = "") {
   }
   return lines.join("\n");
 }
+/** The last workbook, by its bytes: it is asked for again at every choice the owner makes about it, and once more when it
+    is read from its folder. */
+let book = { key: "", sheets: new Map() };
+function bookText(buf, tabs = [], sheet = "") {
+  const key = createHash("sha1").update(buf).digest("hex"); if (book.key !== key) book = { key, sheets: new Map() };
+  let x = book.sheets.get(sheet); if (!x) { x = { names: [] }; try { x.text = workbookText(buf, x.names, sheet); book.sheets.set(sheet, x); } catch (e) { tabs.push(...x.names); throw e; } } // a sheet that is gone still says which are there
+  tabs.push(...x.names); return x.text;
+}
 /** A file's text as lines of CSV. A workbook is read once per change (its name, size and time). */
 const sheets = new Map();
 const tabsOf = (rel) => (sheets.get(rel) || { tabs: [] }).tabs;
@@ -277,7 +298,7 @@ function textOf(rel) {
   if (!/\.xlsx$/i.test(file)) return decode(fs.readFileSync(p));
   const st = fs.statSync(p), key = [st.size, st.mtimeMs].join(":"), had = sheets.get(rel);
   if (had && had.key === key) return had.text;
-  let text = ""; const tabs = []; try { text = workbookText(fs.readFileSync(p), tabs, sheet); } catch { text = ""; }
+  let text = ""; const tabs = []; try { text = bookText(fs.readFileSync(p), tabs, sheet); } catch { text = ""; }
   sheets.set(rel, { key, text, tabs }); return text;
 }
 /* A file in a layout the helper does not know: the owner says on the page what it is and which column is which. The
@@ -290,13 +311,17 @@ const COLUMN = only({
 });
 const DATES_KEY = (head) => "dates|" + headKey(head);
 export const headKey = (head) => head.map((h) => h.toLowerCase()).join("|").slice(0, 600);
+const CODE = (v) => { const c = String(v || "").toLowerCase(); return SIGN[c] ? c : ""; };
 /** The owner's column choices, checked against the file's own header; throws what to fix. */
 export function cleanMap(m, head) {
   if (!m || !COLUMN[m.kind]) throw no(400, "Say what this file is.");
   const o = { kind: m.kind };
   for (const k of Object.keys(COLUMN[m.kind])) if (m[k]) { if (!head.includes(m[k])) throw no(400, `This file has no column called "${line(m[k], 40)}".`); o[k] = m[k]; }
   if (!o.date || !o.amount) throw no(400, "Pick the columns with the date and the amount.");
-  if (m.kind === "store" && !o.id) { if (m.each !== "sale" && m.each !== "total") throw no(400, "Say what one line is: one sale, or everything taken that day."); o.each = m.each; }
+  if (m.qty && (m.kind === "store" || m.kind === "stripe")) { if (!head.includes(m.qty)) throw no(400, `This file has no column called "${line(m.qty, 40)}".`); o.qty = m.qty; }
+  if (CODE(m.cur)) o.cur = CODE(m.cur);
+  if (m.kind === "stripe" && o.id && !o.qty && (m.each === "order" || m.each === "item")) o.each = m.each;
+  if (m.kind === "store" && !o.id && !o.qty) { if (m.each !== "sale" && m.each !== "total") throw no(400, "Say what one line is: one sale, or everything taken that day."); o.each = m.each; }
   return o;
 }
 function mapped(c, m) {
@@ -305,6 +330,14 @@ function mapped(c, m) {
   if (m.kind === "google" || m.kind === "meta") for (const h of Object.keys(c)) if (SLICE.test(h) && o[h] == null) o[h] = c[h];
   for (const h of Object.keys(c)) if (/^currency( code)?$/i.test(h)) o.Currency = c[h];
   if (m.each === "total") o._total = true;
+  // What was sent back, when the export says it. With no day of its own it is said, and not counted in a week.
+  if (m.kind === "stripe") for (const h of Object.keys(c)) if (/^(refunded amount|amount refunded)$/i.test(h) && !o["Amount Refunded"]) o["Amount Refunded"] = c[h];
+  if (m.qty) o._qty = c[m.qty];
+  // A till often writes the time in a column of its own.
+  const at = Object.keys(c).find((h) => /^(\w+[ _])?time$/i.test(h) && h !== m.date && minuteOf(c[h]) >= 0), day = COLUMN[m.kind].date; if (at && o[day] && minuteOf(o[day]) < 0) o[day] += " " + c[at];
+  // One line for each item of an order: the order is known by its number, and no line of it is the same payment again.
+  if (m.kind === "stripe" && o.id && (m.qty || m.each === "item")) { o._order = String(o.id).replace(/^#\s*/, ""); o.id = ""; }
+  if (m.cur && /^\$?$/.test(currencyOf(m.kind, o))) { o.Currency = m.cur; o._ours = true; } // only where the line names none itself
   return o;
 }
 /** One file's lines: its kind, its header and each data line with its line number and exact text. */
@@ -315,7 +348,7 @@ export function readText(file, text, maps = {}) {
     at = lines.findIndex((l) => cells(l, sep).filter(Boolean).length > 1); if (at < 0) return { file, kind: null, head: [], rows: [] };
     head = cells(lines[at], sep); map = maps[headKey(head)] || null; if (map) kind = map.kind;
   }
-  const tab = partsOf(file)[1], rows = [], spent = kind === "meta" && !map ? head.find((x) => SPENT.test(x)) : "";
+  const tab = partsOf(file)[1], rows = [], orders = new Map(), spent = kind === "meta" && !map ? head.find((x) => SPENT.test(x)) : "";
   for (let i = at + 1; i < lines.length; i++) {
     if (!lines[i].trim()) continue;
     const c = cells(lines[i], sep); if (c.every((x) => !x)) continue;
@@ -323,6 +356,10 @@ export function readText(file, text, maps = {}) {
     if (spent && spent !== COLUMN.meta.amount) o[COLUMN.meta.amount] = o[spent];
     if (spent) o._cur = spent.match(SPENT)[1].toLowerCase();
     const c1 = map ? mapped(o, map) : o; if (kind === "store" && tab && !c1.Location) c1.Location = tab;
+    // Some shops write an order's status and buyer on its first line only.
+    if (c1._order) { const a = orders.get(c1._order); if (!a) orders.set(c1._order, c1); else for (const k of ["Status", "Customer Email"]) if (!c1[k] && a[k]) c1[k] = a[k]; }
+    // An order with its total on the first line and other products below it is not a sale of the first product alone.
+    else if (map && kind === "stripe" && c1.id) { const a = orders.get(c1.id), P = COLUMN.stripe.name; if (!a) orders.set(c1.id, c1); else if (c1[P] && a[P] && c1[P] !== a[P] && amountOf(c1.Amount) == null) a[P] = "Several products"; }
     rows.push({ n: i + 1, raw: lines[i], c: c1 });
   }
   return { file, kind, head, rows, sep, map: !!map, order: (maps[DATES_KEY(head)] || {}).dates || "" };
@@ -372,7 +409,7 @@ function repeats(files, placeOf, flags, spot, currency) {
   files.forEach((f, i) => {
     if (f.kind !== "store" && f.kind !== "stripe") return;
     const days = new Map(), dmy = dayFirstIn(f), comma = commaIn(f), col = COLUMN[f.kind], pay = f.kind === "stripe";
-    for (const r of f.rows) { const d = dayOf(r.c[col.date], dmy), v = amountOf(r.c[col.amount], comma); if (r.c[col.id] || !d || v == null || !sameMoney(currencyOf(f.kind, r.c), currency)) continue; const k = (pay ? PAYMENTS : slug(placeOf(r.c))) + "|" + d, x = days.get(k) || { l: [], r }; x.l.push([v, r.c[col.name] || "", minuteOf(r.c.Time || r.c[col.date]), pay ? r.c["Customer Email"] || r.c.Description || "" : ""].join("|")); days.set(k, x); }
+    for (const r of f.rows) { const d = dayOf(r.c[col.date], dmy), v = worth(f, r, comma); if (r.c[col.id] || !d || v == null || !sameMoney(currencyOf(f.kind, r.c), currency)) continue; const k = (pay ? PAYMENTS : slug(placeOf(r.c))) + "|" + d, x = days.get(k) || { l: [], r }; x.l.push([v, r.c[col.name] || "", minuteOf(r.c.Time || r.c[col.date]), pay ? r.c["Customer Email"] || r.c.Description || "" : ""].join("|")); days.set(k, x); }
     for (const x of days.values()) x.l = x.l.sort().join("\n");
     if (days.size) list.push({ i, f, days, at: f.at || 0, set: null });
   });
@@ -391,7 +428,7 @@ function repeats(files, placeOf, flags, spot, currency) {
   return out;
 }
 function facts(files) {
-  let sales = [], refunds = []; const ads = [], books = [], seen = new Set(), paidBy = new Map(), tills = new Map(), rows = {}, flags = { conflicts: [], undated: [], early: [], disputed: [] };
+  let sales = [], refunds = [], zero = ""; const ads = [], books = [], seen = new Set(), paidBy = new Map(), tills = new Map(), rows = {}, flags = { conflicts: [], undated: [], early: [], disputed: [] };
   const keep = (f, r, show, part = "") => { const id = f.kind[0] + part + ":" + f.file + ":" + r.n; rows[id] = Object.assign({ f: f.file, src: f.kind, n: r.n, raw: r.raw }, show); return id; };
   const spot = (f, r) => `line ${r.n} of ${f.file}`;
   // The business's currency: the one most payments are in, or the one the other files name.
@@ -421,24 +458,27 @@ function facts(files) {
     /** What every kind of line needs: a day that can be, an amount, and the business's own currency. */
     const amountCol = COLUMN[f.kind].amount, sound = (r, day, written) => {
       if (day > future) { skip("future", r, written); return null; }
-      const v = amountOf(r.c[amountCol], comma); if (v == null) { skip("amount", r, r.c[amountCol] || "nothing"); return null; }
+      const v = worth(f, r, comma); if (v == null) { skip("amount", r, r.c[amountCol] || "nothing"); return null; }
       const cur = currencyOf(f.kind, r.c); if (!sameMoney(cur, currency)) { skip("currency", r, cur.toUpperCase()); return null; }
       return v;
     };
     // A store receipt is known by its store, day and number. Lines that share one are the items on it.
-    const receipts = new Map();
+    const receipts = new Map(), named = new Set();
     // The same words on two lines side by side are two of the same thing: two coffees on one receipt, two entries of 50 on
     // one day of the books. The same words again further down are the export pasted in twice.
     const runs = new Map(); let run = 0, before = null;
     const again2 = (r, group) => { if (group !== before) { run++; before = group; } const had = runs.get(r.raw); if (had == null) runs.set(r.raw, run); return had != null && had !== run; };
     const receiptOf = (c, day) => (c["Transaction ID"] ? "t:" + slug(placeOf(c)) + "|" + c["Transaction ID"] + "|" + day : "");
-    if (f.kind === "store") { for (const r of f.rows) { const day = dayOf(r.c.Date, dmy), k = day && receiptOf(r.c, day), v = amountOf(r.c["Net Sales"], comma); r.twice = !!k && again2(r, k); if (!k || v == null || r.twice) continue; const x = receipts.get(k) || { sum: 0, up: false }; x.sum = round2(x.sum + v); if (v > 0) x.up = true; receipts.set(k, x); } }
+    if (f.kind === "store") { for (const r of f.rows) { const day = dayOf(r.c.Date, dmy), k = day && receiptOf(r.c, day), v = worth(f, r, comma); r.twice = !!k && again2(r, k); if (!k || v == null || r.twice) continue; const x = receipts.get(k) || { sum: 0, up: false }; x.sum = round2(x.sum + v); if (v > 0) x.up = true; receipts.set(k, x); } }
     for (const r of f.rows) {
       const c = r.c, written = c[DATE_COL[f.kind]], day = dayOf(written, dmy);
       if (day && day <= future) f.days.push(day);
       if (f.kind === "stripe") {
         if (!day) { skip("date", r, written); continue; }
-        const status = String(c.Status).trim().toLowerCase(), paid = TAKEN.test(status) || (status === "" && /true/i.test(c.Captured)), had = c.id && paidBy.get(c.id);
+        const status = String(c.Status).trim().toLowerCase(), paid = TAKEN.test(status.replace(/_/g, " ")) || (status === "" && /true/i.test(c.Captured)), had = c.id && paidBy.get(c.id);
+        // The later lines of an order whose total stands on its first line.
+        if (f.map && c.id && amountOf(c.Amount, comma) != null) named.add(c.id); else if (named.has(c.id)) { skip("twice", r); continue; }
+        if (c._order && again2(r, c._order)) { skip("twice", r); continue; }
         if (!paid && !had) { skip(status === "" || NOT_TAKEN.test(status) ? "unpaid" : "status", r, c.Status); continue; }
         const v = sound(r, day, written); if (v == null) continue;
         const sent = { amount: money(c["Amount Refunded"], comma), written: c["Refunded date (UTC)"], day: dayOf(c["Refunded date (UTC)"], dmy), min: minuteOf(c["Refunded date (UTC)"]), f, r };
@@ -455,8 +495,8 @@ function facts(files) {
         const channel = channelOf(c), product = line(c["product_type (metadata)"], 120) || "Other";
         if (!c.id && again.has(i + "|" + PAYMENTS + "|" + day)) { skip("twice", r); continue; }
         // "Order #1042" and "#A-7" name an order. "Gift box #3" names a product, and two of those are two orders.
-        const about = String(c.Description || ""), said = (about.match(/(?:^|\b(?:order|invoice|receipt|sale|purchase|payment|deposit|balance|booking|ref|no|nr)\b[^#]{0,20})#\s*([a-z0-9][\w-]{0,39})/i) || about.match(/#\s*([A-Za-z]{0,4}-?\d{4,}[\w-]{0,30})/) || about.match(/\b([A-Z]{2,6}-\d+)\b/) || [])[1], order = said || c.id || "Line " + r.n;
-        const email = String(c["Customer Email"] || "").trim().toLowerCase(), g = said ? "o:" + said + "|" + email : "l:" + f.file + ":" + r.n;
+        const about = String(c.Description || ""), said = c._order || (about.match(/(?:^|\b(?:order|invoice|receipt|sale|purchase|payment|deposit|balance|booking|ref|no|nr)\b[^#]{0,20})#\s*([a-z0-9][\w-]{0,39})/i) || about.match(/#\s*([A-Za-z]{0,4}-?\d{4,}[\w-]{0,30})/) || about.match(/\b([A-Z]{2,6}-\d+)\b/) || [])[1], order = said || c.id || "Line " + r.n;
+        const email = String(c["Customer Email"] || "").trim().toLowerCase(), g = said ? "o:" + said + "|" + (c._order ? "" : email) : "l:" + f.file + ":" + r.n;
         // A line below zero is money sent back, on a line of its own.
         if (v < 0) { refunds.push({ day, channel, store: "online", storeName: "Online", no: order, bought: "", product: slug(product), productName: product, amount: -v, g, row: keep(f, r, { day, t: "Refund " + order, d: [CHANNEL[channel], product], v: -v }, "r") }); if (c.id) paidBy.set(c.id, { revenue: v, no: order, at, f, r, day, channel, productName: product, sent: [], back: true }); f.counted++; continue; }
         const id = keep(f, r, { day, t: "Order " + order, d: [CHANNEL[channel], product], v });
@@ -476,6 +516,7 @@ function facts(files) {
           sales = sales.filter((x) => x.g !== k); refunds = refunds.filter((x) => x.g !== k);
         }
         if (k && (!had || had.i !== i)) tills.set(k, { i, sum: mine.sum, at, spot: spot(f, r), file: f.file });
+        if (v === 0 && c._total) { f.counted++; if (day > zero) zero = day; continue; }
         if (v === 0) { skip("minus", r); continue; }
         const product = line(c.Category, 120) || "Other", store = placeOf(c), no = c["Transaction ID"] || "Line " + r.n;
         const fact = { day, min: minuteOf(c.Time || written), no, channel: "store", product: slug(product), productName: product, store: slug(store), storeName: store };
@@ -531,7 +572,7 @@ function facts(files) {
   // With no online payment tagged with where the buyer came from, "No source" is simply every online sale.
   const tagged = sales.some((x) => x.channel !== "store" && x.channel !== "direct");
   if (!tagged) for (const x of sales.concat(refunds)) if (x.channel === "direct") x.channelName = "Online";
-  return { sales, ads, refunds, books, firsts, rows, flags, currency, cover: coverOf(files) };
+  return { sales, ads, refunds, books, firsts, rows, flags, currency, cover: coverOf(files), zero, tagged };
 }
 
 /* ── What the files cover. A file that ends early makes a week look bad, and a week with ads missing look good, so a
@@ -553,6 +594,8 @@ const GONE = 43; // a file this many days behind belongs to something the shop n
 function lastDay(F) {
   const days = F.sales.concat(F.refunds).map((x) => x.day).sort(); if (!F.sales.length) return null;
   let end = days[days.length - 1];
+  // A file that says 0 for a day has that day: the shop sold nothing, and the week does not stop before it.
+  if (F.zero && F.zero > end) end = F.zero;
   const ends = ["stripe", "store"].map((k) => F.cover[k]).filter(Boolean), near = ends.filter((c) => gapDays(c.to, end) > c.quiet && gapDays(c.to, end) <= 6).map((c) => c.to).sort()[0];
   if (near && F.sales.some((x) => x.day <= near)) end = near;
   if (end >= today() && F.sales.some((x) => x.day < today())) end = addDays(today(), -1) < end ? addDays(today(), -1) : end;
@@ -618,6 +661,7 @@ function value(F, metric, w, split, seg) {
   if (metric === "spend") return round2(F.ads.filter(has).reduce((a, x) => a + x.spend, 0));
   if (metric === "refunds") return round2(F.refunds.filter(has).reduce((a, x) => a + x.amount, 0));
   if (metric === "return") {
+    if (!F.tagged) return null; // no sale says where its buyer came from: no number, not zero
     const chans = split === "channel" ? [seg] : ["google", "meta"];
     // Only sales whose own ad report covers the day: with no report for Meta, its sales have no cost to stand against.
     const rev = F.sales.filter((x) => inW(x.day, w) && chans.includes(x.channel) && F.cover[x.channel] && x.day >= F.cover[x.channel].from).reduce((a, x) => a + x.revenue, 0);
@@ -637,6 +681,12 @@ function segments(F, metric, split) {
   return [...list.entries()];
 }
 export const pct = (cur, prev) => (cur != null && prev ? Math.round(((cur - prev) / Math.abs(prev)) * 100) : null);
+/** The facts parted by segment, once, so a shop with thousands of products is not gone through again for each. */
+function parted(F, split) {
+  const by = new Map();
+  for (const k of ["sales", "ads", "refunds", "firsts"]) for (const x of F[k]) { const id = segOf(split, x)[0]; let g = by.get(id); if (!g) by.set(id, (g = Object.assign({}, F, { sales: [], ads: [], refunds: [], firsts: [] }))); g[k].push(x); }
+  return by;
+}
 const ROWS = 12;
 function rowsFor(F, metric, split, seg, cur, prev) {
   const src = source(F, metric).filter((x) => segOf(split, x)[0] === seg);
@@ -753,7 +803,10 @@ export function build(given = current(), light = false) {
   if (F.flags.undated.length) problems.push(`${F.flags.undated.length} ${F.flags.undated.length === 1 ? "refund has" : "refunds have"} no day (${few(F.flags.undated.map((x) => x.at))}), ${cash(F.flags.undated.reduce((a, x) => a + x.v, 0))} in all. Not in Refunds until an export has the refund date`);
   if (F.flags.early.length) problems.push(`${F.flags.early.length} ${F.flags.early.length === 1 ? "refund is" : "refunds are"} dated before the order (${few(F.flags.early)}). Counted, but check the times`);
   if (F.flags.disputed.length) problems.push(`${F.flags.disputed.length} ${F.flags.disputed.length === 1 ? "payment is" : "payments are"} disputed, ${cash(F.flags.disputed.reduce((a, x) => a + x, 0))} in all. Counted as sales until the dispute is decided`);
-  for (const f of other) problems.push(/\.xlsx#/i.test(f) ? `${f}: a file name cannot have .xlsx# in it. It is left out. Rename it` : `${f}: not a CSV file or an Excel workbook (.xlsx). It is left out. Save it as CSV and drop it in again`);
+  // A photo, an email or a PDF is no export. One line names them all, so the files that matter are not lost among them.
+  const loose = other.filter((f) => !/\.xlsx#/i.test(f) && LOOSE.test(f));
+  for (const f of other) if (!loose.includes(f)) problems.push(/\.xlsx#/i.test(f) ? `${f}: a file name cannot have .xlsx# in it. It is left out. Rename it` : `${f}: not a CSV file or an Excel workbook (.xlsx). It is left out. Save it as CSV and drop it in again`);
+  if (loose.length) problems.push(`${few(loose)}: ${loose.length === 1 ? "a photo, a document or an email, and no export. It is" : "photos, documents or emails, and no exports. They are"} left out`);
   out.problems = problems;
   if (!asOf) { out.currency = F.currency; out.metrics = {}; out.rows = {}; out.hero = null; out.recon = null; out.goalsView = []; out.notesView = []; out.digestsView = []; return { l: out, problems, facts: F }; }
   out.currency = F.currency; out.pack = pack(F, asOf);
@@ -761,7 +814,7 @@ export function build(given = current(), light = false) {
   out.notesView = st.notes.map((n) => Object.assign({}, n, { state: (n.rows || []).every((r) => lineOf(r.file, r.n) === r.raw) ? "ok" : "gone" }));
   if (light) return { l: out, problems, facts: F };
 
-  const used = new Set(), metrics = {};
+  const used = new Set(), metrics = {}, parts = {};
   for (const m of METRICS) {
     const o = { id: m.id, periods: {} };
     for (const p of PERIODS) {
@@ -769,7 +822,7 @@ export function build(given = current(), light = false) {
       P.change = all.cur == null || all.prev == null ? null : round2(P.cur - P.prev); P.pct = pct(P.cur, P.prev);
       for (const sp of m.splits) {
         P.split[sp] = segments(F, m.id, sp).map(([id, name]) => {
-          const x = pair(F, m.id, w0, b0, sp, id), r = rowsFor(F, m.id, sp, id, x.w, x.b);
+          const G = (parts[sp] = parts[sp] || parted(F, sp)).get(id), x = pair(G, m.id, w0, b0, sp, id), r = rowsFor(G, m.id, sp, id, x.w, x.b);
           r.ids.concat(r.idsBefore).forEach((y) => used.add(y));
           return { id, name, cur: x.cur, prev: x.prev, change: round2((x.cur || 0) - (x.prev || 0)), pct: pct(x.cur, x.prev), rows: r.ids, rowsBefore: r.idsBefore, count: r.count, countBefore: r.before };
         }).filter((s) => s.cur || s.prev).sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || a.name.localeCompare(b.name));
@@ -932,7 +985,7 @@ function wordsProblem(where, t, max = 300, names = []) {
   if (s.length > max) return `${where}: at most ${max} characters`;
   if (DASH.test(s)) return `${where}: uses a dash as a break. Write two sentences instead`;
   if (FIGURE.test(s)) return `${where}: carries an amount or a percentage. The numbers come from the files: write the words, the helper adds the numbers`;
-  let rest = s.replace(DATES, " ").replace(/\b[A-Z]{1,6}-\d+\b/g, " "); for (const n of names) rest = rest.split(n).join(" ");
+  let rest = s.replace(DATES, " ").replace(/\b[A-Z]{1,6}-\d+\b/g, " ").replace(/#\s?\d[\w-]*|\b(?:order|receipt|invoice|ticket)(?: number)? \d{3,}(?:\.0)?\b/gi, " "); for (const n of names) rest = rest.split(n).join(" ");
   if (COUNT.test(rest)) return `${where}: carries a count ("${rest.match(COUNT)[0]}"). The page counts the lines and shows them beside your words. Write it without the number`;
   if (CAUSE.test(s)) return `${where}: states a cause ("${s.match(CAUSE)[0]}"). The lines show what happened, not why. Say what they show, or "Your files do not say why"`;
   if (MONEY.test(s)) return `${where}: promises money. Leave that to the owner`;
@@ -1058,18 +1111,22 @@ const guess = (head, rows) => {
   // A header in other words still shows itself by what is under it: days, and written amounts.
   const under = (h, t) => { const v = rows.slice(0, 40).map((r) => r.c[h]).filter(Boolean); return v.length > 0 && v.filter(t).length >= v.length * 0.8; };
   const find = (...res) => { for (const re of res) { const h = head.find((x) => re.test(x)); if (h) return h; } return ""; };
+  // Shopify's own export of orders: one line for each item, and the order's total on the first of them.
+  if (["Name", "Created at", "Total", "Financial Status", "Lineitem name"].every((h) => head.includes(h))) return { kind: "", date: "Created at", amount: "Total", name: "Lineitem name", id: "Name", status: "Financial Status", place: "", channel: "", email: head.includes("Email") ? "Email" : "", qty: "" };
+  const amount = find(/^(amount|net sales|net|total|cost|spend|gross|price)$/i, /amount|total|cost|spen[dt]|sales|price/i) || head.find((h) => under(h, (v) => /^\D{0,4}\d[\d.,]*[.,]\d{2}\D{0,4}$/.test(v))) || "";
   return {
     kind: "", // the owner says what it is: a wrong guess would count one kind of money as another
     date: find(/^(date|day)$/i, /date|created|day\b/i) || head.find((h) => under(h, (v) => dayOf(v) || dayOf(v, true))) || "",
-    amount: find(/^(amount|net sales|net|total|cost|spend|gross|price)$/i, /amount|total|cost|spen[dt]|sales|price/i) || head.find((h) => under(h, (v) => /^\D{0,4}\d[\d.,]*[.,]\d{2}\D{0,4}$/.test(v))) || "",
-    name: find(/campaign/i, /product|item|category/i, /description|name/i), id: find(/^(id|order|order id|order number|transaction id|receipt)$/i, /order|receipt|transaction|\bid\b/i),
+    amount, qty: /price|\bunit/i.test(amount) ? find(/^(qty|quantity|pieces|units)$/i, /quantity|\bqty\b/i) : "",
+    // The number of the sale. A date, a status or the number of a buyer or a product is not one.
+    name: find(/campaign/i, /product(?!.*\b(id|code)\b)|item|article|category/i, /description|name/i), id: find(/^(id|order|order id|order number|transaction id|receipt|invoice|ticket)$/i, /^(?!.*(date|time|status|total|amount|qty|quantity|type)).*(order|receipt|invoice|ticket|transaction)(?!s\b)/i, /^(?!.*(customer|client|buyer|user|product|item|sku|store|shop)).*\bid\b/i),
     status: find(/status|state/i), place: find(/location|store|branch/i), channel: find(/source|channel/i), email: find(/e-?mail/i),
   };
 };
 const cleanName = (v) => { const n = line(String(v || "").replace(/[\u0000-\u001f\u007f]/g, "").replace(/^.*[\\/]/, ""), 400).replace(/^[.~]+/, "").replace(/#/g, " ").replace(/^(.{110}).*(\.\w+)$/, "$1$2"); return SHEET.test(n) ? n.replace(EXAMPLE_FILE, "").trim() : null; };
 function textFrom(name, buf) {
   if (!buf.length) throw no(400, "That file is empty.");
-  if (/\.xlsx$/i.test(name)) { try { return workbookText(buf); } catch (e) { if (e instanceof TooBig) throw no(400, "That workbook is too big to read. Save the sheet you need as CSV and add that."); throw no(400, "That Excel file could not be opened. Save it as CSV and add that."); } }
+  if (/\.xlsx$/i.test(name)) { try { return bookText(buf); } catch (e) { if (e instanceof TooBig) throw no(400, "That workbook is too big to read. Save the sheet you need as CSV and add that."); throw no(400, "That Excel file could not be opened. Save it as CSV and add that."); } }
   if (buf.subarray(0, 2).toString("latin1") === "PK" || (buf.subarray(0, 4000).includes(0) && !(buf[0] === 0xff && buf[1] === 0xfe))) throw no(400, "That is not a CSV file. Save it as CSV or .xlsx and add that.");
   const t = decode(buf);
   if (/^\s*(<!doctype html|<html|<script)/i.test(t)) throw no(400, "That is a web page and not the file itself. Download the file first, then add it.");
@@ -1079,8 +1136,8 @@ function textFrom(name, buf) {
 export function peek(name, buf, map) {
   const n = cleanName(name); if (!n) throw no(400, "Add a CSV file or an Excel workbook (.xlsx).");
   if (!/\.xlsx$/i.test(n)) return look(n, () => textFrom(n, buf), map);
-  const tabs = []; textFrom(n, buf); workbookText(buf, tabs);
-  return look(n, (sheet) => workbookText(buf, [], sheet), map, tabs);
+  const tabs = []; textFrom(n, buf); bookText(buf, tabs);
+  return look(n, (sheet) => bookText(buf, [], sheet), map, tabs);
 }
 /** textAt(sheet): the file's text, or one sheet of it. A workbook with more than one sheet is read only once the owner picked. */
 function look(n, textAt, map, tabs = []) {
@@ -1103,10 +1160,15 @@ function look(n, textAt, map, tabs = []) {
   const known = !!f0.kind && !f0.map, g = map && map.kind != null ? map : f0.map ? st.maps[headKey(f0.head)] : Object.assign(guess(f0.head, f0.rows), map || {});
   let f = f0, problem = "", use = maps;
   if (!known) { try { use = Object.assign({}, maps, { [headKey(f0.head)]: cleanMap(g, f0.head) }); f = readText(files[0], texts[0], use); } catch (e) { problem = e.message; f = Object.assign({}, f0, { kind: null }); } }
+  const rows0 = f.rows, own1 = known || !f.kind ? null : use[headKey(f0.head)];
+  // One order number on several lines, each with an amount: the items of an order, or its total again. Only the owner knows.
+  const twiceIn = () => { const had = new Set(); return rows0.some((r) => { const k = r.c._order || r.c.id; if (!k || amountOf(r.c.Amount) == null) return false; if (had.has(k)) return true; had.add(k); return false; }); };
+  const several = !!own1 && f.kind === "stripe" && !own1.qty && twiceIn(), noMoney = !!own1 && rows0.slice(0, 400).every((r) => r.c._ours || /^\$?$/.test(currencyOf(f.kind, r.c)));
+  if (several && !own1.each) { problem = "Some order numbers are on more than one line. Say what one line is."; f = Object.assign({}, f, { kind: null }); }
   const all = [f, ...files.slice(1).map((x, i) => readText(x, texts[i + 1], use))]; for (const x of all) x.order = (map && map.dates) || x.order || f0.order;
   if (f.kind) { const odd = all.find((x) => !x.kind); if (odd) { problem = `Sheet ${line(partsOf(odd.file)[1], 40)} has other columns than the first one you picked. Leave it out, or save it as a file of its own`; f = Object.assign({}, f, { kind: null }); all[0] = f; } }
   const { F, sum } = count(all), ds = all.flatMap((x) => x.days || []).sort(), left = {}; for (const x of all) for (const [k, v] of Object.entries(x.left || {})) left[k] = (left[k] || 0) + v;
-  return { name: n, known, kind: f.kind, head: f0.head, heads: all.map((x) => x.head), map: known ? null : g, problem, lines: all.reduce((a, x) => a + x.rows.length, 0), counted: F ? all.reduce((a, x) => a + (x.counted || 0), 0) : 0, sum, from: ds[0] || null, to: ds[ds.length - 1] || null, left: leftWords(left), exists: exportFiles().includes(n), dates: all.some((x) => x.dateAsk) ? "ask" : f.order || "", tabs, picked: pick, sheets: sheets1, sign: F ? signOf(F.currency) : "$",
+  return { name: n, known, kind: f.kind, head: f0.head, heads: all.map((x) => x.head), map: known ? null : g, problem, lines: all.reduce((a, x) => a + x.rows.length, 0), counted: F ? all.reduce((a, x) => a + (x.counted || 0), 0) : 0, sum, from: ds[0] || null, to: ds[ds.length - 1] || null, left: leftWords(left), exists: exportFiles().includes(n), dates: all.some((x) => x.dateAsk) ? "ask" : f.order || "", tabs, picked: pick, sheets: sheets1, sign: F ? signOf(F.currency) : "$", several, cur: noMoney && F ? own1.cur || F.currency : "", curs: noMoney ? Object.keys(SIGN) : [],
     disagree: F ? F.flags.conflicts.filter((x) => (x.a + x.b).includes(" of " + n)).length : 0, undated: F ? F.flags.undated.filter((x) => x.at.includes(" of " + n)).length : 0 };
 }
 const keepSheets = (st, rel, list) => { if (list && list.length) st.maps[SHEETS_KEY(rel)] = { sheets: list }; else delete st.maps[SHEETS_KEY(rel)]; };
@@ -1194,6 +1256,8 @@ const CHANGE = {
     if (!isDay(b.week) || weekday(b.week) !== 0) throw no(400, "The email is about a week that starts on a Monday.");
     const id = "digest-" + b.week; let d = cur.digests.find((x) => x.id === id);
     if (b.action === "reopen") { if (!d || d.status !== "asked") throw no(409, "Only an email waiting in the chat can be taken back."); d.status = "drafted"; delete d.askedOn; delete d.askedBy; return `${who} took the email back`; }
+    // Nothing tells the page that the email went out after the OK in the chat, so the owner can say it.
+    if (b.action === "sent") { if (!d || d.status !== "asked") throw no(409, "Only an email waiting in the chat can be marked as sent."); d.status = "sent"; d.sentOn = new Date().toISOString(); return `${who} marked the email as sent`; }
     if (d && d.status === "asked" && b.action === "asked" && !b.changes) return null; // the Analyst marked it first
     if (d && d.status !== "drafted") throw no(409, d.status === "sent" ? "It was already emailed." : "It is already in the chat for your OK.");
     if (b.changes) {
@@ -1251,8 +1315,8 @@ function brief(l) {
   const o = {};
   for (const m of METRICS) {
     const x = l.metrics[m.id]; if (!x) continue;
-    const said = (P) => Object.assign({ days: P.window, against: P.before, cur: P.cur, prev: P.prev, pct: P.pct }, P.cur == null ? { says: "no file covers these days. Say so, never call it zero" } : P.until ? { says: `the ${P.short.map((k) => SOURCE[k]).join(" and ")} file stops on ${P.until}, so this covers only the days up to then` } : P.short.length ? { says: `not complete: the ${P.short.map((k) => SOURCE[k]).join(" and ")} file stops early` } : P.prev == null ? { says: "the files do not go back far enough to compare" } : {});
-    o[m.id] = { name: m.name, means: m.def, week: said(x.periods.week), month: said(x.periods.month), moved: Object.fromEntries(Object.entries(x.periods.week.split).map(([sp, s]) => [sp, s.slice(0, 2).map((z) => `${z.id}: ${z.cur} against ${z.prev == null ? "no earlier week" : z.prev}`)])) };
+    const said = (P, id) => Object.assign({ days: P.window, against: P.before, cur: P.cur, prev: P.prev, pct: P.pct }, id === "return" && (l.pack || {}).untagged && P.cur == null ? { says: "no sale in the files says which ad its buyer came from, so there is no number. Say so, never call it zero" } : P.cur == null ? { says: "no file covers these days. Say so, never call it zero" } : P.until ? { says: `the ${P.short.map((k) => SOURCE[k]).join(" and ")} file stops on ${P.until}, so this covers only the days up to then` } : P.short.length ? { says: `not complete: the ${P.short.map((k) => SOURCE[k]).join(" and ")} file stops early` } : P.prev == null ? { says: "the files do not go back far enough to compare" } : {});
+    o[m.id] = { name: m.name, means: m.def, week: said(x.periods.week, m.id), month: said(x.periods.month, m.id), moved: Object.fromEntries(Object.entries(x.periods.week.split).map(([sp, s]) => [sp, s.slice(0, 2).map((z) => `${z.id}: ${z.cur} against ${z.prev == null ? "no earlier week" : z.prev}`)])) };
   }
   return o;
 }

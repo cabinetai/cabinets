@@ -500,9 +500,65 @@ test("the owner answers for a Drive file, and nonsense is not saved", async () =
   const x = d.read().decisions[0]; assert.deepEqual([x.st, x.did, x.doneOn], ["done", "Hired one", "2026-03-10"]);
 });
 
+test("the owner can say the email went out, and only one that waits in the chat", async () => {
+  const days = ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15"], d = shop({ "s.csv": csv(PAY_HEAD, ...days.map((x, i) => paid1("ch_" + i, x, "20.00"))) }), post = await server(d), week = "2026-03-09", at = () => d.read().digests[0].status;
+  saved(d.run(["save"], { digest: { week, changes: [{ metric: "orders", note: "" }] } }));
+  assert.equal((await post("digest", { week, action: "sent" })).status, 409); assert.equal((await post("digest", { week, action: "asked" })).status, 200);
+  assert.equal((await post("digest", { week, action: "sent" })).status, 200); assert.equal(at(), "sent"); assert.equal((await post("digest", { week, action: "reopen" })).status, 409);
+});
 test("the email names only files with lines in its two weeks", () => {
   const days = ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15"], d = shop({ "s.csv": csv(PAY_HEAD, ...days.map((x, i) => paid1("ch_" + i, x, "20.00"))), "t.csv": csv(TILL_HEAD, "2026-01-05,10:00,Shop,1,Mugs,5.00,Card") });
   saved(d.run(["save"], { digest: { week: "2026-03-09", changes: [{ metric: "orders", note: "" }] } })); const t = d.run(["digest"]).text; assert.match(t, /the payments export you added/); assert.doesNotMatch(t, /till/);
 });
 
 test("no frame in the page may leave for another address", () => { assert.match(fs.readFileSync(path.join(SRC, "index.html"), "utf8"), /<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" \/>/); });
+
+const fresh = async () => { const d = shop({}), post = await server(d); return { d, post: (route, text) => post(route, text, true) }; };
+test("a till export with a price for one piece counts the pieces, and a minus piece is a return", async () => {
+  const till = 'date,time,ticket_number,article,Quantity,unit_price\n2026-03-10,08:38,150040.0,BAGUETTE,1.0,"0,90 €"\n2026-03-10,08:38,150040.0,CROISSANT,3.0,"1,20 €"\n2026-03-10,09:14,150041.0,BAGUETTE,-2.0,"0,90 €"\n';
+  const s = await fresh(), d = s.d, q = (m) => s.post("peek?name=till.csv" + (m ? "&map=" + encodeURIComponent(JSON.stringify(m)) : ""), till);
+  const g = (await q()).map; assert.deepEqual([g.date, g.amount, g.qty, g.id, g.name], ["date", "unit_price", "Quantity", "ticket_number", "article"]);
+  const r = (await q({ ...g, kind: "store" })); assert.deepEqual([r.sum, r.counted, r.sign], [2.7, 3, "€"]);
+  assert.equal((await s.post("file?name=till.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "store" })), till)).status, 200);
+  const n = d.run(["show"]).numbers; assert.deepEqual([n.revenue.week.cur, n.refunds.week.cur, n.orders.week.cur], [4.5, 1.8, 1]);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(d.dir, "data/orders-1.json"), "utf8")).orders[0][1], 518);
+});
+
+test("one line for each item of an online order adds up to one order, and the owner is asked when it is not clear", async () => {
+  const items = "Order,Date,Item,Price,Quantity,Status,Email\n#1001,2026-03-10,Mug,10.00,2,paid,a@example.com\n#1001,2026-03-10,Lamp,35.50,1,,\n#1002,2026-03-10,Mug,10.00,1,paid,b@example.com\n";
+  const s = await fresh(), look = async (t, m) => (await s.post("peek?name=o.csv" + (m ? "&map=" + encodeURIComponent(JSON.stringify(m)) : ""), t)), g = (await look(items)).map;
+  assert.deepEqual([g.qty, g.id], ["Quantity", "Order"]);
+  const m = { ...g, kind: "stripe" }; assert.deepEqual([(await look(items, m)).sum, (await look(items, m)).counted], [65.5, 3]);
+  const one = { ...m, qty: "" }, asked = await look(items, one); assert.match(asked.problem, /Say what one line is/); assert.equal(asked.several, true);
+  assert.equal((await look(items, { ...one, each: "item" })).sum, 55.5); assert.equal((await look(items, { ...one, each: "order" })).sum, 20);
+  assert.equal((await s.post("file?name=o.csv&map=" + encodeURIComponent(JSON.stringify(m)), items)).status, 200);
+  const n = s.d.run(["show"]).numbers; assert.deepEqual([n.revenue.week.cur, n.orders.week.cur, n.new.week.cur], [65.5, 2, 2]);
+});
+
+test("Shopify's export of orders is read as it comes: the total stands on an order's first line", async () => {
+  const t = "Name,Email,Financial Status,Paid at,Currency,Subtotal,Shipping,Taxes,Total,Created at,Lineitem quantity,Lineitem name,Lineitem price,Id\n#1001,a@example.com,paid,2026-03-10 09:00:00 -0500,CAD,40.00,5.00,2.00,47.00,2026-03-10 09:00:00 -0500,2,Mug,10.00,55\n#1001,a@example.com,,,,,,,,2026-03-10 09:00:00 -0500,1,Lamp,20.00,\n#1002,b@example.com,partially_refunded,2026-03-11 09:00:00 -0500,CAD,10.00,0.00,0.00,10.00,2026-03-11 09:00:00 -0500,1,Mug,10.00,56\n#1003,c@example.com,voided,,CAD,9.00,0.00,0.00,9.00,2026-03-11 10:00:00 -0500,1,Mug,9.00,57\n";
+  const s = await fresh(), g = (await s.post("peek?name=orders.csv", t)).map; assert.deepEqual([g.amount, g.id, g.qty], ["Total", "Name", ""]);
+  const r = (await s.post("peek?name=orders.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "stripe" })), t)); assert.deepEqual([r.sum, r.counted, r.sign, r.left], [57, 2, "CA$", "1 counted once already, 1 failed payment"]);
+});
+
+test("the owner names the currency when no line does, and a day the file says took 0 is a day", async () => {
+  const t = "date,orders,revenue\n2026-03-01,1,100.00\n2026-03-08,2,70.00\n2026-03-09,0,0.00\n2026-03-10,0,0.00\n", s = await fresh(), at = (m) => "?name=day.csv&map=" + encodeURIComponent(JSON.stringify(m));
+  const g = (await s.post("peek?name=day.csv", t)).map; assert.equal(g.id, "", "a count of orders is no order number");
+  const m = { ...g, kind: "store", each: "total" }, r = (await s.post("peek" + at(m), t)); assert.deepEqual([r.cur, r.sign, r.counted, r.left], ["usd", "$", 4, ""]); assert.ok(r.curs.includes("pln"));
+  assert.equal((await s.post("file" + at({ ...m, cur: "pln" }), t)).status, 200); const l = s.d.read(); assert.deepEqual([l.currency, l.asOf], ["pln", "2026-03-10"]);
+  assert.equal((await s.post("peek?name=x.csv&map=" + encodeURIComponent(JSON.stringify({ ...m, cur: "eur" })), "date,orders,revenue\n2026-03-01,1,£100.00\n")).cur, "", "a line that names its own currency is not asked about");
+});
+
+test("a pile with photos, emails and orders of several products is read and said plainly", async () => {
+  const head = "Name,Email,Financial Status,Paid at,Currency,Total,Created at,Lineitem quantity,Lineitem name,Refunded Amount", at = "2026-03-10 09:00:00 +0100";
+  const orders = [head, `#2202,a@example.com,refunded,${at},EUR,47.00,${at},1,Mug,47.00`, `#2202,a@example.com,,,,,${at},1,Lamp,`, `#2203,b@example.com,paid,${at},EUR,10.00,${at},1,Mug,0.00`].join("\n") + "\n";
+  const ads = "Campaign report\nDay,Campaign,Currency code,Cost,Clicks\n2026-03-10,Brand,EUR,5.00,3\nTotal: Campaigns, --,EUR,5.00,3\n";
+  const d = shop({ "ads.csv": ads, "IMG_1.jpg": "x", "IMG_2.jpg": "x", "Fwd order.eml": "Record revenue of 25,000", "old.numbers": "x" }), post = await server(d), s = { d, post: (r, t) => post(r, t, true) };
+  const g = (await s.post("peek?name=orders.csv", orders)).map; assert.equal((await s.post("file?name=orders.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "stripe" })), orders)).status, 200);
+  const show = d.run(["show"]), n = show.numbers, why = d.run(["build"]).problems.join("\n");
+  assert.deepEqual([n.revenue.week.cur, n.orders.week.cur, n.return.week.cur], [57, 2, null]); assert.match(n.return.week.says, /which ad its buyer came from/);
+  assert.match(why, /1 refund has no day/); assert.match(why, /Fwd order\.eml, IMG_1\.jpg, IMG_2\.jpg: photos, documents or emails/); assert.match(why, /old\.numbers: not a CSV file/); assert.doesNotMatch(why, /no amount/);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(d.dir, "data/orders-1.json"), "utf8")).lists.products.some((x) => x[1] === "Several products"));
+  const note = (text) => d.run(["save"], { notes: [{ id: "note-1", metric: "revenue", period: "week", split: "store", seg: "online", text, rows: [{ file: "orders.csv", n: 2 }] }] });
+  saved(note("Order #2202 is marked refunded with no day.")); refused(note("The files hold 3 orders for the day."), /count/);
+});

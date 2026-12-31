@@ -13,7 +13,7 @@
 //   POST /name   { name }                           what the shop is called
 //   POST /check  { day, reason } | { day }          a day the payments and the books differ, explained or opened again
 //   POST /decide { id, st } | { id, due } | { id, draft } | { id, doer | cost | expect | did } | { add, id? } | { id, remove: true }
-//   POST /digest { week, changes, decision } | { week, action: "asked" | "reopen" }   the Monday email
+//   POST /digest { week, changes, decision } | { week, action: "asked" | "sent" | "reopen" }   the Monday email
 // Nothing here sends anything. The email reaches the owner's inbox only from the chat, after an OK there.
 import http from "node:http";
 import { apply, addFile, peek, peekKept, lines, locked, Busy, Damaged, ROUTES } from "./lib.mjs";
