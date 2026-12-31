@@ -1,12 +1,12 @@
 // HR's own server: what the team does by hand on the page.
 //   GET  /ping
 //   POST /answer   { id, text }             the team's own words for an answer; an agent's later draft never replaces them
-//   POST /question { id, action }           asked (sent for approval in the chat), sent, elsewhere, redraft, or reopen
+//   POST /question { id, action }           asked (with the text shown, sent for approval in the chat), sent, elsewhere, redraft, or reopen
 //   POST /tick     { person, item, done }   a step on someone's start or leaving checklist
-//   POST /renew    { id, until?, undo? }    a paper renewed, with its new date (undo: true puts the old one back); ID papers or a training checked, with none
-//   POST /request  { id, action, reply? }   time off: approve or decline (with the reply), sent, reopen, recorded, unrecorded
+//   POST /renew    { id, until?, undo?, started? }    a paper renewed, with its new date (undo: true puts the old one back); ID papers or a training checked, with none
+//   POST /request  { id, action, reply? }   time off: approve or decline (with the reply and the days shown), handled (private leave), cancel, uncancel, sent, reopen, recorded, unrecorded
 //   POST /policy   { id, title, text }      the handbook had no answer: the team's words become a section and the answer
-//   POST /section  { id, title?, text?, add? }  a handbook section edited in place, or a new one
+//   POST /section  { id, title?, text?, for?, was?, add?, remove?, file? }  a handbook section edited in place (was: what the page showed), new, deleted, or compared with its file
 //   POST /example  { example }              the page's example, stored before the first change to it (never over a desk)
 // `example: true` beside any of these says the page showed the example: refused once the team's own desk is there.
 // Nothing here sends anything. A reply reaches a person only from the chat, after an OK there.

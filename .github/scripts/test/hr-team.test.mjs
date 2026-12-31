@@ -32,7 +32,7 @@ async function server(d) {
   const kid = fork(path.join(d.dir, "server/main.mjs"), { env: { ...d.env, CABINET_APP_TOKEN: "t", CABINET_APP_PATH: "hr" } });
   const port = await new Promise((ready) => kid.on("message", (m) => m.type === "ready" && ready(m.port)));
   const post = async (route, body, role = "owner") => {
-    const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: "POST", headers: { "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Yael", role })) }, body: JSON.stringify(body) });
+    const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: "POST", headers: { connection: "close", "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Yael", role })) }, body: JSON.stringify(body) });
     return { status: r.status, ...(await r.json()) };
   };
   return { post, close: () => kid.kill() };
@@ -133,6 +133,82 @@ test("what the team does on the page: the old date comes back, the update time s
     assert.deepEqual([late.status, late.code, d.read().handbook.length], [409, "own-desk", 0]);
   } finally { s.close(); }
 });
+
+test("two questions in one mail are both kept, also when the mail is read again under other ids", () => {
+  const d = desk(), at = ago(3), q = (id, text) => ({ id, who: "Ann Lee", via: "email", asked: at, text });
+  saved(d.run(["save"], { questions: [q("q-one", "How many days do I get?"), q("q-two", "Who do I ask about a new laptop?")] }));
+  saved(d.run(["save"], { questions: [q("q-three", "How many vacation days do I get?"), q("q-four", "Who do I ask about a new laptop?")] }));
+  assert.deepEqual(d.read().questions.map((x) => x.id).sort(), ["q-one", "q-two"]);
+});
+
+test("a private message keeps nothing of what it says, and leave is never approved or declined", async () => {
+  const d = desk(), q = { id: "q-private", who: "Ann Lee", via: "email", asked: ago(2), private: true };
+  refused(d.run(["save"], { questions: [{ ...q, from: "Your Gmail: about my manager" }] }), /Nothing about what it says/);
+  saved(d.run(["save"], { questions: [{ ...q, text: "My manager said this to me." }], requests: [{ id: "r-leave", who: "Ann Lee", via: "email", asked: ago(2), first: day(9), last: day(20), private: true }] }));
+  assert.doesNotMatch(fs.readFileSync(d.file, "utf8"), /My manager/);
+  const s = await server(d);
+  try {
+    assert.equal((await s.post("answer", { id: "q-private", text: "Hi Ann." })).status, 409);
+    assert.equal((await s.post("request", { id: "r-leave", action: "decline", reply: "No." })).status, 409);
+    assert.equal((await s.post("request", { id: "r-leave", action: "handled" })).status, 200);
+    assert.equal(d.read().requests[0].decision, undefined);
+  } finally { s.close(); }
+});
+
+test("a yearly training that was finished comes back with its next date", async () => {
+  const d = desk(), p = (due) => ({ papers: [{ id: "d-ann", name: "Ann Lee", kind: "training", what: "Privacy training", due }] });
+  saved(d.run(["save"], p(day(5)))); const s = await server(d);
+  try {
+    assert.equal((await s.post("renew", { id: "d-ann" })).status, 200);
+    saved(d.run(["save"], p(day(5)))); assert.equal(d.read().papers[0].checked, true);
+    saved(d.run(["save"], p(day(370)))); assert.deepEqual([d.read().papers[0].checked, d.read().papers[0].due], [undefined, day(370)]);
+  } finally { s.close(); }
+});
+
+test("the handbook never loses words: not in an import, not when two people edit, not when the file changes", async () => {
+  const d = desk(), page = (text, id = "vacation") => ({ id, title: "Vacation", text, from: "Your Drive: Handbook" });
+  refused(d.run(["import"], { sections: [page("x".repeat(6001))] }), /holds 6000/);
+  refused(d.run(["import"], { sections: [page("One."), page("Two.")] }), /there twice/);
+  refused(d.run(["import"], { sections: [page("")] }), /no text/);
+  saved(d.run(["import"], { sections: [page("You get 20 days.")] })); const s = await server(d), was = { title: "Vacation", text: "You get 20 days.", for: "" };
+  try {
+    assert.equal((await s.post("section", { id: "vacation", text: "You get 21 days.", was })).status, 200);
+    const late = await s.post("section", { id: "vacation", text: "You get 22 days.", was }); assert.deepEqual([late.status, late.code], [409, "changed"]);
+    saved(d.run(["import"], { sections: [page("You get 20 days.")] })); assert.equal(d.read().handbook[0].differs, undefined);
+    saved(d.run(["import"], { sections: [page("You get 25 days.")] })); assert.deepEqual([d.read().handbook[0].text, d.read().handbook[0].differs], ["You get 21 days.", true]);
+    assert.equal((await s.post("section", { id: "vacation", file: "take" })).status, 200);
+    assert.deepEqual([d.read().handbook[0].text, d.read().handbook[0].differs, d.read().handbook[0].hand], ["You get 25 days.", undefined, undefined]);
+    assert.equal((await s.post("section", { id: "vacation", remove: true })).status, 200); assert.equal(d.read().handbook.length, 0);
+  } finally { s.close(); }
+});
+
+test("an answer or an approval that changed meanwhile is not sent, and cancelled days are gone", async () => {
+  const d = desk(); saved(d.run(["import"], HANDBOOK)); saved(d.run(["save"], answer("Hi Ann. You get 20 days a year.")));
+  saved(d.run(["save"], { requests: [{ id: "r-ann", who: "Ann Lee", via: "slack", asked: ago(1), first: day(9), last: day(10) }] })); const s = await server(d);
+  try {
+    assert.equal((await s.post("question", { id: "q-ann", action: "asked", text: "Hi Ann. Something else." })).code, "changed");
+    assert.equal((await s.post("request", { id: "r-ann", action: "approve", reply: "Yes.", first: day(8), last: day(10) })).code, "changed");
+    assert.equal((await s.post("request", { id: "r-ann", action: "approve", reply: "Yes.", first: day(9), last: day(10) })).status, 200);
+    assert.equal((await s.post("request", { id: "r-ann", action: "sent" })).status, 200);
+    assert.equal((await s.post("request", { id: "r-ann", action: "cancel" })).status, 200);
+    assert.equal(d.run(["show"]).decided[0].decision, "cancelled");
+  } finally { s.close(); }
+});
+
+test("leave with no end, public holidays, a Japanese quote, and a new cabinet that still shows the example", () => {
+  const d = desk(); assert.equal(d.run(["show"]).example, true); saved(d.run(["own", "Northwind"])); assert.deepEqual([d.run(["show"]).example, d.run(["show"]).company], [false, "Northwind"]);
+  saved(d.run(["away"], { away: [{ id: "a-ann", name: "Ann Lee", kind: "on leave", from: day(-3) }] })); assert.equal(d.read().away[0].to, "9999-12-31");
+  saved(d.run(["holidays"], { holidays: [{ day: day(3), name: "Founders' Day" }] })); assert.equal(d.read().holidays.length, 1);
+  saved(d.run(["import"], { sections: [{ id: "kyuka", title: "休暇", text: "従業員は毎年二十日の有給休暇を取得できます。" }] })); saved(d.run(["quote", "kyuka", "二十日の有給休暇"]));
+  refused(d.run(["save"], { questions: {} }), /is a list/); refused(d.run(["save"], { people: [{ id: "p-ann", name: "Ann Lee", kind: "start", day: day(1), items: [null] }] }), /list of steps/);
+});
+
+test("a desk with a row that misses its days is damaged, and left alone", () => {
+  const d = desk(); fs.mkdirSync(path.dirname(d.file), { recursive: true }); const bad = JSON.stringify({ requests: [{ id: "r-ann", who: "Ann Lee", asked: ago(1) }] }); fs.writeFileSync(d.file, bad);
+  refused(d.run(["save"], question({})), /could not be read/); assert.equal(fs.readFileSync(d.file, "utf8"), bad);
+});
+
+test("nothing from outside loads in a tool's frame", () => assert.match(fs.readFileSync(path.join(SRC, "index.html"), "utf8"), /Content-Security-Policy" content="frame-src 'none'"/));
 
 test("the page loads no file beside it: on Cabinet Cloud only the owner could", () => {
   const page = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
