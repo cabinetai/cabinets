@@ -1,12 +1,16 @@
 // Job Hunt's own server: what she does by hand on the page.
 //   GET  /ping
-//   POST /stage   { job, stage }                    a job moved by hand: saved, applied, interview, offer or closed
+//   POST /stage   { job, stage, back? }                  a job moved by hand: saved, applied, interview, offer or closed
 //   POST /line    { job, set: { "cv:<id>": text, "letter:<id>": text } }   her own words on lines of a tailored CV or letter
 //   POST /prep    { id, text }                      her prep notes for an interview
 //   POST /listing { id, url?, company?, title?, stage?, applied? }   a job link they pasted, or a job typed in by hand
 //   POST /remove  { job }                           a saved job with no history, taken off the list
 //   POST /memo    { job, text }                     their own notes on a job
-//   POST /interview { id, job, at, kind, with, where } | { remove }   an interview added by hand, or taken off
+//   POST /interview { id, job, at, kind, with, where, round } | { remove } | { back }   added by hand, taken off, or put back
+//   POST /answered { id, back? }                    a reply they answered themselves, somewhere else
+//   POST /offer   { job, answerBy, text }           what an employer offered, and the day to answer by
+//   POST /ended   { job, how }                      how a closed job ended
+//   POST /cv-doc  { job }                           the CV written for a job, as a Word file to download
 //   POST /cv-file?name=<file name>                  their CV file itself as the body, kept in cv/ for the Job Coach to read
 //   POST /own                                       their own page: every example item goes
 //   POST /match-back { match, job? }                undo a skip or a save
@@ -19,12 +23,12 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { apply, keepExample, appDir, current, build, commit, isExample, own } from "./lib.mjs";
+import { apply, keepExample, appDir, current, build, commit, isExample, own, locked, cvFile } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
 const LIMIT = 64 * 1024;
-const ROUTES = ["/stage", "/line", "/prep", "/listing", "/asked", "/search-prefs", "/match-save", "/match-skip", "/match-back", "/example", "/own", "/remove", "/memo", "/interview"];
+const ROUTES = ["/stage", "/line", "/prep", "/listing", "/asked", "/search-prefs", "/match-save", "/match-skip", "/match-back", "/example", "/own", "/remove", "/memo", "/interview", "/answered", "/offer", "/ended", "/cv-doc"];
 const MAX_FILE = 15 * 1024 * 1024, TYPES = ["pdf", "docx", "doc", "odt", "rtf", "txt", "md"];
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
@@ -55,14 +59,16 @@ function keepCv(name, data) {
   if (!TYPES.includes(e)) return { status: 400, error: "Add your CV as a PDF, a Word file or a text file." };
   if (!data) return { status: 413, error: "That file is larger than 15 MB." };
   if (!data.length) return { status: 400, error: "That file is empty." };
-  const base = String(name).slice(0, -e.length - 1).normalize("NFKC").replace(/[^\p{L}\p{N} _-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "My CV";
+  const base = String(name).slice(0, -e.length - 1).normalize("NFKC").replace(/[^\p{L}\p{N} _-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "My CV";
   const dir = path.join(path.dirname(appDir), "cv"); fs.mkdirSync(dir, { recursive: true });
   let file = `${base}.${e}`, n = 2; while (fs.existsSync(path.join(dir, file))) file = `${base} ${n++}.${e}`;
   fs.writeFileSync(path.join(dir, file), data, { flag: "wx" });
-  let cur = current(); if (isExample(cur)) cur = own(cur);
-  cur.cv.waiting = "cv/" + file;
-  const b = build(cur); if (b.problems.length) return { status: 409, error: "The file is in, but the page could not be updated: " + b.problems[0] };
-  return { latest: commit(b.l) };
+  return locked(() => {
+    let cur = current(); if (isExample(cur)) cur = own(cur);
+    cur.cv.waiting = "cv/" + file;
+    const b = build(cur); if (b.problems.length) return { status: 409, error: "The file is in, but the page could not be updated: " + b.problems[0] };
+    return { latest: commit(b.l) };
+  });
 }
 
 async function handle(req, res) {
@@ -80,11 +86,12 @@ async function handle(req, res) {
   }
   let b;
   try { b = await body(req); } catch (e) { return json(res, 400, { error: "The request was " + e.message + "." }); }
+  if (route === "/cv-doc") { const c = cvFile(current(), b.job); return c.error ? json(res, 409, { error: c.error }) : json(res, 200, { ok: true, file: c.file, data: c.data.toString("base64") }); }
   try {
     const r = route === "/example" ? keepExample(b.example) : apply(route.slice(1), b, person.name);
     if (r.message && typeof process.send === "function") process.send({ type: "changed", paths: [`${APP}/data/latest.json`], message: r.message });
     return json(res, 200, { ok: true, latest: r.latest, note: r.note });
-  } catch (e) { if (e.status) return json(res, e.status, { error: e.message }); throw e; }
+  } catch (e) { if (e.status) return json(res, e.status, { error: e.message, now: e.now, id: e.id }); throw e; }
 }
 
 const server = http.createServer((req, res) => { handle(req, res).catch(() => { if (!res.headersSent) json(res, 500, { error: "Something went wrong. Try again." }); }); });

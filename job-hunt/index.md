@@ -1,7 +1,7 @@
 ---
 title: Job Hunt
 created: '2026-11-26T00:00:00Z'
-modified: '2026-12-28T00:00:00Z'
+modified: '2026-12-31T00:00:00Z'
 tags: [jobs, job search, cv, resume, cover letter, applications, interviews]
 order: 1
 ---
@@ -14,5 +14,8 @@ Open [Job Hunt](hunt/) to keep your search moving.
 - **Suggested**: new openings the Job Coach found for you to save or skip, and what you want it to look for.
 - **Interviews**: what is coming up, with a company brief and room for your own notes.
 - **CV**: your CV beside the one tailored for a job, line by line. Every line names the line of your CV it came from, and what the post asks for that your CV does not show is listed as a gap.
+- **Tools**: press **Add a tool** and say what you need, such as an offer comparison. The Job Coach builds it as a page of its own here. **Add a connection** lets the Job Coach read another app you use.
+
+When an application is ready, the CV comes as a Word file you can attach or upload. After an interview the page reminds you to say thank you, and an offer keeps the day you must answer by.
 
 To start, press **Add your CV** on the page. The Job Coach never invents experience, and nothing is sent without your OK.

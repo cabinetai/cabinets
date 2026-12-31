@@ -82,7 +82,7 @@ test("a spelled out number is read whole", () => {
   assert.equal(h.cli(["trace", "Handled twenty-five requests a day.", "--from", "c1"]).ok, false); assert.equal(h.cli(["trace", "Trained twenty-five people.", "--from", "c2"]).ok, true);
 });
 test("an application waiting for an OK keeps its post and address, and a chat OK can be recorded", () => {
-  const h = hunt(); h.cli(["import-cv"], CV); h.cli(["save"], { jobs: [{ ...POST, applyTo: "jobs@acme.example" }] }); h.cli(["tailor"], ACME);
+  const h = hunt(); h.cli(["import-cv"], CV); h.cli(["save"], { jobs: [{ ...POST, post: { ...POST.post, text: POST.post.text + "\nSend your CV to jobs@acme.example" }, applyTo: "jobs@acme.example" }] }); h.cli(["tailor"], ACME);
   assert.equal(h.page("asked", { kind: "application", id: "acme" }).ok, true);
   const r = h.cli(["save"], { jobs: [{ id: "acme", applyTo: "other@acme.example", post: { text: "Another post", must: [] } }] }); assert.equal(r.kept.length, 1);
   const j = h.data().jobs[0]; assert.equal(j.applyTo, "jobs@acme.example"); assert.equal(j.post.must.length, 3);
@@ -107,4 +107,73 @@ test("the page plays Cabinet's example film, and works where the film is missing
   assert.match(page, /\.film\b/);
   assert.match(page, /start: "film"/);
   assert.match(page, /if \(!film\) return;/);
+});
+
+/* ── What a session trying to break it found ── */
+const ago = (n) => new Date(Date.now() - n * 864e5).toISOString(), dayAgo = (n) => ago(n).slice(0, 10);
+const JOBS = [{ section: "Contact", text: "noa@example.com" }, { section: "Experience", text: "Bookkeeper, Alpha Ltd. March 2021 to now." }, { section: "Experience", text: "Ran payroll for 80 people." }, { section: "Experience", text: "Clerk, Beta Ltd. June 2018 to February 2021." }, { section: "Experience", text: "Planned a yearly meeting for 120 people." }];
+test("a number means what it counts, in any script, and a title is a title in small letters too", () => {
+  const h = hunt(); h.cli(["import-cv"], CV); const ok = (t) => h.cli(["trace", t, "--from", "c1"]).ok;
+  for (const t of ["Cut costs by 80%.", "Saved $80m a year.", "Grew sales to 80 billion.", "Ran payroll for \u0669\u0660\u0660 people.", "Ran payroll as a senior manager."]) assert.equal(ok(t), false, t);
+  assert.equal(ok("Ran monthly payroll for eighty people."), true);
+});
+test("pay numbers and the address to apply to are the post's own", () => {
+  const h = hunt(); h.cli(["import-cv"], CV);
+  assert.equal(h.cli(["save"], { jobs: [{ ...POST, pay: { ...pay, min: 900000, max: 900000 } }] }).ok, false);
+  assert.equal(h.cli(["save"], { jobs: [{ ...POST, pay: { ...pay, per: "hour" } }] }).ok, false);
+  assert.equal(h.cli(["save"], { jobs: [{ ...POST, applyTo: "someone@else.example" }] }).ok, false);
+  for (const [text, min, max] of [["$66-74k a year", 66000, 74000], ["60.000 \u20ac a year", 60000, 60000], ["CHF 90'000 a year", 90000, 90000]]) assert.equal(h.cli(["save"], { jobs: [{ ...POST, id: "acme", link: undefined, post: { text, must: [] }, pay: { text, min, max, cur: "USD", per: "year" } }] }).ok, true, text);
+});
+test("what they did stays under the job they did it in", () => {
+  const h = hunt(); h.cli(["import-cv"], { lines: JOBS }); h.cli(["save"], { jobs: [POST] });
+  const L = (id, from, section = "Experience") => ({ id, section, from: [from], text: JOBS[from.slice(1) - 1].text });
+  const bad = h.cli(["tailor"], { job: "acme", lines: [L("a", "c2"), L("b", "c5"), L("c", "c3"), L("d", "c4")] }); assert.equal(bad.ok, false); assert.match(bad.problems[0], /Beta Ltd/);
+  assert.equal(h.cli(["tailor"], { job: "acme", lines: [L("k", "c1", "Contact"), L("a", "c2"), L("c", "c3"), L("d", "c4"), L("b", "c5")] }).ok, true);
+  const e = h.cli(["export", "acme"]); assert.equal(e.ok, true); assert.match(e.attach.path, /^applications\/acme\/.*\.docx$/); assert.equal(e.note, undefined);
+  const f = fs.readFileSync(path.join(h.root, e.attach.path)); assert.equal(f.subarray(0, 2).toString(), "PK"); assert.ok(f.includes("Planned a yearly meeting")); assert.ok(f.includes('w:val="Heading2"'));
+});
+test("after an interview: a thank-you, then one follow-up, then it is theirs to close", () => {
+  const h = hunt(), f = path.join(h.root, "hunt/data/latest.json"), kind = () => (h.cli(["show"]).followUps[0] || {}).kind;
+  const put = (days, more = {}) => fs.writeFileSync(f, JSON.stringify({ person: { name: "Noa" }, cv: { lines: [] }, jobs: [{ id: "acme", company: "Acme", title: "T", stage: "interview", saved: ago(40), applied: dayAgo(40), ...more }], interviews: [{ id: "iv-1", job: "acme", at: ago(days), kind: "video" }] }));
+  put(1); assert.equal(kind(), "thanks"); assert.equal(h.page("asked", { kind: "follow", id: "acme" }).ok, true); assert.equal(h.cli(["thanked", "acme"]).ok, true); assert.equal(kind(), undefined);
+  put(9); assert.equal(kind(), "quiet"); assert.equal(h.cli(["followed", "acme"]).ok, true); assert.equal(kind(), undefined);
+  put(30, { followedOn: dayAgo(15) }); assert.equal(kind(), "silent");
+});
+test("news moves a job on that they moved by hand, and only forward; Undo puts everything back", () => {
+  const h = hunt(); h.page("listing", { id: "job-one", company: "Gamma", title: "Clerk" }); h.page("stage", { job: "job-one", stage: "applied" });
+  h.cli(["save"], { jobs: [{ id: "job-one", stage: "interview" }] }); assert.equal(h.data().jobs[0].stage, "applied");
+  const mail = [{ id: "mail-1", job: "job-one", kind: "invite", who: "Dana", subject: "Hi", at: new Date().toISOString(), text: "Can we meet?" }];
+  h.cli(["save"], { jobs: [{ id: "job-one", stage: "interview" }], mail }); assert.equal(h.data().jobs[0].stage, "interview");
+  h.page("listing", { id: "job-two", company: "Delta" }); h.page("stage", { job: "job-two", stage: "applied" }); h.page("stage", { job: "job-two", stage: "saved", back: {} });
+  const j = h.data().jobs[1]; assert.deepEqual([j.stage, j.stageBy, j.applied], ["saved", undefined, undefined]);
+});
+test("what they typed in is not written over by the coach, and nobody's words by another person", () => {
+  const h = hunt(); h.page("listing", { id: "job-one", company: "Gamma", title: "Clerk", stage: "applied", applied: "2026-12-02" }); h.page("interview", { id: "iv-one", job: "job-one", at: new Date(Date.now() + 864e5).toISOString(), kind: "phone", with: "Rhea" });
+  h.cli(["save"], { jobs: [{ id: "job-one", company: "Other", city: "Haifa" }], interviews: [{ id: "iv-one", with: "X", from: "Your Google Calendar" }] });
+  const d = h.data(); assert.deepEqual([d.jobs[0].company, d.jobs[0].city, d.interviews[0].with, d.interviews[0].from], ["Gamma", "Haifa", "Rhea", "Added by you"]);
+  h.page("memo", { job: "job-one", text: "Dana wrote this", was: [""] }); assert.equal(h.page("memo", { job: "job-one", text: "Mine", was: [""] }).status, 409); assert.equal(h.data().jobs[0].memo, "Dana wrote this");
+  h.page("interview", { remove: "iv-one" }); h.cli(["save"], { interviews: [{ id: "iv-one", job: "job-one", at: new Date(Date.now() + 864e5).toISOString(), kind: "phone" }] }); assert.equal(h.data().interviews.length, 0);
+  assert.equal(h.page("interview", { back: "iv-one" }).ok, true); assert.equal(h.data().interviews[0].with, "Rhea");
+});
+test("a closed job stays known, a newer CV still waits, and a long CV line is never cut", () => {
+  const h = hunt(), f = path.join(h.root, "hunt/data/latest.json"); h.cli(["import-cv"], CV); h.page("search-prefs", { prefs: { roles: "Clerk" } });
+  const d = h.data(); d.jobs = [{ ...POST, stage: "closed", stageOn: dayAgo(80), memo: "They pay 70k" }]; d.cv.waiting = "cv/new.pdf"; fs.writeFileSync(f, JSON.stringify(d));
+  assert.equal(h.cli(["import-cv"], { ...CV, file: "cv/old.pdf" }).ok, true); assert.equal(h.data().cv.waiting, "cv/new.pdf"); assert.equal(h.data().jobs[0].memo, "They pay 70k"); assert.equal(h.data().jobs[0].post, undefined);
+  assert.equal(h.cli(["matches"], { matches: [{ id: "m-a", company: "Acme", title: "T", link: POST.link, source: "web", asks: [{ text: "x", from: [] }] }] }).added, 0);
+  assert.equal(h.cli(["import-cv"], { file: "cv/new.pdf", lines: CV.lines }).ok, true); assert.equal(h.data().cv.waiting, undefined);
+  assert.equal(h.cli(["import-cv"], { lines: [{ section: "x", text: "Word ".repeat(100) }] }).ok, false);
+});
+test("the coach writes nothing into the example, and their own things never land in it", () => {
+  const h = hunt(), s = JSON.parse(fs.readFileSync(path.join(SRC, "index.html"), "utf8").match(/id="sample-data">\n([\s\S]*?)\n<\/script>/)[1]); h.page("example", { example: s });
+  assert.equal(h.cli(["matches"], { matches: [] }).ok, false); assert.equal(h.cli(["import-cv"], CV).ok, false);
+  assert.equal(h.page("listing", { id: "job-one", company: "Gamma" }).ok, true); assert.deepEqual(h.data().jobs.map((j) => j.company), ["Gamma"]);
+});
+test("bad dates and odd shapes are refused in words, never a crash", () => {
+  const h = hunt(); h.cli(["import-cv"], CV); h.cli(["save"], { jobs: [POST] });
+  for (const b of [{ jobs: [{ id: "acme", closes: "2026-13-10" }] }, { jobs: {} }, { mail: [null] }, { interviews: [{ id: "iv-x", job: "acme", at: "2027-02-30T10:00:00Z", kind: "video" }] }]) { const r = h.cli(["save"], b); assert.equal(r.ok, false); assert.ok(r.problems.length); }
+});
+test("a run that ends does not close another one or delete its files", () => {
+  const h = hunt(), p = (...a) => execFileSync(process.execPath, [path.join(h.root, "hunt/progress.mjs"), ...a], { cwd: h.root, encoding: "utf8" }), read = () => JSON.parse(fs.readFileSync(path.join(h.root, "hunt/data/reading.json"), "utf8"));
+  p("start", "find"); fs.writeFileSync(path.join(h.root, "hunt/data/.work/matches.json"), "{}"); p("start", "mail"); p("push", "One"); p("done", "mail");
+  assert.equal(read().done, false); assert.ok(fs.existsSync(path.join(h.root, "hunt/data/.work/matches.json"))); p("push", "Two"); p("done", "find"); assert.equal(read().done, true); assert.equal(read().lines.length, 2);
 });
