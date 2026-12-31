@@ -2,14 +2,14 @@ schemaVersion: 1
 id: small-business-hiring-root
 name: Hiring
 kind: root
-version: 0.7.0
+version: 0.8.0
 description: Write the job ad, keep track of where it is posted, read every applicant in their own words, book interviews, and reply to everyone. Nothing is sent until you approve it.
 entry: index.md
 domain: Operations
 app: hiring
 
 # What this cabinet connects to. References only: accounts, addresses and keys never appear here.
-# Nothing is required: CVs dropped into incoming/ and applicants added by hand work with nothing connected.
+# Nothing is required: resumes dropped into incoming/ and applicants added by hand work with nothing connected.
 # Job sites (Indeed, LinkedIn, Craigslist) cannot be connected: the person posts there and the page keeps the link.
 connectors:
   - id: gmail
@@ -25,7 +25,7 @@ connectors:
   - id: google-drive
     need: better-with
     access: [read]
-    why: Reads CVs from the one Drive folder you name.
+    why: Reads resumes from the one Drive folder you name.
     usedBy: [jobs/read-applications, agents/hiring-assistant]
   - id: outlook
     need: better-with
@@ -35,13 +35,20 @@ connectors:
   - id: dropbox
     need: better-with
     access: [read]
-    why: Reads CVs from the one Dropbox folder you name.
+    why: Reads resumes from the one Dropbox folder you name.
     usedBy: [jobs/read-applications, agents/hiring-assistant]
   - id: slack
     need: better-with
     access: [read, post]
     why: Shares an applicant with your team, in the channel you pick, after your OK.
     usedBy: [agents/hiring-assistant]
+  # Open: the page's "Add a connection" can also offer every other service Cabinet connects.
+  - anyOf: [onedrive, sharepoint]
+    open: true
+    need: better-with
+    access: [read]
+    why: Reads any other app you add on the page, for applications and resumes.
+    usedBy: [jobs/read-applications, agents/hiring-assistant]
 
 # Things to try in this cabinet: at most 16, each at most 80 characters.
 prompts:

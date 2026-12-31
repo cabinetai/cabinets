@@ -381,7 +381,7 @@ window.HIRING_SAMPLE = {
    "now": "Office administrator at Brightway Heating",
    "applied": "2027-01-06T07:42:00",
    "from": "email",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nThank you,\nPriya Nair\n\n## CV\n\nPriya Nair\npriya.nair@mail.example, 555 0142\n\nOffice administrator at Brightway Heating\n- Run the front office for a team of nine technicians\n- Send about 60 invoices a month in QuickBooks\n- Answer the main phone line and book service calls\n- Full time, Monday to Friday\n- I could start two weeks after an offer\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nThank you,\nPriya Nair\n\n## CV\n\nPriya Nair\npriya.nair@mail.example, 555 0142\n\nOffice administrator at Brightway Heating\n- Run the front office for a team of nine technicians\n- Send about 60 invoices a month in QuickBooks\n- Answer the main phone line and book service calls\n- Full time, Monday to Friday\n- I could start two weeks after an offer\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "yes",
@@ -411,7 +411,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/priya-nair.pdf",
-    "name": "Priya Nair CV.pdf",
+    "name": "Priya Nair resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -431,7 +431,7 @@ window.HIRING_SAMPLE = {
    "now": "Office coordinator at Harbor Dental",
    "applied": "2027-01-07T09:12:00",
    "from": "drive",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nI am free from March 1.\n\nThank you,\nElena Petrova\n\n## CV\n\nElena Petrova\nelena.petrova@mail.example, 555 0177\n\nOffice coordinator at Harbor Dental\n- Office coordinator at a dental practice since 2022\n- Billed patients and followed up on late payments\n- Weekdays suit me best\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nI am free from March 1.\n\nThank you,\nElena Petrova\n\n## CV\n\nElena Petrova\nelena.petrova@mail.example, 555 0177\n\nOffice coordinator at Harbor Dental\n- Office coordinator at a dental practice since 2022\n- Billed patients and followed up on late payments\n- Weekdays suit me best\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "yes",
@@ -460,7 +460,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/elena-petrova.docx",
-    "name": "Elena Petrova CV.docx",
+    "name": "Elena Petrova resume.docx",
     "kind": "docx",
     "links": [
      {
@@ -476,10 +476,10 @@ window.HIRING_SAMPLE = {
    "name": "Diego Ramirez",
    "email": "diego.ramirez@mail.example",
    "phone": "555 0119",
-   "now": "Counter assistant at Westside Tyres",
+   "now": "Counter assistant at Westside Tires",
    "applied": "2027-01-09T10:35:00",
    "from": "email",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nThank you,\nDiego Ramirez\n\n## CV\n\nDiego Ramirez\ndiego.ramirez@mail.example, 555 0119\n\nCounter assistant at Westside Tyres\n- Helped in my uncle’s office for a few summers\n- Wrote up invoices and took cash and card\n- Took about 40 calls a day at a tyre shop\n- Any weekday, 8 to 5\n- I can start right away\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nThank you,\nDiego Ramirez\n\n## CV\n\nDiego Ramirez\ndiego.ramirez@mail.example, 555 0119\n\nCounter assistant at Westside Tires\n- Helped in my uncle’s office for a few summers\n- Wrote up invoices and took cash and card\n- Took about 40 calls a day at a tire shop\n- Any weekday, 8 to 5\n- I can start right away\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "unclear",
@@ -493,7 +493,7 @@ window.HIRING_SAMPLE = {
     },
     "answers-phones-daily": {
      "mark": "yes",
-     "quote": "Took about 40 calls a day at a tyre shop",
+     "quote": "Took about 40 calls a day at a tire shop",
      "where": "cv"
     },
     "weekdays-8-to-5": {
@@ -509,7 +509,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/diego-ramirez.pdf",
-    "name": "Diego Ramirez CV.pdf",
+    "name": "Diego Ramirez resume.pdf",
     "kind": "pdf",
     "pages": 1
    }
@@ -524,7 +524,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-10T12:20:00",
    "from": "email",
    "board": "Indeed",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nI am available from January 25.\n\nThank you,\nGrace Liu\n\n## CV\n\nGrace Liu\ngrace.liu@mail.example, 555 0163\n\nOffice manager at Kettle Creek Plumbing\n- Six years running the office of a plumbing firm\n- Weekly invoicing for 30 accounts\n- First voice our customers hear\n- I would need to finish at 3 on Fridays\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nI am available from January 25.\n\nThank you,\nGrace Liu\n\n## CV\n\nGrace Liu\ngrace.liu@mail.example, 555 0163\n\nOffice manager at Kettle Creek Plumbing\n- Six years running the office of a plumbing firm\n- Weekly invoicing for 30 accounts\n- First voice our customers hear\n- I would need to finish at 3 on Fridays\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "yes",
@@ -554,7 +554,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/grace-liu.pdf",
-    "name": "Grace Liu CV.pdf",
+    "name": "Grace Liu resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -575,7 +575,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-11T14:08:00",
    "from": "email",
    "board": "LinkedIn",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nThank you,\nOwen Hart\n\n## CV\n\nOwen Hart\nowen.hart@mail.example, 555 0108\n\nService desk admin at Northline Motors\n- Service desk admin at a car dealership since 2023\n- Booked 25 cars a day by phone\n- Monday to Friday is fine\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nThank you,\nOwen Hart\n\n## CV\n\nOwen Hart\nowen.hart@mail.example, 555 0108\n\nService desk admin at Northline Motors\n- Service desk admin at a car dealership since 2023\n- Booked 25 cars a day by phone\n- Monday to Friday is fine\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "yes",
@@ -603,7 +603,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/owen-hart.pdf",
-    "name": "Owen Hart CV.pdf",
+    "name": "Owen Hart resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -624,7 +624,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-04T16:51:00",
    "from": "email",
    "board": "Indeed",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nI am free from January 20.\n\nThank you,\nHannah Schmidt\n\n## CV\n\nHannah Schmidt\nhannah.schmidt@mail.example, 555 0184\n\nClinic receptionist and administrator\n- Three years as a clinic receptionist\n- Familiar with billing\n- Two lines, all day\n- Weekdays only, please\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nI am free from January 20.\n\nThank you,\nHannah Schmidt\n\n## CV\n\nHannah Schmidt\nhannah.schmidt@mail.example, 555 0184\n\nClinic receptionist and administrator\n- Three years as a clinic receptionist\n- Familiar with billing\n- Two lines, all day\n- Weekdays only, please\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "yes",
@@ -669,7 +669,7 @@ window.HIRING_SAMPLE = {
      "id": "m1",
      "kind": "interview",
      "subject": "Interview for office manager",
-     "body": "Hi Hannah,\n\nThank you for applying to be our office manager. I would like to meet you on Tuesday January 12 at 14:00, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
+     "body": "Hi Hannah,\n\nThank you for applying to be our office manager. I would like to meet you on Tuesday January 12 at 2:00 PM, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
      "at": "2027-01-05",
      "approved": "2027-01-05",
      "sent": "2027-01-05"
@@ -677,7 +677,7 @@ window.HIRING_SAMPLE = {
    ],
    "cv": {
     "file": "example/hannah-schmidt.pdf",
-    "name": "Hannah Schmidt CV.pdf",
+    "name": "Hannah Schmidt resume.pdf",
     "kind": "pdf",
     "pages": 1
    }
@@ -692,7 +692,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-02T19:26:00",
    "from": "email",
    "board": "Indeed",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nI can start on February 1.\n\nThank you,\nMarcus Bell\n\n## CV\n\nMarcus Bell\nmarcus.bell@mail.example, 555 0131\n\nOffice lead at Bell Ridge Roofing\n- Ran the office of a roofing company for four years\n- Invoices and card payments every Friday\n- I pick up before the second ring\n- 8 to 5 is what I work now\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nI can start on February 1.\n\nThank you,\nMarcus Bell\n\n## CV\n\nMarcus Bell\nmarcus.bell@mail.example, 555 0131\n\nOffice lead at Bell Ridge Roofing\n- Ran the office of a roofing company for four years\n- Invoices and card payments every Friday\n- I pick up before the second ring\n- 8 to 5 is what I work now\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "yes",
@@ -737,7 +737,7 @@ window.HIRING_SAMPLE = {
      "id": "m1",
      "kind": "interview",
      "subject": "Interview for office manager",
-     "body": "Hi Marcus,\n\nThank you for applying to be our office manager. I would like to meet you on Monday January 11 at 10:00, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
+     "body": "Hi Marcus,\n\nThank you for applying to be our office manager. I would like to meet you on Monday January 11 at 10:00 AM, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
      "at": "2027-01-03",
      "approved": "2027-01-03",
      "sent": "2027-01-03"
@@ -763,7 +763,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/marcus-bell.pdf",
-    "name": "Marcus Bell CV.pdf",
+    "name": "Marcus Bell resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -782,7 +782,7 @@ window.HIRING_SAMPLE = {
    "now": "Bookkeeper at Pine Street Books",
    "applied": "2027-01-05T20:14:00",
    "from": "email",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nThank you,\nRuth Calloway\n\n## CV\n\nRuth Calloway\nruth.calloway@mail.example\n\nBookkeeper at Pine Street Books\n- Kept the books for a shop since 2021\n- Send and chase invoices every week\n- Some phone work\n- I would prefer mornings\n- Free now\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nThank you,\nRuth Calloway\n\n## CV\n\nRuth Calloway\nruth.calloway@mail.example\n\nBookkeeper at Pine Street Books\n- Kept the books for a shop since 2021\n- Send and chase invoices every week\n- Some phone work\n- I would prefer mornings\n- Free now\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "yes",
@@ -827,7 +827,7 @@ window.HIRING_SAMPLE = {
    ],
    "cv": {
     "file": "example/ruth-calloway.pdf",
-    "name": "Ruth Calloway CV.pdf",
+    "name": "Ruth Calloway resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -847,7 +847,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-08T07:42:00",
    "from": "email",
    "board": "Craigslist",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My CV is attached.\n\nThank you,\nTom Okafor\n\n## CV\n\nTom Okafor\ntom.okafor@mail.example\n\nWarehouse picker at Dunmore Supply\n- Any shift\n- Straight away\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the office manager job. My resume is attached.\n\nThank you,\nTom Okafor\n\n## CV\n\nTom Okafor\ntom.okafor@mail.example\n\nWarehouse picker at Dunmore Supply\n- Any shift\n- Straight away\n",
    "checks": {
     "two-years-of-office-work": {
      "mark": "unclear",
@@ -890,7 +890,7 @@ window.HIRING_SAMPLE = {
    ],
    "cv": {
     "file": "example/tom-okafor.pdf",
-    "name": "Tom Okafor CV.pdf",
+    "name": "Tom Okafor resume.pdf",
     "kind": "pdf",
     "pages": 1
    }
@@ -900,15 +900,15 @@ window.HIRING_SAMPLE = {
    "role": "service-technician",
    "name": "Leo Santos",
    "email": "leo.santos@mail.example",
-   "now": "Tyre fitter, four years",
+   "now": "Tire fitter, four years",
    "applied": "2027-01-10T09:12:00",
    "from": "email",
    "board": "Indeed",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My CV is attached.\n\nThank you,\nLeo Santos\n\n## CV\n\nLeo Santos\nleo.santos@mail.example\n\nTyre fitter, four years\n- Four years as a tyre fitter, some brake work\n- I have my own tool chest\n- I start at 6 now\n- Two weeks’ notice\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My resume is attached.\n\nThank you,\nLeo Santos\n\n## CV\n\nLeo Santos\nleo.santos@mail.example\n\nTire fitter, four years\n- Four years as a tire fitter, some brake work\n- I have my own tool chest\n- I start at 6 now\n- Two weeks’ notice\n",
    "checks": {
     "two-years-on-brakes-and-suspension": {
      "mark": "unclear",
-     "quote": "Four years as a tyre fitter, some brake work",
+     "quote": "Four years as a tire fitter, some brake work",
      "where": "cv"
     },
     "holds-a-brake-certificate": {
@@ -933,7 +933,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/leo-santos.pdf",
-    "name": "Leo Santos CV.pdf",
+    "name": "Leo Santos resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -953,7 +953,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-05T10:35:00",
    "from": "email",
    "board": "Indeed",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My CV is attached.\n\nI am available February 8.\n\nThank you,\nAmara Diallo\n\n## CV\n\nAmara Diallo\namara.diallo@mail.example\n\nBrake and suspension technician\n- Five years on brakes and suspension\n- Brake certificate in progress\n- Full set of my own hand tools\n- Early starts are fine\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My resume is attached.\n\nI am available February 8.\n\nThank you,\nAmara Diallo\n\n## CV\n\nAmara Diallo\namara.diallo@mail.example\n\nBrake and suspension technician\n- Five years on brakes and suspension\n- Brake certificate in progress\n- Full set of my own hand tools\n- Early starts are fine\n",
    "checks": {
     "two-years-on-brakes-and-suspension": {
      "mark": "yes",
@@ -998,7 +998,7 @@ window.HIRING_SAMPLE = {
      "id": "m1",
      "kind": "interview",
      "subject": "Interview for service technician",
-     "body": "Hi Amara,\n\nThank you for applying to be our service technician. I would like to meet you on Thursday January 14 at 10:00, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
+     "body": "Hi Amara,\n\nThank you for applying to be our service technician. I would like to meet you on Thursday January 14 at 10:00 AM, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
      "at": "2027-01-06",
      "approved": "2027-01-06",
      "sent": "2027-01-06"
@@ -1006,7 +1006,7 @@ window.HIRING_SAMPLE = {
    ],
    "cv": {
     "file": "example/amara-diallo.pdf",
-    "name": "Amara Diallo CV.pdf",
+    "name": "Amara Diallo resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -1026,7 +1026,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-06T12:20:00",
    "from": "email",
    "board": "LinkedIn",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My CV is attached.\n\nI am free from February 1.\n\nThank you,\nKurt Weiss\n\n## CV\n\nKurt Weiss\nkurt.weiss@mail.example\n\nApprentice mechanic, third year\n- Third year apprentice, brakes daily\n- Brake certificate, June 2026\n- I am building up my tool kit\n- I open the shop at 7 now\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My resume is attached.\n\nI am free from February 1.\n\nThank you,\nKurt Weiss\n\n## CV\n\nKurt Weiss\nkurt.weiss@mail.example\n\nApprentice mechanic, third year\n- Third year apprentice, brakes daily\n- Brake certificate, June 2026\n- I am building up my tool kit\n- I open the shop at 7 now\n",
    "checks": {
     "two-years-on-brakes-and-suspension": {
      "mark": "yes",
@@ -1071,7 +1071,7 @@ window.HIRING_SAMPLE = {
      "id": "m1",
      "kind": "interview",
      "subject": "Interview for service technician",
-     "body": "Hi Kurt,\n\nThank you for applying to be our service technician. I would like to meet you on Friday January 15 at 9:00, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
+     "body": "Hi Kurt,\n\nThank you for applying to be our service technician. I would like to meet you on Friday January 15 at 9:00 AM, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
      "at": "2027-01-07",
      "approved": "2027-01-07",
      "sent": "2027-01-07"
@@ -1079,7 +1079,7 @@ window.HIRING_SAMPLE = {
    ],
    "cv": {
     "file": "example/kurt-weiss.pdf",
-    "name": "Kurt Weiss CV.pdf",
+    "name": "Kurt Weiss resume.pdf",
     "kind": "pdf",
     "pages": 1
    }
@@ -1092,7 +1092,7 @@ window.HIRING_SAMPLE = {
    "now": "Technician at Hilltop Garage",
    "applied": "2026-12-20T14:08:00",
    "from": "email",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My CV is attached.\n\nI can start February 1.\n\nThank you,\nNadia Rahal\n\n## CV\n\nNadia Rahal\nnadia.rahal@mail.example\n\nTechnician at Hilltop Garage\n- Seven years, mostly brakes and steering\n- Brake and steering certificates\n- Own tools\n- 7 to 4 suits me\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My resume is attached.\n\nI can start February 1.\n\nThank you,\nNadia Rahal\n\n## CV\n\nNadia Rahal\nnadia.rahal@mail.example\n\nTechnician at Hilltop Garage\n- Seven years, mostly brakes and steering\n- Brake and steering certificates\n- Own tools\n- 7 to 4 suits me\n",
    "checks": {
     "two-years-on-brakes-and-suspension": {
      "mark": "yes",
@@ -1137,7 +1137,7 @@ window.HIRING_SAMPLE = {
      "id": "m1",
      "kind": "interview",
      "subject": "Interview for service technician",
-     "body": "Hi Nadia,\n\nThank you for applying to be our service technician. I would like to meet you on Thursday January 7 at 11:00, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
+     "body": "Hi Nadia,\n\nThank you for applying to be our service technician. I would like to meet you on Thursday January 7 at 11:00 AM, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
      "at": "2026-12-21",
      "approved": "2026-12-21",
      "sent": "2026-12-21"
@@ -1161,7 +1161,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/nadia-rahal.pdf",
-    "name": "Nadia Rahal CV.pdf",
+    "name": "Nadia Rahal resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -1181,7 +1181,7 @@ window.HIRING_SAMPLE = {
    "applied": "2026-12-14T16:51:00",
    "from": "email",
    "board": "Indeed",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My CV is attached.\n\nI can start on January 18.\n\nThank you,\nJoel Berg\n\n## CV\n\nJoel Berg\njoel.berg@mail.example\n\nBrake technician\n- Four years at a brake centre\n- Certificate since 2023\n- Own tools\n- Mornings are best\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the service technician job. My resume is attached.\n\nI can start on January 18.\n\nThank you,\nJoel Berg\n\n## CV\n\nJoel Berg\njoel.berg@mail.example\n\nBrake technician\n- Four years at a brake centre\n- Certificate since 2023\n- Own tools\n- Mornings are best\n",
    "checks": {
     "two-years-on-brakes-and-suspension": {
      "mark": "yes",
@@ -1226,7 +1226,7 @@ window.HIRING_SAMPLE = {
      "id": "m1",
      "kind": "interview",
      "subject": "Interview for service technician",
-     "body": "Hi Joel,\n\nThank you for applying to be our service technician. I would like to meet you on Tuesday December 22 at 10:00, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
+     "body": "Hi Joel,\n\nThank you for applying to be our service technician. I would like to meet you on Tuesday December 22 at 10:00 AM, at 1180 Shore Road, Lakeside. It takes about 45 minutes.\n\nIf that time does not suit you, reply and we will find another.\n\nBest,\nDana\nLakeside Auto Repair",
      "at": "2026-12-15",
      "approved": "2026-12-15",
      "sent": "2026-12-15"
@@ -1256,7 +1256,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/joel-berg.pdf",
-    "name": "Joel Berg CV.pdf",
+    "name": "Joel Berg resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [
@@ -1276,7 +1276,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-12T06:48:00",
    "from": "email",
    "board": "Indeed",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the weekend shop assistant job. My CV is attached.\n\nThank you,\nIsla Reid\n\n## CV\n\nIsla Reid\nisla.reid@mail.example\n\nStudent, two years at a bakery counter\n- Free every weekend\n- Two years at a bakery counter\n- Took cash and card all day\n- I can start this weekend\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the weekend shop assistant job. My resume is attached.\n\nThank you,\nIsla Reid\n\n## CV\n\nIsla Reid\nisla.reid@mail.example\n\nStudent, two years at a bakery counter\n- Free every weekend\n- Two years at a bakery counter\n- Took cash and card all day\n- I can start this weekend\n",
    "checks": {
     "can-work-saturday-and-sunday": {
      "mark": "yes",
@@ -1301,7 +1301,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/isla-reid.pdf",
-    "name": "Isla Reid CV.pdf",
+    "name": "Isla Reid resume.pdf",
     "kind": "pdf",
     "pages": 1
    }
@@ -1315,7 +1315,7 @@ window.HIRING_SAMPLE = {
    "applied": "2027-01-12T07:31:00",
    "from": "email",
    "board": "Facebook",
-   "text": "## Email\n\nHello,\n\nI would like to apply for the weekend shop assistant job. My CV is attached.\n\nI am free from January 23.\n\nThank you,\nSam Pruitt\n\n## CV\n\nSam Pruitt\nsam.pruitt@mail.example\n\nWeekend cashier at Finch Books\n- Every Saturday, most Sundays\n- Weekend cashier at a book shop\n- Ran the till on my own\n",
+   "text": "## Email\n\nHello,\n\nI would like to apply for the weekend shop assistant job. My resume is attached.\n\nI am free from January 23.\n\nThank you,\nSam Pruitt\n\n## CV\n\nSam Pruitt\nsam.pruitt@mail.example\n\nWeekend cashier at Finch Books\n- Every Saturday, most Sundays\n- Weekend cashier at a book shop\n- Ran the till on my own\n",
    "checks": {
     "can-work-saturday-and-sunday": {
      "mark": "unclear",
@@ -1340,7 +1340,7 @@ window.HIRING_SAMPLE = {
    },
    "cv": {
     "file": "example/sam-pruitt.pdf",
-    "name": "Sam Pruitt CV.pdf",
+    "name": "Sam Pruitt resume.pdf",
     "kind": "pdf",
     "pages": 1,
     "links": [

@@ -50,26 +50,40 @@ function unzip(buf) {
   read.names = [...at.keys()];
   return read;
 }
-const plain = (s) => s.replace(/<[^>]+>/g, "").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+const plain = (s) => s.replace(/<[^<>]+>/g, "").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 const tidy = (s) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u200b\ufeff]/g, "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/[ \t]{3,}/g, "  ").replace(/\n{3,}/g, "\n\n").trim();
 
+/** Every <tag>...</tag> of one kind, changed by f(its opening tag, what is inside). It walks the text once from start to
+    end, so a file made to keep a search busy for hours costs no more than any other. */
+function spans(x, tag, f) {
+  const open = `<${tag}`, close = `</${tag}>`; let out = "", at = 0;
+  for (let a = x.indexOf(open); a >= 0;) {
+    const e = x.indexOf(">", a); if (e < 0) break;
+    if (/[\w:-]/.test(x[a + open.length]) || x[e - 1] === "/") { a = x.indexOf(open, e); continue; } // another tag, or an empty one
+    const b = x.indexOf(close, e); if (b < 0) break;
+    out += x.slice(at, a) + f(x.slice(a, e + 1), x.slice(e + 1, b)); at = b + close.length; a = x.indexOf(open, at);
+  }
+  return out + x.slice(at);
+}
+const none = () => "";
 function docx(buf) {
   const z = unzip(buf), links = [], out = [], parts = z.names.filter((n) => /^word\/header\d*\.xml$/.test(n)).sort().concat("word/document.xml", z.names.filter((n) => /^word\/(footer\d*|footnotes)\.xml$/.test(n)).sort());
   for (const part of parts) {
     const rels = {}, r = z(part.replace("word/", "word/_rels/") + ".rels") || "";
-    for (const m of r.matchAll(/<Relationship\b[^>]*>/g)) { const id = /\bId="([^"]+)"/.exec(m[0]), to = /\bTarget="([^"]+)"/.exec(m[0]); if (id && to && /hyperlink"/.test(m[0])) rels[id[1]] = plain(to[1]); }
+    for (const m of r.matchAll(/<Relationship\b[^<>]*>/g)) { const id = /\bId="([^"]+)"/.exec(m[0]), to = /\bTarget="([^"]+)"/.exec(m[0]); if (id && to && /hyperlink"/.test(m[0])) rels[id[1]] = plain(to[1]); }
     // A text box is written twice, once for old versions of Word; words that were deleted or are field codes are not text.
-    let x = (z(part) || "").replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, "").replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/g, "");
-    for (const m of x.matchAll(/<w:hyperlink\b[^>]*\br:id="([^"]+)"[^>]*>([\s\S]*?)<\/w:hyperlink>/g)) if (rels[m[1]]) links.push({ url: rels[m[1]], label: plain(m[2]) });
-    for (const m of x.matchAll(/HYPERLINK\s+(?:"|&quot;)(.+?)(?:"|&quot;)([\s\S]*?)fldCharType="end"/g)) links.push({ url: plain(m[1]), label: plain(m[2].replace(/<w:instrText[\s\S]*?<\/w:instrText>/g, "") + ">").replace(/^[^>]*>|>$/g, "") });
-    x = x.replace(/<w:instrText[\s\S]*?<\/w:instrText>/g, "").replace(/<w:p\b[^>]*>(?:(?!<w:p\b|<\/w:p>)[\s\S])*?<w:numPr>/g, "$&\u0001").replace(/<w:tab\/>|<w:tab [^>]*\/>(?!\s*<\/w:tabs>|\s*<w:tab )/g, "\t").replace(/<w:tabs>[\s\S]*?<\/w:tabs>/g, "").replace(/<w:(br|cr)\b[^>]*\/>/g, "\n").replace(/<\/w:p>\s*<\/w:tc>/g, "\t</w:tc>").replace(/<\/w:(p|tr)>/g, "\n").replace(/\s*\n\s*(?=<)/g, "\n");
+    let x = spans(spans(z(part) || "", "mc:Fallback", none), "w:del", none);
+    spans(x, "w:hyperlink", (t, inside) => { const id = /\br:id="([^"]+)"/.exec(t); if (id && rels[id[1]]) links.push({ url: rels[id[1]], label: plain(inside) }); return ""; });
+    for (const m of x.matchAll(/HYPERLINK\s{1,9}(?:"|&quot;)((?:(?!&quot;)[^"<]){1,600})(?:"|&quot;)([\s\S]{0,4000}?)fldCharType="end"/g)) links.push({ url: plain(m[1]), label: plain(spans(m[2], "w:instrText", none) + ">").replace(/^[^>]*>|>$/g, "") });
+    x = spans(x, "w:instrText", none).replace(/<w:p\b[^<>]*>(?:(?!<w:p\b|<\/w:p>)[\s\S])*?<w:numPr>/g, "$&\u0001").replace(/<w:tab\/>|<w:tab [^<>]*\/>(?!\s*<\/w:tabs>|\s*<w:tab )/g, "\t").replace(/<w:(br|cr)\b[^<>]*\/>/g, "\n").replace(/<\/w:p>\s*<\/w:tc>/g, "\t</w:tc>").replace(/<\/w:(p|tr)>/g, "\n").replace(/\s*\n\s*(?=<)/g, "\n");
+    x = spans(x, "w:tabs", none);
     out.push(plain(x).replace(/^[\t ]*\u0001/gm, "- ").replace(/\u0001/g, ""));
   }
   return { text: out.join("\n"), links };
 }
 function odt(buf) {
-  const x = unzip(buf)("content.xml").replace(/^[\s\S]*?<office:body>/, ""), links = [...x.matchAll(/<text:a\b[^>]*xlink:href="([^"]+)"[^>]*>([\s\S]*?)<\/text:a>/g)].map((m) => ({ url: plain(m[1]), label: plain(m[2]) }));
-  return { text: plain(x.replace(/<text:list-item>/g, "- ").replace(/<text:(tab|s)\b[^>]*\/>/g, " ").replace(/<text:line-break\/>/g, "\n").replace(/<\/text:(p|h)>/g, "\n")), links };
+  const x = unzip(buf)("content.xml").replace(/^[\s\S]*?<office:body>/, ""), links = []; spans(x, "text:a", (t, inside) => { const to = /xlink:href="([^"]+)"/.exec(t); if (to) links.push({ url: plain(to[1]), label: plain(inside) }); return ""; });
+  return { text: plain(x.replace(/<text:list-item>/g, "- ").replace(/<text:(tab|s)\b[^<>]*\/>/g, " ").replace(/<text:line-break\/>/g, "\n").replace(/<\/text:(p|h)>/g, "\n")), links };
 }
 /** The whole words of one run of text that lie between two places on the line. */
 function under(t, x1, x2) {
@@ -103,11 +117,13 @@ function old(buf, ext) {
   try { fs.writeFileSync(f, buf, { mode: 0o600 }); return { text: execFileSync("/usr/bin/textutil", ["-convert", "txt", "-stdout", f], { encoding: "utf8", timeout: 20000, maxBuffer: MAX_PART }), links: [buf.toString("latin1"), buf.toString("utf16le"), buf.subarray(1).toString("utf16le")].flatMap((t) => [...t.matchAll(/HYPERLINK\s+"(https?:[^"]+)"/g)]).map((m) => ({ url: m[1], label: "" })) }; } catch { return { text: "", links: [] }; } finally { fs.rmSync(f, { force: true }); }
 }
 
-const sumOf = (buf) => createHash("sha256").update(buf).digest("hex").slice(0, 16);
+export const sumOf = (buf) => createHash("sha256").update(buf).digest("hex").slice(0, 16);
+/** What a file is called in a command: its name can hold anything, and is never typed there. */
+export const codeOf = (rel) => createHash("sha256").update(rel).digest("hex").slice(0, 8);
 /** The files in incoming/, and the CVs in a Drive or Dropbox folder linked to this cabinet, that nobody's CV is a copy of,
     whatever they are called. */
 export function unreadFiles(root, l) {
-  const sums = new Set((l.candidates || []).map((c) => c.cv && c.cv.sum)), notes = (l.candidates || []).map((c) => { try { return fs.readFileSync(path.join(root, c.file || ""), "utf8"); } catch { return ""; } });
+  const sums = new Set((l.candidates || []).map((c) => c.cv && c.cv.sum).concat((l.deleted || []).map((x) => x.sum))), notes = (l.candidates || []).map((c) => { try { return fs.readFileSync(path.join(root, c.file || ""), "utf8"); } catch { return ""; } });
   const walk = (d, deep) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith(".")).flatMap((e) => (e.isDirectory() ? (deep ? walk(path.join(d, e.name), deep - 1) : []) : e.isFile() ? [path.join(d, e.name)] : [])); } catch { return []; } };
   // Cabinet links a connected folder into the cabinet's own folder. It may hold anything, so only files that can be a CV count.
   let linked = []; try { linked = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isSymbolicLink() && !e.name.startsWith(".")).map((e) => path.join(root, e.name)).filter((d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } }); } catch { /* none */ }
@@ -133,7 +149,7 @@ export async function readCv(buf, name = "") {
   if (!buf.length) return { error: "That file is empty." };
   if (buf.length > MAX_FILE) return { error: "That file is larger than 15 MB." };
   const kind = kindOf(buf, name);
-  if (!kind) return { error: "That file is not a CV Hiring can open. Use a PDF, a Word file or a picture." };
+  if (!kind) return { error: "That file is not a resume Hiring can open. Use a PDF, a Word file or a picture." };
   let r = { text: "", links: [] };
   try { r = kind === "pdf" ? await pdf(buf) : kind === "docx" ? docx(buf) : kind === "odt" ? odt(buf) : kind === "txt" ? { text: buf.toString("utf8"), links: [] } : ["doc", "rtf"].includes(kind) ? old(buf, kind) : r; } catch (e) {
     // Its own reader missing or failing to start is not the file's fault.

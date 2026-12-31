@@ -11,10 +11,12 @@
 //   POST /close    { role }               closes the job and writes a reply to everyone without a final answer
 //   POST /reopen   { role }
 //   POST /mark     { candidate, must, mark }           set a mark by hand; mark null puts back what was read
-//   POST /answer   { candidate, kind, body?, ... }     interview { at, video, booking } (links), maybe { until }, no { must },
+//   POST /answer   { candidate, kind, body?, ... }     interview { at, video, booking } (links), maybe { until },
+//                                         no { must, tell } or no { why, tell } (chose, withdrew, absent),
 //                                         ask { musts }, offer { pay, start }, remind. Writes the email, sends nothing
-//   POST /undo     { candidate }          takes the last answer back, with its email if that has not gone out
-//   POST /mail     { candidate, body }    the person's own words for the waiting email
+//   POST /undo     { candidate }          the state before the last answer, and its email goes if that has not gone out
+//   POST /cancel   { candidate }          the interview is off; writes the email that says so when they were told of it
+//   POST /mail     { candidate, mail, body }    the person's own words for the waiting email
 //   POST /approve  { candidates, how }    "card": approved, the page then asks for its card in the chat; "hand": the
 //                                         person copied it and sends it themselves
 //   POST /asked    { candidates }         the card was asked for in the chat
@@ -23,23 +25,24 @@
 //   POST /notes    { candidate, notes: { <must>: text } }     after an interview
 //   POST /reply    { candidate, yes }     what they said to the offer
 //   POST /task     { candidate, task, done }
+//   POST /remove   { candidate }          deletes someone: their page, emails, words and CV file
 //   POST /person   { role, name, email, now, phone }   an applicant added by hand
 //   POST /cv?candidate=<id>&name=<file name>   the CV file itself as the body: kept, read, and shown with its links
 //   POST /hours    { from, to, mins }     the person's interview hours, Monday to Friday
 //   GET  /ledger                          the records, for a page that could not read a large file
 //   GET  /ping
 //
+// Every body can carry zone, the time zone of the person's computer: Cabinet itself can run in another one.
 // It never sends an email, never posts the ad and never adds a calendar event.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { keepCv, MAX_FILE } from "./cv.mjs";
-import { C, newCv, build, commit, current, exampleNow, leaveExample, day, clock, root, shown, adFile, meOf, waiting, slotProblem, hoursOf, offJob, MARKS, MAX_MUSTS } from "./lib.mjs";
+import { C, No, locked, newCv, trace, build, commit, current, exampleNow, leaveExample, day, clock, root, shown, adFile, meOf, waiting, slotProblem, hoursOf, offJob, MARKS, MAX_MUSTS } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "", APP = process.env.CABINET_APP_PATH || "", WS = process.env.CABINET_WORKSPACE || "";
 const LIMIT = 128 * 1024, DAY = /^\d{4}-\d\d-\d\d$/;
 
-class No extends Error { constructor(message, code = 400) { super(message); this.code = code; } }
 const no = (message, code) => { throw new No(message, code); };
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 function who(req) {
@@ -63,19 +66,26 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // One line into decisions.md, the record of who decided what and why.
-function log(text) {
+function log(text, today) {
   const file = path.join(root, "decisions.md");
   const page = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "# Decisions\n\nEvery choice made on the Hiring page: who, when and why. Written by the page, never by hand.\n\n";
-  fs.writeFileSync(file, page.replace(/\s*$/, "\n") + `- ${day()}: ${text}\n`);
+  fs.writeFileSync(file, page.replace(/\s*$/, "\n") + `- ${today}: ${text}\n`);
 }
 const roleOf = (l, id) => l.roles.find((r) => r.id === id) || no("That job is not here any more. Reload and try again.", 404);
 const personOf = (l, id) => l.candidates.find((c) => c.id === id) || no("That applicant is not here any more. Reload and try again.", 404);
 
+/** An approved email can be in the chat already, or on its way: nothing takes its place until it is taken back or sent. */
+const held = (c) => { const m = waiting(c); return m && m.approved ? m : null; };
+const freeMail = (c) => { const m = held(c); if (m) no(`You already approved an email to ${c.name} (${C.KIND[m.kind].toLowerCase()}). Take it back or mark it as sent first.`, 409); };
+/** Where someone stood before this answer, so that taking it back puts them there again. */
+const STATE = ["choice", "interview", "met", "past", "offer", "closed"];
+const remember = (c) => { c.before = [...list(c.before), JSON.parse(JSON.stringify(Object.fromEntries(STATE.map((k) => [k, c[k]]))))].slice(-6); };
+const restore = (c) => { const s = c.before.pop(); if (!c.before.length) delete c.before; for (const k of STATE) if (s[k] === undefined) delete c[k]; else c[k] = s[k]; };
 /** A new waiting email in place of any other that has not gone out. */
 function write(l, c, kind, f, text) {
   const r = roleOf(l, c.role), today = clock(l).slice(0, 10), made = C.mailText(kind, c, r, f, meOf(l), today);
-  const mails = list(c.mails).filter((m) => m.sent), n = Math.max(0, ...mails.map((m) => +m.id.slice(1) || 0)) + 1;
-  c.mails = [...mails, { id: `m${n}`, kind, subject: made.subject, body: words(text) || made.body, at: today }];
+  // The id is never used twice, so words typed for one email cannot end up in the next.
+  c.mails = [...list(c.mails).filter((m) => m.sent), { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind, ...(kind === "interview" && C.round(c) ? { round: C.round(c) } : {}), subject: made.subject, body: words(text) || made.body, at: today }];
 }
 const dropWaiting = (c) => { c.mails = list(c.mails).filter((m) => m.sent); };
 
@@ -84,6 +94,7 @@ const ROUTES = {
   job(l, b, me) {
     const title = line(b.title, 60), old = b.role ? roleOf(l, b.role) : null;
     if (!title) no("Give the job a title.");
+    if (old && b.seen && b.seen !== C.print(old)) no("This job was changed in another window while you had it open here. Copy what you wrote, close this, and open it again.", 409);
     if (l.roles.some((r) => r !== old && r.status !== "closed" && r.title.toLowerCase() === title.toLowerCase())) no(`There is already an open job called ${title}.`, 409);
     const given = list(b.mustHaves).map((m) => ({ id: m && m.id, text: line(m && m.text, 90) })).filter((m) => m.text);
     if (!given.length) no("Add at least one must-have: what the job needs on day one.");
@@ -128,16 +139,17 @@ const ROUTES = {
     return `${r.title}: ${old ? "posting updated" : "posted"} on ${C.SITES[site]} by ${me}, ${url}${p.until ? `, until ${p.until}` : ""}.`;
   },
   close(l, b, me) {
-    const r = roleOf(l, b.role); let n = 0;
-    r.status = "closed"; r.closed = clock(l).slice(0, 10);
-    for (const c of l.candidates.filter((x) => x.role === r.id && ["new", "maybe", "interview", "met"].includes(C.stepOf(x)))) { c.closed = r.closed; write(l, c, "closed"); n++; }
+    const r = roleOf(l, b.role), now = clock(l), all = l.candidates.filter((x) => x.role === r.id && ["new", "maybe", "interview", "met"].includes(C.stepOf(x))); let n = 0;
+    const out = all.filter(held); if (out.length) no(`You approved an email to ${out.map((c) => c.name).join(", ")} that has not gone out. Take it back or mark it as sent first.`, 409);
+    r.status = "closed"; r.closed = now.slice(0, 10);
+    for (const c of all) { const f = C.known(c, now); remember(c); c.closed = r.closed; write(l, c, "closed", f); n++; }
     return `${r.title}: closed by ${me}. ${n} ${n === 1 ? "reply" : "replies"} written.`;
   },
   reopen(l, b, me) {
     const r = roleOf(l, b.role);
     r.status = "open"; delete r.closed;
     // Someone whose reply has not gone out is back where they were.
-    for (const c of l.candidates.filter((x) => x.role === r.id && x.closed)) { const m = waiting(c); if (m && m.kind === "closed" && !m.approved) { dropWaiting(c); delete c.closed; } }
+    for (const c of l.candidates.filter((x) => x.role === r.id && x.closed)) { const m = waiting(c); if (m && m.kind === "closed" && !m.approved) { dropWaiting(c); if (list(c.before).length) restore(c); delete c.closed; } }
     return `${r.title}: opened again by ${me}.`;
   },
   mark(l, b, me) {
@@ -145,13 +157,15 @@ const ROUTES = {
     if (b.mark != null && !MARKS.includes(b.mark)) no("A mark is yes, no or not clear.");
     c.checks = c.checks || {};
     const e = c.checks[m.id] || (c.checks[m.id] = { mark: "unclear", quote: null }), was = shown(e);
-    if (b.mark == null || b.mark === e.mark) delete e.hand; else e.hand = { mark: b.mark, by: me, on: day() };
+    if (b.mark == null || b.mark === e.mark) delete e.hand; else e.hand = { mark: b.mark, by: me, on: clock(l).slice(0, 10) };
     return shown(e) === was ? null : `${c.name}, ${r.title}: "${m.text}" changed from ${was} to ${shown(e)} by ${me}.`;
   },
   answer(l, b, me) {
-    const c = personOf(l, b.candidate), r = roleOf(l, c.role), now = clock(l), today = now.slice(0, 10), step = C.stepOf(c), f = { met: !!c.met };
-    const from = { interview: ["new", "maybe", "interview"], maybe: ["new", "met"], no: ["new", "maybe", "met", "interview"], ask: ["new"], offer: ["met"], remind: ["offer"] }[b.kind] || no("That is not an answer this page knows.");
+    const c = personOf(l, b.candidate), r = roleOf(l, c.role), now = clock(l), today = now.slice(0, 10), step = C.stepOf(c), f = C.known(c, now);
+    const from = { interview: ["new", "maybe", "interview", "met"], maybe: ["new", "met"], no: ["new", "maybe", "met", "interview"], ask: ["new"], offer: c.met ? ["met", "maybe"] : ["met"], remind: ["offer"] }[b.kind] || no("That is not an answer this page knows.");
     if (!from.includes(step)) no(`${c.name} was already answered. Reload to see where they stand.`, 409);
+    freeMail(c);
+    if (!["ask", "remind"].includes(b.kind)) remember(c);
     const choose = (what, more) => { c.choice = { what, by: me, on: today, ...more }; };
     let why = "";
     if (b.kind === "interview") {
@@ -159,8 +173,10 @@ const ROUTES = {
       const booking = link(b.booking, "booking page"), at = booking ? null : b.at || null, video = at ? link(b.video, "video call") : "";
       if (booking) l.booking = booking; if (video) l.video = video;
       if (at) { const bad = slotProblem(l, c.id, at, now); if (bad) no(bad + ".", 409); }
+      // Meeting someone again: the earlier interview is kept, and its notes stay.
+      if (c.met) { c.past = [...list(c.past), { at: (c.interview || {}).at, met: c.met }]; delete c.met; delete c.interview; choose("interview"); }
       Object.assign(f, { at, video, booking, mins: hoursOf(l).mins, ...C.invite(c, at) });
-      choose("interview"); delete c.met;
+      choose("interview");
       c.interview = { at: at || undefined, mins: f.mins, video: video || undefined, by: me, on: today };
       why = at ? ` for ${at}` : ", asked for times that suit them";
     }
@@ -169,10 +185,12 @@ const ROUTES = {
       f.until = b.until; choose("hold", { until: b.until }); why = `, an answer by ${b.until}`;
     }
     if (b.kind === "no") {
-      const m = r.mustHaves.find((x) => x.id === b.must) || no("A no needs the must-have it rests on.");
+      const m = r.mustHaves.find((x) => x.id === b.must), own = Object.hasOwn(C.WHY, b.why || "") ? C.WHY[b.why][0] : "";
+      if (!m && !own) no("Pick the reason. It is kept in your records.");
       const met = (x) => shown((c.checks || {})[x.id]) === "yes";
-      if (step === "new" && met(m) && !r.mustHaves.every(met)) no(`"${m.text}" is marked yes for ${c.name}. Pick one that is not.`, 409);
-      f.must = m.id; choose("no", { must: m.id, reason: m.text }); why = `. What was missing: "${m.text}"`;
+      if (m && step === "new" && met(m)) no(`"${m.text}" is marked yes for ${c.name}. Pick one that is not, or another reason.`, 409);
+      Object.assign(f, m ? { must: m.id } : { why: b.why }, { tell: !!b.tell });
+      choose("no", m ? { must: m.id, reason: m.text } : { why: b.why, reason: own }); why = m ? `. What was missing: "${m.text}"` : `. ${own}`;
     }
     if (b.kind === "ask") {
       f.musts = list(b.musts).filter((id) => r.mustHaves.some((m) => m.id === id));
@@ -185,24 +203,36 @@ const ROUTES = {
       c.offer = { pay: f.pay, start: f.start, on: today, by: me };
       why = `: ${f.pay}, first day ${f.start}`;
     }
-    write(l, c, b.kind, f, b.body);
+    // Someone who took themselves out has their answer already.
+    if (b.kind === "no" && b.why === "withdrew" && !b.mail) dropWaiting(c); else write(l, c, b.kind, f, b.body);
     const label = { interview: "Interview", maybe: "Maybe later", no: "No", ask: "A question", offer: "Offer", remind: "Offer reminder" }[b.kind];
     return `${c.name}, ${r.title}: ${label}, chosen by ${me}${why}.`;
   },
   undo(l, b, me) {
     const c = personOf(l, b.candidate), r = roleOf(l, c.role), m = waiting(c);
-    dropWaiting(c);
-    if (m && ["ask", "remind"].includes(m.kind)) return null; // an email with no answer behind it
+    freeMail(c); dropWaiting(c);
+    if (m && ["ask", "remind", "cancel"].includes(m.kind)) return null; // an email with no answer behind it
     const step = C.stepOf(c);
     if (step === "new") return null;
-    if (c.offer) { if (c.offer.answer) { delete c.offer.answer; delete c.offer.answered; } else delete c.offer; }
+    if (list(c.before).length) restore(c); // people answered before this was kept go one step back instead
+    else if (c.offer) { if (c.offer.answer) { delete c.offer.answer; delete c.offer.answered; } else delete c.offer; }
     else if (c.closed) delete c.closed;
-    else if (c.choice.what !== "interview" && c.met) c.choice = { what: "interview", by: me, on: day() };
+    else if (c.choice.what !== "interview" && c.met) c.choice = { what: "interview", by: me, on: clock(l).slice(0, 10) };
     else { delete c.choice; delete c.interview; delete c.met; }
     return `${c.name}, ${r.title}: the last answer was taken back by ${me}.`;
   },
+  cancel(l, b, me) {
+    const c = personOf(l, b.candidate), r = roleOf(l, c.role), at = C.known(c, clock(l)).cancel, last = list(c.past).pop();
+    if (C.stepOf(c) !== "interview") no(`${c.name} has no interview to cancel.`, 409);
+    freeMail(c); dropWaiting(c); delete c.before;
+    // After a second interview is cancelled, the first one still happened.
+    if (last) { c.past = c.past.slice(0, -1); if (!c.past.length) delete c.past; c.met = last.met; if (last.at) c.interview = { at: last.at, by: me }; else delete c.interview; } else { delete c.choice; delete c.interview; }
+    if (at) write(l, c, "cancel", { at });
+    return `${c.name}, ${r.title}: the interview was cancelled by ${me}.`;
+  },
   mail(l, b) {
     const c = personOf(l, b.candidate), m = waiting(c) || no("That email is not waiting any more.", 409);
+    if (b.mail && b.mail !== m.id) no("That email was replaced by a newer one. Open it again.", 409);
     if (m.approved) no("You already approved this email. Take it back to change it.", 409);
     m.body = words(b.body) || no("Write the email first.");
   },
@@ -210,10 +240,12 @@ const ROUTES = {
     const today = clock(l).slice(0, 10), cs = list(b.candidates).map((id) => personOf(l, id)), names = [];
     for (const c of cs) {
       const m = waiting(c); if (!m || m.approved) continue;
+      if (b.mails && b.mails[c.id] && b.mails[c.id] !== m.id) no(`The email to ${c.name} was replaced by a newer one. Read it first.`, 409);
+      if (m.kind === "interview" && c.interview && c.interview.at && c.interview.at <= clock(l)) no(`The interview time in the email to ${c.name} has passed. Change the time first.`, 409);
       m.approved = today; names.push(`${c.name} (${C.KIND[m.kind]})`);
       if (b.how === "hand") m.how = "hand";
       // In the example nothing goes out: it only shows how it looks afterwards.
-      if (b.how === "hand" || l.sample) m.sent = today;
+      if (l.sample) m.sent = today;
     }
     if (!names.length) no("There is no email waiting for your approval.", 409);
     return `Email approved by ${me}${b.how === "hand" ? ", copied to send by hand" : ""}: ${names.join(", ")}.`;
@@ -222,7 +254,7 @@ const ROUTES = {
   takeback(l, b, me) {
     const c = personOf(l, b.candidate), m = waiting(c);
     if (!m || !m.approved) no("That email is not waiting to go out.", 409);
-    delete m.approved; delete m.asked;
+    delete m.approved; delete m.asked; delete m.how;
     return `${c.name}: the approved email was taken back by ${me}.`;
   },
   sent(l, b, me) {
@@ -236,15 +268,16 @@ const ROUTES = {
     if (!["interview", "met"].includes(C.stepOf(c))) no("Notes are for people you are interviewing.", 409);
     const given = b.notes && typeof b.notes === "object" ? b.notes : {}; c.notes = c.notes || {};
     for (const m of r.mustHaves) if (given[m.id] !== undefined) { const said = words(given[m.id], 600); if (said) c.notes[m.id] = { said, by: me, on: clock(l).slice(0, 10) }; else delete c.notes[m.id]; }
-    c.met = c.met || clock(l).slice(0, 10);
-    // An invite that never went out makes no sense after the meeting.
-    if (waiting(c)) dropWaiting(c);
+    if (!c.met) { if (!Object.keys(c.notes).length && !b.met) no("Write at least one note first, or press We met, no notes."); remember(c); c.met = clock(l).slice(0, 10); }
+    // An invite that was never approved makes no sense after the meeting.
+    if (!held(c)) dropWaiting(c);
     return `${c.name}, ${r.title}: interview notes written by ${me}.`;
   },
   reply(l, b, me) {
     const c = personOf(l, b.candidate), r = roleOf(l, c.role);
     if (C.stepOf(c) !== "offer") no(`${c.name} has no open offer.`, 409);
-    dropWaiting(c);
+    if (!held(c)) dropWaiting(c);
+    remember(c);
     c.offer.answer = b.yes ? "yes" : "no"; c.offer.answered = clock(l).slice(0, 10);
     return `${c.name}, ${r.title}: said ${c.offer.answer} to the offer, recorded by ${me}.`;
   },
@@ -258,11 +291,16 @@ const ROUTES = {
     if (!name) no("Add their name.");
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) no("That email address is not complete.");
     if (email && l.candidates.some((c) => c.role === r.id && (c.email || "").toLowerCase() === email)) no("Someone with that email address already applied for this job.", 409);
-    const bad = offJob(b.now, r.title);
+    const bad = offJob(b.now, r.title, [name, l.business, l.name]);
     if (bad) no(`"${bad}" is about a person's life. Write only the work they do now.`);
     const id = free(slug(name, "applicant"), (x) => l.candidates.some((c) => c.id === x));
     l.candidates.push({ id, role: r.id, name, email, phone: line(b.phone, 40), now: line(b.now, 110), applied: clock(l) + ":00", from: "hand", checks: {} });
     return { say: `${name}, ${r.title}: added by ${me}.`, candidate: id };
+  },
+  remove(l, b, me) {
+    const c = personOf(l, b.candidate), r = roleOf(l, c.role);
+    l.candidates = l.candidates.filter((x) => x !== c); l.deleted = [...list(l.deleted), trace(c)];
+    return { say: `${r.title}: an applicant was deleted by ${me}.`, gone: c };
   },
   hours(l, b, me) {
     l.hours = { from: line(b.from), to: line(b.to), mins: +b.mins, by: me };
@@ -279,9 +317,7 @@ async function cv(req) {
   personOf(current(), id);
   const r = await keepCv(root, id, buf, line(q.get("name"), 120) || "CV", "added on the Hiring page"); if (r.error) no(r.error);
   // Read again: something else may have been saved while the file was being read.
-  const l = current(), c = personOf(l, id);
-  newCv(c, r);
-  const made = build(l); commit(made.l); log(`${c.name}: CV added by ${me.name}.`);
+  const made = locked(() => { const l = current(), c = personOf(l, id); newCv(c, r); const m = build(l); commit(m.l); log(`${c.name}: resume added by ${me.name}.`, clock(m.l).slice(0, 10)); return m; });
   if (typeof process.send === "function") process.send({ type: "changed", paths: [`${APP}/data/latest.json`, `${WS}/${r.cv.file}`, `${WS}/${r.file}`, `${WS}/decisions.md`], message: "Changed on the Hiring page" });
   return { ok: true, data: made.l };
 }
@@ -297,9 +333,14 @@ async function handle(req, res) {
   const me = who(req);
   if (me.role !== "owner" && me.role !== "editor") return json(res, 403, { error: "Only the cabinet's owner and editors can change this." });
   const b = await body(req);
+  return json(res, 200, locked(() => save(name, special, b, me)));
+}
+/** The records are read, changed and written in one go, while nobody else can. */
+function save(name, special, b, me) {
   const changed = (paths) => { if (typeof process.send === "function") process.send({ type: "changed", paths, message: "Changed on the Hiring page" }); };
   const file = `${APP}/data/latest.json`;
   let l = current(), out = null;
+  if (typeof b.zone === "string" && !l.sample) try { new Intl.DateTimeFormat("en-US", { timeZone: b.zone }); l.zone = b.zone; } catch { /* not a zone */ }
   if (special) {
     if (name === "leave-example") l = leaveExample();
     else {
@@ -309,25 +350,27 @@ async function handle(req, res) {
       commit(l);
     }
     changed([file]);
-    return json(res, 200, { ok: true, data: l });
+    return { ok: true, data: l };
   }
   out = ROUTES[name](l, b, me.name);
   if (typeof out === "string") out = { say: out };
-  const { say, was, ...extra } = out || {}, made = build(l);
+  const { say, was, gone, ...extra } = out || {}, made = build(l);
   if (made.problems.length) no(made.problems[0] + ".", 409);
   commit(made.l);
   const paths = [file];
   // Changes on the example stay in its own data: no line in decisions.md, no ad file.
   if (!l.sample) {
-    if (say) { log(say); paths.push(`${WS}/decisions.md`); }
+    if (say) { log(say, clock(made.l).slice(0, 10)); paths.push(`${WS}/decisions.md`); }
     if (name === "job") {
       const r = made.l.roles.find((x) => x.id === extra.role), to = adFile(r);
-      if (was && was !== to) fs.rmSync(path.join(root, was), { force: true });
+      // A job of the same name that is closed keeps its ad.
+      if (was && was !== to && !made.l.roles.some((x) => adFile(x) === was)) fs.rmSync(path.join(root, was), { force: true });
       fs.writeFileSync(path.join(root, to), C.adText(r, meOf(made.l), true)); paths.push(`${WS}/${to}`); extra.file = to;
     }
   }
+  if (gone && !l.sample) for (const f of [`candidates/${gone.id}.md`, gone.cv && gone.cv.file, gone.file]) if (typeof f === "string" && /^candidates\/(cv\/)?[a-z0-9-]+\.[a-z]+$/.test(f) && !made.l.candidates.some((x) => x.file === f)) { fs.rmSync(path.join(root, f), { force: true }); paths.push(`${WS}/${f}`); }
   changed(paths);
-  return json(res, 200, { ok: true, data: made.l, ...extra });
+  return { ok: true, data: made.l, ...extra };
 }
 
 const server = http.createServer((req, res) => {
