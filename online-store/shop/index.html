@@ -1293,7 +1293,7 @@ function trapTab(e, panel, f) {
   // A new order for the same item makes a new line, so an old tick never hides it.
   // Two of the same item with different words on them are two lines, each with its own tick.
   function tickKey(o, i, n) { return o.id + "|" + keyOf(i) + "|" + n; }
-  function pickKey(p) { return "pick|" + p.key + "|" + p.orders.join(","); }
+  function pickKey(p) { return "pick|" + p.key + "|" + p.name + "|" + p.orders.join(","); }
   var SAMPLE = SAMPLE_DATA;
   // The built-in sample was made on one day. Every date in it moves by the same number of days, so its "today"
   // is today: the greeting, the waits and the week's chart agree, and nothing in it is dated after now.
@@ -1953,10 +1953,10 @@ function trapTab(e, panel, f) {
   function sheetPick() {
     var l = (S.d.picklist || []); if (!l.length) return '<p class="s">' + (toShip().some(function (o) { return o.packed; }) ? "Everything is packed." : "Nothing to pack.") + "</p>";
     return '<div class="row sp wrapx noprint">' + daysButton() + btn("print", canPdf() ? "Save as PDF" : "Print", { c: "q sm", i: "print", view: 1 }) + "</div><div>" + l.map(function (p) {
-      var k = pickKey(p);
+      var k = pickKey(p), mine = function (i) { return keyOf(i) === p.key && i.name === p.name; };
       return '<button type="button" class="it" data-act="tick" data-id="' + esc(k) + '" aria-pressed="' + !!S.tick[k] + '">' + big(p.qty) + "<span><b>" + esc(p.name) + '</b><span class="fo">' + toPack().map(function (o) {
-        var n = boxOf(o).reduce(function (t, i) { return t + (keyOf(i) === p.key ? i.qty : 0); }, 0); if (!n) return "";
-        var m = lack(o) && lack(o)[p.key]; return '<i class="' + (m || o.refunded ? "m" : "") + '">' + esc((n > 1 ? num(n) + " for " : "") + iso(nm(o.customer) || "No name") + " " + o.id + (m ? ", " + num(m) + " missing" : "") + (o.refunded ? ", " + money(o.refunded, o.currency) + " refunded, check what goes" : "")) + boxOf(o).filter(function (i) { return keyOf(i) === p.key && i.say; }).map(sayLine).join("") + (o.added && o.note ? sayLine({ say: o.note }) : "") + "</i>"; }).join("") + '</span></span><span class="box">' + icon("i-check") + "</span></button>"; }).join("") + "</div>";
+        var n = boxOf(o).reduce(function (t, i) { return t + (mine(i) ? i.qty : 0); }, 0); if (!n) return "";
+        var m = lack(o) && lack(o)[p.key]; return '<i class="' + (m || o.refunded ? "m" : "") + '">' + esc((n > 1 ? num(n) + " for " : "") + iso(nm(o.customer) || "No name") + " " + o.id + (m ? ", " + num(m) + " missing" : "") + (o.refunded ? ", " + money(o.refunded, o.currency) + " refunded, check what goes" : "")) + boxOf(o).filter(function (i) { return mine(i) && i.say; }).map(sayLine).join("") + (o.added && o.note ? sayLine({ say: o.note }) : "") + "</i>"; }).join("") + '</span></span><span class="box">' + icon("i-check") + "</span></button>"; }).join("") + "</div>";
   }
   // Ideas: a few real asks, one tap each. The answer comes in the chat; the page claims nothing.
   var IDEAS = [

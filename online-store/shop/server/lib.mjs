@@ -55,7 +55,8 @@ export class Refused extends Error { constructor(code, msg) { super(msg); this.c
 const no = (code, msg) => { throw new Refused(code, msg); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const hash = (s) => createHash("sha1").update(s).digest("hex").slice(0, 10);
-const slug = (s) => String(s).replace(/\[demo\]\s*/gi, "").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "item";
+// Etsy titles run to 140 characters and often start alike, so a long one keeps a mark of all of it.
+const slug = (s) => { const t = String(s).replace(/\[demo\]\s*/gi, "").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "-").replace(/^-|-$/g, ""); return (t.length > 60 ? t.slice(0, 49) + "-" + hash(t) : t) || "item"; };
 const rel = (abs) => path.relative(root, abs).split(path.sep).join("/");
 const p2 = (n) => String(n).padStart(2, "0");
 function today(d = new Date()) { return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
@@ -154,7 +155,7 @@ function shopifyOrders(rows, file) {
       o.shippedOn = o.exportSays === "shipped" ? dayOf(r["Fulfilled at"]) || null : null;
     }
     const qty = whole(r["Lineitem quantity"]) || 0;
-    if (r["Lineitem name"] && qty > 0) o.items.push({ name: line(r["Lineitem name"], 120), sku: line(r["Lineitem sku"], 60) || null, qty, price: money(r["Lineitem price"]),
+    if (r["Lineitem name"] && qty > 0) o.items.push({ name: line(r["Lineitem name"], 300), sku: line(r["Lineitem sku"], 60) || null, qty, price: money(r["Lineitem price"]),
       // Nothing to pack: a gift card or a download, or a piece of a part-shipped order that already went.
       out: /^false$/i.test(r["Lineitem requires shipping"] || "") ? "digital" : o.exportSays === "to-ship" && r["Lineitem fulfillment status"] === "fulfilled" ? "sent" : undefined });
   }
@@ -169,7 +170,9 @@ function shopifyOrders(rows, file) {
 }
 // What of an order still has to go in a box.
 const toPack = (o) => o.items.filter((i) => !i.out);
-const PERSONAL = /^\s*(?:personali[sz]|custom|engrav|your (?:text|name|message))/i;
+const PERSONAL = /^\s*(?:personali[sz]|custom|engrav|your (?:text|name|message)|[^:]*\b(?:message|note)\b[^:]*:)/i;
+// "Add Roses: Yes" needs its question; "Size: Small" does not.
+const picked = (x) => { const [, ask, v] = /^([^:]*):\s*([^]*)$/.exec(x) || [null, "", x]; return /^(?:yes|no|none|blank)$/i.test(v.trim()) && ask ? ask.trim() + ": " + v.trim() : v.trim(); };
 // Etsy's order items: one row per item, the order by its Order ID. Date Shipped stays empty until it ships.
 function etsyOrders(rows, file) {
   const by = new Map();
@@ -180,10 +183,10 @@ function etsyOrders(rows, file) {
       city: line(r["Ship City"], 60) || null, total: 0, currency: r["Currency"] || "USD", shippedOn: dayOf(r["Date Shipped"]), shipping: money(r["Order Shipping"]),
       to: address(r["Ship Name"], r["Ship Address1"], r["Ship Address2"], [r["Ship City"], r["Ship State"], r["Ship Zipcode"]].filter(Boolean).join(" "), r["Ship Country"]) });
     // What the buyer picked names the item. What they typed (a name, a date) stays word for word beside it.
-    const said = typed(r["Variations"]), picks = said.split(/,\s*(?=[^,:]{1,40}:)/), v = line(picks.filter((x) => !PERSONAL.test(x)).map((x) => x.replace(/^[^:]*:/, "").trim()).filter(Boolean).join(" / "), 60), qty = whole(r["Quantity"]) || 0;
+    const said = typed(r["Variations"]), picks = said.split(/,\s*(?=[^,:]{1,40}:)/), v = line(picks.filter((x) => !PERSONAL.test(x)).map(picked).filter(Boolean).join(" / "), 100), qty = whole(r["Quantity"]) || 0;
     const price = money(r["Price"]), sum = r["Item Total"] ? money(r["Item Total"]) : price * qty, off = r2(Math.min(price * qty, sum < price * qty - 0.004 ? price * qty - sum : money(r["Discount Amount"])));
     o.total = r2(o.total + price * qty - off);
-    if (r["Item Name"] && qty > 0) o.items.push({ name: line(r["Item Name"], 100) + (v ? ", " + v : ""), sku: line(r["SKU"], 60) || null, qty, price, off: off || undefined, say: said || undefined });
+    if (r["Item Name"] && qty > 0) o.items.push({ name: line(r["Item Name"], 200) + (v ? ", " + v : ""), title: line(r["Item Name"], 200), pick: v || undefined, listing: r["Listing ID"] || undefined, sku: line(r["SKU"], 60) || null, qty, price, off: off || undefined, say: said || undefined });
   }
   for (const o of by.values()) o.exportSays = o.shippedOn ? "shipped" : "to-ship";
   return [...by.values()].filter((o) => o.on);
@@ -206,7 +209,7 @@ function shopifyStock(head, rows) {
   const hand = col(head, "On hand"), av = col(head, "Available"), com = col(head, "Committed"), at = places(head), by = new Map();
   for (const r of rows) {
     if (!r["Title"]) continue;
-    const opts = [1, 2, 3].map((n) => cell(r, `Option${n} Value`, `Option ${n} Value`)).filter((v) => v && v !== "Default Title"), name = line(r["Title"] + (opts.length ? ", " + opts.join(" / ") : ""), 120), sku = line(r["SKU"], 60) || null;
+    const opts = [1, 2, 3].map((n) => cell(r, `Option${n} Value`, `Option ${n} Value`)).filter((v) => v && v !== "Default Title"), name = line(r["Title"] + (opts.length ? ", " + opts.join(" / ") : ""), 300), sku = line(r["SKU"], 60) || null;
     const h = hand ? whole(r[hand]) : null, a = av ? whole(r[av]) : at.length ? at.map((p) => whole(r[p])).filter((n) => n != null).reduce((n, x) => (n || 0) + x, null) : null, c = com ? whole(r[com]) : null;
     const n = h != null ? h : a != null ? a + (c || 0) : null; if (n == null) continue;
     const key = sku || slug(name), s = by.get(key) || { key, sku, name, count: 0 };
@@ -216,7 +219,19 @@ function shopifyStock(head, rows) {
   return [...by.values()];
 }
 function etsyStock(rows) {
-  return rows.filter((r) => r["TITLE"] && whole(r["QUANTITY"]) != null).map((r) => { const name = line(r["TITLE"], 120), sku = line(r["SKU"], 60) || null; return { key: sku || slug(name), sku, name, count: whole(r["QUANTITY"]), net: "Etsy" }; });
+  return rows.filter((r) => r["TITLE"] && whole(r["QUANTITY"]) != null).map((r) => { const name = line(r["TITLE"], 200), sku = line(r["SKU"], 60) || null; return { key: sku || slug(name), sku, name, count: whole(r["QUANTITY"]), net: "Etsy" }; });
+}
+// A seller changes a listing's title ("ON SALE ..."). It is still the same item: every order of it takes the newest title,
+// and what the person set on the old name moves along.
+function renameListings(orders, stock, hand) {
+  const newest = {}, moved = {}, name = (t, i) => t + (i.pick ? ", " + i.pick : "");
+  for (const o of [...orders].sort((a, b) => a.on < b.on ? -1 : a.on > b.on ? 1 : 0)) for (const i of o.items) if (i.listing) newest[i.listing] = i.title;
+  for (const o of orders) for (const i of o.items) { const t = i.listing && newest[i.listing]; if (!t || t === i.title) continue; moved[slug(i.title)] = [slug(t), t]; moved[slug(i.name)] = [slug(name(t, i)), name(t, i)]; i.name = name(t, i); i.title = t; }
+  for (const [was, [now, title]] of Object.entries(moved)) {
+    const s = stock.get(was); if (s) { stock.delete(was); if (!stock.has(now)) stock.set(now, { ...s, key: now, name: title }); }
+    for (const k of ["lead", "reorderAt", "reorder", "cost", "received"]) if (hand[k][was] != null) { const { [was]: v, ...rest } = hand[k]; hand[k] = { [now]: v, ...rest }; }
+    if (hand.returns.some((r) => r.item === was)) hand.returns = hand.returns.map((r) => r.item === was ? { ...r, item: now } : r);
+  }
 }
 // The same item can have a SKU in one shop and none in the other. Where the names match, the one without takes the SKU.
 function sameItems(orders, stock) {
@@ -226,15 +241,17 @@ function sameItems(orders, stock) {
   const out = new Map();
   for (const s of stock) { const g = give(s), key = g.sku || g.key, was = out.get(key); if (!was || s.sku) out.set(key, { ...g, key }); }
   // An item goes by its stock name everywhere, so a long Etsy listing title does not read as another item.
-  const known = new Map([...out.values()].map((s) => [s.key, s.name])), call = (x) => {
-    const g = give(x), n = known.get(keyOf(g)), name = n || g.name, low = name.toLowerCase();
+  // Etsy's file has one count for all sizes and colours of a listing: they share its number, and each keeps its own name.
+  const known = new Map([...out.values()].map((s) => [s.key, s.name])), whole_ = new Map([...out.values()].filter((s) => s.net === "Etsy").map((s) => [slug(s.name), s.key])), call = ({ title, pick, listing, ...x }) => {
+    const g = give(x), own = keyOf(g), lot = title && (!known.has(own) || whole_.get(slug(title)) === own) ? whole_.get(slug(title)) : null; if (lot) g.key = lot;
+    const n = lot ? null : known.get(own), name = n || g.name, low = name.toLowerCase();
     // Whatever the item's name does not say (a colour the stock file leaves out, words the buyer typed) is kept beside it.
     const extra = g.say ? g.say.split(/,\s*(?=[^,:]{1,40}:)/).some((p) => PERSONAL.test(p) || !low.includes(p.replace(/^[^:]*:/, "").trim().toLowerCase())) : false;
     return { ...g, name, say: extra ? g.say : undefined };
   };
   return { orders: orders.map((o) => ({ ...o, items: o.items.map(call) })), stock: [...out.values()] };
 }
-const keyOf = (it) => it.sku || slug(it.name);
+const keyOf = (it) => it.key || it.sku || slug(it.name);
 
 export function current() {
   try {
@@ -300,6 +317,7 @@ export function build(cur = current(), now = new Date()) {
   // An order the person added, because its shop's file does not have it yet, stands in until the file does.
   hand.orders = hand.orders.filter((o) => !orders.has(o.channel + " " + o.id));
   for (const o of hand.orders) orders.set(o.channel + " " + o.id, { ...o, items: o.items.map((i) => ({ price: 0, sku: null, ...i })), exportSays: "to-ship", added: true, email: null, city: null, total: 0, currency: ([...orders.values()][0] || {}).currency || "USD", shipping: 0 });
+  renameListings([...orders.values()], stock, hand);
   const same_ = sameItems([...orders.values()], [...stock.values()]);
   const out = same_.orders.map((o) => {
     const h = hand.shipped[o.id];
@@ -373,15 +391,17 @@ function stockNow(l, items, day) {
       low: free <= at, slow: onHand >= SLOW_STOCK && so.s28 === 0, reorder: ro };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
+const named = (l, k, it) => (l.stock.find((s) => s.key === k) || it).name;
 // The numbers the page shows, counted here and never typed.
 function tally(l, day = today()) {
   const toShip = l.orders.filter((o) => o.state === "to-ship");
   // A packed order's items are in its box already: they are off the pick list, and no other order can have them.
-  const pick = {}, boxed = {};
+  // Sizes that share one stock number are still a line each: the packer has to take the right one.
+  const pick = {}, boxed = {}, need = {};
   for (const o of toShip) if (o.packed) for (const it of toPack(o)) boxed[keyOf(it)] = (boxed[keyOf(it)] || 0) + it.qty;
-  for (const o of toShip) if (!o.packed && !o.unpaid) for (const it of toPack(o)) { const k = keyOf(it), p = pick[k] || (pick[k] = { key: k, name: it.name, sku: it.sku, qty: 0, orders: [] }); p.qty += it.qty; if (!p.orders.includes(o.id)) p.orders.push(o.id); }
+  for (const o of toShip) if (!o.packed && !o.unpaid) for (const it of toPack(o)) { const k = keyOf(it), at = k + "|" + it.name, p = pick[at] || (pick[at] = { key: k, name: it.name, sku: it.sku, qty: 0, orders: [] }); p.qty += it.qty; need[k] = (need[k] || 0) + it.qty; if (!p.orders.includes(o.id)) p.orders.push(o.id); }
   // An item the stock export has fewer of than the pack needs comes first: it has to be made or found today.
-  for (const p of Object.values(pick)) { const st = l.stock.find((s) => s.key === p.key); p.short = !!st && st.onHand - (boxed[p.key] || 0) < p.qty; }
+  for (const p of Object.values(pick)) { const st = l.stock.find((s) => s.key === p.key); p.short = !!st && st.onHand - (boxed[p.key] || 0) < need[p.key]; }
   l.picklist = Object.values(pick).sort((a, b) => b.short - a.short || b.qty - a.qty || a.name.localeCompare(b.name));
   for (const e of l.emails) { e.done = l.hand.done[e.id] || (e.replied ? { by: "Gmail", on: e.replied } : null); e.asked = l.hand.asked[e.id] || null;
     if (l.hand.draft[e.id]) { e.draft = l.hand.draft[e.id].text; e.draftBy = "hand"; } }
@@ -425,7 +445,7 @@ function profit(l, day = today()) {
     for (const it of o.items) {
       if (giftCard(it)) continue;
       const k = keyOf(it), back = Math.min(it.qty, refunded[o.id + "|" + k] || 0), qty = it.qty - back;
-      const x = items[k] || (items[k] = { key: k, name: it.name, sku: it.sku, qty: 0, sales: 0, fees: 0, post: 0, lost: 0, refunded: 0, cost: l.hand.cost[k] ? l.hand.cost[k].cost : null });
+      const x = items[k] || (items[k] = { key: k, name: named(l, k, it), sku: it.sku, qty: 0, sales: 0, fees: 0, post: 0, lost: 0, refunded: 0, cost: l.hand.cost[k] ? l.hand.cost[k].cost : null });
       x.refunded += back; refunded[o.id + "|" + k] = (refunded[o.id + "|" + k] || 0) - back;
       const bit = worth(it) / sub, sales = worth(it) * qty / it.qty * part, share = fee * bit * qty / it.qty, moved = it.out === "digital" ? 0 : carriage * (boxSum > 0 ? worth(it) / boxSum : 1 / boxed.length), swap = swapped[o.id + "|" + k]; delete swapped[o.id + "|" + k];
       const lost = (back ? (o.channel === "Shopify" ? fee * bit * back / it.qty : 0) + (x.cost != null && broken[o.id + "|" + k] ? x.cost * back : 0) : 0) + (swap ? (x.cost != null ? x.cost * swap.lost : 0) + (post ? post.cost * swap.parcels : 0) : 0);
@@ -462,7 +482,7 @@ function week(l, day = today()) {
   const main = Object.keys(cur).sort((a, b) => cur[b] - cur[a])[0] || "USD";
   const days = []; for (let i = 6; i >= 0; i--) { const d = addDays(day, -i), x = os.filter((o) => o.on === d && o.currency === main); days.push({ day: d, orders: x.length, sales: Math.round(x.reduce((n, o) => n + o.sold, 0) * 100) / 100 }); }
   const byChannel = {}; for (const o of os.filter((o) => o.currency === main)) { const c = byChannel[o.channel] || (byChannel[o.channel] = { orders: 0, sales: 0 }); c.orders++; c.sales = Math.round((c.sales + o.sold) * 100) / 100; }
-  const items = {}; for (const o of os) for (const it of o.items) { const k = keyOf(it); items[k] = items[k] || { name: it.name, qty: 0 }; items[k].qty += it.qty; }
+  const items = {}; for (const o of os) for (const it of o.items) { const k = keyOf(it); items[k] = items[k] || { name: named(l, k, it), qty: 0 }; items[k].qty += it.qty; }
   const top = Object.values(items).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name))[0] || null;
   return { from, to: day, currency: main, days, orders: days.reduce((n, d) => n + d.orders, 0), sales: Math.round(days.reduce((n, d) => n + d.sales, 0) * 100) / 100, byChannel, top, otherCurrency: os.filter((o) => o.currency !== main).length };
 }
@@ -577,7 +597,7 @@ export function addOrder(l, g, by) {
   const on = String(g.on || ""); if (!isDay(on) || on > today() || on < addDays(today(), -365)) no(400, "Give the day it was ordered, not later than today.");
   // "2 Stoneware mug" is two of them when the shop has a Stoneware mug, and a name when it has not ("12 inch plate").
   const known = new Set([...l.stock.map((x) => x.name), ...l.orders.flatMap((o) => o.items.map((i) => i.name))].map((n) => slug(n)));
-  const items = String(g.items || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 40).map((x) => { const bare = /^(\d{1,4})\s+(\S.*)$/.exec(x), m = /^(\d{1,4})\s*[x×]\s*(\S.*)$/i.exec(x) || (bare && !known.has(slug(x)) && known.has(slug(bare[2])) ? bare : null); return { qty: m ? +m[1] : 1, name: line(m ? m[2] : x, 120) }; }).filter((i) => i.qty > 0 && i.name);
+  const items = String(g.items || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 40).map((x) => { const bare = /^(\d{1,4})\s+(\S.*)$/.exec(x), m = /^(\d{1,4})\s*[x×]\s*(\S.*)$/i.exec(x) || (bare && !known.has(slug(x)) && known.has(slug(bare[2])) ? bare : null); return { qty: m ? +m[1] : 1, name: line(m ? m[2] : x, 300) }; }).filter((i) => i.qty > 0 && i.name);
   if (!items.length) no(400, "Say what was ordered, one item on each line.");
   const o = { ...stamp(by), id, channel, on, customer: line(g.customer, 80) || null, items, note: typed(g.note) || undefined };
   l.hand.orders = l.hand.orders.concat(o).slice(-300); return o;
@@ -681,7 +701,7 @@ function whyOf(v) { if (v === "" || v == null) return null; if (!Object.hasOwn(R
 export function setWhy(l, id, why) { const r = returnOf(l, id); r.why = whyOf(why); return r; }
 export function addReturn(l, g, by, fromAgent) {
   const o = order(l, g.order), want = String(g.item == null ? "" : g.item);
-  const it = o.items.find((i) => keyOf(i) === want || i.name === want) || (o.items.length === 1 && !want ? o.items[0] : null) || no(400, `Order ${o.id} has no item "${want}".`);
+  const it = o.items.find((i) => i.name === want) || o.items.find((i) => keyOf(i) === want || i.sku === want) || (o.items.length === 1 && !want ? o.items[0] : null) || no(400, `Order ${o.id} has no item "${want}".`);
   const k = keyOf(it), qty = g.qty == null || g.qty === "" ? 1 : Number(g.qty);
   const sum = (rows, of) => rows.reduce((n, x) => n + (of(x) ? x.qty : 0), 0), left = sum(o.items, (i) => keyOf(i) === k) - sum(l.hand.returns, (r) => r.order === o.id && r.item === k);
   const on = g.on == null || g.on === "" ? today() : String(g.on);
