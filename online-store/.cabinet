@@ -1,0 +1,40 @@
+schemaVersion: 1
+id: online-store-root
+name: Online Store
+kind: root
+version: 0.1.1
+description: "For a small Shopify or Etsy shop: what to pack today, what has gone out, and customer emails with replies ready."
+entry: index.md
+domain: E-commerce
+app: shop
+
+# Orders and stock come from the exports you drop in exports/. Cabinet does not connect to your store.
+connectors:
+  - id: gmail
+    need: better-with
+    access: [read, draft]
+    why: Reads customer emails and drafts replies you approve, with each order's real status.
+    usedBy: [agents/shop-assistant, jobs/morning-shop]
+  - id: google-drive
+    need: better-with
+    access: [read]
+    why: Finds the order and stock exports you saved to Drive and copies them into exports/.
+    usedBy: [agents/shop-assistant, jobs/morning-shop]
+  # Open: the page's "Add a connection" can also offer every other service Cabinet connects.
+  - anyOf: [dropbox, outlook]
+    open: true
+    need: better-with
+    access: [read]
+    why: Reads any other app you add on the page, for export files and news about your orders.
+    usedBy: [agents/shop-assistant, jobs/morning-shop]
+
+prompts:
+  - text: What do I need to pack today?
+  - text: Draft replies to every customer email waiting
+    connector: gmail
+  - text: Which parcels went out this week, and which have no tracking number?
+  - text: Which items should I reorder this week?
+  - text: Draft a promotion for the items that are not selling
+  - text: Which items leave me the most money after fees?
+  - text: Write a note for the orders that waited 3 days or more
+    connector: gmail
