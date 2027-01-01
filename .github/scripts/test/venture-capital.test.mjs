@@ -178,3 +178,18 @@ test("the page loads no file beside it: on Cabinet Cloud only the owner could", 
   const page = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
   assert.deepEqual([...page.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(?!https:|data:|#)[^"]*"/g)].map((m) => m[0]), []);
 });
+
+test("a corrected update keeps both figures, their own files and its unit when it moves into history", () => {
+  const f = fund(), file = "mail/nov.eml", fix = "mail/fix.eml", said = "Cash in bank is $1.72M, not $1.92M.", unit = { currency: "USD", scale: "thousands", quote: "In $000s." };
+  f.put(file, "In $000s. MRR 212. Cash in bank 1,920."); f.put(fix, said); f.put("mail/dec.eml", "MRR is $230K."); f.put("mail/jan.eml", "MRR is $240K.");
+  const save = (update) => saved(f.run(["companies"], { companies: [{ id: "rye", name: "Rye", update: { received: inDays(-5), via: "gmail", ...update } }] }));
+  const kept = { month: "2026-11", file, unit, revenue: { value: "212", quote: "MRR 212." }, cash: { value: "$1.72M", quote: said, file: fix } };
+  save(kept);
+  // Twice: the month is read back from the desk and checked again at every save after the one that moved it.
+  for (const [month, name, value] of [["2026-12", "dec", "$230K"], ["2027-01", "jan", "$240K"]]) {
+    save({ month, file: `mail/${name}.eml`, revenue: { value, quote: `MRR is ${value}.` } });
+    assert.deepEqual(f.read().companies[0].history.find((h) => h.month === "2026-11"), kept);
+  }
+  const older = (cash) => f.run(["companies"], { companies: [{ id: "oat", name: "Oat", update: { month: "2026-12", received: inDays(-5), file: "mail/dec.eml", via: "gmail", revenue: { value: "$230K", quote: "MRR is $230K." } }, history: [{ month: "2026-11", file, cash }] }] });
+  refused(older({ value: "$1.72M", quote: said }), /word for word/); saved(older({ value: "$1.72M", quote: said, file: fix }));
+});

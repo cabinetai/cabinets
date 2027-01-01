@@ -315,7 +315,7 @@ export function build(given, loose) {
         if (!h || !/^\d{4}-\d\d$/.test(h.month || "") || had.has(h.month)) { problems.push(`${hn}: an older month is YYYY-MM, used once`); continue; }
         if (o.update && h.month >= o.update.month) continue;
         had.add(h.month); const e = { month: h.month }; if (h.file) e.file = h.file; unit(hn, e, h.unit, h.file);
-        for (const k of ["revenue", "cash"]) { const f = h[k]; if (!f) continue; const value = need(`${hn} ${k}`, f.value, k, 30), q = quote(`${hn} ${k}`, { text: f.quote, file: h.file }, "the quote"); if (q && q.text && value && !numberIn(value, q.text)) problems.push(`${hn}: the ${k} ${value} is not in its quote`); e[k] = { value, quote: q && q.text }; }
+        for (const k of ["revenue", "cash"]) { const f = h[k]; if (!f) continue; const value = need(`${hn} ${k}`, f.value, k, 30), q = quote(`${hn} ${k}`, { text: f.quote, file: f.file || h.file }, "the quote"); if (q && q.text && value && !numberIn(value, q.text)) problems.push(`${hn}: the ${k} ${value} is not in its quote`); e[k] = Object.assign({ value, quote: q && q.text }, f.file && f.file !== h.file ? { file: f.file } : {}); }
         if (e.revenue || e.cash) o.history.push(e);
       }
       o.history.sort((a, b) => a.month.localeCompare(b.month)); o.history = o.history.slice(-11);
@@ -546,8 +546,8 @@ export function merge(cur, incoming, list) {
     } else if (list === "companies") {
       // A newer update moves the month before it into the history, so the page can draw the months one after the other.
       const was = e.update, now = g.update, older = [];
-      // A month in the history has one file, so a figure corrected in another mail goes with the mail it stands in.
-      if (was && now && was.month < now.month) { const own = ["cash", "revenue"].filter((k) => was[k]), file = (was.cash && was.cash.file) || was.file, h = { month: was.month, file, ...(was.unit && file === was.file ? { unit: was.unit } : {}) }; for (const k of own) if ((was[k].file || was.file) === file) h[k] = { value: was[k].value, quote: was[k].quote }; older.push(h); }
+      // A figure corrected in another mail keeps the file it stands in, and the month keeps its unit.
+      if (was && now && was.month < now.month) { const h = { month: was.month, file: was.file, ...(was.unit ? { unit: was.unit } : {}) }; for (const k of ["cash", "revenue"]) if (was[k]) h[k] = { value: was[k].value, quote: was[k].quote, ...(was[k].file ? { file: was[k].file } : {}) }; older.push(h); }
       if (was && now && now.month < was.month) { kept.push(`${e.name}: kept its ${was.month} update, newer than ${now.month}`); g.update = was; }
       const months = new Map(); for (const h of [].concat(e.history || [], older.filter((h) => h.revenue || h.cash), g.history || [])) if (h && h.month) months.set(h.month, h);
       // The board brief was written from the update before: its quotes stay tied to that one.
