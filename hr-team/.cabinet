@@ -1,0 +1,47 @@
+schemaVersion: 1
+id: hr-team-root
+name: HR
+kind: root
+version: 0.2.2
+description: See who is away, answer people's questions and time off requests from your own handbook, and take new hires through their first 90 days.
+entry: index.md
+domain: Operations
+app: hr
+
+# What this cabinet connects to. References only: accounts, addresses and keys never appear here.
+# Nothing is required: questions, the handbook and lists can be dropped in as files.
+connectors:
+  - anyOf: [slack, microsoft-teams]
+    need: better-with
+    access: [read, post]
+    why: Reads questions and time off requests, and posts a reply only after you OK it.
+    usedBy: [jobs/read-new-questions, agents/hr-partner]
+  - anyOf: [gmail, outlook]
+    need: better-with
+    access: [read, draft, send]
+    why: Reads what is sent to the HR inbox, and sends a reply only after you OK it.
+    usedBy: [jobs/read-new-questions, agents/hr-partner]
+  - anyOf: [google-drive, sharepoint]
+    need: better-with
+    access: [read]
+    why: Reads your handbook, HR export and time off list, only the files you name.
+    usedBy: [jobs/week-ahead, agents/hr-partner]
+  # Open: the page's "Add a connection" can also offer every other service Cabinet connects.
+  - anyOf: [notion, dropbox]
+    open: true
+    need: better-with
+    access: [read]
+    why: Reads any other app you add on the page, for questions, time off and new hires.
+    usedBy: [jobs/read-new-questions, jobs/week-ahead, agents/hr-partner]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: Read the new questions and draft answers from our handbook
+  - text: Which time off requests are waiting, and who else is away then?
+  - text: Who is in their first 90 days, and which step is next for each?
+  - text: Which work visas, I-9s or trainings come due before March?
+  - text: Who is out this week, who starts, and whose work anniversary is it?
+  - text: What changed in our handbook this month?
+  - text: Bring in our handbook from Drive
+    connector: google-drive
+  - text: Which questions keep coming up that the handbook does not answer?

@@ -1,0 +1,22 @@
+id: week-ahead
+name: "Week ahead: starts, leaves, papers due"
+enabled: true
+schedule: 0 8 * * 1
+adapterConfig:
+  effort: medium
+ownerAgent: hr-partner
+agentSlug: hr-partner
+timeout: 1200
+prompt: |-
+  Get the week ready: who works here, who starts and leaves, who is out, and the papers coming due. Your persona holds the rules: Drive and SharePoint are read only, Who's out never says why, ticks and renewals stay the team's.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node hr/hr.mjs show.
+  If show says "example": true, the desk is the made-up example. Run node hr/hr.mjs own "<the company name from notes.md>" first: it drops every example item. Skip any file or item tagged [DEMO], save only what came from a connected service or the team's own files, and leave a list empty when you found nothing for it.
+  The desk keeps every future start and last day, and everyone who started in the last 90 days: the page follows them up to day 90.
+  2. Read the sources again on every run, even when the desk looks current: the files notes.md names, such as the HR roster export and the time off list. Everyone who started in the last 90 days, and every new hire and last day from today on, each with the team's start or leaving checklist from notes.md, with who does each step and the day it is due, the 30, 60 and 90 day check-ins too when the checklist has them. Keep the id a person or paper already has on the desk, so nothing is saved twice. Then compare row by row with what show lists: a person, time off or paper that is in the source but missing from the desk is saved now, even when the files have not changed since your last run. A file's date and your notes from the last run do not tell you the desk is complete. Save them with node hr/hr.mjs save @desk.json.
+  3. Everyone who works here now, from the HR roster export: node hr/hr.mjs roster @roster.json, with their work email, where they work and start day, and vacation days left only when the export has that number. Then all approved time off and leave from this week on, also later weeks: node hr/hr.mjs away @away.json, with no "to" while there is no return date. Then the public holidays of the year ahead, when the handbook or a file notes.md names has the list: node hr/hr.mjs holidays @holidays.json. Never a row that was cancelled or declined. A row asked for and not decided yet is saved as a request instead, with via "list": node hr/hr.mjs save @desk.json.
+  4. The days work authorizations end in the next 180 days, I-9 reverification dates in the next 90 days, and the required trainings due, also one that was finished and is due again, from the team's training list: save them as papers. Leave out a row with no date and name it in your final words.
+  5. If the handbook file changed since the last import, bring it in with node hr/hr.mjs import @handbook.json and draft again any answer it lists.
+  6. Read hr/.data/shared.json if it exists, key addedApps: the ids of other apps the team added on the page. Look in each one that is connected, read only, for new hires, last days, time off and papers coming due that the desk does not have yet, as your persona describes, and save them the same way. Read no other extra app. roster and away replace the whole list, so an added app's rows go in together with those of the team's own files. If one does not answer, name it in your final words and go on.
+  Finish in one or two sentences: who starts and leaves, how many are out, and which papers are due first. List no file from hr/data/ as an artifact.
+createdAt: '2026-11-25T00:00:00.000Z'
+updatedAt: '2026-12-30T00:00:00.000Z'

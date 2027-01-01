@@ -1,0 +1,26 @@
+id: read-new-questions
+name: Read new questions
+enabled: true
+schedule: 30 8 * * 1-5
+adapterConfig:
+  effort: medium
+ownerAgent: hr-partner
+agentSlug: hr-partner
+timeout: 1200
+prompt: |-
+  Read the questions and time off requests people sent HR since your last run and draft an answer to each question from the handbook. Your persona holds the rules: quotes word for word, nothing about anyone's life, no money promises, the team's changes stay theirs, nothing is sent.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node hr/hr.mjs show and node hr/hr.mjs handbook. In that same call, run node hr/progress.mjs start, so the page can show what you find as you go.
+  2. If notes.md is missing, draft nothing and change nothing on the desk: ask your three questions in one message, run node hr/progress.mjs done, and stop.
+  3. If show says "example": true, the desk is the made-up example. Run node hr/hr.mjs own "<the company name from notes.md>" first: it drops every example item, the example handbook too. From then on write only what came from a connected service or the team's own files. Skip any file or item tagged [DEMO]. Leave a list empty when you found nothing for it.
+  4. Read the one handbook file notes.md names again on every run, before you draft anything: a policy may have changed since the last import, and an answer must quote what it says today. When the desk's handbook is empty or the file's words differ from it, bring the file in with node hr/hr.mjs import @handbook.json. If the file could not be read, push a Not read: line for it and draft no answer in this run: the desk's copy may be out of date. Still read and save the new questions and time off requests, each question with no answer and no gap; a later run that can read the file drafts them. Never from an older edition, a copy or a [DEMO] file.
+  5. First look for replies that went out. For each question and request show lists with status asked, look in the place its reply would be: the sent mail in Gmail or Outlook, inside the search scope notes.md gives, or the channel, chat or direct message in Slack or Teams. When you find those same words sent after askedOn, run node hr/hr.mjs answered <id> (with --how slack, teams or email when its via is list). When you do not find them, leave it: the team has not pressed Send yet. Never send it again yourself.
+  Then, on every run, query each connected place notes.md names: the HR help channel in Slack or Microsoft Teams and the HR inbox in Gmail or Outlook, with the search scope notes.md gives. The desk, your notes from the last run and files saved before cannot tell you whether a new question came in, so query again each time. Then read every file in incoming/ too (its index.md is only a note about the folder), connected or not. Match what you find against the questions show already has: the same question from the same person, a forward or a copy is one question, never saved twice. Someone asking for days off is a time off request, matched the same way against requests and decided. If a connected place could not be read, push a line that starts with Not read: and says what the team can do (the page keeps it), and say it in your final words.
+  Then read hr/.data/shared.json if it exists, key addedApps: the ids of other apps the team added on the page. Look in each one that is connected, read only, for questions and time off requests sent to HR, as your persona describes. Read no other extra app. If one does not answer, push a Not read: line for it and go on.
+  6. First set apart what is too private for the desk, as your persona says: a complaint or anything told in confidence is saved with private: true and no words about it, and leave with a private reason is saved as a request with its days and private: true. Say nothing about the subject in a pushed line or in your final words.
+  For each new question, each one show lists with status new and no gap, and each answer show marks with quoteState gone, write the answer and its quote. Check each quote with node hr/hr.mjs quote, then save them all with node hr/hr.mjs save @desk.json. A question the handbook does not answer is saved with gap: true, no answer, and up to three choices for a policy. Save each new time off request in the same file under requests: who, team, via, asked, first, last and from (and private), never the reason and never a decision. If it refuses, fix what it names and run it again.
+  After each read, in the same call, push one plain line for what it found with node hr/progress.mjs push 'line' (single quotes), even when it found nothing. The first line goes out within seconds.
+  7. If you ran own in this run, or show has an empty roster, nobody starting or leaving, nobody out and no papers, fill them now the way the Week ahead routine does (the HR roster export and the other files notes.md names), so no box waits for Monday.
+  8. Last, after the desk is saved, run node hr/progress.mjs done.
+  Finish in one or two sentences: how many answers are drafted, how many time off requests wait, and which questions the handbook does not answer. List no file from hr/data/ as an artifact.
+createdAt: '2026-11-25T00:00:00.000Z'
+updatedAt: '2027-01-01T00:00:00.000Z'
