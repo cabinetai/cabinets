@@ -1,0 +1,25 @@
+id: read-new-filings
+name: Read new filings and mail
+enabled: true
+schedule: 30 7 * * 1-5
+adapterConfig:
+  effort: medium
+ownerAgent: legal-assistant
+agentSlug: legal-assistant
+timeout: 1500
+prompt: |-
+  Read what came in since your last run, find the deadlines in it and bring each matter up to date. Your persona holds the rules: every sentence word for word, the helper works out each date, nothing is sent, the lawyers' changes stay theirs.
+  1. Print the date with `date '+%Y-%m-%d %A'`, read notes.md, and run node firm/firm.mjs show. In that same call, run node firm/progress.mjs start, so the page can show what you find as you go.
+  2. If show says "example": true, the desk is the made-up example. Run node firm/firm.mjs own "<the firm's name from notes.md>" first: it drops every example item. From then on save only what came from the firm's connected mail or files, or its own files in matters/ and inquiries/. Skip any file or item tagged [DEMO]. Leave a list empty when you found nothing for it.
+  3. If notes.md is missing and nothing is connected and matters/ and inquiries/ are empty, there is nothing to read: run node firm/progress.mjs done 'There is nothing to read yet. Press Set up my matters.' and stop. If notes.md is missing but a mailbox or drive is connected, or files are there, read court notices, filings and new inquiries from those, and write what you learned about the firm in notes.md.
+  4. On every run, query the connected docket and intake mailbox using the search scope in notes.md. Check the named connected matter folders for changes as well. Existing local copies and the previous run's notes cannot tell you whether new mail arrived. Match new results against already filed records so repeated runs do not duplicate them. If a source cannot be queried, name it in the progress line and final summary. Read firm/.data/shared.json if it exists, key addedApps: the ids of other apps a lawyer added on the page. Query each one that is connected on every run, read only, as your persona describes. Read no other extra app. On every run, also read each paper in newPapers from show: a lawyer added it on the page or put it in matters/. When no service is connected, read the rest of matters/ and inquiries/ locally too.
+  5. File a copy of each court notice, filing and client email you use in its matter's folder, and each new inquiry in inquiries/. Move a paper that lies loose in matters/ into its matter's folder, or into inquiries/ when it is a new inquiry.
+  6. For each deadline, check its sentence with node firm/firm.mjs quote, and preview a count from service with node firm/firm.mjs date. Then save the deadlines, documents and new matters with node firm/firm.mjs save @desk.json. Mark a paper a lawyer has to look at with review, and the firm's own unfinished papers with draft. List every paper you could not read in unread. If it refuses, fix what it names and run it again.
+  7. Save each email with a client, the other side or the court as a message on its matter, one plain line each, with waiting true when they wait for our answer. For every message show lists as open, look for our answer in the sent mail; when it is there, run node firm/firm.mjs replied <id>. Do the same for what show lists as asked: an inquiry reply (answered <id>), a client update (updated <matter id>) and a calendar card (calendar <deadline id>, once the event is on the calendar).
+  8. For each new inquiry, save who, org, topic and every name they mention, with a first reply as the draft. The helper runs the conflict check as it saves.
+  9. For each matter where something changed: its next step, any task a paper asks for with who it is for, and an update for the client to approve. Propose time only where the length is written.
+  After each search, in the same call, push one plain line for what it found with node firm/progress.mjs push 'line' (single quotes), even when it found nothing. The first line goes out within seconds.
+  10. Last, after checking the sources in notes.md, run node firm/progress.mjs done if every named source was checked. If a named source was disconnected, unavailable or skipped, pass a short plain-language reason as the argument, for example: node firm/progress.mjs done 'Gmail could not be checked. The saved deadlines are still on the desk.' This shows the missing source beside Update now. Optional services not named in notes.md do not count.
+  Finish in one or two sentences: how many deadlines you found and the soonest, any conflict hit, and any paper you could not read.
+createdAt: '2026-11-26T00:00:00.000Z'
+updatedAt: '2026-12-27T00:00:00.000Z'
