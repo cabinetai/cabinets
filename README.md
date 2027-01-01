@@ -35,6 +35,7 @@ Each top-level directory in this repo is a complete cabinet template you can ins
 
 | Cabinet | Domain | Agents | Jobs | Children | Description |
 |---------|--------|--------|------|----------|-------------|
+| [competitor-watch](./competitor-watch) | Operations | 1 | 2 | 0 | Your company beside its competitors. Their prices and what they include against yours, what changed this week with proof, and the answer re… |
 | [confluence-digest](./confluence-digest) | Operations | 1 | 1 | 0 | Every morning, what changed in your team's wiki and which of it you need to read |
 | [gmail-inbox](./gmail-inbox) | Operations | 1 | 2 | 0 | Every morning, a plain-English summary of the email that arrived overnight |
 | [good-morning](./good-morning) | Operations | 1 | 1 | 0 | One morning page from everything you've connected — mail, calendar, money, whatever you add next |
