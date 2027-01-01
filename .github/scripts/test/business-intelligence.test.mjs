@@ -538,7 +538,7 @@ test("one line for each item of an online order adds up to one order, and the ow
 test("Shopify's export of orders is read as it comes: the total stands on an order's first line", async () => {
   const t = "Name,Email,Financial Status,Paid at,Currency,Subtotal,Shipping,Taxes,Total,Created at,Lineitem quantity,Lineitem name,Lineitem price,Id\n#1001,a@example.com,paid,2026-03-10 09:00:00 -0500,CAD,40.00,5.00,2.00,47.00,2026-03-10 09:00:00 -0500,2,Mug,10.00,55\n#1001,a@example.com,,,,,,,,2026-03-10 09:00:00 -0500,1,Lamp,20.00,\n#1002,b@example.com,partially_refunded,2026-03-11 09:00:00 -0500,CAD,10.00,0.00,0.00,10.00,2026-03-11 09:00:00 -0500,1,Mug,10.00,56\n#1003,c@example.com,voided,,CAD,9.00,0.00,0.00,9.00,2026-03-11 10:00:00 -0500,1,Mug,9.00,57\n";
   const s = await fresh(), g = (await s.post("peek?name=orders.csv", t)).map; assert.deepEqual([g.amount, g.id, g.qty], ["Total", "Name", ""]);
-  const r = (await s.post("peek?name=orders.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "stripe" })), t)); assert.deepEqual([r.sum, r.counted, r.sign, r.left], [57, 2, "CA$", "1 counted once already, 1 failed payment"]);
+  const r = (await s.post("peek?name=orders.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "stripe" })), t)); assert.deepEqual([r.sum, r.counted, r.sign, r.left], [57, 2, "CA$", "1 counted once already, 1 failed or unpaid payment"]);
 });
 
 test("the owner names the currency when no line does, and a day the file says took 0 is a day", async () => {
@@ -561,4 +561,58 @@ test("a pile with photos, emails and orders of several products is read and said
   assert.ok(JSON.parse(fs.readFileSync(path.join(d.dir, "data/orders-1.json"), "utf8")).lists.products.some((x) => x[1] === "Several products"));
   const note = (text) => d.run(["save"], { notes: [{ id: "note-1", metric: "revenue", period: "week", split: "store", seg: "online", text, rows: [{ file: "orders.csv", n: 2 }] }] });
   saved(note("Order #2202 is marked refunded with no day.")); refused(note("The files hold 3 orders for the day."), /count/);
+});
+
+test("each product of an order has that order, and a second payment is still no second order", async () => {
+  const t = "Order,Date,Item,Price,Quantity,Status,Email\n#1001,2026-03-10,Mug,10.00,2,paid,a@example.com\n#1001,2026-03-10,Lamp,35.50,1,,\n#1002,2026-03-10,Mug,10.00,1,paid,b@example.com\n#1002,2026-03-11,Mug,5.00,1,paid,b@example.com\n";
+  const s = await fresh(), g = (await s.post("peek?name=o.csv", t)).map; assert.equal((await s.post("file?name=o.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "stripe" })), t)).status, 200);
+  assert.equal(s.d.run(["show"]).numbers.orders.week.cur, 2);
+  const p = JSON.parse(fs.readFileSync(path.join(s.d.dir, "data/orders-1.json"), "utf8")), kinds = p.orders.map((o) => [p.lists.products[o[3]][1], o[13] == null ? 1 : o[13]]);
+  assert.deepEqual(kinds, [["Mug", 1], ["Lamp", 1], ["Mug", 1], ["Mug", 0]]);
+});
+
+test("a pending payment does not hide the paid one, and a refund's own date is read", async () => {
+  const d = shop({}), add = await adding(d), m = { kind: "stripe", date: "Day", amount: "Money", status: "Status" };
+  assert.equal((await add("a.csv", csv("Day,Money,Status", "2026-03-10,100.00,paid"), m)).status, 200); assert.equal((await add("b.csv", csv("Day,Money,Status", "2026-03-10,100.00,pending"), m)).status, 200);
+  assert.equal(thisWeek(d).revenue, 100);
+  const r = shop({}), addR = await adding(r); assert.equal((await addR("r.csv", csv("Day,Money,Status,Amount Refunded,Refunded date (UTC)", "2026-03-09,100.00,paid,20.00,2026-03-10 09:00:00"), m)).status, 200);
+  assert.equal(thisWeek(r).refunds, 20); assert.doesNotMatch(r.run(["build"]).problems.join(), /has no day/);
+});
+
+test("one more of the same item, rung up after another receipt, counts; semicolons in quotes part no columns", () => {
+  const cup = "2026-03-10,10:00,Shop,1,Coffee,5.00,Card", cake = "2026-03-10,10:05,Shop,2,Cake,7.00,Card";
+  assert.equal(thisWeek(shop({ "t.csv": csv(TILL_HEAD, cup, cake, cup) })).revenue, 17);
+  assert.equal(thisWeek(shop({ "t.csv": csv(TILL_HEAD, cup, cake, cup, cake) })).revenue, 12);
+  assert.equal(thisWeek(shop({ "t.csv": csv(TILL_HEAD, '2026-03-10,10:00,Shop,1,"Tea;Coffee;Cakes;Bread;Mugs;Lamps;Bags;Gifts;Cards",10.00,Card') })).revenue, 10);
+});
+
+test("a till that took 0 every day has days, and the first covered day is where the page starts", async () => {
+  const day = (n, v) => `2026-03-${String(n).padStart(2, "0")},${v}`, m = { kind: "store", date: "Day", amount: "Money", each: "total" }, pack = (d) => JSON.parse(fs.readFileSync(path.join(d.dir, "data/orders-1.json"), "utf8"));
+  const z = shop({}), addZ = await adding(z); assert.equal((await addZ("z.csv", csv("Day,Money", day(8, "0.00"), day(9, "0.00"), day(10, "0.00")), m)).status, 200);
+  assert.equal(z.read().asOf, "2026-03-10"); assert.equal(thisWeek(z).revenue, 0); assert.equal(pack(z).orders.length, 0);
+  const s = shop({}), addS = await adding(s); assert.equal((await addS("s.csv", csv("Day,Money", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => day(n, "0.00")), day(10, "100.00")), m)).status, 200);
+  assert.equal(pack(s).first, 74);
+});
+
+test("store sales keep their status: pending and voided orders are no sales, and a refund with no day is said", async () => {
+  const head = "Name,Email,Financial Status,Paid at,Currency,Total,Created at,Lineitem quantity,Lineitem name,Refunded Amount", at = "2026-03-10 09:00:00 +0100", row = (no, st, v, back = "0.00") => `#${no},a@example.com,${st},${at},EUR,${v},${at},1,Cake,${back}`;
+  const t = [head, row(1, "paid", "20.00"), `#1,a@example.com,,,,,${at},2,Tea,`, row(2, "pending", "65.40"), `#2,a@example.com,,,,,${at},1,Tea,`, row(3, "voided", "88.90"), row(4, "refunded", "47.00", "47.00")].join("\n") + "\n";
+  const s = await fresh(), g = (await s.post("peek?name=o.csv", t)).map; assert.equal(g.status, "Financial Status");
+  const r = await s.post("peek?name=o.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "store" })), t); assert.deepEqual([r.sum, r.counted, r.undated, r.left], [67, 2, 1, "1 counted once already, 3 failed or unpaid payments"]);
+  assert.equal((await s.post("file?name=o.csv&map=" + encodeURIComponent(JSON.stringify({ ...g, kind: "store" })), t)).status, 200);
+  const n = s.d.run(["show"]).numbers; assert.deepEqual([n.revenue.week.cur, n.orders.week.cur, n.refunds.week.cur], [67, 2, 0]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(s.d.dir, "data/orders-1.json"), "utf8")).undated, [1, 47]);
+  const till = await fresh(), closed = "Day,Money,Status,Refunded Amount,Refunded at\n2026-03-09,10.00,closed,4.00,2026-03-10\n"; assert.equal((await till.post("file?name=c.csv&map=" + encodeURIComponent(JSON.stringify({ kind: "store", date: "Day", amount: "Money", status: "Status", each: "sale" })), closed)).status, 200);
+  const c = till.d.run(["show"]).numbers; assert.deepEqual([c.revenue.week.cur, c.refunds.week.cur], [10, 4], "a till's own word for a sale is a sale");
+});
+
+test("a file that is none of these is left out, said, and can be changed back", async () => {
+  const bank = "Date;Label;Amount\n2026-03-10;Card;12.00\n", d = shop({ "s.csv": csv(PAY_HEAD, paid1("ch_1", "10", "20.00")), "bank.csv": bank }), post = await server(d), of = () => d.read().sources.find((x) => x.file === "bank.csv");
+  d.run(["build"]); assert.match(d.run(["build"]).problems.join(), /bank\.csv: not a/);
+  const seen = await post("peek", { file: "bank.csv", map: { kind: "none" } }); assert.deepEqual([seen.out, seen.kind, seen.problem], [true, null, ""]);
+  assert.equal((await post("map", { file: "bank.csv", map: { kind: "none" } })).status, 200); assert.deepEqual([of().out, of().kind], [true, null]);
+  assert.doesNotMatch(d.run(["build"]).problems.join(), /bank\.csv/); assert.equal(thisWeek(d).revenue, 20);
+  const back = await post("peek", { file: "bank.csv" }); assert.deepEqual([back.map.kind, back.map.date, back.map.amount], ["none", "Date", "Amount"]);
+  assert.equal((await post("map", { file: "bank.csv", map: { ...back.map, kind: "store", each: "sale" } })).status, 200); assert.equal(thisWeek(d).revenue, 32);
+  assert.notEqual((await post("file?name=x.csv&map=" + encodeURIComponent(JSON.stringify({ kind: "none" })), bank, true)).status, 200);
 });

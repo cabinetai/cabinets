@@ -18,7 +18,7 @@ await tool.set("rows", rows)                 // saves for everyone who opens thi
 tool.canSave                                 // false for a person who may only look
 ```
 
-- `data` has the shape of the page's data file. Look at that file first and use only fields that are there. Any list or field can be missing or empty, so check before you use it.
+- `data` has the fields that `DATA.md` in this folder explains. Without a `DATA.md` here, it has the shape of the page's data file. Read that first and use only fields that are there. Any list or field can be missing or empty, so check before you use it.
 - A tool only reads the page's data. It cannot change it, send anything, spend anything or reach a connected service. When the owner asks for that, build the part that works (a list to copy, a message to paste, a file to download) and say what the tool leaves to them.
 - `localStorage`, `alert`, `confirm`, `prompt` and links to other sites do not work here. Show messages on the page. Everything a tool saves together stays under 60 KB.
 - Text from `data` or from a person goes in with `textContent`, or escaped, never raw into `innerHTML`.

@@ -5,7 +5,7 @@
 | Field | What it holds |
 | --- | --- |
 | `company`, `currency`, `today` | The shop's name, its sign such as `$`, and today's date |
-| `from`, `to` | The first and the last day in the lists below, at most 12 weeks. `to` is the last whole day every sales file reaches, so it is often a day or more before `today`. Both are `""` when there are no sales |
+| `from`, `to` | The first and the last day in the lists below, at most 12 weeks. `to` is the day the page counts up to, often a day or more before `today`. One sales file can stop earlier: see `covers`. Both are `""` when there are no sales |
 | `covers` | For each kind of file that is here, its first and last day: `payments`, `stores`, `googleAds`, `metaAds`, `books` |
 | `days` | One line for each day: `day`, `revenue`, `orders`, `newBuyers`, `refunds`, `adSpend`. `null` means no file covers that day. It is not zero |
 | `sales` | One line for each sale: `day`, `time` (`HH:MM` or `""`), `order` (its number), `receipt`, `kind`, `channel`, `product`, `store`, `amount`, `newBuyer` |
@@ -18,6 +18,7 @@
 
 ## Counting as the page does
 
+- A total is complete only when every day in it has a number in `days`. A `null` there means a file stops short, even when `sales` has lines from another file: check `covers`, and say which days are missing before you show a total or compare two.
 - Revenue is the sum of `amount` in `sales`, before refunds. After refunds, take the `refunds` of the same days off.
 - `kind` is `sale`, `later payment` (more money for an order already counted) or `day total` (a till's whole day in one line).
 - The number of orders is the number of different `receipt` values among lines with `kind` `sale`. Never count lines: one receipt can have several.
