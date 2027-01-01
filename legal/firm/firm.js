@@ -116,15 +116,15 @@
   /* ── Saving, and asking in the chat ── */
   const viewer = () => ROLE === "viewer", demo = () => B.example();
   const serverUrl = (route) => "/api/app-server/run/" + (place() + "/" + APP).split("/").filter(Boolean).map(encodeURIComponent).join("/") + "/~/" + route;
-  function call(route, body) {
+  function call(route, body, told) {
     // keepalive: a save already sent still lands when the page reloads or closes under it. It has a size limit, so not for the example.
-    return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", keepalive: route !== "example", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    return fetch(serverUrl(route), { method: "POST", credentials: "same-origin", keepalive: route !== "example" && route !== "paper", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
       .then((r) => r.json().then((j) => ({ ok: r.ok, j: j || {} }), () => ({ ok: false, j: {} })))
       .then((x) => {
         if (x.ok) return x.j;
         if (x.j.code === "app-not-allowed" && window.parent !== window) window.parent.postMessage({ cabinet: "app-not-allowed" }, location.origin);
-        say(x.j.code === "app-not-allowed" ? "Press Allow at the top of this page first, then try again." : x.j.error || "That did not save. Try again.", null, true); return null;
-      }, () => { say("That did not save. Try again.", null, true); return null; });
+        const why = x.j.code === "app-not-allowed" ? "Press Allow at the top of this page first, then try again." : x.j.error || "That did not save. Try again."; if (told) told(why); else say(why, null, true); return null;
+      }, () => { if (told) { told("It did not reach Cabinet. Try again."); return null; } say("That did not save. Try again.", null, true); return null; });
   }
   // On the built-in example, the first save stores the example as shown, then makes the change.
   const send = (route, body) => S.sample && SHOWN ? call("example", { desk: SHOWN }).then((j) => { if (!j) return j; SHOWN = null; S.sample = false; S.exampleData = true; return call(route, body); }) : call(route, S.ownView ? Object.assign({ own: true }, body) : body);
@@ -232,7 +232,7 @@
   const footer = () => `<p class="ft">${lk(`${readLine()}${S.unread.length ? ` ${nw(S.unread.length, "paper")} could not be read.` : ""}`, "sheet", "read")}</p>`;
   const chips = () => B.canConnect() ? B.toConnect().map((g) => { const id = B.chipId(g); return btn("Connect " + esc(B.name(id)), "connect", id, "q"); }).join("") : "";
   /** The firm's own desk before anything is on it: what fills it, and the ways to start. */
-  const start = () => `<div class="hd"><h1>No matters yet</h1></div><section class="gz nt"><h2>Bring in your matters</h2><p>Each deadline in your court mail and filings shows here with the sentence that sets it. Connect where they are, or put the files in this cabinet's matters folder.</p><div class="ha">${w(btn("Set up my matters", "setup", "", "pri") + btn("Add a matter", "new", "matter", "q", "plus") + chips() + addConn("btn q"))}</div></section>${footer()}`;
+  const start = () => `<div class="hd"><h1>No matters yet</h1></div><section class="gz nt"><h2>Bring in your matters</h2><p>Each deadline in your court mail and filings shows here with the sentence that sets it. Connect where they are, or add the papers from your computer.</p><div class="ha">${w(btn("Add papers", "new", "papers", "pri", "file") + btn("Set up my matters", "setup", "", "q") + btn("Add a matter", "new", "matter", "q", "plus") + chips() + addConn("btn q"))}</div></section>${footer()}`;
   /** The five days a week row shows; a weekend date sits on its Friday. */
   const onDay = (x) => mine(live()).filter((d) => d.day === x || (wday(x) === 4 && (d.day === add(x, 1) || d.day === add(x, 2))));
   const calSpan = () => { const a = wday(today()) > 4 ? add(monday(today()), 7) : monday(today()); return [a, add(a, 34)]; };
@@ -242,12 +242,12 @@
       if (!open().length) return start();
       const d = heroD(), soon = within(14), k = checks().filter((c) => c[2]).length, td = todo().filter((t) => t.due && t.due <= today()).length, lt = lateT().length, ms = msgs().length, iq = inq().length, tl = S.time.filter((t) => t.status === "proposed").length;
       return `<div class="hd"><div><h1>${headline()}</h1><p class="bd">${court()} ${nw(soon.length, "date")} in the next 14 days.</p></div><button type="button" class="gz mon" ${attrs("sheet", "review")}>Monday review${reviewed() ? ic("check") : k ? `<i>${k}</i>` : ""}</button></div>
-<div class="wg">${d ? hero(d) : `<section class="gz hero nt"><h2>No dates ahead</h2><p>Each deadline found in your court mail and filings shows here with the sentence that sets it.</p><div class="ha">${w(btn("Add a date", "new", "date", "q", "plus") + chips())}</div></section>`}
+<div class="wg">${d ? hero(d) : `<section class="gz hero nt"><h2>No dates ahead</h2><p>Each deadline found in your court mail and filings shows here with the sentence that sets it.</p><div class="ha">${w(btn("Add a date", "new", "date", "q", "plus") + btn("Add papers", "new", "papers", "q", "file") + chips())}</div></section>`}
 <section class="gz dkt"><h2>Next 14 days</h2><div class="drs">${soon.slice(0, 4).map(row).join("") || '<p class="s nr">Nothing due.</p>'}</div>${lk((soon.length > 4 ? `All ${soon.length} dates` : "All dates") + ic("right"), "go", "", 'data-page="calendar"')}</section>
 ${tile("To do today", td, lt ? `${NW[lt] || lt} late` : lateD().length ? "No late tasks" : "Nothing late", "todo", lt)}${tile("To answer", ms + iq, `${pl(ms, "message")}, ${iq} new`, "answer")}${tile("To review", paps().length, "Papers and drafts", "papers")}${tile("Ready to bill", usd(sum(bill)), tl ? `${pl(tl, "time entry", "time entries")} to approve` : S.time.length ? "All time approved" : "No time logged yet", "money")}</div>${footer()}`;
     },
     matters() {
-      return `<div class="hd"><h1>${open().length ? pl(open().length, "open matter") : "No matters yet"}</h1><div class="row">${laws()}<label class="srch">${ic("search")}<input id="find" data-k="find" placeholder="Name or case number" aria-label="Find a matter" value="${esc(typed("find"))}"></label></div></div>${S.matters.length ? `<div class="pn mt" id="ml">${mlist()}</div>` : `<div class="ha">${w(btn("Add a matter", "new", "matter", "pri", "plus"))}</div>`}`;
+      return `<div class="hd"><h1>${open().length ? pl(open().length, "open matter") : "No matters yet"}</h1><div class="row">${laws()}<label class="srch">${ic("search")}<input id="find" data-k="find" placeholder="Name or case number" aria-label="Find a matter" value="${esc(typed("find"))}"></label></div></div>${S.matters.length ? `<div class="pn mt" id="ml">${mlist()}</div>` : `<section class="gz nt"><p>Add a matter yourself, or add its papers and the Legal Assistant opens it for you.</p><div class="ha">${w(btn("Add papers", "new", "papers", "pri", "file") + btn("Add a matter", "new", "matter", "q", "plus"))}</div></section>`}`;
     },
     matter() {
       const m = S.matters.find((x) => x.id === S.mid); if (!m) return `<div class="hd"><h1>This matter is not here any more</h1>${lk(ic("left") + "Matters", "go", "", 'data-page="matters"')}</div>`;
@@ -265,7 +265,7 @@ ${tile("To do today", td, lt ? `${NW[lt] || lt} late` : lateD().length ? "No lat
     inquiries() {
       const all = inq().concat(S.inquiries.filter((q) => !inq().includes(q)).reverse()), q = all.find((x) => x.id === S.iid) || all[0], f = S.found;
       const head = `<div class="hd"><h1>${inq().length ? nw(inq().length, "new inquiry", "new inquiries") : all.length ? "Everyone has an answer" : "No inquiries yet"}</h1><form class="srch" id="check-name">${ic("search")}<input data-k="name" placeholder="Check a name for conflicts" aria-label="Check a name for conflicts" value="${esc(typed("name"))}"><button class="lnk">Check</button></form></div>${f ? `<div class="res pn" role="status">${ic(f.hits.length ? "alert" : "check")}<div><b>${f.hits.length ? `${pl(f.hits.length + (f.more || 0), "place")} with ${esc(f.name)}` : `No match for ${esc(f.name)}`}</b><small>Searched ${searched(f.searched)}.${unread(f.searched)}</small>${f.hits.slice(0, 5).map((h) => `<p>${nameHit(h)}: ${e(h.passage)}</p>`).join("")}</div></div>` : ""}`;
-      if (!q) return head + `<section class="gz nt"><p>People who write to the firm for the first time show here, each with a conflict check and a reply for you to review.</p><div class="ha">${w(btn("Add an inquiry", "new", "inquiry", "q", "plus") + (B.on("mail") || demo() ? "" : chips()))}</div></section>`;
+      if (!q) return head + `<section class="gz nt"><p>People who write to the firm for the first time show here, each with a conflict check and a reply for you to review.</p><div class="ha">${w(btn("Add an inquiry", "new", "inquiry", "q", "plus") + btn("Add papers", "new", "papers", "q", "file") + (B.on("mail") || demo() ? "" : chips()))}</div></section>`;
       return head + `<div class="iq"><div class="pn ls">${all.map((x) => `<button type="button" class="pr" ${attrs("inquiry", x.id)} aria-pressed="${x === q}"><span><b>${e(x.who)}</b><small>${e(x.topic || x.text)}</small></span><em>${!["new", "drafted", "asked"].includes(x.status) ? "Answered" : x.status === "asked" ? "In the chat" : hits(x) ? "Check a name" : ago(localDay(x.got))}</em></button>`).join("")}</div>${inquiry(q)}</div>`;
     },
     money() {
@@ -306,7 +306,7 @@ ${tile("To do today", td, lt ? `${NW[lt] || lt} late` : lateD().length ? "No lat
     },
     papers(m) {
       const l = S.documents.filter((d) => d.matter === m.id).sort((a, b) => b.day.localeCompare(a.day)), n = l.filter((d) => d.review && !d.reviewed).length;
-      return `<section class="pn"><h2>${n ? nw(n, "paper") + " to review" : l.length ? "Every paper is reviewed" : "No papers yet"}</h2><div class="ls">${l.map((d) => `<div class="pr st dc"><span><b>${e(d.title)}</b><small>${e([d.draft ? "Our draft" : d.from ? "From " + d.from.replace(/^from /i, "") : d.kind, sh(d.day), d.gone ? "no longer in the folder" : ""].filter(Boolean).join(", "))}</small></span><span class="two">${d.gone ? "" : file(d.file, "Open")}${d.review && !d.reviewed ? w(btn("Reviewed", "reviewed", d.id, "sm q", "check")) : `<em>${d.reviewed ? "Reviewed" : "On file"}</em>`}</span></div>`).join("") || `<p class="s nr">Put a file in this cabinet's matters/${esc(m.id)} folder, or connect where they are kept.</p>`}</div></section>`;
+      return `<section class="pn"><h2>${n ? nw(n, "paper") + " to review" : l.length ? "Every paper is reviewed" : "No papers yet"}</h2>${w(`<p>${btn("Add papers", "new", "papers", "sm q", "file")}</p>`)}<div class="ls">${l.map((d) => `<div class="pr st dc"><span><b>${e(d.title)}</b><small>${e([d.draft ? "Our draft" : d.from ? "From " + d.from.replace(/^from /i, "") : d.kind, sh(d.day), d.gone ? "no longer in the folder" : ""].filter(Boolean).join(", "))}</small></span><span class="two">${d.gone ? "" : file(d.file, "Open")}${d.review && !d.reviewed ? w(btn("Reviewed", "reviewed", d.id, "sm q", "check")) : `<em>${d.reviewed ? "Reviewed" : "On file"}</em>`}</span></div>`).join("") || `<p class="s nr">Add a paper here, or connect where they are kept.</p>`}</div></section>`;
     },
     money(m) {
       const f = fee(m), h = hours(m.id), c = clientOf(m), log = w(btn("Log time", "new", "time", "pri", "clock"));
@@ -343,7 +343,7 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
     return `<article class="paper" aria-label="${e(d.source.label)}">${a.mail ? `<div class="cap mail"><p><b>${e(a.mail.from)}</b></p>${a.mail.to ? `<p>To ${e(a.mail.to)}</p>` : ""}</div>` : `<div class="cap">${cp.court ? `<p>${e(cp.court)}</p>` : ""}<div><span>${e(cp.name).replace(/ v\.? /, "<br>v.<br>")}</span>${cp.no ? `<span>Case ${e(cp.no)}</span>` : ""}</div></div>`}<h3>${e(d.source.label)}</h3>${p(a.before)}<p><mark>${esc(d.source.quote)}</mark></p>${p(a.after)}<footer><span>${d.source.page ? "Page " + d.source.page : ""}</span>${d.gone ? "<span>No longer in its folder</span>" : file(d.source.file, "Open the original")}</footer></article>`;
   }
   const staff = () => [...new Set(open().flatMap((m) => [m.lawyer, ...(m.team || []).map((t) => t.name)]).map(plain).filter(Boolean))];
-  const NEWS = [["time", "Time"], ["call", "Call"], ["date", "Date"], ["matter", "Matter"], ["inquiry", "Inquiry"]];
+  const NEWS = [["papers", "Papers"], ["time", "Time"], ["call", "Call"], ["date", "Date"], ["matter", "Matter"], ["inquiry", "Inquiry"]];
   const SH = {
     date(id) {
       const d = S.deadlines.find((x) => x.id === id); if (!d) return "<h2>This date is not here any more</h2>"; const m = matterOf(d.matter);
@@ -380,10 +380,33 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
       const law = `<label class="fld">Lawyer<input data-k="n-lawyer" list="lawyers" value="${esc(typed("n-lawyer", lawyers().length === 1 ? lawyers()[0] : ""))}" required><datalist id="lawyers">${lawyers().map((l) => `<option value="${esc(l)}">`).join("")}</datalist></label>`;
       const f = { time: pick + field("n-a", "What you did", "text", "", 'maxlength="160"') + `<div class="pair">${field("n-hours", "Hours", "number", "0.5", 'min="0.1" max="24" step="any"')}${field("n-on", "Day", "date", today(), `max="${today()}"`)}</div>` + `<label class="fld">Who did it<input data-k="n-who" list="people" maxlength="60" placeholder="You" value="${esc(typed("n-who"))}"><datalist id="people">${staff().map((l) => `<option value="${esc(l)}">`).join("")}</datalist></label>`, call: pick + field("n-a", "Who it was with", "text", "", 'maxlength="80"') + field("n-b", "What it was about", "text", "", 'maxlength="160"'), date: pick + field("n-a", "What is due", "text", "", 'maxlength="120"') + field("n-day", "Date", "date", "") + `<label class="fld">Type<select data-k="n-kind">${["filing", "hearing", "mediation", "discovery", "limitation", "other"].map((t) => `<option value="${t}" ${typed("n-kind") === t ? "selected" : ""}>${TY[t][1]}</option>`).join("")}</select></label>`, matter: field("n-a", "Client", "text", "", 'maxlength="60"') + field("n-b", "Other side, if there is one", "text", "", 'maxlength="60"').replace(" required", "") + law, inquiry: field("n-a", "Name", "text", "", 'maxlength="80"') + field("n-b", "What they need", "text", "", 'maxlength="300"') + field("n-email", "Email, if you have it", "email", "", 'maxlength="120"').replace(" required", "") }[k];
       const none = !ms.length && k !== "matter" && k !== "inquiry";
-      return `<h2>Add something</h2><div class="fl" role="group" aria-label="What to add">${NEWS.map((x) => `<button type="button" ${attrs("new", x[0])} aria-pressed="${k === x[0]}">${x[1]}</button>`).join("")}</div>${none ? '<p class="s">Add a matter first.</p>' : `<form class="g" id="new-form" data-kind="${k}">${f}${demo() ? '<p class="s">This is the example. What you add here goes away when your own page starts.</p>' : ""}${btn("Save", "", "", "pri", "check")}${demo() && cab ? btn("Start my own page instead", "own", "", "q") : ""}</form>`}${more()}`;
+      if (k === "papers") return addHead(k) + papersIn(ms) + more();
+      return `${addHead(k)}${none ? '<p class="s">Add a matter first.</p>' : `<form class="g" id="new-form" data-kind="${k}">${f}${demo() ? '<p class="s">This is the example. What you add here goes away when your own page starts.</p>' : ""}${btn("Save", "", "", "pri", "check")}${demo() && cab ? btn("Start my own page instead", "own", "", "q") : ""}</form>`}${more()}`;
     },
     ask() { return `<h2>Ask the Legal Assistant</h2><form id="ask-form" class="g">${area("ask", "", "Your question", 4).replace("<textarea", '<textarea placeholder="Ask about a matter, a date or a name" maxlength="2000"')}${btn("Ask", "", "", "pri", "send")}</form><div class="g ideas">${ideas().map((x) => btn(esc(x), "idea", x, "q")).join("")}</div>`; },
   };
+  const addHead = (k) => `<h2>Add something</h2><div class="fl" role="group" aria-label="What to add">${NEWS.map((x) => `<button type="button" ${attrs("new", x[0])} aria-pressed="${k === x[0]}">${x[1]}</button>`).join("")}</div>`;
+  /** Papers from the lawyer's own computer: where they go, and what happened to each. */
+  const whereTo = () => { const k = typed("p-to", S.page === "matter" ? S.mid : S.page === "inquiries" ? "inquiries" : ""); return k === "inquiries" || S.matters.some((m) => m.id === k) ? k : ""; };
+  function papersIn(ms) {
+    if (demo()) return `<p class="s">This is the example. Start your own page, then add your papers there.</p>${cab ? btn("Start my own page", "own", "", "pri") : ""}`;
+    const to = whereTo(), l = S.sent || [], ok = l.filter((x) => x.ok).length, opt = (v, t) => `<option value="${esc(v)}" ${v === to ? "selected" : ""}>${t}</option>`;
+    return `<div class="g"><label class="fld">Where they belong<select data-k="p-to" ${S.sending ? "disabled" : ""}>${opt("", "The Legal Assistant sorts them")}${ms.map((m) => opt(m.id, esc(mshort(m)))).join("")}${opt("inquiries", "New inquiries")}</select></label><input type="file" id="paper-in" multiple hidden accept=".pdf,.eml,.txt,.md,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg">${btn(S.sending ? "Adding" : ok ? "Choose more files" : "Choose files", "paper-pick", "", ok ? "q" : "pri", "file", S.sending ? "disabled" : "")}<p class="s">Court notices, filings, emails and your matter list, up to 25 MB each. A deadline can be read from a PDF, a saved email (.eml) or a text file. They are kept in this cabinet's ${to === "inquiries" ? "inquiries" : to ? `matters/${esc(to)}` : "matters"} folder.</p></div>${l.length ? `<div class="ls" role="status">${l.map((x) => `<div class="pr st"><span><b>${esc(x.name)}</b><small class="${x.bad ? "od" : ""}">${esc(x.bad || (x.ok ? x.same ? "Already here" : "Added" : "Adding"))}</small></span></div>`).join("")}</div>` : ""}${ok && !S.sending ? (B.canRun() ? `<p class="s">${S.running ? "An update is running. Press Update now again when it ends, so these are read too." : "The Legal Assistant reads them at the next update."}</p>${btn(S.running ? "Updating" : "Update now", "run", "", "pri", "refresh", S.running ? "disabled" : "")}` : `<p class="s">The Legal Assistant reads them at the next update.</p>`) : ""}`;
+  }
+  const PART = 2 * 1024 * 1024, b64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => { const s = String(r.result); ok(s.slice(s.indexOf(",") + 1)); }; r.onerror = no; r.readAsDataURL(blob); });
+  async function addPapers(files) {
+    if (viewer() || demo() || !cab || S.sending || !files.length) return;
+    const to = whereTo(), l = files.map((f) => ({ name: f.name, f })); S.sending = true; S.sent = l.concat(S.sent || []); const show = () => { if (S.sheet && S.sheet[1] === "papers") drawSheet(); }; show();
+    for (const x of l) {
+      const f = x.f, parts = Math.ceil(f.size / PART), id = (Math.random().toString(36).slice(2) + "00000000").slice(0, 10) + Date.now().toString(36); let j = null; delete x.f;
+      if (!f.size) x.bad = "This file is empty"; else if (f.size > 25 * 1024 * 1024) x.bad = "Over 25 MB, so it was not added";
+      else try { for (let i = 0; i < parts; i++) { j = await call("paper", { upload: id, part: i, parts, size: f.size, name: f.name, where: to, data: await b64(f.slice(i * PART, (i + 1) * PART)) }, (why) => { x.bad = why; }); if (!j) break; } } catch (e) { j = null; }
+      if (j) { x.ok = true; x.same = j.same; } else if (!x.bad) x.bad = "It could not be read. Try again";
+      show();
+    }
+    S.sending = false; show(); const n = l.filter((x) => x.ok).length; if (n) say(`${pl(n, "paper")} added.`);
+  }
+  document.addEventListener("change", (x) => { if (x.target.id === "paper-in") { const l = [...x.target.files]; x.target.value = ""; addPapers(l); } else if (x.target.dataset.k === "p-to") { keep("p-to", x.target.value); drawSheet(); } });
   /** Under the things a lawyer adds: a page of their own, and another app to read. */
   const more = () => {
     const line = (at, icon, name, words) => `<button type="button" class="pr" ${at} aria-haspopup="dialog"><span class="av">${ic(icon)}</span><span><b>${name}</b><small>${words}</small></span>${ic("next")}</button>`;
@@ -618,7 +641,7 @@ ${done ? `${yes(q.status === "elsewhere" ? "Marked answered" : "Answered")}<div 
     inquiry: (b, id) => { const here = S.page === "inquiries" && !D.open; visit({ page: "inquiries", iid: id }, S.page === "inquiries"); if (here) toPart(".rq"); },
     sel: (b, id) => { S.sel = id; if (!playing) try { sessionStorage.setItem(PLACE, where()); } catch (x) { } render(); toPart(".hero"); },
     law: (b) => { S.law = b.dataset.law || ""; render(); }, via: (b, id) => { S.via = id || ""; render(); }, "all-hist": () => { S.allHist = true; render(); },
-    sheet: (b, id) => sheet(id, b.dataset.day), "all-mat": () => { S.allMat = true; put($("ml"), mlist()); }, "all-msg": () => { S.allMsg = true; render(); }, skip: () => heading(), hush: () => offer(), date: (b, id) => { S.dating = ""; sheet("date", id); }, new: (b, id) => { if (!D.contains(b)) keep("n-matter", null); sheet("new", id || "time"); },
+    sheet: (b, id) => sheet(id, b.dataset.day), "all-mat": () => { S.allMat = true; put($("ml"), mlist()); }, "all-msg": () => { S.allMsg = true; render(); }, skip: () => heading(), hush: () => offer(), date: (b, id) => { S.dating = ""; sheet("date", id); }, "paper-pick": () => $("paper-in").click(), new: (b, id) => { if (!D.contains(b)) { keep("n-matter", null); keep("p-to", null); if (!S.sending) S.sent = null; } sheet("new", id || "time"); },
     dating: (b, id) => { S.dating = id || ""; keep("day", null); drawSheet(); const i = D.querySelector('[data-k="day"]'); if (i) i.focus(); },
     confirm: (b, id) => { const d = D1(id); if (!d) return; if (!demo() && cab && calAdds()) return calendar(d); return act("deadline", { id, action: "confirm" }, `${mDay(d.day)} is confirmed.${demo() ? " In the example nothing goes to a calendar." : ""}`, { action: "unconfirm" }).then((j) => { if (j) { S.sel = ""; shut(); render(); } }); },
     done: (b, id) => { const d = D1(id); return act("deadline", { id, action: "done" }, `${plain(d.what)} is marked ${paperish(d) ? "filed" : "done"}.`, { action: "undone" }).then((j) => { if (j) { S.sel = ""; shut(); render(); } }); },

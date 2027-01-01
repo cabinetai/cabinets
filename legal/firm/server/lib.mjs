@@ -882,6 +882,37 @@ export function around(id, l = current()) {
   return out;
 }
 
+/* ── Papers added on the page. They go in matters/, in one matter's folder, or in inquiries/, and never over a file that is there ── */
+const PAPER = /\.(pdf|eml|txt|md|docx?|xlsx?|csv|png|jpe?g)$/i, ADDED = path.join(path.dirname(FILE), "papers.json");
+export const PAPER_MAX = 25 * 1024 * 1024;
+const addedPapers = () => { try { const l = JSON.parse(fs.readFileSync(ADDED, "utf8")); return Array.isArray(l) ? l.filter((x) => typeof x === "string") : []; } catch { return []; } };
+/** The name a paper is kept under: no folders, nothing hidden, nothing a file system refuses. */
+export function paperName(v) {
+  const s = String(v || "").normalize("NFC").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, " ").replace(/\s+/g, " ").replace(/^[. ]+/, "").trim();
+  const ext = (PAPER.exec(s) || [""])[0]; if (!ext) return null;
+  return ([...s.slice(0, -ext.length)].slice(0, 80).join("").trim() || "paper") + ext.toLowerCase();
+}
+export function addPaper(name, where, buf) {
+  const n = paperName(name); if (!n) throw no(400, "Add a PDF, an email (.eml), a text, Word or Excel file, or a picture.");
+  if (!buf.length) throw no(400, "That file is empty."); if (buf.length > PAPER_MAX) throw no(413, "That file is over 25 MB.");
+  return locked(() => {
+    const to = String(where || ""); if (to && to !== "inquiries" && !current().matters.some((m) => m.id === to)) throw no(404, "That matter is not here any more. Reload and try again.");
+    const dir = to === "inquiries" ? "inquiries" : to ? "matters/" + to : "matters", ext = path.extname(n); fs.mkdirSync(path.join(root, dir), { recursive: true });
+    for (let i = 1; i < 1000; i++) {
+      const file = `${dir}/${i > 1 ? n.slice(0, -ext.length) + ` (${i})` + ext : n}`, at = path.join(root, file);
+      if (fs.existsSync(at)) { if (fs.statSync(at).isFile() && fs.readFileSync(at).equals(buf)) return { file, same: true }; continue; }
+      fs.writeFileSync(at, buf, { flag: "wx" }); fs.writeFileSync(ADDED, JSON.stringify([...addedPapers().filter((x) => fs.existsSync(path.join(root, x))), file], null, 1) + "\n"); return { file };
+    }
+    throw no(409, "There are too many files with this name.");
+  });
+}
+/** Papers nobody has read yet: those added on the page or lying loose in matters/, until a record names them. */
+function newPapers(l) {
+  let loose = []; try { loose = fs.readdirSync(path.join(root, "matters"), { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith(".")).map((e) => "matters/" + e.name); } catch { }
+  const named = new Set([...l.documents, ...l.messages, ...l.inquiries, ...(l.unread || [])].map((x) => x.file).concat(l.deadlines.flatMap((d) => [d.source && d.source.file, d.served && d.served.file])));
+  return [...new Set([...loose, ...addedPapers()])].filter((f) => !/\[DEMO\]/.test(f) && !named.has(f) && fs.existsSync(path.join(root, f)));
+}
+
 /* ── What the lawyers do by hand. Each returns { latest, message } or throws { status, message } ── */
 export const apply = (route, b, by) => locked(() => change(route, b, by));
 function change(route, b, by) {
@@ -1139,7 +1170,7 @@ export function cli(argv) {
 function command(argv) {
   const [cmd, ...rest] = argv;
   const cur = current();
-  if (cmd === "show") return out({ ok: true, today: today(), example: isExample(cur), firm: cur.firm, matters: cur.matters, deadlines: cur.deadlines, documents: cur.documents, tasks: cur.tasks, inquiries: cur.inquiries.filter((q) => OPEN.includes(q.status)), messages: cur.messages, time: cur.time.filter((t) => t.status !== "billed"), unread: cur.unread || [],
+  if (cmd === "show") return out({ ok: true, today: today(), example: isExample(cur), firm: cur.firm, matters: cur.matters, deadlines: cur.deadlines, documents: cur.documents, tasks: cur.tasks, inquiries: cur.inquiries.filter((q) => OPEN.includes(q.status)), messages: cur.messages, time: cur.time.filter((t) => t.status !== "billed"), unread: cur.unread || [], newPapers: newPapers(cur),
     note: (!line(cur.firm, 80) ? "The desk has no firm name yet: put \"firm\" in what you save. " : "") + (isExample(cur) ? "This desk is the made-up example. Run own first: it drops every example item, then save only what you found. " : "") + "A deadline confirmed, dismissed, re-dated by hand or sent to the calendar; a ticked or rewritten task; an inquiry asked, answered or edited by hand: these are the lawyers'. The helper keeps them." });
   if (cmd === "counts") return out(Object.assign({ ok: true }, counts(cur)));
   // The first real run: every example item goes, so the page never mixes the example with the firm's own.

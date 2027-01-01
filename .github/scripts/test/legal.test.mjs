@@ -195,3 +195,20 @@ test("a matter opened after the check stops a reply to the other side", async ()
     await s.post("inquiry", { id: "in-1", action: "asked" }); assert.notEqual(d.read().inquiries[0].status, "asked"); assert.equal(d.read().inquiries[0].conflict.hits.length, 1);
   } finally { s.close(); }
 });
+
+test("a paper added on the page is kept whole in its folder, never over another, and waits until a record names it", async () => {
+  const d = withAnswer(), s = await server(d), words = "The reply brief is due on or before January 22, 2029.";
+  const add = (name, where, text, more) => s.post("paper", { upload: "abcdefgh12", part: 0, parts: 1, size: Buffer.byteLength(text), name, where, data: Buffer.from(text).toString("base64"), ...more });
+  try {
+    assert.equal((await add("../../order.txt", "", words)).status, 200); assert.equal(fs.readFileSync(path.join(d.root, "matters/order.txt"), "utf8"), words);
+    assert.equal((await add("order.txt", "", "Another order, with other words.")).status, 200); assert.equal(fs.readFileSync(path.join(d.root, "matters/order.txt"), "utf8"), words);
+    assert.ok(fs.existsSync(path.join(d.root, "matters/order (2).txt")));
+    await add("order.txt", "", words); assert.ok(!fs.existsSync(path.join(d.root, "matters/order (3).txt")));
+    assert.equal((await add("set.txt", "ash", words)).status, 200); assert.equal((await add("new.eml", "inquiries", "From: a@b.example\n\nHello")).status, 200);
+    for (const bad of [["run.sh", ""], ["x.txt", "../firm"], ["x.txt", "nobody"]]) assert.ok((await add(bad[0], bad[1], words)).status >= 400, bad.join());
+    assert.ok((await add("half.txt", "", words, { size: 999 })).status >= 400); assert.ok(!fs.existsSync(path.join(d.root, "matters/half.txt")));
+    assert.deepEqual(d.run(["show"]).newPapers.sort(), ["inquiries/new.eml", "matters/ash/set.txt", "matters/order (2).txt", "matters/order.txt"]);
+    saved(d.run(["save"], { documents: [{ id: "doc-set", matter: "ash", title: "Scheduling order", kind: "order", day: inDays(0), file: "matters/ash/set.txt" }] }));
+    assert.ok(!d.run(["show"]).newPapers.includes("matters/ash/set.txt"));
+  } finally { s.close(); }
+});

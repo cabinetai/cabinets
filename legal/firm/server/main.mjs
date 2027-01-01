@@ -17,14 +17,15 @@
 //   POST /source   { id }                                  the words around a deadline's sentence. Reads only
 //   POST /example  { desk }                              the page's built-in example, saved before its first change; only when no desk is on disk
 //   POST /conflict { name }                               the conflict check. Reads only, so a viewer may run it too
+//   POST /paper   { upload, part, parts, size, name, where, data }   a file added on the page, in parts (base64); where: "", a matter id or "inquiries"
 // Nothing here sends anything or adds an event. That happens only from the chat, after an OK there.
 import http from "node:http";
-import { apply, around, conflict, seed } from "./lib.mjs";
+import { addPaper, apply, around, conflict, PAPER_MAX, paperName, seed } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
-const LIMIT = 32 * 1024, DESK = 256 * 1024; // the example is a whole desk
-const ROUTES = ["/deadline", "/task", "/inquiry", "/matter", "/message", "/document", "/time", "/review", "/conflict", "/source", "/example"];
+const LIMIT = 32 * 1024, DESK = 256 * 1024, PART = 4 * 1024 * 1024; // the example is a whole desk
+const ROUTES = ["/deadline", "/task", "/inquiry", "/matter", "/message", "/document", "/time", "/review", "/conflict", "/source", "/example", "/paper"];
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 function who(req) {
@@ -41,6 +42,22 @@ function body(req, LIMIT) {
   });
 }
 
+// A paper arrives in parts, in order, and is written only when it is whole.
+const uploads = new Map(), bad = (status, message) => Object.assign(new Error(message), { status });
+function paper(b) {
+  const id = String(b.upload || ""), { part, parts, size } = b;
+  if (!/^[a-z0-9]{8,32}$/.test(id) || ![part, parts, size].every(Number.isInteger) || part < 0 || part >= parts || parts > 20 || typeof b.data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(b.data)) throw bad(400, "That file did not arrive whole. Add it again.");
+  if (!paperName(b.name)) throw bad(400, "Add a PDF, an email (.eml), a text, Word or Excel file, or a picture.");
+  if (size > PAPER_MAX) throw bad(413, "That file is over 25 MB."); if (size <= 0) throw bad(400, "That file is empty.");
+  if (part === 0) { for (const [k, v] of uploads) if (Date.now() - v.at > 600000) uploads.delete(k); if (uploads.size > 7) throw bad(409, "Too many files at once. Try again in a moment."); uploads.set(id, { list: [], got: 0 }); }
+  const u = uploads.get(id); if (!u || u.list.length !== part) { uploads.delete(id); throw bad(409, "That file did not arrive whole. Add it again."); }
+  const buf = Buffer.from(b.data, "base64"); u.list.push(buf); u.got += buf.length; u.at = Date.now();
+  if (u.got > size) { uploads.delete(id); throw bad(400, "That file did not arrive whole. Add it again."); }
+  if (part < parts - 1) return { part };
+  uploads.delete(id); if (u.got !== size) throw bad(400, "That file did not arrive whole. Add it again.");
+  return addPaper(b.name, b.where, Buffer.concat(u.list));
+}
+
 async function handle(req, res) {
   if (!TOKEN || req.headers["x-cabinet-app-token"] !== TOKEN) return json(res, 403, { error: "Not from this cabinet." });
   const route = new URL(req.url || "/", "http://legal").pathname;
@@ -48,12 +65,13 @@ async function handle(req, res) {
   if (req.method !== "POST" || !ROUTES.includes(route)) return json(res, 404, { error: "Not found." });
   const person = who(req);
   let b;
-  try { b = await body(req, route === "/example" ? DESK : LIMIT); } catch (e) { return json(res, 400, { error: "The request was " + e.message + "." }); }
+  try { b = await body(req, route === "/example" ? DESK : route === "/paper" ? PART : LIMIT); } catch (e) { return json(res, 400, { error: "The request was " + e.message + "." }); }
   if (route === "/conflict") { const r = conflict(String(b.name || "")); return r.problem ? json(res, 400, { error: r.problem }) : json(res, 200, Object.assign({ ok: true }, r)); }
   if (route === "/source") return json(res, 200, Object.assign({ ok: true }, around(String(b.id || ""))));
   if (person.role !== "owner" && person.role !== "editor") return json(res, 403, { error: "Only the cabinet's owner and editors can change this." });
   try {
     if (route === "/example") return json(res, 200, Object.assign({ ok: true }, seed(b.desk)));
+    if (route === "/paper") return json(res, 200, Object.assign({ ok: true }, paper(b)));
     const r = apply(route.slice(1), b, person.name);
     if (r.message && typeof process.send === "function") process.send({ type: "changed", paths: [`${APP}/data/latest.json`], message: r.message });
     return json(res, 200, { ok: true, latest: r.latest, note: r.note });
