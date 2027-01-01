@@ -23,14 +23,14 @@ const more = (cur) => (cur.more = cur.more || {});
 const dealMore = (cur, id) => { const m = more(cur); m.deals = m.deals || {}; return (m.deals[id] = m.deals[id] || {}); };
 const num = (v) => (v === "" || v == null ? NaN : Number(String(v).replace(/[$,\s]/g, "")));
 
-export function setForecast(cur, id, bucket) {
+function setForecast(cur, id, bucket) {
   if (!cur) return EMPTY; const x = deal(cur, id); if (!x) return GONE;
   if (!FORECAST.includes(bucket)) return { error: "Use commit, best or pipeline.", code: 400 };
   if (!C.isOpen(x)) return { error: "That deal is closed, so it is out of the forecast.", code: 409 };
   dealMore(cur, id).forecast = bucket;
   return { next: cur, message: `${who(cur, x)} moved to ${bucket === "best" ? "best case" : bucket} in the forecast` };
 }
-export function editDeal(cur, b, at) {
+function editDeal(cur, b, at) {
   if (!cur) return EMPTY; const x = deal(cur, b.deal); if (!x) return GONE;
   if (b.title != null) { const t = one(b.title, 200); if (!t || t.length > 100) return { error: "Say what the deal is for, in one line (100 letters).", code: 400 }; x.title = t; }
   if (b.value != null) { if (b.value === "") delete x.value; else { const n = num(b.value); if (!isFinite(n) || n < 0 || n > 10000000) return { error: "The value must be a number of dollars, like 12,400.", code: 400 }; x.value = Math.round(n * 100) / 100; } }
@@ -50,7 +50,7 @@ function addPersonTo(cur, c, b) {
   if (one(b.role, 60)) p.role = one(b.role, 60); if (email) p.email = email; if (one(b.phone, 40)) p.phone = one(b.phone, 40);
   return { p };
 }
-export function addPerson(cur, b) {
+function addPerson(cur, b) {
   if (!cur) return EMPTY; const x = deal(cur, b.deal); if (!x) return GONE;
   const c = C.customer(cur, x.customer), r = addPersonTo(cur, c, b); if (r.error) return r;
   const m = dealMore(cur, x.id), part = one(b.dealRole, 60);
@@ -58,7 +58,7 @@ export function addPerson(cur, b) {
   else if (x.contact !== r.p.name && !(m.people || []).some((q) => q.name === r.p.name)) m.people = (m.people || []).concat([{ name: r.p.name, ...(part ? { role: part } : {}) }]);
   return { next: cur, message: `${r.p.name} added to ${who(cur, x)}` };
 }
-export function addContact(cur, b) {
+function addContact(cur, b) {
   if (!cur) return EMPTY;
   const company = one(b.company, 200); if (!company || company.length > 80) return { error: "Name the company, in 80 letters at most.", code: 400 };
   const cid = slug(company); if (!cid) return { error: "The company name needs a letter or a number.", code: 400 };
@@ -67,7 +67,7 @@ export function addContact(cur, b) {
   const r = addPersonTo(cur, c, b); if (r.error) return r;
   return { next: cur, message: `${r.p.name} added at ${company}`, extra: { customer: cid } };
 }
-export function followUp(cur, id, op, at, by, then) {
+function followUp(cur, id, op, at, by, then) {
   if (!cur) return EMPTY; const x = deal(cur, id); if (!x) return GONE;
   if (!x.next) return { error: "That deal has no next step.", code: 409 };
   if (op === "tomorrow") return setNext(cur, id, x.next.step, addDays(dayOf(Date.parse(at)), 1), at);
@@ -107,7 +107,7 @@ export function decide(cur, id, ok, at) {
   u.state = ok ? "accepted" : "rejected"; u.at = at;
   return { next: cur, message: `${ok ? "Accepted" : "Rejected"} for ${who(cur, x)}: ${u.field}` };
 }
-export function saveRecap(cur, b, at, by) {
+function saveRecap(cur, b, at, by) {
   if (!cur) return EMPTY;
   const mt = (cur.meetings || []).find((v) => v.id === b.meeting); if (!mt) return { error: "That meeting is not on the calendar any more.", code: 404 };
   const x = mt.deal && deal(cur, mt.deal); if (!x) return { error: "That meeting has no deal to put the notes on.", code: 409 };
@@ -124,12 +124,12 @@ export function saveRecap(cur, b, at, by) {
   if (draft && C.isOpen(x) && !(x.hand && x.hand.draft)) { x.draft = { subject: `After our meeting: ${x.title}`, body: draft.slice(0, 4000), at }; delete x.asked; }
   return { next: cur, message: `Recap written for ${C.plain(mt.title)}`, extra: { updates: made } };
 }
-export function askBrief(cur, id) {
+function askBrief(cur, id) {
   if (!cur) return EMPTY; const c = (cur.customers || []).find((v) => v.id === id); if (!c) return { error: "That company is not in Sales.", code: 404 };
   const m = more(cur); m.customers = m.customers || {}; m.customers[id] = { brief: true };
   return { next: cur, message: `Brief written for ${C.plain(c.company)}` };
 }
-export function addSequence(cur, b) {
+function addSequence(cur, b) {
   if (!cur) return EMPTY;
   const name = one(b.name, 80), id = slug(b.id || name); if (!name || !id) return { error: "Name the sequence.", code: 400 };
   const steps = (Array.isArray(b.steps) ? b.steps : []).map((s) => ({ day: Number(s && s.day), what: String((s && s.what) || "").trim().slice(0, 200) }));
@@ -150,7 +150,7 @@ export function enroll(cur, b, at) {
   return { next: cur, message: `${contact} enrolled in ${s.name}`, extra: { enrolled: id } };
 }
 /** A step of a sequence went out, or the contact replied (stop). */
-export function stepSequence(cur, id, op, why, at) {
+function stepSequence(cur, id, op, why, at) {
   if (!cur) return EMPTY; const e = ((cur.more && cur.more.enrolled) || []).find((v) => v.id === id); if (!e) return { error: "That enrollment is not in Sales.", code: 404 };
   if (op === "sent") e.done = (e.done || 0) + 1;
   else if (op === "stop") { e.status = "stopped"; e.why = one(why, 120) || "The contact replied"; e.stopped = dayOf(Date.parse(at)); }

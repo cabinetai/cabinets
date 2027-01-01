@@ -12,7 +12,7 @@ import "./core.js";
 
 export const C = globalThis.SalesCore;
 const fromEnv = process.env.CABINET_APP_DIR;
-export const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const root = path.dirname(appDir);
 export const dataDir = path.join(appDir, "data");
 export const FILE = path.join(dataDir, "sales.json");
@@ -683,7 +683,7 @@ function stageOf(s) {
   if (/talk|contact|call|meet|appoint|negot|qualif|progress|repl/.test(t)) return "talking";
   return "new";
 }
-export function fromCsv(t, cur, file, now = new Date()) {
+function fromCsv(t, cur, file, now = new Date()) {
   const rows = csvRows(t);
   if (rows.length < 2) return { error: "That file has no rows under its heading row." };
   const head = rows[0].map((h) => h.trim().toLowerCase());

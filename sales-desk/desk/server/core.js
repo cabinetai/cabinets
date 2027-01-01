@@ -1,6 +1,6 @@
 /*
   Sales: the sums and lists every part of Sales agrees on. One copy, used by three readers:
-  - the page (desk/index.html loads it as a plain script: window.SalesCore),
+  - the page (desk/index.html carries a copy of it: window.SalesCore),
   - the page's server and the agents' helper (desk/server/lib.mjs imports it: globalThis.SalesCore).
   Nothing here touches files or the network, so a number on screen and the same number the
   Sales Assistant prints can never differ.

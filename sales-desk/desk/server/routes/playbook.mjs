@@ -5,7 +5,7 @@
 import { C, editPlay, dayOf } from "../lib.mjs";
 
 /** The assistant drafted from an entry: one more use, on that day (today unless an earlier day is given). */
-export function usePlay(cur, list, id, on, now = new Date()) {
+function usePlay(cur, list, id, on, now = new Date()) {
   if (!cur) return { error: "Sales is empty", code: 404 };
   if (!C.PLAY_LISTS.includes(list)) return { error: "Use objections, questions or snippets.", code: 400 };
   const today = dayOf(now.getTime()), day = on || today;

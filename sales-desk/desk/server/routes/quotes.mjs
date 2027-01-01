@@ -16,7 +16,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const find = (cur, id) => ((cur && cur.quotes) || []).find((q) => q.id === id);
 
 /** New lines for a draft. The lines are checked and priced exactly as a new quote's are, so a typed price never counts. */
-export function editQuote(cur, id, lines, at) {
+function editQuote(cur, id, lines, at) {
   const q = find(cur, id); if (!q) return { error: "That quote is not in Sales any more.", code: 404 };
   if (q.status !== "draft") return { error: "Only a draft can change. A quote that went out stays as it was sent.", code: 409 };
   if (q.asked) return { error: `${q.number} waits for your OK in the chat. Take it back first.`, code: 409 };
@@ -34,7 +34,7 @@ function workspace() {
   for (;;) { const up = path.dirname(dir), k = kindOf(up); if (up === dir || !k || k === "home") return dir; dir = up; }
 }
 /** Money Drawer's helper (money.mjs beside server/invoice-lib.mjs), or null. */
-export function moneyDrawer(ws = workspace()) {
+function moneyDrawer(ws = workspace()) {
   const look = (dir, depth) => {
     if (fs.existsSync(path.join(dir, "money.mjs")) && fs.existsSync(path.join(dir, "server", "invoice-lib.mjs"))) return path.join(dir, "money.mjs");
     if (!depth) return null;
