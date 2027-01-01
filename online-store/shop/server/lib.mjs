@@ -38,6 +38,7 @@ const exportsDir = path.join(root, "exports");
 const LATEST = path.join(dataDir, "latest.json");
 const REORDER_AT = 5; // the reorder level until the person sets one for an item
 const SLOW_STOCK = 4; // an item with at least this many left and no sale in 4 weeks is slow
+const MAX_EXPORT = 20 * 1024 * 1024;
 const SHIP_DAYS = 3; // an order goes out within this many working days of being placed, until the person sets their own
 const PROFIT_DAYS = 30; // profit is counted over the last 30 days
 // What a shop takes per order, until the person sets their own: a percent of the items and shipping, plus a fixed
@@ -115,6 +116,8 @@ function kindOf(head) {
   return null;
 }
 const KIND_WORDS = { "shopify-orders": "Shopify orders", "etsy-orders": "Etsy orders", "shopify-inventory": "Shopify stock", "etsy-listings": "Etsy listings", "shopify-payouts": "Shopify payouts" };
+
+const notUsed = (kind) => kind === "etsy-orders-no-items" ? "Etsy's Orders file does not say what was bought. Download Order Items instead" : "not an order, stock or payout export from Shopify or Etsy";
 
 // What a line sold for: the discount comes off. A gift card is money held for a later order, not a sale.
 const worth = (i) => i.price * i.qty - (i.off || 0);
@@ -270,10 +273,9 @@ export function build(cur = current(), now = new Date()) {
   const stats = list.map((f) => ({ f, abs: path.join(exportsDir, f), st: fs.statSync(path.join(exportsDir, f)) })).filter((x) => x.st.isFile()).sort((a, b) => a.st.mtimeMs - b.st.mtimeMs);
   for (const { abs, st } of stats) {
     const r = rel(abs);
-    if (st.size > 20 * 1024 * 1024) { skipped.push({ path: r, why: "over 20 MB" }); continue; }
+    if (st.size > MAX_EXPORT) { skipped.push({ path: r, why: "over 20 MB" }); continue; }
     const { head, rows } = csv(fs.readFileSync(abs, "utf8")), kind = kindOf(head);
-    if (kind === "etsy-orders-no-items") { skipped.push({ path: r, why: "Etsy's Orders file does not say what was bought. Download Order Items instead" }); continue; }
-    if (!kind) { skipped.push({ path: r, why: "not an order, stock or payout export from Shopify or Etsy" }); continue; }
+    if (!KIND_WORDS[kind]) { skipped.push({ path: r, why: notUsed(kind) }); continue; }
     const on = today(st.mtime), dated = (o) => keep({ ...o, fileOn: on });
     files.push({ path: r, kind, what: KIND_WORDS[kind], rows: rows.length, on: today(st.mtime) });
     if (kind === "shopify-orders") shopifyOrders(rows, r).forEach(dated);
@@ -504,6 +506,24 @@ export function saveExample(given) {
   const orders = rows(given.orders).map((o) => Array.isArray(o.items) ? { ...o, exportSays: o.exportSays || (o.byHand && o.byHand.shipped ? "to-ship" : o.state) } : no(400, "That is not the example shop."));
   const hand = given.hand && typeof given.hand === "object" && !Array.isArray(given.hand) ? given.hand : {};
   return commit({ example: true, shop: line(given.shop, 80) || null, orders, stock: rows(given.stock || []), emails: rows(given.emails || []), hand });
+}
+
+/** A file the person added on the page goes into exports/, only when it is one this page can read. No file there is replaced. */
+export function addExport(name, buf, at) {
+  const ask = String(name || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f<>:"|?*]/g, "").replace(/^\.+/, "").trim();
+  if (!/\.csv$/i.test(ask)) no(400, "Only CSV files work here. Export it again as CSV.");
+  if (buf.length > MAX_EXPORT) no(400, "That file is over 20 MB. Export a shorter date range.");
+  const kind = kindOf(csv(buf.toString("utf8")).head);
+  if (!KIND_WORDS[kind]) { const why = notUsed(kind); no(400, why.charAt(0).toUpperCase() + why.slice(1) + "."); }
+  fs.mkdirSync(exportsDir, { recursive: true });
+  const here = fs.readdirSync(exportsDir), twin = here.find((f) => { if (!/\.csv$/i.test(f)) return false; const p = path.join(exportsDir, f), st = fs.statSync(p); return st.isFile() && st.size === buf.length && fs.readFileSync(p).equals(buf); });
+  if (twin) return { name: twin, same: true };
+  const base = ask.slice(0, -4).slice(0, 100).trim() || "export", taken = new Set(here.map((f) => f.toLowerCase()));
+  let file = base + ".csv"; for (let n = 2; taken.has(file.toLowerCase()); n++) file = `${base} (${n}).csv`;
+  const to = path.join(exportsDir, file); fs.writeFileSync(to, buf, { flag: "wx" });
+  // The newest file wins, so an old export added today stays old.
+  const t = Number(at); if (t > 0 && t < Date.now()) fs.utimesSync(to, new Date(t), new Date(t));
+  return { name: file };
 }
 
 // ---- What the person does by hand. Each takes the built copy, changes it, and throws Refused when it can't. ----

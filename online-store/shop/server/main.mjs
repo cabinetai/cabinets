@@ -3,6 +3,7 @@
 //
 //   GET  /ping
 //   POST /sync          {}                     read the exports in exports/ again
+//   POST /export-add?name=&at=   a CSV file as it is: put in exports/ when it is one the page can read
 //   POST /shipped       { order, shipped, tracking }  mark an order shipped by hand, or take that back
 //   POST /packed        { order, packed }      the box is ready and waits to go, or take that back
 //   POST /ship-days     { shop, days, weekends }  within how many days a shop's orders go out, or "" for 3
@@ -32,11 +33,11 @@
 //   POST /example       { shop, orders, stock, emails, hand }  the example the page shows, saved before the first
 //                                                change on it; only when there is no data file yet
 import http from "node:http";
-import { build, commit, current, unchanged, setShipped, setPacked, setShipDays, setTracking, setWhy, setReorderAt, setLead, addOrder, removeOrder, setPostage, markReorder, markSent, markReceived, clearReorder, addSupplier, removeSupplier, setCost, setFees, addReturn, setOutcome, removeReturn, setDraft, setDone, markAsked, clearAsked, markPromo, saveExample, Refused } from "./lib.mjs";
+import { build, commit, current, unchanged, setShipped, setPacked, setShipDays, setTracking, setWhy, setReorderAt, setLead, addOrder, removeOrder, setPostage, markReorder, markSent, markReceived, clearReorder, addSupplier, removeSupplier, setCost, setFees, addReturn, setOutcome, removeReturn, setDraft, setDone, markAsked, clearAsked, markPromo, saveExample, addExport, Refused } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
-const LIMIT = 64 * 1024;
+const LIMIT = 64 * 1024, MAX_FILE = 20 * 1024 * 1024;
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 // The host names the person on every request. With no name at all (an older Cabinet on a computer) it is the owner.
@@ -46,17 +47,18 @@ function who(req) {
   try { const u = JSON.parse(decodeURIComponent(h)); return { name: (u && u.name) || "You", role: (u && u.role) || "viewer" }; }
   catch { return { name: "You", role: "viewer" }; }
 }
-function body(req) {
+function bytes(req, max, words) {
   return new Promise((resolve, reject) => {
     // Past the cap the rest is read and dropped, so the answer still reaches the page.
     let size = 0; const chunks = [];
-    req.on("data", (c) => { size += c.length; if (size <= LIMIT) chunks.push(c); });
-    req.on("end", () => {
-      if (size > LIMIT) return reject(new Refused(400, "That is too much text."));
-      try { const b = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {}; if (!b || typeof b !== "object" || Array.isArray(b)) throw 0; resolve(b); } catch { reject(new Refused(400, "The request was not JSON.")); }
-    });
+    req.on("data", (c) => { size += c.length; if (size <= max) chunks.push(c); });
+    req.on("end", () => size > max ? reject(new Refused(400, words)) : resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+async function body(req) {
+  const t = await bytes(req, LIMIT, "That is too much text.");
+  try { const b = t.length ? JSON.parse(t.toString("utf8")) : {}; if (!b || typeof b !== "object" || Array.isArray(b)) throw 0; return b; } catch { throw new Refused(400, "The request was not JSON."); }
 }
 const ROUTES = {
   "/sync": () => "Read your exports",
@@ -89,12 +91,18 @@ const ROUTES = {
 };
 async function handle(req, res) {
   if (!TOKEN || req.headers["x-cabinet-app-token"] !== TOKEN) return json(res, 403, { error: "Not from this cabinet." });
-  const route = new URL(req.url || "/", "http://shop").pathname;
+  const url = new URL(req.url || "/", "http://shop"), route = url.pathname;
   if (req.method === "GET" && route === "/ping") return json(res, 200, { ok: true });
-  if (req.method !== "POST" || !(ROUTES[route] || route === "/example")) return json(res, 404, { error: "Not found" });
+  if (req.method !== "POST" || !(ROUTES[route] || route === "/example" || route === "/export-add")) return json(res, 404, { error: "Not found" });
   const me = who(req);
   if (me.role !== "owner" && me.role !== "editor") return json(res, 403, { error: "Only the cabinet's owner and editors can change this." });
   try {
+    if (route === "/export-add") {
+      const file = addExport(url.searchParams.get("name"), await bytes(req, MAX_FILE, "That file is over 20 MB. Export a shorter date range."), url.searchParams.get("at"));
+      const out = commit(build(current()).l);
+      if (typeof process.send === "function") process.send({ type: "changed", paths: [`${APP}/data/latest.json`], message: "Export added" });
+      return json(res, 200, { ok: true, latest: out, file });
+    }
     const b = await body(req);
     if (route === "/example") {
       const out = saveExample(b);

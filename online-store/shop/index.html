@@ -50,6 +50,7 @@ b { font-weight: 600; }
 .big { font-family: var(--head); font-weight: 500; letter-spacing: -.035em; line-height: 1; font-variant-numeric: lining-nums; }
 .s { color: var(--ink2); } .x { font-size: 13px; } .row { display: flex; align-items: center; gap: 10px; } .sp { justify-content: space-between; } .wrapx { flex-wrap: wrap; } .g { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 html[data-role="viewer"] [data-viewer-off], html[data-locked] [data-saves] { display: none !important; }
+html[data-drop]::after { content: ""; position: fixed; inset: 8px; z-index: 90; border: 2px dashed var(--ink); border-radius: 24px; pointer-events: none; }
 
 /* What the glass sits on: one still picture of window light on a plaster wall, by day and by night */
 .sky { position: fixed; inset: 0; z-index: -1; background: var(--wall); }
@@ -310,6 +311,7 @@ html.cabinet-film-on :is(.sky, .drawer, .toast) { position: absolute; }
     <div class="panel-body"><div><h2 id="sheet-title"></h2><p class="s" id="sheet-sub" style="margin-top:6px"></p></div><div class="panel-body" id="sheet-body"></div></div>
   </aside>
 </div>
+<input type="file" id="file" accept=".csv,text/csv" multiple hidden aria-label="Add files" />
 <div class="toast" id="say" role="status" aria-live="polite" data-cabinet-pdf="skip"></div>
 </div>
 <script>
@@ -1764,6 +1766,7 @@ function familyCopy(text) {
   function paintMore() {
     var when = $("runbox").querySelector(".when"), run = $("runbox").querySelector(".upd"), list = $("more-list"), can = !!ADD.button();
     var html = (run && /small/.test($("pages").parentNode.className) ? '<button type="button" data-act="run"' + (run.disabled ? " disabled" : "") + ">" + icon("i-refresh") + (run.disabled ? "Updating\u2026" : "Update now") + "</button>" : "") +
+      (canEdit() ? '<button type="button" data-act="add-files">' + icon("i-plus") + "Add files</button>" : "") +
       '<button type="button" data-act="ideas" aria-haspopup="dialog">' + icon("i-bulb") + "Ideas</button>" + (can ? '<button type="button" data-cxn="open" aria-haspopup="dialog">' + icon("i-plus") + "Add a connection</button>" : "") +
       (cab && !filming() && ROLE !== "viewer" && TOOLS.on() ? '<button type="button" data-cft="remove">' + icon("i-x") + "Remove this tool</button>" : "") + (when ? "<p>" + when.innerHTML + "</p>" : "");
     if (html !== paintMore.last) { list.innerHTML = html; paintMore.last = html; }
@@ -1885,8 +1888,8 @@ function familyCopy(text) {
 
   /* ── Today ────────────────────────────────────────────────────────────── */
   function emptyView() {
-    return '<section class="glass empty"><h1>Bring in your first orders</h1><p>Drop your order files from Shopify or Etsy in this cabinet\'s exports folder. They fill this page with what to pack, what has gone out and what you sold.</p>' +
-      '<div class="row wrapx">' + btn("sync", "Read my exports") + btn("find", "Look in my Drive and mail", { c: "q" }) + btn("sample", "See the example", { c: "q", view: 1 }) + "</div></section>";
+    return '<section class="glass empty"><h1>Bring in your first orders</h1><p>Add the order files you download from Shopify or Etsy. They fill this page with what to pack, what has gone out and what you sold.</p>' +
+      '<div class="row wrapx">' + btn("add-files", "Add files", { i: "plus" }) + btn("find", "Look in my Drive and mail", { c: "q" }) + btn("sample", "See the example", { c: "q", view: 1 }) + '</div><p class="fine">In Shopify: Orders, Export. In Etsy: Shop Manager, Settings, Options, Download Data, Order Items.</p></section>';
   }
   function orderRow(o) { return '<button type="button" class="li" data-act="order" data-id="' + esc(o.id) + '">' + mk(o.channel) + '<span class="tx"><b>' + esc(nm(o.customer) || o.id) + '</b><span class="s">' + esc(boxOf(o).map(qtyName).join(" + ")) + "</span></span>" + (o.fast && !o.unpaid && !lack(o) && !(daysOld(o.shipBy) >= 0) ? fastTag(o) : orderTag(o)) + "</button>"; }
   function headline() {
@@ -1911,7 +1914,7 @@ function familyCopy(text) {
     if (!hasAny()) return emptyView();
     var t = trend(), ts = toShip(), ready = canGo().length, late = lateMail(), st = stock().slice().sort(byNeed), top = st.filter(function (s) { return s.free < 0 || s.low; })[0], es = openEmails(), und = returns().filter(function (r) { return !r.outcome; }), gone = sent();
     var spot = "";
-    if (!st.length) spot = "<div><h2>No stock file yet</h2><p style=\"margin-top:8px\">Drop your Shopify inventory export or Etsy listings file in the exports folder.</p></div>" + btn("sync", "Read my exports", { c: "sm" });
+    if (!st.length) spot = "<div><h2>No stock file yet</h2><p style=\"margin-top:8px\">Add your Shopify inventory export or Etsy listings file.</p></div>" + btn("add-files", "Add files", { c: "sm", i: "plus" });
     else if (!top) spot = "<h2>Nothing is running low</h2>" + '<div>' + go("stock", "All stock") + "</div>";
     else {
       var ro = reorderWords(top);
@@ -2002,7 +2005,7 @@ function familyCopy(text) {
     var st = stock().slice().sort(byNeed), out = outOf(st), few = lowOf(st), slow = st.filter(function (s) { return s.slow; }), counts = st.map(function (s) { return s.onHand; }).sort(function (a, b) { return a - b; });
     // The bars share one scale. An item with far more than the rest fills its bar instead of flattening the others.
     var top = Math.max(1, Math.min(counts[counts.length - 1] || 1, 4 * (counts[counts.length >> 1] || 1)));
-    if (!st.length) return '<div class="hi"><h1>Stock</h1></div><section class="glass empty" style="margin-top:0"><h2>No stock file yet</h2><p>Drop your Shopify inventory export or Etsy listings file in the exports folder.</p>' + btn("sync", "Read my exports") + "</section>";
+    if (!st.length) return '<div class="hi"><h1>Stock</h1></div><section class="glass empty" style="margin-top:0"><h2>No stock file yet</h2><p>Add your Shopify inventory export or Etsy listings file.</p>' + btn("add-files", "Add files", { i: "plus" }) + "</section>";
     var vs = [{ id: "all", name: "All", list: st }, { id: "out", name: "Sold out", list: out }, { id: "low", name: "Low", list: few }, { id: "order", name: "On order", list: st.filter(function (s) { return s.reorder; }) }, { id: "slow", name: "Not selling", list: slow }].filter(function (x) { return x.id === "all" || x.list.length || x.id === S.stockView; }), v = vs.filter(function (x) { return x.id === S.stockView; })[0] || vs[0];
     var rows = upTo(v.list).map(function (s) {
       var a = Math.min(s.onHand, s.promised), max = Math.max(top, s.onHand), ro = s.reorder;
@@ -2450,6 +2453,32 @@ function familyCopy(text) {
   function saveDraft(id, text) { return post("draft", { email: id, text: text }).then(function (ok) { if (ok) tell("Your reply is saved."); return ok; }); }
   function chatLine() { return "Shop Assistant is drafting in the chat. Nothing is sent until you approve it."; }
 
+  /** The person's own export files, picked or dropped on the page. Each goes to the shop's server, which keeps the ones it can read. */
+  function addFiles(list) {
+    var files = [].slice.call(list), added = 0, notes = [], stop = false; if (!files.length || S.busy) return;
+    if (!canEdit()) return whyNot();
+    S.busy = true; tell(files.length === 1 ? "Reading your file." : "Reading " + files.length + " files.", null, true);
+    files.reduce(function (before, f) {
+      return before.then(function () {
+        if (stop) return;
+        return fetch(serverUrl("export-add") + "?name=" + encodeURIComponent(f.name) + "&at=" + (f.lastModified || ""), { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream" }, body: f })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.ok && j.latest) { S.d = j.latest; S.sample = false; if (j.file.same) notes.push(f.name + " is here already."); else added++; return; }
+            if (j.code === "app-not-allowed") { stop = true; notes = ["Press Allow at the top of this app first, then add your files again."]; return; }
+            notes.push(f.name + ": " + (j.error || "That did not save. Try again."));
+          }); }, function () { stop = true; notes.push("The shop's server did not answer. Try again."); });
+      });
+    }, Promise.resolve()).then(function () {
+      S.busy = false; render(true);
+      var more = notes.length > 3 ? " And " + (notes.length - 3) + " more." : "";
+      tell((added ? "Added " + plural(added, "file", "files") + ". " + plural(toShip().length, "order", "orders") + " to pack. " : "") + notes.slice(0, 3).join(" ") + more, null, notes.length > 0);
+    });
+  }
+  $("file").addEventListener("change", function () { addFiles(this.files); this.value = ""; });
+  var dragsFiles = function (e) { return !!e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], "Files") >= 0; };
+  document.addEventListener("dragover", function (e) { if (!dragsFiles(e)) return; e.preventDefault(); document.documentElement.toggleAttribute("data-drop", canEdit()); });
+  document.addEventListener("dragleave", function (e) { if (!e.relatedTarget) document.documentElement.removeAttribute("data-drop"); });
+  document.addEventListener("drop", function (e) { if (!dragsFiles(e)) return; e.preventDefault(); document.documentElement.removeAttribute("data-drop"); addFiles(e.dataTransfer.files); });
   function copyText(text, words) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { tell(words); }, function () { say("Copying is not allowed here. Select the text and copy it."); }); }
   /** Shop Assistant leaves [a gap] for what only the owner knows. It must not reach the customer. True when there is one. */
   function gapIn(text, box) {
@@ -2525,7 +2554,7 @@ function familyCopy(text) {
     "fill-reply": function (id) { var e = emailOf(id), box = document.querySelector('[data-draft="' + cssq(id) + '"]'), text = filledReply(e, orderOf(e.order), box ? box.value : nm(e.draft || "")); saveDraft(id, text).then(function (ok) { if (ok) { render(true); tell("The shipment is in your reply. Read it before you send it."); } }); },
     unship: function (id) { post("shipped", { order: id, shipped: false }).then(function (ok) { if (ok) tell(id + " is back on the list to pack."); }); },
     "save-tracking": function (id) { var v = $("trk-in").value; post("tracking", { order: id, tracking: v }).then(function (ok) { if (ok) { S.trk = null; closeSheet(); tell(v.trim() ? "Tracking number saved." : "Tracking number removed."); } }); },
-    sync: function () { post("sync", {}).then(function (ok) { if (ok) { var n = (S.d.files || []).length; tell(n ? "Read " + plural(n, "export", "exports") + ". " + plural(toShip().length, "order", "orders") + " to pack." : "No exports found. Drop a CSV file in the exports folder."); } }); },
+    "add-files": function () { $("file").click(); },
     reorder: function (id) {
       var s = itemOf(id), n = Number($("ro-qty").value), when = $("ro-day").value, sp = supplierOf($("ro-sup").value);
       if (!(n >= 1 && n === Math.floor(n))) return wrong("ro-qty", "Say how many to reorder, a whole number like 12.");
@@ -2600,7 +2629,7 @@ function familyCopy(text) {
     B.observe(cab);
     // New exports dropped in the folder are read when the page opens. Quiet when the server is not allowed yet.
     if ($("read-problem").hidden && ROLE !== "viewer" && location.hash !== "#sample") post("sync", {}, true);
-    if (cab.files && cab.files.onChange) { cab.files.onChange("", loadShopLinks); cab.files.onChange(APP + "/data", function () { if (!S.busy) load(); }); }
+    if (cab.files && cab.files.onChange) { cab.files.onChange("exports", function () { if (!S.busy && ROLE !== "viewer" && location.hash !== "#sample") post("sync", {}, true); }); cab.files.onChange("", loadShopLinks); cab.files.onChange(APP + "/data", function () { if (!S.busy) load(); }); }
   }).catch(function () { });
   else if (location.protocol !== "file:" && location.hash !== "#sample") fetch("data/latest.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { if (d && d.orders && d.orders.length) { S.d = d; S.sample = false; render(); } }, function () { });
 })();
