@@ -9,6 +9,7 @@
 //
 // What the owner answered is kept: an agent that finds the same job again changes nothing.
 import { cell, checkQuote, amountForms, showsAmount, fold, freeId } from "./spend-lib.mjs";
+import { calendar } from "./files-lib.mjs";
 
 const ID = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const PHOTO = /^incoming\/photos\/[^/]+\.(jpe?g|png|webp)$/i;
@@ -61,7 +62,7 @@ function sameJob(a, b) {
 
 /** The jobs the agent found. Every fact is checked; a job that may be on an invoice already is refused until it says why not. */
 export function upsertJobs(l, list, root, now) {
-  const notes = [], problems = [];
+  const notes = [], problems = [], entries = calendar(root);
   l.jobs = l.jobs || [];
   for (const raw of Array.isArray(list) ? list : []) {
     const client = text(raw.client, 80), what = text(raw.what || (raw.lines && raw.lines[0] && raw.lines[0].description)), at = `job for ${client || "?"}`;
@@ -75,6 +76,12 @@ export function upsertJobs(l, list, root, now) {
     if (raw.contact) j.contact = text(raw.contact, 80);
     if (raw.email) j.email = raw.email;
     if (raw.calendar && text(raw.calendar.title)) j.calendar = { title: text(raw.calendar.title), when: text(raw.calendar.when, 40) };
+    // A calendar file in the cabinet settles the day: the entry with that title is on it, and was not cancelled.
+    const named = j.calendar ? entries.filter((e) => fold(e.title) === fold(j.calendar.title)) : [];
+    if (named.length && !named.some((e) => !e.cancelled && (e.repeats || (gap(e.from, raw.on) >= (e.utc ? -1 : 0) && gap(raw.on, e.to) >= (e.utc ? -1 : 0))))) {
+      const live = named.filter((e) => !e.cancelled);
+      problems.push(live.length ? `${at}: the calendar has "${j.calendar.title}" on ${live.map((e) => e.from).join(" and ")}, not on ${raw.on}` : `${at}: "${j.calendar.title}" was cancelled in the calendar. Leave it out.`); continue;
+    }
     if (raw.said) {
       const q = checkQuote(root, { path: raw.said.path, quote: raw.said.text }, null, at + ", their words"); if (q.error) { problems.push(q.error); continue; }
       if (!realDay(raw.said.on) || raw.said.on > now) { problems.push(`${at}: the day they wrote is YYYY-MM-DD, today or earlier`); continue; }

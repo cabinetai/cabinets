@@ -6,6 +6,9 @@
 //   POST /<action>        one change from actions.mjs, with its fields as JSON; answers with the list as it now stands
 //   POST /start           an empty list of your own, when there is none yet
 //   POST /photo           a photo of a job note (the picture itself): kept in incoming/photos/ for the assistant to read
+//   POST /file?name=..    a file the person added (the file itself): kept in incoming/ for the assistants to read
+//   POST /read-file       { path, currency or dates }  the answer an export waited for; it is read at once
+//   POST /file-skip       { path }  the person said this file need not be counted
 //   POST /export          { year }  the year's costs as a CSV in Exports/ for the accountant
 //   POST /year-end        { year }  the year in one CSV in Exports/ for the accountant (the PDF is the page's)
 //   POST /accountant      { year }  all of it: the year, every cost, every payment in and who still owed
@@ -17,10 +20,11 @@ import path from "node:path";
 import * as M from "./money-lib.mjs";
 import { expensesCsv, paymentsCsv, owedCsv } from "./spend-lib.mjs";
 import { ACTIONS, act } from "./actions.mjs";
+import { dropped, setAside } from "./files-lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const WS = process.env.CABINET_WORKSPACE || "";
-const LIMIT = 64 * 1024, PHOTO_LIMIT = 12 * 1024 * 1024;
+const LIMIT = 64 * 1024, PHOTO_LIMIT = 12 * 1024 * 1024, FILE_LIMIT = 25 * 1024 * 1024;
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 const refuse = (res, code, error) => json(res, code, { error });
@@ -58,16 +62,42 @@ function savePhoto(res, buf) {
   return json(res, 200, { ok: true, photo: rel });
 }
 
+const TEXTS = ["csv", "tsv", "txt", "eml", "ics", "md"];
+/** Keeps a file the person added, under its own name. One that is there already is never written over. */
+function saveFile(res, given, buf, now) {
+  const clean = path.basename(String(given || "").replace(/\\/g, "/")).normalize("NFC").replace(/[\u0000-\u001f\u007f<>:"|?*]/g, " ").replace(/\s+/g, " ").replace(/^[.~\s]+/, "").trim();
+  const dot = clean.lastIndexOf("."), typed = dot > 0 ? clean.slice(dot + 1).toLowerCase() : "", stem = (dot > 0 ? clean.slice(0, dot) : clean).slice(0, 100).trim() || "file";
+  if (!buf.length) return refuse(res, 400, "That file is empty.");
+  const head = buf.subarray(0, 1024).toString("latin1"), kind = head.includes("%PDF-") ? "pdf" : (KINDS.find(([re]) => re.test(head)) || [])[1];
+  if (/^(xlsx?|numbers|ods)$/.test(typed)) return refuse(res, 415, "Save the spreadsheet as a CSV, then add that.");
+  // Excel writes a CSV as UTF-16, which nothing here reads.
+  if (!kind && /^(\xff\xfe|\xfe\xff)/.test(head)) buf = Buffer.from(new TextDecoder(head.startsWith("\xff\xfe") ? "utf-16le" : "utf-16be").decode(buf), "utf8");
+  if (!kind && (!TEXTS.includes(typed) || buf.subarray(0, 8192).includes(0))) return refuse(res, 415, "Use a PDF, a JPG or PNG, a CSV or an email file.");
+  const ext = !kind || kind === typed || (kind === "jpg" && typed === "jpeg") ? typed : kind;
+  const taken = new Map(dropped(M.root).map((f) => [f.toLowerCase(), f])); taken.set("incoming/index.md", "");
+  const dir = path.join(M.root, "incoming"); fs.mkdirSync(dir, { recursive: true });
+  for (let n = 1; ; n++) {
+    const rel = `incoming/${stem}${n > 1 ? ` (${n})` : ""}.${ext}`, old = taken.get(rel.toLowerCase());
+    if (old && fs.readFileSync(path.join(M.root, old)).equals(buf)) return json(res, 200, { ok: true, file: old, same: true });
+    if (old != null) continue;
+    try { fs.writeFileSync(path.join(M.root, rel), buf, { flag: "wx" }); } catch (e) { if (e.code === "EEXIST") continue; throw e; }
+    if (M.hasList()) M.refresh(now); else M.commit(M.build({ business: {}, invoices: [] }, now).l);
+    changed([rel, M.relFile()], "File added in Money Drawer");
+    return json(res, 200, { ok: true, file: rel });
+  }
+}
+
 async function handle(req, res) {
   if (!TOKEN || req.headers["x-cabinet-app-token"] !== TOKEN) return refuse(res, 403, "Not from this cabinet.");
   const url = new URL(req.url || "/", "http://billing"), name = url.pathname.slice(1);
   if (req.method === "GET" && name === "ping") return json(res, 200, { ok: true });
   if (req.method === "GET" && name === "ledger") return M.hasList() ? json(res, 200, M.current()) : refuse(res, 404, "There is no saved list yet.");
-  if (req.method !== "POST" || !(ACTIONS.includes(name) || ["start", "photo", "export", "year-end", "accountant"].includes(name))) return refuse(res, 404, "Not found");
+  if (req.method !== "POST" || !(ACTIONS.includes(name) || ["start", "photo", "file", "read-file", "file-skip", "export", "year-end", "accountant"].includes(name))) return refuse(res, 404, "Not found");
   const person = who(req);
   if (person.role !== "owner" && person.role !== "editor") return refuse(res, 403, "Only the cabinet's owner and editors can change Money Drawer.");
-  let raw; try { raw = await body(req, name === "photo" ? PHOTO_LIMIT : LIMIT); } catch { return refuse(res, 413, name === "photo" ? "That photo is larger than 12 MB." : "That is too much text for one change."); }
+  let raw; try { raw = await body(req, name === "photo" ? PHOTO_LIMIT : name === "file" ? FILE_LIMIT : LIMIT); } catch { return refuse(res, 413, name === "photo" ? "That photo is larger than 12 MB." : name === "file" ? "It is larger than 25 MB." : "That is too much text for one change."); }
   if (name === "photo") return savePhoto(res, raw);
+  if (name === "file") { const free = M.lock(); try { return saveFile(res, url.searchParams.get("name"), raw, dayFor(url.searchParams.get("day"))); } finally { free(); } }
   let b; try { b = raw.length ? JSON.parse(raw.toString("utf8")) : {}; } catch { b = null; }
   if (!b || typeof b !== "object" || Array.isArray(b)) return refuse(res, 400, "That change could not be read. Reload and try again.");
   const now = dayFor(b.day), free = M.lock();
@@ -77,6 +107,19 @@ function save(res, name, b, person, now) {
   if (name === "start") {
     if (!M.hasList()) { M.commit(M.build({ business: {}, invoices: [] }, now).l); changed([M.relFile()], "Started your own Money Drawer"); }
     return json(res, 200, latest(now));
+  }
+  if (name === "read-file" || name === "file-skip") {
+    const f = (M.build(M.current(), now).l.files || []).find((x) => x.path === b.path), l = M.current();
+    if (!f) return refuse(res, 404, "That file is not waiting any more. Reload and try again.");
+    if (name === "file-skip") { setAside(M.root, [{ path: f.path, why: "left out by the owner" }], now); M.commit(M.build(l, now).l); changed([M.relFile()], "A file left out in Money Drawer"); return json(res, 200, latest(now)); }
+    if (b.currency != null && !/^[A-Z]{3}$/.test(String(b.currency))) return refuse(res, 400, "The currency is three letters, like USD.");
+    if (b.dates != null && !["dmy", "mdy"].includes(b.dates)) return refuse(res, 400, "Say which comes first, the day or the month.");
+    if (b.currency) { l.business = l.business || {}; l.business.currency = b.currency; }
+    const r = M.readExport(l, f.path, now, b.dates);
+    if (b.currency) M.readWaiting(l, now);
+    const out = M.save(l, now); if (out.problems) return refuse(res, 409, "The list could not be written: " + out.problems.join("; "));
+    changed([M.relFile()], "Export read in Money Drawer");
+    return json(res, 200, latest(now, { read: r.problems.length ? 0 : r.invoices.length, wait: r.wait || "" , why: r.problems[0] || "" }));
   }
   if (name === "export" || name === "year-end") {
     const year = String(b.year || "");
@@ -97,7 +140,9 @@ function save(res, name, b, person, now) {
   }
   const r = act(M.current(), name, b, person.name, now);
   if (r.error) return refuse(res, r.code, r.error);
-  M.commit(r.l);
+  // A currency that was set is what an export may have waited for.
+  if (name === "business" && M.readWaiting(r.l, now).length) { const out = M.save(r.l, now); if (out.problems) return refuse(res, 409, "The list could not be written: " + out.problems.join("; ")); }
+  else M.commit(r.l);
   changed([M.relFile()], r.message);
   return json(res, 200, latest(now, { note: r.note, draft: r.draft }));
 }

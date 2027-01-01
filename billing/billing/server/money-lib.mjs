@@ -28,8 +28,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cell, amountIn, buildSpend, profit, cash, billsSum, upsertSpend, setBillPaid, markTwins, ins, outs, twice, netOf, leftOf, fold, freeId, CAT_LABEL } from "./spend-lib.mjs";
+import { cell, amountIn, buildSpend, profit, cash, billsSum, upsertSpend, setBillPaid, markTwins, ins, outs, twice, netOf, leftOf, fold, freeId, knownCurrency, CAT_LABEL } from "./spend-lib.mjs";
 import { buildJobs, jobsText } from "./jobs-lib.mjs";
+import { notCounted, setAside, waiting } from "./files-lib.mjs";
 import { checkPlan, budget, taxSum, recurring, recurringSum, expected, forecast, years, byKind, yearCsv } from "./plan-lib.mjs";
 
 const fromEnv = process.env.CABINET_APP_DIR;
@@ -217,6 +218,9 @@ export function build(given, now = today()) {
   if (given && Array.isArray(given.retired)) l.retired = given.retired;
   if (given && given.removed && typeof given.removed === "object") l.removed = given.removed;
   if (given && Array.isArray(given.broken) && given.broken.length) l.broken = given.broken;
+  // What was dropped in incoming/ and is not in the sums yet: worked out each time the list is saved.
+  const files = ((given && Array.isArray(given.files) && given.files) || []).filter((f) => f && typeof f.path === "string");
+  if (files.length) l.files = files;
   l.jobs = buildJobs(given && given.jobs, l, problems);
   const sp = buildSpend(given, now); l.bills = sp.bills; l.receipts = sp.receipts; problems.push(...sp.problems);
   // What the owner set for planning: budgets, the tax rate, the payees that are not recurring (plan-lib.mjs).
@@ -377,6 +381,7 @@ export function lock() {
 }
 export function commit(l) {
   fs.mkdirSync(dataDir, { recursive: true });
+  l.files = notCounted(root, l); if (!l.files.length) delete l.files;
   const tmp = `${FILE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(Object.assign({ generatedAt: new Date().toISOString() }, l), null, 2) + "\n");
   fs.renameSync(tmp, FILE);
@@ -680,7 +685,7 @@ function dateOf(v, order) {
 }
 function csvRows(text) {
   const rows = []; let row = [], cell = "", q = false;
-  const src = String(text).replace(/^﻿/, ""), first = src.split(/\r?\n/).find((x) => x.trim()) || "", sep = [",", ";", "\t"].map((k) => [k, first.split(k).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const src = String(text).replace(/^﻿/, ""), top = src.split(/\r?\n/).slice(0, 15), sep = [",", ";", "\t"].map((k) => [k, Math.max(...top.map((x) => x.split(k).length))]).sort((a, b) => b[1] - a[1])[0][0];
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (q) { if (ch === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
@@ -708,38 +713,46 @@ const COL_NAME = { number: "invoice number", client: "customer", due: "due date"
  * `skipped`, in plain words. `problems` stops the whole file: a missing column, or days and months that could be either.
  */
 function fromCsv(text, ref, l, order0) {
-  const rows = csvRows(text), problems = [], skipped = [], invoices = [], paid = [], own = (l.business || {}).currency, none = { invoices, paid, skipped, problems };
+  const rows = csvRows(text), problems = [], skipped = [], invoices = [], paid = [], gaps = [], payRows = [], own = knownCurrency(l), none = { invoices, paid, skipped, gaps, problems };
   if (rows.length < 2) { problems.push("the file has no rows"); return none; }
   if (rows.unclosed) { problems.push("a quote mark in the file is never closed, so the rows after it cannot be told apart. Export it again"); return none; }
-  const head = rows[0].map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, "")), at = Object.fromEntries(Object.entries(COLS).map(([k, names]) => [k, names.map((n) => head.indexOf(n)).find((i) => i >= 0) ?? -1]));
+  const colsOf = (row) => { const head = row.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, "")); return Object.fromEntries(Object.entries(COLS).map(([k, names]) => [k, names.map((n) => head.indexOf(n)).find((i) => i >= 0) ?? -1])); };
+  // QuickBooks writes the business, the report's name and its dates above the headings.
+  const top = Math.max(0, rows.slice(0, 15).findIndex((row) => { const c = colsOf(row); return c.number >= 0 && c.client >= 0 && c.due >= 0 && (c.total >= 0 || c.balance >= 0); }));
+  rows.splice(0, top); const at = colsOf(rows[0]);
   for (const k of ["number", "client", "due"]) if (at[k] < 0) problems.push(`no column for the ${COL_NAME[k]} (the file has: ${rows[0].map((h) => h.trim()).filter(Boolean).join(", ")})`);
   if (at.total < 0 && at.balance < 0) problems.push("no column for the amount (a total or a balance)");
   if (problems.length) return none;
   const at2 = (r, k) => (at[k] >= 0 ? (r[at[k]] || "").trim() : ""), dates = rows.slice(1).flatMap((r) => ["issued", "due", "paidOn"].map((k) => noTime(at2(r, k))));
+  const noCur = { ...none, wait: "currency", problems: ["the file does not say its currency, and neither does anything else on the list. It is read by itself as soon as the currency is known"] };
   let order = order0 || dayOrder(dates);
   if (!order && dates.some((d) => SLASHED.test(d))) {
     // 04/12 can be April 12 or December 4. Dollars are written the US way; for the rest, somebody has to say.
     const cur = rows.slice(1).map((r) => at2(r, "currency").toUpperCase() || amountOf(at2(r, "total") || at2(r, "balance")).currency || own).find(Boolean);
     if (cur === "USD") order = "mdy";
-    else { problems.push(`the dates can be read two ways: is ${dates.find((d) => SLASHED.test(d))} day first or month first? Ask the owner, then run it again with --dates dmy or --dates mdy`); return none; }
+    // The currency often settles it, so that is asked first.
+    else if (!cur) return noCur;
+    else { problems.push(`the dates can be read two ways: is ${dates.find((d) => SLASHED.test(d))} day first or month first? Ask the owner, then run it again with --dates dmy or --dates mdy`); return { ...none, wait: "dates", eg: dates.find((d) => SLASHED.test(d)) }; }
   }
-  const seen = new Map();
+  const seen = new Map(); let noCurrency = false;
   rows.slice(1).forEach((r, i) => {
-    const get = (k) => at2(r, k), type = get("type").toLowerCase(), number = get("number"), client = get("client"), at1 = `row ${i + 2}${number ? ` (${number})` : ""}`, skip = (why) => skipped.push(`${at1}: ${why}`);
+    const get = (k) => at2(r, k), type = get("type").toLowerCase(), number = get("number"), client = get("client"), at1 = `row ${i + top + 2}${number ? ` (${number})` : ""}`, skip = (why) => skipped.push(`${at1}: ${why}`), gap = (why) => { skip(why); gaps.push(`${at1}: ${why}`); };
+    // QuickBooks gives a payment its own row: that is the day the invoice was paid.
+    if (/payment/.test(type)) payRows.push({ client: fold(client), c: Math.abs(cents(amountOf(get("total")).amount)), on: dateOf(get("issued"), order) });
     if (type && !/invoice/.test(type)) return skip(`it is a ${type}, not an invoice`);
     if (!number || !client) return skip(/^(grand )?total/i.test(r.find((c) => c.trim()) || "") ? "a total line" : "no invoice number or customer");
     const status = get("status").toLowerCase();
     if (/^(draft|void|cancel|deleted|declined|estimate|quote|refund|writ|uncollect|bad debt)/.test(status)) return skip(`it is marked ${status}`);
     const id = idOf({ invoices: l.invoices || [], drafts: l.drafts, removed: l.removed }, { number, client }), same = number + "|" + fold(client); const T = amountOf(get("total")), B = amountOf(get("balance")), currency = (get("currency") || T.currency || B.currency || own || "").toUpperCase();
     // One row for each line of the invoice, as Xero exports it: the total stands on every one.
-    if (seen.has(same)) { if (get("total") !== seen.get(same)) skip("the same invoice again with another amount. Check its total on the page"); return; }
+    if (seen.has(same)) { if (get("total") !== seen.get(same)) gap("the same invoice again with another amount. Check its total on the page"); return; }
     if (T.amount < 0 || B.amount < 0) return skip("a credit, not an invoice. Take it off the invoice it belongs to, on the page");
-    if (!currency) return skip("no currency in the file. Set the business's currency first");
+    if (!currency) { noCurrency = true; return; }
     const total = T.amount > 0 ? T.amount : null, balance = isNaN(B.amount) ? null : B.amount, old = (l.invoices || []).find((x) => x.id === id);
     const part = /^part/.test(status) || (total != null && balance > 0 && balance < total), done = !part && (/^(paid|closed|settled)/.test(status) || balance === 0 || (!!get("paidOn") && !(balance > 0)));
     const amount = total != null ? total : balance > 0 ? Math.max(balance, old ? old.amount : 0) : old ? old.amount : null;
-    if (!(amount > 0)) return skip("no amount");
-    const due = dateOf(get("due"), order); if (!due) return skip(`the due date "${get("due")}" is not a day`);
+    if (!(amount > 0)) return gap("no amount");
+    const due = dateOf(get("due"), order); if (!due) return gap(`the due date "${get("due")}" is not a day`);
     const inv = { number, client, amount, currency, due, source: "csv", ref }, tax = amountOf(get("tax")).amount;
     if (tax > 0 && tax < amount) inv.tax = tax;
     if (get("for")) inv.for = line(get("for"), 110);
@@ -751,10 +764,41 @@ function fromCsv(text, ref, l, order0) {
     if (done) paid.push({ number, client, on, all: true });
     // Paid so far is the total less what is left. Only what the list does not have yet is added.
     else if (balance > 0 && balance < amount) paid.push({ number, client, on, soFar: Math.round((amount - balance) * 100) / 100 });
-    else if (part) skipped.push(`${at1}: partly paid, but the file does not say how much. It is on the list with the whole amount`);
+    else if (part) gap(`partly paid, but the file does not say how much. It is on the list with the whole amount`);
   });
+  // Blank means the business's own currency, as QuickBooks writes it. Nobody guesses which one that is.
+  if (noCurrency) return { ...noCur, invoices: [], paid: [] };
+  for (const p of paid) if (!p.on) {
+    const x = invoices.find((v) => v.number === p.number && v.client === p.client), c = p.all ? cents(x.amount) : cents(p.soFar), hit = payRows.filter((q) => q.client === fold(p.client) && q.c === c && q.on);
+    if (hit.length === 1) p.on = hit[0].on;
+  }
   return { ...none, order };
 }
+/** Where a file given to import stands in incoming/, or null when it came from somewhere else. */
+const inIncoming = (ref) => { const rel = path.relative(root, path.resolve(process.cwd(), String(ref).replace(/^@/, ""))).split(path.sep).join("/"); return rel.startsWith("incoming/") ? rel : null; };
+/** An export, read into the list: { notes }, or { problems } when nothing was. What the file waits for, or what could not be counted in it, is kept for the page. */
+function importCsv(l, text, rel, ref, order, now) {
+  const r = fromCsv(text, ref, l, order), aside = (x) => { if (rel) setAside(root, [{ path: rel, ...x }], now); };
+  if (r.problems.length) { if (r.wait) aside({ why: r.problems[0], wait: r.wait, eg: r.eg }); return r; }
+  if (!r.invoices.length) return { ...r, problems: ["no invoice in this file"] };
+  const u = upsert(l, r.invoices), notes = u.notes.concat(r.paid.map((p) => importPaid(l, p, "marked paid in " + path.basename(ref), now)).filter(Boolean), r.skipped.map((s) => "left out: " + s));
+  aside(r.gaps.length ? { why: r.gaps.slice(0, 3).join(". "), missing: true } : { why: "imported" });
+  return { ...r, notes };
+}
+/** One export from incoming/, with the owner's answer when it asked which comes first, the day or the month. */
+export function readExport(l, rel, now, order) {
+  let text; try { text = fs.readFileSync(path.join(root, rel), "utf8"); } catch { return { problems: ["the file is not there any more"] }; }
+  return importCsv(l, text, rel, rel, order, now);
+}
+/** The exports that waited for a currency, read now that there is one. Gives what happened, in plain lines. */
+export function readWaiting(l, now) {
+  if (!knownCurrency(l)) return [];
+  const notes = [];
+  for (const rel of waiting(root)) { const r = readExport(l, rel, now); notes.push(r.problems.length ? `${rel}: ${r.problems[0]}` : `${rel}: read, ${r.invoices.length} invoices`, ...(r.notes || [])); }
+  return notes;
+}
+/** Saves the list again after a file was set aside, so the page says what is left. */
+export const refresh = (now = today()) => { const l = current(); if (hasList() || notCounted(root, l).length) save(l, now); };
 /** Records what an export says was paid, on top of the payments the list has already. */
 function importPaid(l, p, how, now) {
   const id = idOf(l, p), inv = find(l, id); if (!inv || inv.paid) return null;
@@ -853,6 +897,7 @@ export function cli(argv) {
   const file = (a) => { const p = path.resolve(process.cwd(), String(a || "").replace(/^@/, "")); try { return fs.readFileSync(p, "utf8"); } catch { fail(`cannot read ${a}`); } };
   const l = current(), now = today();
   const write = (notes) => {
+    notes = (notes || []).concat(readWaiting(l, now));
     const out = save(l, now);
     if (out.problems) fail("not written:\n- " + out.problems.join("\n- "));
     for (const n of notes || []) console.log("note: " + n);
@@ -873,8 +918,8 @@ export function cli(argv) {
   if (cmd === "import") {
     const only = has("check"), order = flag("dates"), ref = args[0];
     if (order != null && !["dmy", "mdy"].includes(order)) fail("--dates is dmy (day first) or mdy (month first)");
-    const r = fromCsv(file(ref), ref, l, order), left = r.skipped.length ? `\nleft out:\n- ${r.skipped.join("\n- ")}` : "";
-    if (r.problems.length) fail("not imported:\n- " + r.problems.join("\n- "));
+    const text = file(ref), r = only ? fromCsv(text, ref, l, order) : importCsv(l, text, inIncoming(ref), ref, order, now), left = r.skipped.length ? `\nleft out:\n- ${r.skipped.join("\n- ")}` : "";
+    if (r.problems.length) { if (r.wait) refresh(now); fail("not imported:\n- " + r.problems.join("\n- ") + left); }
     if (!r.invoices.length) fail("no invoice in this file." + left);
     if (only) {
       console.log(`${r.invoices.length} invoices would be added or updated. Nothing is written yet.`);
@@ -882,8 +927,7 @@ export function cli(argv) {
       if (left) console.log(left.trim());
       return;
     }
-    const u = upsert(l, r.invoices), notes = u.notes.concat(r.paid.map((p) => importPaid(l, p, "marked paid in " + path.basename(ref), now)).filter(Boolean), r.skipped.map((s) => "left out: " + s));
-    return write(notes);
+    return write(r.notes);
   }
   if (cmd === "part-paid") return done(setPart(l, args[0], args[1], args[2] === "?" ? null : args[2], "agent", args.slice(3).join(" "), now));
   if (cmd === "credit") return done(setCredit(l, args[0], args[1], args.slice(2).join(" ").replace(/^["“]|["”]$/g, ""), "agent", now));
@@ -924,7 +968,8 @@ export function cli(argv) {
     let list; try { list = JSON.parse(file(args[0])); } catch { fail("that file is not JSON"); }
     const r = upsertSpend(l, cmd, Array.isArray(list) ? list : list[cmd], root, now);
     if (r.problems.length) fail("not written:\n- " + r.problems.join("\n- "));
-    const out = save(l, now); if (out.problems) fail("not written:\n- " + out.problems.join("\n- "));
+    const more = readWaiting(l, now), out = save(l, now); if (out.problems) fail("not written:\n- " + out.problems.join("\n- "));
+    for (const n of more) console.log("note: " + n);
     for (const n of r.notes) console.log("note: " + n);
     return console.log(spendText(out.latest, cmd));
   }

@@ -7,12 +7,17 @@
 //   node billing/money.mjs invoice-sent <id> [date]    it went out after the owner approved it
 //   node billing/money.mjs discard <id>                the owner said to throw the draft away
 //   node billing/money.mjs jobs [@<file.json>]         finished jobs with no invoice: list them, or add what was found
+//   node billing/money.mjs files                       the files in incoming/ that nothing was recorded from yet
+//   node billing/money.mjs file-done "<path>" "<what it is>" [--missing]   sets a file aside (or @<file.json>:
+//                                                       [{ path, why, missing }]). missing: money in it could not be counted
+//   node billing/money.mjs calendar                    the last 30 days in the calendar files in incoming/
 //   node billing/money.mjs photos                      photos of job notes the owner added that nobody has read yet
 import fs from "node:fs";
 import path from "node:path";
-import { lock, current, build, save, today, money, root, cli as moneyCli } from "./money-lib.mjs";
+import { lock, current, build, save, refresh, today, money, root, cli as moneyCli } from "./money-lib.mjs";
 import { draftJob, discardDraft, setDraftAsked, invoiceSent, invoiceText } from "./invoice-lib.mjs";
 import { upsertJobs, jobsText } from "./jobs-lib.mjs";
+import { unread, setAside, waiting, calendar } from "./files-lib.mjs";
 
 const PHOTOS = "incoming/photos";
 const isPhoto = (name) => /\.(jpe?g|png|webp)$/i.test(name);
@@ -53,5 +58,24 @@ export function cli(argv) {
     const left = names.filter((n) => isPhoto(n) && !names.includes(n.replace(/\.[^.]+$/, ".txt"))).sort();
     return console.log(left.length ? left.map((n) => `${PHOTOS}/${n}`).join("\n") : "No photo is waiting to be read.");
   }
-  return moneyCli(argv);
+  if (cmd === "files") {
+    const left = unread(root, current()), wait = waiting(root);
+    if (wait.length) console.log(`Waiting for the owner's answer on the page, leave them: ${wait.join(", ")}.`);
+    return console.log(left.length ? `Not dealt with: ${left.length}.\n${left.map((f) => "- " + f).join("\n")}` : "Every file in incoming is dealt with.");
+  }
+  if (cmd === "file-done") {
+    const g = String(args[0] || "").startsWith("@") ? file() : [{ path: args[0], why: args.slice(1).filter((a) => a !== "--missing").join(" "), missing: args.includes("--missing") }];
+    const r = setAside(root, Array.isArray(g) ? g : [], now), left = unread(root, current()).length;
+    refresh(now);
+    for (const n of r.notes) console.log("set aside: " + n);
+    console.log(left ? `Not dealt with: ${left}.` : "Every file in incoming is dealt with.");
+    if (r.problems.length) fail("not set aside:\n- " + r.problems.join("\n- "));
+    return;
+  }
+  if (cmd === "calendar") {
+    const from = new Date(Date.parse(now) - 30 * 86400000).toISOString().slice(0, 10), list = calendar(root).filter((e) => e.repeats || (e.to >= from && e.from <= now));
+    return console.log(list.length ? list.map((e) => `- ${e.from}${e.to > e.from ? " to " + e.to : ""} | ${e.title}${e.cancelled ? " | CANCELLED" : ""}${e.repeats ? " | repeats" : ""}`).join("\n") : "No calendar file in incoming has an entry in the last 30 days.");
+  }
+  moneyCli(argv);
+  if (cmd === "show" || cmd === "profit") { const left = unread(root, current()).length; if (left) console.log(`Files in incoming not dealt with yet: ${left}. Run files to see them.`); }
 }

@@ -181,6 +181,7 @@ export function markTwins(bills, receipts, regular) {
     const key = fold(e.x.vendor) + "|" + cents(e.x.amount) + "|" + e.x.currency;
     const near = (seen[key] = seen[key] || []).find((o) => {
       const d = Math.abs(utc(e.day) - utc(o.day)) / 86400000;
+      if (e.x.number && o.x.number && fold(e.x.number) !== fold(o.x.number)) return false;
       if (d > 45 || (e.x.notSame || []).includes(o.x.id) || (o.x.notSame || []).includes(e.x.id)) return false;
       return e.bill !== o.bill ? d <= 20 || !back.has(fold(e.x.vendor)) : !back.has(fold(e.x.vendor)) && !(d >= 26 && d <= 35);
     });
@@ -256,6 +257,7 @@ const findIn = (list, id) => (list || []).find((x) => x.id === id);
 export function upsertSpend(l, kind, list, root, now) {
   const notes = [], problems = [], key = kind === "bills" ? "bills" : "receipts";
   l[key] = l[key] || [];
+  const inThis = new Set();
   const other = l[kind === "bills" ? "receipts" : "bills"] || []; // no bill and receipt share an id
   for (const raw of Array.isArray(list) ? list : []) {
     const label = (kind === "bills" ? "bill " : "receipt ") + line(raw.vendor || raw.id || "?", 40);
@@ -272,16 +274,19 @@ export function upsertSpend(l, kind, list, root, now) {
     const q = checkQuote(root, raw, amount, label); if (q.error) { problems.push(q.error); continue; }
     if (!raw.id && !line(raw.vendor)) { problems.push(`${label}: no vendor`); continue; }
     // Read again, it is the same one: the same vendor and day, with the same amount or from the same line or file.
-    const same = (x) => fold(x.vendor) === fold(raw.vendor) && !!x.refund === refund && (cents(x.amount) === cents(amount) || x.quote === q.quote || (kind === "bills" && x.path === q.path));
+    // Two numbers are two, whatever else is the same.
+    const same = (x) => !(x.number && raw.number && fold(x.number) !== fold(raw.number)) && fold(x.vendor) === fold(raw.vendor) && !!x.refund === refund && (cents(x.amount) === cents(amount) || x.quote === q.quote || (kind === "bills" && x.path === q.path));
     const id = ID.test(raw.id || "") && !findIn(other, raw.id) ? raw.id : freeId(l[key].concat(other), slug(`${raw.vendor}-${day}${kind === "receipts" ? "-" + Math.round(amount) + (refund ? "-refund" : "") : ""}`), (x) => l[key].includes(x) && same(x));
     let x = findIn(l[key], id);
+    if (inThis.has(id)) notes.push(`kept one: two in this list look like the same ${kind === "bills" ? "bill" : "receipt"} (${id}). If they are two, give each its own "number" and run it again`);
+    inThis.add(id);
     if (!x) { x = { id }; l[key].push(x); notes.push(`new: ${id}`); }
-    const facts = kind === "bills" ? ["vendor", "what", "currency", "due", "issued", "from", "subject", "source"] : ["vendor", "what", "currency", "date", "from", "subject", "source"];
+    const facts = kind === "bills" ? ["vendor", "number", "what", "currency", "due", "issued", "from", "subject", "source"] : ["vendor", "number", "what", "currency", "date", "from", "subject", "source"];
     for (const k of facts) if (raw[k] != null && raw[k] !== "") x[k] = line(raw[k], 120);
     if (refund) x.refund = true;
     if (typeof raw.tax === "number" && raw.tax >= 0 && raw.tax < amount) x.tax = Math.round(raw.tax * 100) / 100;
     x.amount = Math.round(amount * 100) / 100; x.path = q.path; x.quote = q.quote;
-    if (!x.currency && l.business && l.business.currency) x.currency = l.business.currency;
+    if (!x.currency && knownCurrency(l)) x.currency = knownCurrency(l);
     if (raw.category) {
       if (x.categoryBy === "hand" && x.category !== raw.category) notes.push(`kept: the owner set ${id} to ${x.category} by hand`);
       else x.category = raw.category;
@@ -338,6 +343,12 @@ export function setPersonal(l, id, personal, by, now) {
   const r = findIn(l.receipts, id); if (!r) return { error: "no such receipt", missing: true };
   if (personal) r.personal = { by, on: now }; else delete r.personal;
   return { note: `${r.vendor}: ${personal ? "not a business cost" : "a business cost again"}` };
+}
+/** The currency a paper that names none is in: what the owner set, else the one every other paper on the list is in. "" when nobody knows. */
+export function knownCurrency(l) {
+  const set = (l.business || {}).currency; if (/^[A-Z]{3}$/.test(set || "")) return set;
+  const all = new Set([].concat(l.invoices || [], l.bills || [], l.receipts || []).filter((x) => !["hand", "billing"].includes(x.source)).map((x) => x.currency).filter(Boolean));
+  return all.size === 1 ? [...all][0] : "";
 }
 /** A cost the owner typed in: cash, card or wages that never reached the email. Below zero is money given back. */
 export function addCost(l, given, by, now, cur) {

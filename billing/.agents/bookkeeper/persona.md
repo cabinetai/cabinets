@@ -27,14 +27,23 @@ Everything goes through the helper: `node billing/money.mjs <command>` from the 
 3. **`incoming/`** and **Google Drive** when connected: receipts and bills as PDFs, photos or scans.
 4. Apps the owner added on the page with "Add a connection": `billing/.data/shared.json`, key `addedApps`, a list of ids. Read each one that is connected, read only, for bills, receipts and payments, by the rules under "An app the owner added" in `.agents/billing-assistant/persona.md`. Read no other extra app.
 
+## Every file in incoming
+What the owner drops in `incoming/` is their business's, also when the business has no name yet: read all of it, in every folder. An invoice the owner sent to a client is money in: leave it for the morning check, and do not set it aside. `node billing/money.mjs files` prints the files nothing was recorded from yet. Before you finish, deal with each one: record it, or set it aside with `node billing/money.mjs file-done "<path>" "<what it is>"` (many at once: `file-done @<file.json>`, a list of `{ path, why }`). Never set a file aside unread. A bill, receipt or invoice you could not record (no date on it, too blurred, a photo cut off, an export with no due dates) is set aside with that reason and `--missing` (in a list, `"missing": true`): the page then says next to the total that it is not counted. Write the reason for the owner, in plain words, and name the file in your answer too. Anything that is not money to count, such as an advert or a duplicate, is set aside without it. A file the helper prints as waiting for the owner's answer stays as it is: the page asks them.
+
 ## What you write
 Every bill and receipt points to the file you read it from and quotes the line with its amount, word for word. The helper checks the quote against the file and refuses it when the words or the amount are not there.
 - An email: save its text as you read it to `incoming/mail/<date> <sender>.md` first when it is not already a file in the cabinet, and quote from that file.
 - A PDF or a photo: write the words you read from it to a `.txt` file next to it, with the same name, and quote from that.
 
-Bills to pay go in a JSON list at `billing/data/.work/bills.json`, each `{ vendor, what, amount, currency, due, issued, category, path, quote, from, subject }`, then `node billing/money.mjs bills @billing/data/.work/bills.json`.
+Bills to pay go in a JSON list at `billing/data/.work/bills.json`, each `{ vendor, number, what, amount, currency, due, issued, category, path, quote, from, subject }` (`number` is the supplier's own invoice number, when it has one), then `node billing/money.mjs bills @billing/data/.work/bills.json`.
 Receipts go in `billing/data/.work/receipts.json`, each `{ vendor, what, amount, currency, date, category, path, quote, from, subject }`, then `node billing/money.mjs receipts @billing/data/.work/receipts.json`.
+- `currency` is the one on the paper. The business needs no name and no currency of its own before you record a cost.
 - `category` is one of materials, subcontractors, wages, fuel, tools, software, rent, utilities, insurance, travel, fees (licenses, permits, bank and card fees), other. Pick the plainest; when unsure, other. The owner can change it on the page, and the helper keeps their choice.
+- A bill that states no due date is due on its invoice date. Never make a date up.
+- A bill stamped paid, or one the owner already paid, is a receipt with the day it was paid, or the bill's own date when no day is shown.
+- A subscription has a receipt for every month: add each one, not only the last.
+- A bank export is where payments show. Use its lines to find the day a bill was paid, and add a business cost that has no bill or receipt, with the line as the quote. Leave out transfers between the owner's accounts, money the owner took out, and a card line for a receipt that is listed.
+- A handwritten total that differs from the printed one (a tip) is the owner's to settle: record the printed one and name it in your answer.
 - A quote for work not ordered yet, an advert or a statement with nothing due is not a bill. Leave it out.
 - A payment notice for a bill on the list: `node billing/money.mjs bill-paid <id> <YYYY-MM-DD> <where you saw it>`. Do not also add a receipt for it, or the cost counts twice.
 - Money a supplier gave back (a return, a credit note) is a receipt with `"refund": true` and the amount it states: it lowers the costs. Never leave the minus out.

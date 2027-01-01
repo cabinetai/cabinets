@@ -94,3 +94,75 @@ test("the page's server keeps changes made at the same moment and refuses what i
   const photo = await post("photo", Buffer.from([255, 216, 255, 224]));
   assert.match(s.run("photos").text, new RegExp(photo.photo));
 });
+
+test("a QuickBooks report with its title lines above the headings is read, payments and totals left out", () => {
+  const s = shop();
+  fs.writeFileSync(path.join(s.root, "incoming/qb.csv"), `Brightwater Plumbing LLC\nTransaction List by Customer\n"October 1 - December 31, 2026"\n\nDate,Transaction Type,Num,Name,Memo/Description,Due Date,Amount,Open Balance\n10/14/2026,Invoice,1041,Harbor Dental,Rough-in,11/13/2026,"3,480.00","3,480.00"\n11/02/2026,Invoice,1043,Cedar HOA,Riser,12/02/2026,"7,250.00","2,250.00"\n11/20/2026,Payment,ck 2207,Cedar HOA,deposit,,"-5,000.00",0.00\nTOTAL,,,,,,"5,730.00","5,730.00"\n`);
+  assert.match(s.run("import", "incoming/qb.csv").text, /does not say its currency/);
+  assert.deepEqual(s.list().files.map((f) => f.state), ["new", "currency"], "the page can say that it waits");
+  assert.ok(s.run("business", "--currency", "USD").ok);
+  assert.deepEqual(s.list().invoices.map((x) => [x.number, x.owed]).sort(), [["1041", 3480], ["1043", 2250]], "it is read as soon as the currency is known");
+  assert.equal(s.list().invoices.find((x) => x.number === "1043").payments[0].on, "2026-11-20", "on the day of its payment row");
+  assert.deepEqual(s.list().files.map((f) => f.path), ["incoming/mail/tom.md"]);
+});
+
+test("an export with no currency takes the one the other papers are in, never one of two", () => {
+  const csv = "Invoice Number,Customer,Due Date,Total\n7,Anna,2026-12-20,100.00\n", s = shop(), t = shop(), inv = (number, currency) => ({ number, client: "C" + number, amount: 50, currency, due: "2026-12-10" });
+  for (const x of [s, t]) { fs.writeFileSync(path.join(x.root, "incoming/a.csv"), csv); assert.equal(x.run("import", "incoming/a.csv").ok, false); }
+  assert.ok(s.give("add", [inv("1", "EUR")]).ok);
+  assert.equal(s.list().invoices.find((x) => x.number === "7").currency, "EUR");
+  assert.ok(t.give("add", [inv("1", "EUR"), inv("2", "USD")]).ok);
+  assert.equal(t.list().invoices.length, 2); assert.equal(t.list().files.find((f) => f.path.endsWith("a.csv")).state, "currency");
+});
+
+test("a file added on the page lands in incoming, and what is not counted is named until the owner answers", async () => {
+  const s = shop(), call = await serve(s), csv = Buffer.from("Invoice Number,Customer,Due Date,Total\n7,Anna,04/12/2026,100.00\n8,Ben,05/11/2026,\n");
+  fs.rmSync(path.join(s.root, "incoming/mail/tom.md"));
+  assert.equal((await call("file?name=a.csv", csv, "viewer")).code, 403);
+  assert.equal((await call("file?name=" + encodeURIComponent("../../billing/data/a.csv"), csv)).file, "incoming/a.csv");
+  assert.equal((await call("file?name=a.csv", csv)).same, true);
+  assert.equal((await call("file?name=a.csv", Buffer.from("x,y\n1,2"))).file, "incoming/a (2).csv");
+  assert.equal((await call("file?name=b.pdf", Buffer.from("no pdf"))).code, 415);
+  assert.equal((await call("file-skip", { path: "incoming/a (2).csv" })).latest.files.length, 1);
+  assert.equal(s.run("import", "incoming/a.csv").ok, false);
+  const asked = await call("read-file", { path: "incoming/a.csv", currency: "EUR" });
+  assert.equal(asked.latest.files[0].state, "dates");
+  const read = await call("read-file", { path: "incoming/a.csv", dates: "dmy" });
+  assert.deepEqual(read.latest.invoices.map((x) => [x.number, x.due, x.currency]), [["7", "2026-12-04", "EUR"]]);
+  assert.match(read.latest.files[0].why, /8.*no amount/);
+  assert.equal((await call("file-skip", { path: "../billing/money.mjs" })).code, 404);
+});
+
+test("a file in incoming is recorded or set aside with a reason before the morning check is done", () => {
+  const s = shop(), done = (...a) => spawnSync("node", ["billing/progress.mjs", "done", ...a], { cwd: s.root, encoding: "utf8" });
+  spawnSync("node", ["billing/progress.mjs", "start"], { cwd: s.root });
+  fs.writeFileSync(path.join(s.root, "incoming/fuel.jpg"), "x"); fs.writeFileSync(path.join(s.root, "incoming/fuel.txt"), "Harbor Fuel\nTOTAL $71.36");
+  fs.writeFileSync(path.join(s.root, "incoming/bank.csv"), "a,b\n1,2\n");
+  assert.equal(done().status, 1);
+  assert.ok(s.give("receipts", [{ vendor: "Harbor Fuel", amount: 71.36, currency: "USD", date: day(-3), category: "fuel", path: "incoming/fuel.txt", quote: "TOTAL $71.36" }]).ok);
+  assert.doesNotMatch(s.run("files").text, /fuel/);
+  assert.equal(s.run("file-done", "incoming/bank.csv").ok, false);
+  assert.ok(s.run("file-done", "incoming/bank.csv", "bank export, nothing new").ok);
+  assert.ok(s.run("file-done", "incoming/mail/tom.md", "a quote").ok);
+  assert.equal(done().status, 0);
+  fs.appendFileSync(path.join(s.root, "incoming/bank.csv"), "3,4\n");
+  assert.match(s.run("files").text, /bank\.csv/);
+});
+
+test("two bills for the same amount on the same day with their own numbers are two", () => {
+  const s = shop(), bill = (number) => ({ vendor: "HomeCorp", number, amount: 2075, currency: "USD", due: day(5), category: "rent", path: "incoming/two.md", quote: "Total $2,075.00" });
+  fs.writeFileSync(path.join(s.root, "incoming/two.md"), "Invoice 7704\nTotal $2,075.00\nInvoice 7705\nTotal $2,075.00");
+  assert.ok(s.give("bills", [bill("7704"), bill("7705")]).ok); assert.ok(s.give("bills", [bill("7704"), bill("7705")]).ok);
+  assert.equal(s.list().bills.length, 2); assert.ok(s.list().bills.every((b) => !b.twin));
+  const t = shop(); fs.copyFileSync(path.join(s.root, "incoming/two.md"), path.join(t.root, "incoming/two.md"));
+  assert.match(t.give("bills", [bill(), bill()]).text, /kept one/);
+});
+
+test("a job is on the day its calendar entry says, and a cancelled one is no job", () => {
+  const s = shop(), stamp = (n) => day(n).replace(/-/g, ""), entry = (title, n, more = "") => `BEGIN:VEVENT\r\nDTSTART;TZID=America/New_York:${stamp(n)}T110000\r\nDTEND;TZID=America/New_York:${stamp(n)}T123000\r\nSUMMARY:${title}\r\n${more}END:VEVENT\r\n`;
+  fs.writeFileSync(path.join(s.root, "incoming/cal.ics"), "BEGIN:VCALENDAR\r\n" + entry("Abbott\\, drain", -4) + entry("Sandoval", -8, "STATUS:CANCELLED\r\n") + "END:VCALENDAR\r\n");
+  const job = (client, title, n) => ({ client, what: "Drain", on: day(n), calendar: { title } });
+  assert.match(s.give("jobs", [job("Abbott", "Abbott, drain", -2)]).text, new RegExp(`on ${day(-4)}, not on`));
+  assert.match(s.give("jobs", [job("Sandoval", "Sandoval", -8)]).text, /cancelled/);
+  assert.ok(s.give("jobs", [job("Abbott", "Abbott, drain", -4)]).ok);
+});
