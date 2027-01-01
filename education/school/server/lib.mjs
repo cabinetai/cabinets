@@ -15,29 +15,29 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const abs = (v) => (v && path.isAbsolute(v) ? v : null);
-export const appDir = abs(process.env.CABINET_APP_DIR) || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const appDir = abs(process.env.CABINET_APP_DIR) || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const root = abs(process.env.CABINET_WORKSPACE_DIR) || path.dirname(appDir);
 const FILE = path.join(appDir, "data", "latest.json");
 
 const ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
-export const DASH = /[–—]|\s-\s/;
+const DASH = /[–—]|\s-\s/;
 // Graded work: text framed as a finished assignment the student could hand in.
-export const GRADED = /\b(?:here(?:'s| is) (?:your|the|a|my) (?:finished |final |complete |completed |full )?(?:essay|paper|assignment|answers?|homework|lab report|report|discussion post|post|reflection|care plan|journal)|(?:finished|completed|complete|full|ready to submit|ready to hand in) (?:draft|essay|paper|assignment|version|answers?|homework|report|post|reflection|journal)|(?:submit|turn in|hand in|upload|post) (?:this|it) as (?:is|your own)|copy (?:and paste )?(?:this|it) (?:in|into)|in conclusion|written for you|answers? (?:to|for) (?:the |your |this week's )?(?:assigned|homework|assignment|worksheet|study guide|discussion) questions?)\b/i;
+const GRADED = /\b(?:here(?:'s| is) (?:your|the|a|my) (?:finished |final |complete |completed |full )?(?:essay|paper|assignment|answers?|homework|lab report|report|discussion post|post|reflection|care plan|journal)|(?:finished|completed|complete|full|ready to submit|ready to hand in) (?:draft|essay|paper|assignment|version|answers?|homework|report|post|reflection|journal)|(?:submit|turn in|hand in|upload|post) (?:this|it) as (?:is|your own)|copy (?:and paste )?(?:this|it) (?:in|into)|in conclusion|written for you|answers? (?:to|for) (?:the |your |this week's )?(?:assigned|homework|assignment|worksheet|study guide|discussion) questions?)\b/i;
 // Grades, GPA, rankings and scores of the student, or against others. "Grade 3" alone is a nursing term and passes.
-export const GRADES = /\b(?:gpa|grade point|letter grade|class rank|ranked|ranking|percentile|dean'?s list|honou?r roll|on the curve|(?:your|my|his|her|their|jordan'?s|the student'?s) (?:grades?|scores?|marks|standing|average)|scored? \d+|\d+ ?(?:%|percent) (?:on|in) (?:the|your|my|this)|top \d+ ?(?:%|percent)|(?:better|worse) than (?:the |your |most )?(?:class|classmates|others|average|rest))\b/i;
+const GRADES = /\b(?:gpa|grade point|letter grade|class rank|ranked|ranking|percentile|dean'?s list|honou?r roll|on the curve|(?:your|my|his|her|their|jordan'?s|the student'?s) (?:grades?|scores?|marks|standing|average)|scored? \d+|\d+ ?(?:%|percent) (?:on|in) (?:the|your|my|this)|top \d+ ?(?:%|percent)|(?:better|worse) than (?:the |your |most )?(?:class|classmates|others|average|rest))\b/i;
 const LETTER = /\b(?:get|earn|got|earned|receive|received|make|made|pull) (?:an?|the) [A-DF][+-]?(?=[\s.,!?]|$)/;
 const NOSCORE = ["grade", "grades", "gpa", "score", "scores", "rank", "ranking", "percentile", "rating", "points", "standing", "streak"];
-export const SOURCES = { "apple-notes": "Apple Notes", "voice-memos": "Voice Memos", "google-drive": "Google Drive", file: "a file you added", app: "another app" };
+const SOURCES = { "apple-notes": "Apple Notes", "voice-memos": "Voice Memos", "google-drive": "Google Drive", file: "a file you added", app: "another app" };
 export const KINDS = ["exam", "paper", "project", "lab", "quiz", "homework", "reading", "post", "reminder", "other"];
 // Where a due date was read. "message" is one in another app the student added, such as Slack. "own" is one the student wrote in, so it has no sentence.
-export const FROM = ["syllabus", "email", "calendar", "message"];
+const FROM = ["syllabus", "email", "calendar", "message"];
 // The page's own pictures and class colours. school/index.html holds the same names.
 export const PICTURES = ["sunset", "mist", "peak", "shore", "meadow", "forest", "lake", "clouds", "ridges", "ink", "arches", "glass", "book", "pier"];
 export const COLOURS = ["teal", "rust", "indigo", "ochre", "plum", "blue", "moss", "slate"];
 export const FILE_KINDS = ["syllabus", "slides", "handout", "reading", "assignment", "other"];
 export const FILE_TYPES = ["pdf", "docx", "doc", "odt", "rtf", "txt", "md", "pptx", "ppt", "xlsx", "csv", "jpg", "jpeg", "png", "webp"];
 export const GRADES_OF_RECALL = ["again", "hard", "good", "easy"];
-export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY = /^\d{4}-\d\d-\d\d$/;
 export const isDay = (d) => { if (!DAY.test(d || "")) return false; const t = new Date(d + "T12:00:00Z"); return !isNaN(t) && t.toISOString().slice(0, 10) === d; };
 export const isClock = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || "");
@@ -45,7 +45,7 @@ export const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 export const clock = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 export const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
-export const weekday = (d) => WEEKDAYS[(new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7];
+const weekday = (d) => WEEKDAYS[(new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7];
 const line = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
 // Word for word means the same words in the same order. Line breaks, extra spaces and curly quotes do not count.
 const words = (v) => String(v || "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
@@ -54,7 +54,7 @@ const LISTS = ["classes", "busy", "notes", "dates", "cards", "quizzes", "plan", 
 
 /** The desk file is there but cannot be read (damaged, or half written by something else). Nothing may save over it. */
 export class Damaged extends Error {}
-export const DAMAGED = "The desk file (school/data/latest.json) cannot be read right now: it is damaged or half written. Nothing was saved, so it stays as it is. Try again in a moment; if it stays like this, put back a good copy.";
+const DAMAGED = "The desk file (school/data/latest.json) cannot be read right now: it is damaged or half written. Nothing was saved, so it stays as it is. Try again in a moment; if it stays like this, put back a good copy.";
 /** The desk on disk. No file yet is an empty desk; a file that cannot be read throws Damaged, so no save replaces it. */
 export function current() {
   let raw;
@@ -102,7 +102,7 @@ export function textProblem(v) {
 }
 
 /** Why a path does not lead to a class file in this cabinet, or null. */
-export function docProblem(p) {
+function docProblem(p) {
   const clean = path.posix.normalize(String(p || "").replace(/\\/g, "/"));
   if (!p || clean !== p || clean.startsWith("../") || clean.startsWith("/") || clean.split("/").some((s) => s.startsWith("."))) return "is not a path inside this cabinet";
   if (!FILE_TYPES.includes(path.extname(clean).slice(1).toLowerCase())) return "is not a kind of file the page opens";
@@ -110,7 +110,7 @@ export function docProblem(p) {
   return null;
 }
 /** A path as the cabinet sees it: inside the cabinet, a text file, and really there. */
-export function fileProblem(p) {
+function fileProblem(p) {
   const clean = path.posix.normalize(String(p || "").replace(/\\/g, "/"));
   if (!p || clean !== p || clean.startsWith("../") || clean.startsWith("/") || clean.split("/").some((s) => s.startsWith("."))) return "is not a path inside this cabinet";
   if (!/\.(txt|md)$/i.test(clean)) return "is not a text file. Save a PDF's text next to it as .txt and cite that";
@@ -118,12 +118,12 @@ export function fileProblem(p) {
   return null;
 }
 const sourceCache = new Map();
-export function sourceText(file) {
+function sourceText(file) {
   if (!sourceCache.has(file)) { try { sourceCache.set(file, fs.readFileSync(path.join(root, file), "utf8")); } catch { sourceCache.set(file, null); } }
   return sourceCache.get(file);
 }
 /** Why a quote is not word for word in a file, or null. A syllabus page starts with a line "Page 2 of 4". */
-export function quoteProblem(file, quote, what) {
+function quoteProblem(file, quote, what) {
   const q = words(quote);
   if (q.split(" ").length < 4) return "a quote is at least four words from the " + what;
   const t = sourceText(file);
@@ -132,7 +132,7 @@ export function quoteProblem(file, quote, what) {
   return null;
 }
 /** The page of a syllabus a quote is on: the last "Page N of M" line before it, or 1. */
-export function pageOf(file, quote) {
+function pageOf(file, quote) {
   const t = sourceText(file) || "", q = words(quote), flat = words(t), at = flat.indexOf(q);
   if (at < 0) return null;
   let page = 1; for (const m of flat.slice(0, at).matchAll(/\bPage (\d+) of \d+\b/g)) page = +m[1];
@@ -140,7 +140,7 @@ export function pageOf(file, quote) {
 }
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 /** The days a sentence names, as MM-DD: "December 2", "Dec. 2", "12/2", "2 December", and each day of "December 14–18". */
-export function daysNamed(text) {
+function daysNamed(text) {
   const out = new Set(), t = String(text || "");
   for (const m of t.matchAll(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.? (\d{1,2})(?:st|nd|rd|th)?\b/gi)) out.add(String(MON[m[1].slice(0, 3).toLowerCase()] + 1).padStart(2, "0") + "-" + m[2].padStart(2, "0"));
   for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/g)) if (+m[1] >= 1 && +m[1] <= 12) out.add(m[1].padStart(2, "0") + "-" + m[2].padStart(2, "0"));
@@ -156,7 +156,7 @@ export function daysNamed(text) {
 
 const MONTH = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)", TH = "(?:st|nd|rd|th)?";
 /** The years a sentence writes out next to one day (MM-DD): "December 20, 2026", "20 December 2026", "12/20/26". */
-export function yearsNamed(text, md) {
+function yearsNamed(text, md) {
   const out = new Set(), t = String(text || ""), hit = (day, y) => { if (daysNamed(day).has(md)) out.add(y.length === 2 ? "20" + y : y); };
   for (const m of t.matchAll(new RegExp(`\\b(${MONTH}\\.? \\d{1,2}${TH}(?: ?(?:[-–—]|to|through|thru|until) ?\\d{1,2}${TH})?),? (20\\d\\d)\\b`, "gi"))) hit(m[1], m[3]);
   for (const m of t.matchAll(new RegExp(`\\b(\\d{1,2}${TH} ${MONTH})\\.?,? (20\\d\\d)\\b`, "gi"))) hit(m[1], m[3]);
@@ -198,7 +198,7 @@ export function clash(l, day, start, end, skipId) {
 }
 
 // Checks a whole desk and counts it. Writes nothing.
-export function build(given) {
+function build(given) {
   sourceCache.clear();
   const g = given || {}, problems = [], l = EMPTY(), T = today();
   l.student = line(g.student, 80); l.school = line(g.school, 100); l.term = line(g.term, 40);
@@ -398,7 +398,7 @@ export function build(given) {
 
 const RANK = { exam: 0, paper: 1, project: 2, lab: 3, quiz: 4, homework: 5, reading: 6, post: 7, other: 8, reminder: 9 };
 /** The numbers the page and the morning job both use. "This week" is today and the six days after it. */
-export function counts(l, day = today()) {
+function counts(l, day = today()) {
   const end = addDays(day, 6), live = l.dates.filter((d) => d.status !== "rejected" && !d.done);
   const week = live.filter((d) => d.due >= day && d.due <= end);
   const main = week.slice().sort((a, b) => RANK[a.kind] - RANK[b.kind] || a.due.localeCompare(b.due))[0] || null;
@@ -439,7 +439,7 @@ export function keepSteps(steps, had) {
   return [...gone.map((o) => ({ ...o })), ...steps.map((p) => (done.some((o) => o.text === p.text) ? { ...p, done: true } : p))].slice(0, 8);
 }
 /** Lays the agent's items over what is on disk now, by id. What the student decided or changed stays theirs. */
-export function merge(cur, incoming, list) {
+function merge(cur, incoming, list) {
   const next = copy(cur), kept = [];
   for (const g of (incoming && incoming[list]) || []) {
     if (!g || typeof g !== "object") continue;
