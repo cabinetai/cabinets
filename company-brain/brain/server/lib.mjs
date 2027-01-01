@@ -1063,8 +1063,6 @@ function siteViews(l) {
 }
 // The files a person can link to a site: path and title.
 export const fileList = () => { demoOk = isExample(current()); try { return textFiles().map((rel) => ({ path: rel, title: titleOf(rel) })); } finally { demoOk = true; } };
-// Which site a question or an answer names, for the page to offer the site's view from it.
-export function sitesNamed(l, text) { return l.sites.filter((s) => [s.name].concat(s.aliases || []).some((n) => reOf(n).test(String(text || "")))).map((s) => s.id); }
 
 // ── What the owner does with a change on the page (the page's server calls these, then commits). ───────
 // update: each answer that used the old words moves onto the new quote. Its wording changes only where the one

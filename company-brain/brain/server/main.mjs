@@ -57,10 +57,9 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { startDue, seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, pdfText, managersOnly, trueName, decode, demoFile, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
+import { startDue, seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, pdfText, managersOnly, trueName, decode, demoFile, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, flagTarget, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
-const APP = process.env.CABINET_APP_PATH || "";
 const WS = process.env.CABINET_WORKSPACE || "";
 const LIMIT = 64 * 1024;
 
