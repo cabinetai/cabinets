@@ -19,42 +19,42 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 const abs = (v) => (v && path.isAbsolute(v) ? v : null);
-export const appDir = abs(process.env.CABINET_APP_DIR) || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-export const root = path.dirname(appDir);
+const appDir = abs(process.env.CABINET_APP_DIR) || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const root = path.dirname(appDir);
 const FILE = path.join(appDir, "data", "latest.json");
 
-export const KINDS = ["filing", "response", "hearing", "mediation", "discovery", "limitation", "other"];
-export const TEAM = ["partner", "associate", "paralegal", "other"];
-export const VIA = ["email", "call", "text", "court"];
-export const ROLES = ["client", "opposing party", "our counsel", "opposing counsel", "judge", "other"];
-export const OPEN = ["new", "drafted", "asked"];
+const KINDS = ["filing", "response", "hearing", "mediation", "discovery", "limitation", "other"];
+const TEAM = ["partner", "associate", "paralegal", "other"];
+const VIA = ["email", "call", "text", "court"];
+const ROLES = ["client", "opposing party", "our counsel", "opposing counsel", "judge", "other"];
+const OPEN = ["new", "drafted", "asked"];
 const ID = { test: (v) => typeof v === "string" && /^[a-z0-9][a-z0-9-]{2,79}$/.test(v) };
 const DAY = /^\d{4}-\d\d-\d\d$/;
-export const DASH = /[\u2013\u2014]|\s-\s/;
+const DASH = /[\u2013\u2014]|\s-\s/;
 // A draft is for the lawyer to review. It never promises an outcome, a fee or money, and it never tells the person what
 // to do about their case. The words are checked on every agent draft and before any draft goes for approval.
-export const PROMISE = /\b(?:we(?:'ll| will| can) win|you(?:'ll| will) win|win (?:your|the) case|guarantee[sd]?|guaranteeing|promise you|you(?:'ll| will) (?:get|receive|recover|be paid)|we(?:'ll| will) get you|you have a (?:strong|good|great|winning|solid) case|your case is (?:strong|solid|a winner|easy)|you should (?:sue|settle|sign|file|quit|resign)|free (?:consultation|of charge)|no (?:fee|charge) unless|flat fee|our fee (?:is|will be)|we charge|costs? you (?:only|just|nothing)|contingency)\b|\$\s?\d|\b\d[\d,]*\s?(?:dollars|usd)\b|\b\d{1,2}\s?%/i;
+const PROMISE = /\b(?:we(?:'ll| will| can) win|you(?:'ll| will) win|win (?:your|the) case|guarantee[sd]?|guaranteeing|promise you|you(?:'ll| will) (?:get|receive|recover|be paid)|we(?:'ll| will) get you|you have a (?:strong|good|great|winning|solid) case|your case is (?:strong|solid|a winner|easy)|you should (?:sue|settle|sign|file|quit|resign)|free (?:consultation|of charge)|no (?:fee|charge) unless|flat fee|our fee (?:is|will be)|we charge|costs? you (?:only|just|nothing)|contingency)\b|\$\s?\d|\b\d[\d,]*\s?(?:dollars|usd)\b|\b\d{1,2}\s?%/i;
 // An update to a client may name an amount: a lawyer has to pass a settlement offer on. It still promises no outcome.
-export const OUTCOME = /\b(?:we(?:'ll| will| can) win|you(?:'ll| will) win|win (?:your|the) case|guarantee[sd]?|guaranteeing|promise you|we(?:'ll| will) get you|you have a (?:strong|good|great|winning|solid) case|your case is (?:strong|solid|a winner|easy)|(?:confident|certain|sure) (?:that )?(?:we|you|the (?:judge|court|jury))\b)/i;
+const OUTCOME = /\b(?:we(?:'ll| will| can) win|you(?:'ll| will) win|win (?:your|the) case|guarantee[sd]?|guaranteeing|promise you|we(?:'ll| will) get you|you have a (?:strong|good|great|winning|solid) case|your case is (?:strong|solid|a winner|easy)|(?:confident|certain|sure) (?:that )?(?:we|you|the (?:judge|court|jury))\b)/i;
 const ADVICE = /\byou (?:should|must|need to|have to|ought to) (?:sue|settle|accept|reject|refuse|sign|quit|resign|take (?:the|their|this) offer)\b/i; // an agent's draft only: a lawyer may advise their own client
 // Words that judge people. No field of the desk holds a score, a rank or a rating.
 const JUDGE = /^(score|scores|rank|ranking|rating|ratings|sentiment|grade|worth|risk|value)$/i;
 
-export const isDay = (d) => typeof d === "string" && DAY.test(d) && d >= "1950" && d < "2200" && !Number.isNaN(Date.parse(d + "T12:00:00Z")) && new Date(d + "T12:00:00Z").toISOString().slice(0, 10) === d;
-export const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-export const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
-export const between = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
+const isDay = (d) => typeof d === "string" && DAY.test(d) && d >= "1950" && d < "2200" && !Number.isNaN(Date.parse(d + "T12:00:00Z")) && new Date(d + "T12:00:00Z").toISOString().slice(0, 10) === d;
+const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const between = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
 const weekday = (d) => (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7; // Monday 0
-export const localDay = (iso) => { const t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const localDay = (iso) => { const t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const line = (v, max) => String(v == null || typeof v === "object" ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
 const text = (v, max) => String(v == null || typeof v === "object" ? "" : v).replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim().slice(0, max);
 const plain = (s) => String(s || "").replace(/\s*\[DEMO\]\s*/g, (m) => (/^\s/.test(m) && /\s$/.test(m) ? " " : "")).trim();
 /** The made-up example desk: the demo's firm name carries [DEMO]. */
-export const isExample = (l) => /\[DEMO\]/.test((l && l.firm) || "");
+const isExample = (l) => /\[DEMO\]/.test((l && l.firm) || "");
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "Tue, Dec 1, 2026" */
-export const said = (d) => `${WD[weekday(d)]}, ${MO[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
+const said = (d) => `${WD[weekday(d)]}, ${MO[+d.slice(5, 7) - 1]} ${+d.slice(8)}, ${d.slice(0, 4)}`;
 
 /* ── Court days: the weekend and the legal holidays (the federal list, moved to the Friday or Monday when they fall on
    a weekend). A deadline that lands on one moves to the next day the court is open. ── */
@@ -71,7 +71,7 @@ function holidaysOf(y) {
   Object.assign(out, { [nth(y, 0, 1, 3)]: "Martin Luther King Jr. Day", [nth(y, 1, 1, 3)]: "Washington's Birthday", [nth(y, 4, 1, -1)]: "Memorial Day", [nth(y, 8, 1, 1)]: "Labor Day", [nth(y, 9, 1, 2)]: "Columbus Day", [nth(y, 10, 4, 4)]: "Thanksgiving Day" });
   return out;
 }
-export function holidayOn(d) { const y = +d.slice(0, 4); return holidaysOf(y)[d] || holidaysOf(y + 1)[d] || null; }
+function holidayOn(d) { const y = +d.slice(0, 4); return holidaysOf(y)[d] || holidaysOf(y + 1)[d] || null; }
 const closed = (d) => weekday(d) >= 5 || !!holidayOn(d);
 
 /* ── What a sentence says: the dates it writes, a time, or a number of days counted from service ── */
@@ -79,7 +79,7 @@ const MONTHS = ["january", "february", "march", "april", "may", "june", "july", 
 const MON = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
 const monthOf = (s) => MONTHS.findIndex((m) => m.startsWith(String(s).toLowerCase().replace(/\.$/, "").slice(0, 3))) + 1;
 /** Every date written in a sentence: { y (null when no year is written), m, d }. */
-export function datesIn(t) {
+function datesIn(t) {
   const s = String(t || ""), out = [];
   for (const x of s.matchAll(new RegExp("\\b" + MON + "\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?", "gi"))) out.push({ y: x[3] ? +x[3] : null, m: monthOf(x[1]), d: +x[2] });
   for (const x of s.matchAll(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:day\\s+)?(?:of\\s+)?" + MON + "(?:,?\\s+(\\d{4}))?", "gi"))) out.push({ y: x[3] ? +x[3] : null, m: monthOf(x[2]), d: +x[1] });
@@ -96,7 +96,7 @@ function dayOf(x, ref) {
   return [y - 1, y, y + 1].map(real).filter(Boolean).sort((a, b) => Math.abs(between(ref, a)) - Math.abs(between(ref, b)))[0] || null;
 }
 /** "09:30" when the sentence writes a time like "9:30 a.m.", else null. */
-export function timeIn(t) {
+function timeIn(t) {
   const m = /\b(\d{1,2})(?::(\d\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![a-z])/i.exec(String(t || ""));
   if (!m || +m[1] > 12 || +(m[2] || 0) > 59) return null;
   const h = (+m[1] % 12) + (/^p/i.test(m[3]) ? 12 : 0);
@@ -114,7 +114,7 @@ function number(w) {
 }
 const RULE = /\b(\d{1,3}|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\s*(?:\(\d{1,3}\)\s*)?(calendar\s+|court\s+|business\s+)?days?\s+(?:after|from|following)\s+(?:the\s+)?(?:date\s+of\s+)?(?:service|being\s+served|receipt\s+of\s+service)/i;
 /** { n, unit: "days" | "court days" } when the sentence counts days from service, else null. */
-export function ruleIn(t) {
+function ruleIn(t) {
   const m = RULE.exec(String(t || "").replace(/\s+/g, " "));
   if (!m) return null;
   const n = number(m[1]);
@@ -133,7 +133,7 @@ function current0(q) {
 }
 const BY_MAIL = /\b(?:by|via|through)\s+(?:\w+[\s-]+){0,4}?mail\b|\bmailed\b/i;
 /** The day a count from service lands on, and the working in words. */
-export function countFrom(served, n, unit) {
+function countFrom(served, n, unit) {
   if (unit === "court days") {
     let d = served, k = 0; while (k < n) { d = addDays(d, 1); if (!closed(d)) k++; }
     return { day: d, how: `Served ${said(served)}. ${n} court days after is ${said(d)}. This uses the federal court holidays. Check your court's own list.` };
@@ -149,7 +149,7 @@ export function countFrom(served, n, unit) {
 /* ── Files: the words in a text, email or markdown file, or in each page of a PDF ── */
 const DOCX = /\.(pdf|txt|eml|md)$/i;
 /** A file inside the cabinet that a deadline may cite: a relative path, nothing hidden, no climbing. */
-export function docPath(p) {
+function docPath(p) {
   const s = String(p || "");
   if (!s || path.isAbsolute(s) || s.split("/").some((x) => !x || x === ".." || x.startsWith("."))) return null;
   if (!DOCX.test(s)) return null;
@@ -158,7 +158,7 @@ export function docPath(p) {
 }
 const cache = new Map();
 /** The file's pages of text (one page for anything but a PDF), or null when it isn't there. */
-export function fileText(rel) {
+function fileText(rel) {
   const a = docPath(rel); if (!a) return null;
   const st = fs.statSync(a), c = cache.get(a);
   if (c && c.m === st.mtimeMs && c.z === st.size) return c.v;
@@ -194,7 +194,7 @@ function mailText(buf) {
 }
 /** A PDF's text, page by page, from its content streams (plain or Flate). Pages whose words can't be read come back as
     text with few letters, and the quote check says so. */
-export function pdfPages(buf) {
+function pdfPages(buf) {
   const s = buf.toString("latin1"), objs = new Map();
   for (const m of s.matchAll(/(\d+)\s+\d+\s+obj\b/g)) { const a = m.index + m[0].length, e = s.indexOf("endobj", a); if (e > 0 && !objs.has(+m[1])) objs.set(+m[1], s.slice(a, e)); }
   const streamOf = (body) => {
@@ -299,9 +299,9 @@ function shown(c, font, form) {
 const label = (rel) => plain(path.basename(String(rel)).replace(/\.(pdf|txt|eml|md)$/i, ""));
 
 /* ── Quotes: word for word, ignoring only spacing, line breaks and curly quote marks ── */
-export const qnorm = (s) => String(s || "").normalize("NFKC").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\s\u00a0]+/g, " ").trim().toLowerCase();
+const qnorm = (s) => String(s || "").normalize("NFKC").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\s\u00a0]+/g, " ").trim().toLowerCase();
 /** Why this quote can't stand, or null when its words are in the file (and on the page, for a PDF) as written. */
-export function quoteProblem(src) {
+function quoteProblem(src) {
   if (!src || typeof src !== "object") return "a deadline needs its source: { file, quote } and, for a PDF, the page";
   const pages = fileText(src.file);
   if (!pages) return `"${src.file || ""}" is not a PDF, email, text or markdown file in this cabinet. Give its path from the cabinet's folder`;
@@ -320,7 +320,7 @@ export function quoteProblem(src) {
   return null;
 }
 /** A deadline's date from its sentence: the day, the time it writes, and how the day was worked out. Or a problem. */
-export function derive(d, ref = today()) {
+function derive(d, ref = today()) {
   const q = d.source && d.source.quote, live = current0(q), written = datesIn(live), time = timeIn(live), rule = ruleIn(q), event = d.kind === "hearing" || d.kind === "mediation";
   if (!written.length && datesIn(q).length) return { problem: "the sentence takes a date away and gives no new one. Save it as a task instead, with the sentence" };
   // A date beside a count is often the date of something else: the hearing, the judgment, the motion. It is never taken for the deadline.
@@ -360,8 +360,8 @@ function ownDesk(desk) {
   return clean;
 }
 /** Starts the firm's own desk: every example item goes, and the name is the firm's. */
-export const startOwn = (cur, firm) => commit(Object.assign(ownDesk(cur), { firm: line(plain(firm), 80) }));
-export function current() {
+const startOwn = (cur, firm) => commit(Object.assign(ownDesk(cur), { firm: line(plain(firm), 80) }));
+function current() {
   try {
     const l = JSON.parse(fs.readFileSync(FILE, "utf8").replace(/^\ufeff/, ""));
     const validRows = (rows) => Array.isArray(rows) && rows.every((row) => row && typeof row === "object" && !Array.isArray(row));
@@ -398,7 +398,7 @@ function fee(f, name, problems) {
   if (f.asOf && isDay(f.asOf)) o.asOf = f.asOf;
   return o;
 }
-export function build(given) {
+function build(given) {
   const g = given || {}, problems = [], seen = new Set();
   const l = { firm: line(g.firm, 80), updated: g.updated || null }; for (const k of LISTS) l[k] = [];
   // The made-up example saved from the page (`sample`): its stand-in files are not shipped, so its deadlines and
@@ -575,7 +575,7 @@ export function build(given) {
 const court = (d) => d.kind === "hearing" || d.kind === "mediation";
 /** Past its day with nobody saying it was filed or done. A hearing that was confirmed is simply over. */
 const isLate = (d, day) => d.status !== "dismissed" && !d.done && d.day < day && !(court(d) && d.status === "confirmed");
-export function counts(l, day = today()) {
+function counts(l, day = today()) {
   const live = l.deadlines.filter((d) => d.status !== "dismissed" && !d.done);
   const week = live.filter((d) => d.found && localDay(d.found) > addDays(day, -7) && localDay(d.found) <= day);
   const soon = week.filter((d) => d.day >= day && d.day <= addDays(day, 7)).sort((a, b) => a.day.localeCompare(b.day));
@@ -595,7 +595,7 @@ export function counts(l, day = today()) {
 }
 
 /** The Monday docket review, the same five checks as the page. */
-export function docket(l, day = today()) {
+function docket(l, day = today()) {
   const open = l.matters.filter((m) => m.status === "open"), live = l.deadlines.filter((d) => d.status !== "dismissed" && !d.done && d.day >= day), ids = (a) => [...new Set(a)];
   // Only what went to or came from the client counts as contact: a court notice or the other side's email does not.
   const last = (m) => l.messages.filter((x) => x.matter === m.id && withClient(m, x)).flatMap((x) => [x.at, x.status === "answered" && x.doneOn].filter(Boolean)).map(localDay).concat(m.opened || []).sort().pop();
@@ -609,7 +609,7 @@ export function docket(l, day = today()) {
 }
 
 /** Is this message with the matter's client? By the names on the matter. */
-export const withClient = (m, x) => { const w = plain(x.who).toLowerCase(); return x.via !== "court" && [m.client, ...(m.people || []).filter((p) => p.role === "client").flatMap((p) => [p.name, p.org])].some((n) => n && (w.includes(plain(n).toLowerCase()) || (w.length > 2 && plain(n).toLowerCase().includes(w)))); };
+const withClient = (m, x) => { const w = plain(x.who).toLowerCase(); return x.via !== "court" && [m.client, ...(m.people || []).filter((p) => p.role === "client").flatMap((p) => [p.name, p.org])].some((n) => n && (w.includes(plain(n).toLowerCase()) || (w.length > 2 && plain(n).toLowerCase().includes(w)))); };
 
 const no = (status, message) => Object.assign(new Error(message), { status });
 
@@ -649,7 +649,7 @@ const ARCHIVE = path.join(path.dirname(FILE), "archive.jsonl");
 const oldInquiries = () => archived().filter((r) => r.list === "inquiries" && r.record.who).map((r) => r.record);
 /** What was archived, line by line. A line that cannot be read is passed over. */
 function archived() { let t; try { t = fs.readFileSync(ARCHIVE, "utf8"); } catch (e) { if (e.code === "ENOENT") return []; throw e; } return t.split("\n").flatMap((x) => { try { const r = JSON.parse(x); if (!r || !r.record || !r.record.id) return []; if (r.record.names && !Array.isArray(r.record.names)) delete r.record.names; return [r]; } catch { return []; } }); }
-export function commit(l, fresh) {
+function commit(l, fresh) {
   const from = addDays(today(), -60);
   const out = Object.assign({}, l, {
     updated: new Date().toISOString(),
@@ -675,7 +675,7 @@ export function commit(l, fresh) {
    deadline a lawyer confirmed, dismissed, sent to the calendar or re-dated is left alone; a task someone ticked or
    rewrote stays theirs; an inquiry waiting in the chat or answered is left alone, and a draft the lawyer edited stays
    theirs. A draft that promises an outcome, a fee or money, or advises, is refused. */
-export function merge(cur, incoming) {
+function merge(cur, incoming) {
   const kept = [], refused = [], inc = incoming || {};
   const out = JSON.parse(JSON.stringify(cur));
   for (const k of LISTS) for (const g of inc[k] || []) for (const f of Object.keys(g || {})) if (JUDGE.test(f)) refused.push(`${k} ${g.id}: "${f}" is not kept. Nobody here is scored or ranked`);
@@ -844,7 +844,7 @@ export function conflict(name, l = current()) {
 
 /** The conflict check saved with an inquiry: the person, who they name and any client or other side their words name,
     looked for in the matters and the matters' files. A name a lawyer cleared stays cleared until it turns up somewhere new. */
-export function checkInquiry(q, l = current()) {
+function checkInquiry(q, l = current()) {
   const names = [...new Set([q.who, q.org, ...(q.names || [])].map((x) => line(plain(x), 80)).filter((x) => enough(nameWords(x), 3)))], hits = [];
   const add = (h) => { if (hits.length < 6 && !hits.some((x) => x.matter === h.matter && x.inquiry === h.inquiry && x.name === h.name)) hits.push(h); };
   const words = nameWords([q.text, q.topic, ...names].join(" "));
