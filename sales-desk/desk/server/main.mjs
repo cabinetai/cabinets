@@ -16,7 +16,7 @@
 // A route gets { b, person, now, at, cur } and returns { next, message, extra } to save, or { error, code } to refuse.
 import http from "node:http";
 import fs from "node:fs";
-import { build, commit, current, damaged, DAMAGED, FILE } from "./lib.mjs";
+import { build, commit, current, damaged, empty, DAMAGED, FILE } from "./lib.mjs";
 import * as pipeline from "./routes/pipeline.mjs";
 import * as replies from "./routes/replies.mjs";
 import * as quotes from "./routes/quotes.mjs";
@@ -24,6 +24,9 @@ import * as playbook from "./routes/playbook.mjs";
 import * as desk from "./routes/desk.mjs";
 
 const ROUTES = Object.assign({}, pipeline.routes, replies.routes, quotes.routes, playbook.routes, desk.routes);
+// These decide for themselves what no saved file means. Every other save on a new desk starts from an empty one, so the
+// first thing a person adds by hand also creates the file.
+const STARTS = new Set(["/own", "/example", "/leave-example"]);
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
 const LIMIT = 64 * 1024;
@@ -62,7 +65,7 @@ async function handle(req, res) {
   const now = new Date();
   // A file that cannot be read is never treated as empty: a save over it would lose what it held.
   if (damaged()) return refuse(res, 409, DAMAGED);
-  const out = await ROUTES[route]({ b, person: p, now, at: now.toISOString(), cur: current() });
+  const out = await ROUTES[route]({ b, person: p, now, at: now.toISOString(), cur: current() || (STARTS.has(route) ? null : empty()) });
   if (out.error) return refuse(res, out.code || 400, out.error);
   if (out.reply) return json(res, 200, { ok: true, ...out.reply });
   const { d, problems } = build(out.next, now);

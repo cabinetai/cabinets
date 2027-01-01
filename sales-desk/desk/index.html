@@ -1159,6 +1159,10 @@ html.first-read #app { display: none; } .linkb { color: var(--kd); font-weight: 
 .st-owner + .st-chips { margin-left: 0; }
 @media (min-width: 761px) and (max-width: 1400px) { .st-chips:has(.has-logo)::before { content: 'Connect'; align-self: center; margin-right: 2px; font-size: 13px; color: var(--g); } .cchip.has-logo .cw { display: none; } }
 
+/* a save that failed: red, with its own sign, until the next try or Close */
+.toast.bad { background: #a3271c; color: #fff; } .toast.bad .ic { color: #fff; flex: none; } .toast.bad .ic path { stroke: #a3271c; } .toast.bad .toast-u { color: #fff; }
+.toast.bad { width: max-content; }
+
 
 /* ================= v7: the flow chart in the banner, and glass. Same light page, sheets and colours as before. Glass is a clear
    fill, a bright top edge and a soft shadow; it goes on what is pressed or floats (buttons, chips, tabs, menus, the bar). ================= */
@@ -1753,6 +1757,8 @@ const srcLine = (icon, text) => `<span class="src">${srcMark(text) || ic(icon)}$
 const draftIc = (x) => { const m = x.kind === 'Reply' && x.deal ? lastMsg(deal(x.deal)) : null; return m && m.via === x.via ? viaIc(m) : x.via === 'whatsapp' ? viaIc(x) : ic(VIA[x.via][0]); };
 const coLink = (id) => `<button class="lnk" data-act="company|${id}">${esc(co(id).name)}</button>`;
 const dealLink = (d) => `<button class="lnk" data-act="deal|${d.id}">${esc(d.title)}</button>`;
+// What stopped the open form from saving. It stays beside the buttons until a save works.
+const formErr = () => (S.form && S.form.err ? `<p class="late pad" role="alert">${esc(S.form.err)}</p>` : '');
 const field = (f, label, val, type = 'text', extra = '') => `<label class="fld"><span>${label}</span><input type="${type}" data-f="${f}" value="${esc(val == null ? '' : val)}" ${extra}></label>`;
 const sel = (f, label, opts, val) => `<label class="fld"><span>${label}</span><select data-f="${f}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
 
@@ -1908,7 +1914,7 @@ function sequencesView() {
     preview = `<section class="card form"><div class="card-h"><div><h2>Enroll a contact</h2><p class="mut">Check the plan before it starts. Each step is drafted on its day and waits for your OK. A reply stops the sequence.</p></div></div>
       <div class="form-g">${sel('contact', 'Contact', cs.map((x) => [x.id, `${x.name}, ${co(x.company).name}`]), c.id)}${sel('seq', 'Sequence', D.sequences.map((s) => [s.id, s.name]), sq.id)}</div>
       <div class="pad">${dup ? `<p class="late">${esc(c.name)} is already in "${esc(D.sequences.find((s) => s.id === dup.seq).name)}". Not enrolled twice.</p>` : `<p><b>Preview for ${esc(c.name)}</b></p><ol class="sq-p">${sq.steps.map((s) => `<li>${dchip(s.day)} <span>${esc(s.what)}</span></li>`).join('')}</ol>`}
-      <div class="form-b">${btn('Cancel', 'form-x')}${dup ? '' : btn('Enroll', 'enroll-save', 'primary')}</div></div></section>`;
+      ${formErr()}<div class="form-b">${btn('Cancel', 'form-x')}${dup ? '' : btn('Enroll', 'enroll-save', 'primary')}</div></div></section>`;
   }
   return `${preview}${D.sequences.map((sq) => {
     const en = D.enrolled.filter((e) => e.seq === sq.id && inScope(deal(e.deal)));
@@ -1923,7 +1929,7 @@ function savedView() {
   const f = S.form && S.form.type === 'saved' ? S.form : null;
   const form = f ? `<section class="card form"><div class="card-h"><div><h2>Save an answer</h2><p class="mut">The assistant uses saved answers when it drafts, and names the ones it used.</p></div></div>
     <div class="form-g">${sel('kind', 'Kind', [['Answer', 'Answer to a common question'], ['Objection', 'Answer to an objection'], ['Question', 'Question to ask']], f.kind)}${field('title', 'Title', f.title)}<label class="fld wide"><span>Text</span><textarea data-f="text" rows="3">${esc(f.text)}</textarea></label></div>
-    <div class="pad form-b">${btn('Cancel', 'form-x')}${btn('Save', 'saved-save', 'primary')}</div></section>` : '';
+    ${formErr()}<div class="pad form-b">${btn('Cancel', 'form-x')}${btn('Save', 'saved-save', 'primary')}</div></section>` : '';
   const rows = D.playbook.filter((p) => hasQ('saved', p.title + p.text)).sort((a, b) => b.used - a.used);
   return `${form}<div class="tw"><table class="tbl sv-t"><thead><tr><th>Kind</th><th>Saved answer</th><th class="c">Times used</th><th>Last used</th></tr></thead><tbody>
     ${rows.map((p) => `<tr><td data-l="Kind">${chip(p.kind, p.kind === 'Objection' ? 'amber' : p.kind === 'Question' ? 'p-gray' : 'blue')}</td><td data-l="Saved answer" class="two"><b>${esc(p.title)}</b><span>${esc(p.text)}</span></td><td data-l="Times used" class="c"><b class="num">${p.used}</b></td><td data-l="Last used">${p.last == null ? '<span class="mut">Never used</span>' : `${dchip(p.last)} <span class="dw">${wWhen(p.last)}</span>`}</td></tr>`).join('')}
@@ -1982,7 +1988,7 @@ function dealForm() {
     <div class="form-g">${field('company', 'Company', f.company, 'text', 'list="cos" autofocus')}<datalist id="cos">${D.companies.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>
       ${field('contact', 'Contact name', f.contact)}${field('title', 'What they want', f.title)}${field('value', 'Value in $', f.value, 'number', 'min="0" step="100"')}
       ${sel('stage', 'Stage', OPEN_STAGES().map((s) => [s.id, s.name]), f.stage)}${field('close', 'Close date', f.close, 'date')}${field('step', 'Next step', f.step)}${field('stepd', 'Next step day', f.stepd, 'date')}</div>
-    ${f.err ? `<p class="late pad">${esc(f.err)}</p>` : ''}<div class="pad form-b">${btn('Cancel', 'form-x')}${btn('Save deal', 'deal-save', 'primary')}</div></section>`;
+    ${formErr()}<div class="pad form-b">${btn('Cancel', 'form-x')}${btn('Save deal', 'deal-save', 'primary')}</div></section>`;
 }
 function leadsView() {
   const live = D.leads.filter((l) => !l.state);
@@ -2073,7 +2079,7 @@ function contactForm() {
   const f = S.form;
   return `<section class="card form"><div class="card-h"><div><h2>Add a contact</h2><p class="mut">The assistant also adds people it finds in your mail and calendar.</p></div></div>
     <div class="form-g">${field('name', 'Name', f.name, 'text', 'autofocus')}${field('company', 'Company', f.company, 'text', 'list="cos"')}<datalist id="cos">${D.companies.map((c) => `<option value="${esc(c.name)}">`).join('')}</datalist>${field('role', 'Role', f.role)}${field('email', 'Email', f.email, 'email')}${field('phone', 'Phone', f.phone)}${sel('channel', 'Usual channel', [['email', 'Email'], ['whatsapp', 'WhatsApp']], f.channel)}</div>
-    ${f.err ? `<p class="late pad">${esc(f.err)}</p>` : ''}<div class="pad form-b">${btn('Cancel', 'form-x')}${btn('Save contact', 'contact-save', 'primary')}</div></section>`;
+    ${formErr()}<div class="pad form-b">${btn('Cancel', 'form-x')}${btn('Save contact', 'contact-save', 'primary')}</div></section>`;
 }
 function screenContacts() {
   if (S.contact) return screenContact(ct(S.contact));
@@ -2162,7 +2168,7 @@ function screenMeeting(m) {
 function quoteForm() {
   const opts = openDeals().filter((d) => !D.quotes.some((q) => q.deal === d.id && q.status !== 'accepted'));
   return `<section class="card form"><div class="card-h"><div><h2>New quote</h2><p class="mut">Choose the deal. Lines come only from your price list.</p></div></div>
-    <div class="form-g">${sel('deal', 'Deal', opts.map((d) => [d.id, `${co(d.company).name}: ${d.title}`]), S.form.deal)}</div><div class="pad form-b">${btn('Cancel', 'form-x')}${opts.length ? btn('Start the quote', 'quote-create', 'primary') : '<span class="mut">Every open deal already has a quote.</span>'}</div></section>`;
+    ${opts.length ? `<div class="form-g">${sel('deal', 'Deal', opts.map((d) => [d.id, `${co(d.company).name}: ${d.title}`]), S.form.deal)}</div>` : `<p class="pad">${openDeals().length ? 'Every open deal already has a quote.' : 'There are no open deals yet. Add a deal first, then make its quote.'}</p>`}${formErr()}<div class="pad form-b">${btn('Cancel', 'form-x')}${opts.length ? btn('Start the quote', 'quote-create', 'primary') : openDeals().length ? '' : btn('Add deal', 'cmd-add', 'primary')}</div></section>`;
 }
 function screenQuotes() {
   if (S.quote) return screenQuote(D.quotes.find((q) => q.id === S.quote));
@@ -2463,7 +2469,7 @@ const exampleNote = () => `<span class="exm"><b>Example</b> ${esc(D.business)}, 
 const connectRow = () => `<span class="cnx"><span>Connect</span>${TOOLS.map(([n, l]) => `<button data-act="connect|${esc(n)}" title="Connect ${esc(n)}"><img src="${l}" width="14" height="14" alt="">${esc(n)}</button>`).join('')}</span>`;
 const scopeBtn = () => `<span class="scp"><button class="scp-b" data-act="picker" aria-expanded="${S.picker}">${ic(S.scope === 'all' ? 'users' : 'user')}<span>${S.scope === 'all' ? 'Everyone' : 'My deals'}</span>${ic('chev')}</button>${S.picker ? `<span class="scp-m pk-menu"><button class="${S.scope === 'mine' ? 'on' : ''}" data-act="scope|mine"><b>My deals</b><span>${esc(rep(ME).name)}, ${D.deals.filter((d) => d.owner === ME && isOpen(d)).length} open</span></button><button class="${S.scope === 'all' ? 'on' : ''}" data-act="scope|all"><b>Everyone</b><span>${REPS().length} reps, ${D.deals.filter(isOpen).length} open</span></button></span>` : ''}</span>`;
 const askBox = (ph = 'Search or ask about a deal') => `<label class="askb">${ic('search')}<input data-ask placeholder="${ph}" aria-label="${ph}"></label>`;
-const toastHtml = () => (S.toast ? `<div class="toast" role="status">${ic('check')}<span>${esc(S.toast)}</span>${S.undo ? '<button class="toast-u" data-act="undo">Undo</button>' : ''}</div>` : '');
+const toastHtml = () => (S.toast ? `<div class="toast${S.bad ? ' bad' : ''}" role="${S.bad ? 'alert' : 'status'}">${ic(S.bad ? 'alert' : 'check')}<span>${esc(S.toast)}</span>${S.bad ? '<button class="toast-u" data-act="toast-x">Close</button>' : S.undo ? '<button class="toast-u" data-act="undo">Undo</button>' : ''}</div>` : '');
 const status = (d) => { const f = flags(d); return !isOpen(d) ? 'done' : f.some((x) => x.k !== 'nonext') ? 'red' : f.length ? 'grey' : d.next.d === 0 ? 'amber' : 'green'; };
 const STATUS_T = { red: 'Late or stuck', grey: 'No next step', amber: 'Due today', green: 'On track', done: 'Closed' };
 const filterDeals = () => {
@@ -3058,7 +3064,7 @@ document.fonts && document.fonts.ready.then(() => fitNav());
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.dataset.edit) { S.edits[t.dataset.edit] = t.value; save(); return; }
-  if (t.dataset.f && S.form) { S.form[t.dataset.f] = t.value; S.form.err = null; return; }
+  if (t.dataset.f && S.form) { S.form[t.dataset.f] = t.value; return; }
   if (t.dataset.cmd !== undefined) { S.cmd.q = t.value; S.cmd.i = 0; render(); return; }
   const k = t.dataset.q;
   if (k !== undefined && k !== '') { S.q[k] = t.value; const pos = t.selectionStart; render(); const el = document.querySelector(`[data-q="${k}"]`); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }
@@ -3173,16 +3179,21 @@ function serverUrl(route) { const p = ((HERE && HERE.cabinetPath) || '') + '/' +
 let leaving = false, seeding = null, toastT2;
 window.addEventListener('pagehide', () => { leaving = true; }); window.addEventListener('pageshow', () => { leaving = false; });
 // The toast leaves without a redraw, so it never takes the focus out of a form.
-function toast(t) { S.toast = t; S.undo = null; clearTimeout(toastT2); toastT2 = setTimeout(() => { S.toast = null; const el = document.querySelector(".toast"); if (el) el.remove(); }, 4200); }
+function toast(t) { S.toast = t; S.undo = null; S.bad = false; clearTimeout(toastT2); toastT2 = setTimeout(() => { S.toast = null; const el = document.querySelector(".toast"); if (el) el.remove(); }, 4200); }
+/** Something did not save or go out. With a form open it shows in the form; otherwise in a red message that stays
+    until the next try or Close. It never looks like the message of a save that worked. */
+function oops(t) { if (S.form) { S.form.err = t; S.toast = null; S.bad = false; return; } toast(t); clearTimeout(toastT2); S.bad = true; }
+function calm() { if (S.form) S.form.err = null; if (S.bad) { S.toast = null; S.bad = false; } }
 function put(route, body) {
   return fetch(serverUrl(route), { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
     .then((r) => r.json().then((j) => ({ ok: r.ok, j: j || {} }), () => ({ ok: false, j: {} })))
-    .then((x) => { if (x.ok) { if (x.j.data) setBoard(x.j.data); return x.j; } toast(x.j.code === 'app-not-allowed' ? 'Press Allow at the top of this page first, then try again.' : x.j.error || 'That did not save. Try again.'); return null; },
-      () => { if (!leaving) toast('That did not save. Try again.'); return null; });
+    .then((x) => { if (x.ok) { if (x.j.data) setBoard(x.j.data); return x.j; } oops(x.j.code === 'app-not-allowed' ? 'Press Allow at the top of this page first, then try again.' : x.j.error || 'That did not save. Try again.'); return null; },
+      () => { if (!leaving) oops('That did not save. Try again.'); return null; });
 }
 /** Saves one change. The first change on the example stores the example as Sales, then lands on it. */
 function send(route, body) {
-  const why = noWrite(); if (why) { toast(why); return Promise.resolve(null); }
+  calm();
+  const why = noWrite(); if (why) { oops(why); return Promise.resolve(null); }
   if (FB.sample) {
     seeding = seeding || put('example', {}).then((j) => { seeding = null; if (j) { FB.sample = false; FB.exampleData = /\[DEMO\]/.test((j.data && j.data.business) || ''); if (!FB.exampleData) B.goOwn(); } return j; });
     return seeding.then((j) => (j ? put(route, body) : j));
@@ -3193,8 +3204,8 @@ const said = (words) => (j) => { if (j) toast(words); return j; };
 /** A request to the assistant goes into the chat as a message from the person; whatever reaches a customer comes
     back there as an approval card. The page claims only that it asked. */
 function askAgent(text, done) {
-  const why = noAsk(); if (why) { toast(why); return Promise.resolve(false); }
-  return cab.ask(text, { agent: AGENT }).then((r) => { toast(r && r.conversationId ? done : 'It is in the chat box. Press Send there.'); return !!(r && r.conversationId); }, (e) => { toast((e && e.message) || 'The chat did not open. Try again.'); return false; });
+  calm(); const why = noAsk(); if (why) { oops(why); return Promise.resolve(false); }
+  return cab.ask(text, { agent: AGENT }).then((r) => { toast(r && r.conversationId ? done : 'It is in the chat box. Press Send there.'); return !!(r && r.conversationId); }, (e) => { oops((e && e.message) || 'The chat did not open. Try again.'); return false; });
 }
 function sendDraft(x) {
   const body = draftBody(x), d = x.deal && deal(x.deal), c = d && co(d.company).name, to = draftTo(x), card = 'Show it to me in an approval card first and send it only after I say yes.';
@@ -3287,7 +3298,12 @@ function render() {
 function act(a) {
   let [k, v, w] = a.split('|');
   if (k === 'conv' || k === 'fu') { k = 'deal'; a = `deal|${v}`; }
-  const go = (p) => { S.settle = true; render(); if (p && p.then) p.then(() => { S.settle = true; render(); }); };
+  // What was typed outside a form is put back when its save fails, so nothing has to be typed again.
+  const go = (p) => {
+    const typed = [...document.querySelectorAll('#app [data-new], #app [data-notes], #app .side [data-f]')].map((e) => [e.dataset.new ? `[data-new="${e.dataset.new}"]` : e.dataset.f ? `.side [data-f="${e.dataset.f}"]` : '[data-notes]', e.value]);
+    S.settle = true; render();
+    if (p && p.then) p.then(() => { S.settle = true; render(); if (S.bad) typed.forEach(([q, v]) => { const e = document.querySelector('#app ' + q); if (e) e.value = v; }); });
+  };
   const lostCode = (label) => Object.keys(LOST_L).find((c) => LOST_L[c] === label) || 'other';
   const val = (s) => { const el = document.querySelector(s); return el ? el.value.trim() : ''; };
   // the fields of the job on top of the open record, as typed or as offered
@@ -3295,17 +3311,17 @@ function act(a) {
   const blankOf = (id) => { const d = deal(id.replace(/^dr-/, '')); return d ? blankDraft(d) : null; };
   const tomorrow = () => toISO(1), day0 = (iso) => (iso && fromISO(iso) >= 0 ? iso : toISO(0));
   switch (k) {
-    case 'send': { const x = draft(v) || blankOf(v); if (!x) return; if (!draftBody(x).trim()) { toast('Write the message first'); return render(); } S.editing = null; S.open = null; return go(sendDraft(x).then((ok) => { if (ok) { delete S.edits[v]; delete S.copied[v]; } })); }
-    case 'copy': { const x = draft(v) || blankOf(v); if (!x) return; if (!draftBody(x).trim()) { toast('Write the message first'); return render(); } try { navigator.clipboard.writeText(draftBody(x)).catch(() => {}); } catch (e) { /* no clipboard here: the text stays on screen to copy by hand */ } S.copied[v] = true; S.editing = null; toast('Text copied. Paste it into WhatsApp, then come back and press I sent it.'); return render(); }
+    case 'send': { const x = draft(v) || blankOf(v); if (!x) return; if (!draftBody(x).trim()) { oops('Write the message first'); return render(); } S.editing = null; S.open = null; return go(sendDraft(x).then((ok) => { if (ok) { delete S.edits[v]; delete S.copied[v]; } })); }
+    case 'copy': { const x = draft(v) || blankOf(v); if (!x) return; if (!draftBody(x).trim()) { oops('Write the message first'); return render(); } try { navigator.clipboard.writeText(draftBody(x)).catch(() => {}); } catch (e) { /* no clipboard here: the text stays on screen to copy by hand */ } S.copied[v] = true; S.editing = null; toast('Text copied. Paste it into WhatsApp, then come back and press I sent it.'); return render(); }
     case 'later': return go(send('snooze', { deal: v, until: toISO(1) }).then(said('Put away until tomorrow')));
     case 'back': return go(send('snooze', { deal: v, until: null }).then(said('Back on Today')));
     case 'handled': return go(send('handled', { deal: v }).then(said('Marked as answered. It comes back if they write again.')));
     case 'unask': return go(send('unask', { deal: v }).then(said('Taken back. Leave the card in the chat unapproved.')));
     case 'call-log': case 'call-miss': { const miss = k === 'call-miss', step = wk('step') || (miss ? deal(v).next.step : ''), text = wk('said');
-      if (!miss && !text) { toast('Write what they said, or press No answer'); return render(); } if (!step) { toast('Add the next step too, so the deal does not go quiet'); return render(); }
+      if (!miss && !text) { oops('Write what they said, or press No answer'); return render(); } if (!step) { oops('Add the next step too, so the deal does not go quiet'); return render(); }
       return go(send('call', { deal: v, text, answered: !miss, step: miss ? deal(v).next.step : step, on: miss ? toISO(workday(1)) : wk('on') }).then(finish(miss ? 'No answer noted. The call moves to the next working day.' : 'Call logged and the next step is set'))); }
-    case 'step-done': { if (!wk('step')) { toast('Add the next step too, so the deal does not go quiet'); return render(); } return go(send('followup', { deal: v, op: 'done', step: wk('step'), on: wk('on') }).then(finish('Done, and the next step is set'))); }
-    case 'step-save': { if (!wk('step')) { toast('Write the next step first'); return render(); } return go(send('next', { deal: v, step: wk('step'), on: wk('on') }).then(finish('Next step saved'))); }
+    case 'step-done': { if (!wk('step')) { oops('Add the next step too, so the deal does not go quiet'); return render(); } return go(send('followup', { deal: v, op: 'done', step: wk('step'), on: wk('on') }).then(finish('Done, and the next step is set'))); }
+    case 'step-save': { if (!wk('step')) { oops('Write the next step first'); return render(); } return go(send('next', { deal: v, step: wk('step'), on: wk('on') }).then(finish('Next step saved'))); }
     case 'close-save': return go(send('deal-edit', { deal: v, close: wk('close') }).then(finish('Close date saved')));
     case 'q-until': case 'q-extend': { const q = D.quotes.find((x) => x.id === v), until = k === 'q-until' ? wk('until') : toISO(Math.max(0, q.expires) + 14), x = jobDraft(deal(q.deal));
       return go(send('quote-extend', { id: v, until }).then((j) => {
@@ -3317,7 +3333,7 @@ function act(a) {
         return put('draft', { deal: q.deal, body: next }).then((y) => { if (y) { delete S.edits[x.id]; toast(`${q.number} is good until ${fmt(day(n))}. The draft says so too.`); } return y; });
       })); }
     case 'phone-copy': { const c = mainContact(deal(v)); try { navigator.clipboard.writeText(c.phone).catch(() => {}); } catch (e) { /* the number stays on screen */ } toast('Number copied'); return render(); }
-    case 'phone-save': { const c = mainContact(deal(v)); if (!wk('phone')) { toast('Type the number first'); return render(); } if (!c) { toast('Add a contact to this deal first, under Contacts'); return render(); } return go(send('person', { deal: v, name: c.name, phone: wk('phone') }).then(finish('Number saved'))); }
+    case 'phone-save': { const c = mainContact(deal(v)); if (!wk('phone')) { oops('Type the number first'); return render(); } if (!c) { oops('Add a contact to this deal first, under Contacts'); return render(); } return go(send('person', { deal: v, name: c.name, phone: wk('phone') }).then(finish('Number saved'))); }
     case 'ask-prep': { const d = deal(v), w = workOf(d); return go(askAgent(`Prepare this for me: ${w.t} at ${co(d.company).name}, the deal "${d.title}" (${d.id}). ${w.k === 'call' ? 'Save up to five points for the call as prep.talk on the deal' : 'Write the message and save it as the draft on the deal'}, with the Sales helper, so it shows on the Sales page. Send nothing.`, 'Asked. It shows here when it is ready.')); }
     case 'edit': { if (S.editing !== v) { S.editing = v; return render(); } const x = draft(v); S.editing = null; if (x && x.real && S.edits[v] != null && S.edits[v].trim() !== x.body) return go(send('draft', { deal: x.deal, body: S.edits[v] }).then((j) => { if (j) { delete S.edits[v]; toast('Draft kept as you wrote it'); } })); if (x && x.quote0 && S.edits[v] != null) { S.props[x.quote0] = S.edits[v]; delete S.edits[v]; } return render(); }
     case 'upok': case 'upno': return go(send('update', { id: v, ok: k === 'upok' }).then(said(k === 'upok' ? 'Accepted. The deal is updated.' : 'Rejected. The deal stays as it was.')));
@@ -3325,12 +3341,12 @@ function act(a) {
     case 'fmove': return go(send('followup', { deal: v, op: 'tomorrow' }).then(said('Follow-up moved to tomorrow')));
     case 'stage': if (deal(v) && deal(v).stage === w) return; return go(send('stage', w === 'lost' ? { deal: v, stage: 'lost', reason: 'other' } : { deal: v, stage: w }).then(said(`${co(deal(v).company).name} moved to ${stage(w).name}`)));
     case 'lost': return go(send('stage', { deal: v, stage: 'lost', reason: lostCode(w) }).then(said(`${co(deal(v).company).name} marked lost: ${w.toLowerCase()}`)));
-    case 'enroll-save': { const f = S.form, c = ct(f.contact || val('[data-f="contact"]')), sq = f.seq || val('[data-f="seq"]'), d = c && openDeals().find((x) => x.people.some((p) => p.id === c.id)); if (!c || !d) { toast('Choose a contact on an open deal'); return render(); } return go(send('enroll', { seq: sq, deal: d.id, contact: c.name }).then((j) => { if (j) { S.form = null; toast(`${c.name} enrolled. Each step is drafted on its day.`); } })); }
-    case 'saved-save': { const f = S.form; if (!f.title.trim() || !f.text.trim()) { toast('Give the answer a title and a text'); return render(); } return go(send('play', { list: Object.keys(LIST_KIND).find((l) => LIST_KIND[l] === f.kind) || 'snippets', op: 'add', title: f.title.trim(), text: f.text.trim() }).then((j) => { if (j) { S.form = null; toast('Saved'); } })); }
+    case 'enroll-save': { const f = S.form, c = ct(f.contact || val('[data-f="contact"]')), sq = f.seq || val('[data-f="seq"]'), d = c && openDeals().find((x) => x.people.some((p) => p.id === c.id)); if (!c || !d) { oops('Choose a contact on an open deal'); return render(); } return go(send('enroll', { seq: sq, deal: d.id, contact: c.name }).then((j) => { if (j) { S.form = null; toast(`${c.name} enrolled. Each step is drafted on its day.`); } })); }
+    case 'saved-save': { const f = S.form; if (!f.title.trim() || !f.text.trim()) { oops('Give the answer a title and a text'); return render(); } return go(send('play', { list: Object.keys(LIST_KIND).find((l) => LIST_KIND[l] === f.kind) || 'snippets', op: 'add', title: f.title.trim(), text: f.text.trim() }).then((j) => { if (j) { S.form = null; toast('Saved'); } })); }
     case 'deal-save': { const f = S.form; if (!f.company.trim()) { f.err = 'Type the company name.'; return render(); }
-      return go(send('deal', { company: f.company.trim(), contact: f.contact.trim(), title: f.title.trim(), value: f.value, ...(ME ? { owner: ME } : {}) }).then((j) => { if (!j) return null; const id = j.deal; S.form = null; S.pstage = f.stage; let p = Promise.resolve(j);
-        if (f.stage !== 'new') p = p.then(() => put('stage', { deal: id, stage: f.stage })); if (f.close) p = p.then(() => put('deal-edit', { deal: id, close: f.close })); if (f.step.trim()) p = p.then(() => put('next', { deal: id, step: f.step.trim(), on: day0(f.stepd) || tomorrow() }));
-        return p.then(() => toast(`Deal added for ${f.company.trim()}`)); })); }
+      return go(send('deal', { company: f.company.trim(), contact: f.contact.trim(), title: f.title.trim(), value: f.value, ...(ME ? { owner: ME } : {}) }).then((j) => { if (!j) return null; const id = j.deal; S.form = null; S.pstage = f.stage; let p = Promise.resolve(j); const then = (route, body) => { p = p.then((ok) => (ok ? put(route, { deal: id, ...body }) : ok)); };
+        if (f.stage !== 'new') then('stage', { stage: f.stage }); if (f.close) then('deal-edit', { close: f.close }); if (f.step.trim()) then('next', { step: f.step.trim(), on: day0(f.stepd) || tomorrow() });
+        return p.then((ok) => (ok ? toast(`Deal added for ${f.company.trim()}`) : oops(`The deal for ${f.company.trim()} was added, but not its stage, close date or next step. Open it to check them.`))); })); }
     case 'lead-ok': case 'lead-all': { const l = k === 'lead-ok' ? S.leads.filter((x) => x.id === v) : S.leads.filter((x) => !x.state && !x.dup && x.score === 'Strong'); if (!l.length) return;
       return go(l.reduce((p, x) => p.then((ok) => (ok === null ? null : send('deal', { company: x.company || x.name, contact: x.name, email: x.email, title: (x.note || 'New lead').slice(0, 100), ...(ME ? { owner: ME } : {}) }).then((j) => { if (j) x.state = 'added'; return j; }))), Promise.resolve(true)).then((j) => { if (j) { if (k === 'lead-all') S.leads.filter((x) => !x.state && x.dup).forEach((x) => { x.state = 'skipped'; }); setBoard(BOARD); toast(`${plural(l.filter((x) => x.state === 'added').length, 'lead')} added as deals in New`); } })); }
     case 'lead-no': { const l = S.leads.find((x) => x.id === v); if (l) l.state = 'skipped'; return render(); }
@@ -3341,23 +3357,24 @@ function act(a) {
       let p = send('deal-edit', { deal: d.id, value: f.value, close: f.close, owner: f.owner, competitors: f.competitors, notes: f.notes });
       if (isOpen(d) && f.bucket && f.bucket !== d.bucket) p = p.then((j) => (j ? put('forecast', { deal: d.id, bucket: f.bucket }) : j));
       if (f.step !== null && (f.step || d.next) && !(d.next && f.step === d.next.step && fromISO(f.stepd) === d.next.d)) p = p.then((j) => (j ? put('next', f.step ? { deal: d.id, step: f.step, on: day0(f.stepd) || tomorrow() } : { deal: d.id, step: null, on: null }) : j));
-      return go(p.then(said('Deal saved'))); }
-    case 'person-add': { const t = val('[data-new="person"]'); if (!t) { toast('Type a name, then a comma and the role'); return render(); } const [n, r] = t.split(',').map((x) => x.trim()); return go(send('person', { deal: v, name: n, role: r || '' }).then(said(`${n} added to the deal`))); }
-    case 'task-add': { const t = val('[data-new="task"]'); if (!t) { toast('Type the task first'); return render(); } return go(send('check', { deal: v, op: 'add', text: t }).then(said('Task added'))); }
-    case 'note-add': { const t = val('[data-new="note"]'); if (!t) { toast('Type the note first'); return render(); } return go(send('note', { deal: v, text: t }).then(said('Note added to the deal'))); }
+      return go(p.then(said('Deal saved')).then((j) => { if (!j) S.fieldsEdit = true; return j; })); }
+    case 'person-add': { const t = val('[data-new="person"]'); if (!t) { oops('Type a name, then a comma and the role'); return render(); } const [n, r] = t.split(',').map((x) => x.trim()); return go(send('person', { deal: v, name: n, role: r || '' }).then(said(`${n} added to the deal`))); }
+    case 'task-add': { const t = val('[data-new="task"]'); if (!t) { oops('Type the task first'); return render(); } return go(send('check', { deal: v, op: 'add', text: t }).then(said('Task added'))); }
+    case 'note-add': { const t = val('[data-new="note"]'); if (!t) { oops('Type the note first'); return render(); } return go(send('note', { deal: v, text: t }).then(said('Note added to the deal'))); }
     case 'contact-save': { const f = S.form; if (!f.name.trim() || !f.company.trim()) { f.err = 'Type the name and the company.'; return render(); } return go(send('contact', { name: f.name.trim(), company: f.company.trim(), role: f.role.trim(), email: f.email.trim(), phone: f.phone.trim() }).then((j) => { if (j) { S.form = null; toast(`${f.name.trim()} added`); } })); }
     case 'research': return go(send('brief', { customer: v }).then(said('Brief written from your records')));
-    case 'notes-save': { const t = val('[data-notes]'); if (!t) { toast('Type or paste your notes first'); return render(); } const m = D.meetings.find((x) => x.id === v), r = recapFrom(m, t); return go(send('recap', { meeting: v, notes: t, ...r }).then((j) => { if (j) toast(`Recap written: ${plural(r.actions.length, 'action item')}, a follow-up draft and ${plural(j.updates || 0, 'proposed update')}`); })); }
-    case 'quote-new': case 'quote-create': { const id = k === 'quote-new' ? v : (S.form && S.form.deal) || val('[data-f="deal"]'); if (!id) return; if (!D.prices.length) { toast('Your price list is empty. Ask the assistant to add your prices first.'); return render(); }
+    case 'notes-save': { const t = val('[data-notes]'); if (!t) { oops('Type or paste your notes first'); return render(); } const m = D.meetings.find((x) => x.id === v), r = recapFrom(m, t); return go(send('recap', { meeting: v, notes: t, ...r }).then((j) => { if (j) toast(`Recap written: ${plural(r.actions.length, 'action item')}, a follow-up draft and ${plural(j.updates || 0, 'proposed update')}`); })); }
+    case 'quote-new': case 'quote-create': { const id = k === 'quote-new' ? v : (S.form && S.form.deal) || val('[data-f="deal"]'); if (!id) return; if (!D.prices.length) { oops('Your price list is empty. Ask the assistant to add your prices first.'); return render(); }
       return go(send('quote', { deal: id, lines: [{ item: D.prices[0].item, qty: 1 }] }).then((j) => { if (j) { Object.assign(S, clearViews, { screen: 'quotes', quote: j.quote, qtab: 'quote' }); toast('Quote started with the first item of your price list. Change the lines as needed.'); } })); }
-    case 'line-x': case 'line-add': { const q = D.quotes.find((x) => x.id === v), lines = q.lines.map((l) => ({ item: l.item, qty: l.qty })); if (k === 'line-x') lines.splice(Number(w), 1); else { const item = val('[data-new="line"]'); if (!item) { toast('Choose an item from the price list'); return render(); } lines.push({ item, qty: 1 }); }
-      if (!lines.length) { toast('A quote keeps at least one line.'); return render(); } return go(send('quote-edit', { id: v, lines })); }
+    case 'line-x': case 'line-add': { const q = D.quotes.find((x) => x.id === v), lines = q.lines.map((l) => ({ item: l.item, qty: l.qty })); if (k === 'line-x') lines.splice(Number(w), 1); else { const item = val('[data-new="line"]'); if (!item) { oops('Choose an item from the price list'); return render(); } lines.push({ item, qty: 1 }); }
+      if (!lines.length) { oops('A quote keeps at least one line.'); return render(); } return go(send('quote-edit', { id: v, lines })); }
     case 'q-accept': { const q = D.quotes.find((x) => x.id === v); return go(send('quote-status', { id: v, status: 'accepted' }).then((j) => (j ? put('stage', { deal: q.deal, stage: 'won' }) : j)).then(said(`${q.number} accepted. The deal moved to Won.`))); }
     case 'prop-new': { const q = D.quotes.find((x) => x.id === v); S.props[v] = proposalText(q); delete S.sent[`dr-prop-${v}`]; toast('Proposal drafted. It waits for your OK.'); return render(); }
     case 'scope': Object.assign(S, clearViews, { scope: 'all', conv: null }); return render();
     case 'me': S.me = v; Object.assign(S, clearViews, { scope: 'mine', conv: null }); try { if (cab && cab.mine) cab.mine.set('sales-me', v); } catch (e) { /* kept for this visit only */ } setBoard(BOARD); return render();
     case 'cmd-ask': return doAsk(S.cmd.q.trim());
     case 'cmd-add': Object.assign(S, clearViews, { screen: 'pipeline', psub: null }); S.form = { type: 'deal', company: '', contact: '', title: '', value: '', stage: 'new', close: '', step: '', stepd: '' }; return render();
+    case 'toast-x': { calm(); const e = document.querySelector('.toast'); if (e) e.remove(); return; }
     case 'reset': case 'undo': case 'stages-edit': case 'dir': case 'cx': case 'update': case 'connect': return;
     default: actView(a);
   }
