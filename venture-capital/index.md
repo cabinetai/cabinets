@@ -21,4 +21,4 @@ The Associate works the deals. The Portfolio analyst keeps the companies, the le
 
 **Add a connection** lets your agents read another app you use, such as Slack or Notion. **Add a tool** builds a page of your own, such as an ownership calculator: say what it should do, and it joins the menu in the page's own look.
 
-Decks, data room files, your LP list and the fund admin's report can also be dropped into [data-room](data-room/).
+**Add files** on Today takes decks, founder updates, your deal list, your LP list, the fund admin's report, saved mail (.eml) and calendar files (.ics), and puts each one where the agents look. You can also put them there yourself: mail in `mail/`, calendar files in `calendar/`, everything else in [data-room](data-room/).

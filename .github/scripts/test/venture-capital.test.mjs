@@ -143,3 +143,38 @@ test("a desk with one damaged list is not saved over", () => {
   const f = fund(), text = '{"deals":[],"companies":{"bad":"damaged"}}'; f.put("fund/data/latest.json", text);
   refused(f.run(["business", "Birch Lane"]), /damaged at companies/); assert.equal(fs.readFileSync(f.file, "utf8"), text);
 });
+
+test("an intro with no mail has no day, and the deck's own name is not taken for a mail", () => {
+  const f = fund(); f.put("data-room/nib/scan.pdf", "deck");
+  const intro = (more) => f.run(["intros"], { intros: [{ id: "nib", company: "Nib", from: "Came in directly", subject: "scan.pdf", deck: "data-room/nib/scan.pdf", via: "file", ...more }] });
+  saved(intro()); assert.equal(f.read().intros[0].day, undefined);
+  saved(intro({ day: inDays(0) })); assert.equal(f.read().intros[0].day, undefined);
+});
+
+test("bare numbers carry the unit their file states, and a correction in a second mail does not cost the other figures", () => {
+  const f = fund(), month = "2026-11", received = inDays(-5), file = "mail/nov.eml", via = "gmail";
+  f.put(file, "In $000s. MRR 212. Net burn 90. Cash in bank 1,920."); f.put("mail/fix.eml", "Cash in bank is $1.72M, not $1.92M, so 19 months of runway.");
+  const said = "Cash in bank is $1.72M, not $1.92M, so 19 months of runway.", fix = "mail/fix.eml";
+  const save = (unit, cashFile) => f.run(["companies"], { companies: [{ id: "rye", name: "Rye", update: { month, received, file, via, unit, revenue: { value: "212", quote: "MRR 212." }, cash: { value: "$1.72M", quote: said, file: cashFile }, runway: { months: 19, quote: said, file: cashFile } } }] });
+  const unit = { currency: "USD", scale: "thousands", quote: "In $000s." };
+  refused(save({ ...unit, quote: "In EUR 000s." }, fix), /word for word/); refused(save(unit, file), /word for word/);
+  saved(save(unit, fix)); const u = f.read().companies[0].update;
+  assert.equal(u.revenue.value, "212"); assert.equal(u.unit.currency, "USD"); assert.equal(u.cash.file, fix);
+});
+
+test("a file added on the page lands in its folder, writes over nothing, and stays inside the cabinet", async () => {
+  const f = fund(), root = path.dirname(f.dir), s = await server(f);
+  const add = (name, text, role) => { const b = Buffer.from(text); return s.post("file", { upload: "u" + Math.random().toString(36).slice(2, 12).padEnd(10, "0"), name, part: 0, parts: 1, size: b.length, data: b.toString("base64") }, role); };
+  try {
+    assert.equal((await add("deck.pdf", "one", "viewer")).status, 403);
+    for (const [name, to] of [["deck.pdf", "data-room/deck.pdf"], ["Nov.eml", "mail/Nov.eml"], ["cal.ics", "calendar/cal.ics"]]) { assert.equal((await add(name, "one")).status, 200); assert.equal(fs.readFileSync(path.join(root, to), "utf8"), "one"); }
+    const second = await add("deck.pdf", "two"); assert.equal(second.status, 200); assert.notEqual(second.file, "data-room/deck.pdf"); assert.equal(fs.readFileSync(path.join(root, "data-room/deck.pdf"), "utf8"), "one");
+    assert.equal((await add("deck.pdf", "one")).same, true);
+    await add("../../out.pdf", "x"); assert.equal(fs.existsSync(path.join(root, "../out.pdf")), false); assert.equal(fs.existsSync(path.join(root, "out.pdf")), false);
+  } finally { s.close(); }
+});
+
+test("the page loads no file beside it: on Cabinet Cloud only the owner could", () => {
+  const page = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
+  assert.deepEqual([...page.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(?!https:|data:|#)[^"]*"/g)].map((m) => m[0]), []);
+});

@@ -39,6 +39,8 @@ export const DECISIONS = { offer: "term-sheet", go: "diligence", again: "partner
 export const FUNDING = { funded: "Well funded", looking: "Looking for funding", bridge: "Need bridge", out: "Out of cash" };
 export const LP_TYPES = ["Endowment", "Family office", "Fund of funds", "Foundation", "Individual", "Pension", "Company", "Other"];
 const IMAGE = /\.(png|jpe?g|webp|svg)$/i;
+const SIGNS = { USD: "$", EUR: "€", GBP: "£", ILS: "₪", JPY: "¥", INR: "₹" };
+const SCALES = { thousands: /000s?\b|\bthousands?\b|\bk\b|['’]000/i, millions: /\bmillions?\b|\bmm?\b|\bmn\b/i };
 const TOUCH_DAYS = 70;
 const SECTIONS = ["what", "why-now", "believe", "risks"], EXTRA = "deal", ORDER = ["what", EXTRA, "why-now", "believe", "risks"];
 // Where a record came from: the connection it was read from, "file" for a file saved in this cabinet (mail/, calendar/,
@@ -185,6 +187,15 @@ export function build(given, loose) {
 
   // A company's own logo: a picture kept in this cabinet with the logo command. The page draws the initials without one.
   const logo = (name, o, v) => { if (!v) return; const why = !IMAGE.test(v) ? "is not a png, jpg, webp or svg" : loose ? "" : imageProblem(v); if (why) problems.push(`${name}: the logo ${v} ${why}`); else o.logo = v; };
+  // What a bare number in a spreadsheet is in, from the sheet's own heading ("In $000s", "board pack (USD)"): never guessed.
+  const unit = (name, o, v, file) => {
+    if (!v) return;
+    const q = quote(name + " unit", { text: v.quote, file: v.file || file }, "the words that name the currency"), t = (q && q.text) || "", u = {};
+    if (v.currency) { const c = String(v.currency).toUpperCase(), sign = SIGNS[c]; if (!/^[A-Z]{3}$/.test(c)) problems.push(`${name}: the currency is a code, such as USD`); else if (!new RegExp("\\b" + c + "\\b", "i").test(t) && !(sign && t.includes(sign))) problems.push(`${name}: its unit quote does not name ${c}`); else u.currency = c; }
+    if (v.scale) { if (!SCALES[v.scale]) problems.push(`${name}: the scale is thousands or millions`); else if (!SCALES[v.scale].test(t)) problems.push(`${name}: its unit quote does not say ${v.scale}`); else u.scale = v.scale; }
+    if (!u.currency && !u.scale) { if (!v.currency && !v.scale) problems.push(`${name}: the unit gives a currency, a scale or both`); return; }
+    o.unit = Object.assign(u, { quote: t }, v.file && v.file !== file ? { file: v.file } : {});
+  };
   const dated = (name, list, what, max, n) => { const got = []; for (const c of list || []) got.push({ day: day(name, c && c.day, what + " day"), text: need(name, c && c.text, what, max) }); return got.sort((a, b) => String(b.day).localeCompare(String(a.day))).slice(0, n); };
 
   const meet = seen("Meeting");
@@ -232,7 +243,9 @@ export function build(given, loose) {
   const intro = seen("Intro");
   for (const x of g.intros || []) {
     const name = intro(x); if (!name) continue;
-    const o = { id: x.id, company: need(name, x.company, "the company", 60), ...(x.what ? { what: need(name, x.what, "what they do", 90) } : {}), from: need(name, x.from, "who it is from", 80), day: day(name, x.day, "the day it came"), subject: need(name, x.subject, "the subject", 120, true) };
+    const o = { id: x.id, company: need(name, x.company, "the company", 60), ...(x.what ? { what: need(name, x.what, "what they do", 90) } : {}), from: need(name, x.from, "who it is from", 80), subject: need(name, x.subject, "the subject", 120, true) };
+    // A deck with no mail does not say when it came. The day its file was saved here is not that day, so it is left out.
+    if (x.day != null && x.day !== "" && !(x.deck && path.posix.basename(String(x.deck)) === o.subject)) o.day = day(name, x.day, "the day it came");
     if (x.deck) { const bad = !loose && fileProblem(x.deck, true); if (bad) problems.push(`${name}: the deck ${x.deck} ${bad}`); o.deck = x.deck; }
     if (x.round) o.round = ROUNDS.includes(x.round) ? x.round : (problems.push(`${name}: the round is one of ${ROUNDS.join(", ")}`), x.round);
     if (x.raising) o.raising = need(name, x.raising, "the raise", 40);
@@ -284,11 +297,13 @@ export function build(given, loose) {
       if (!u.revenue && !u.burn && !u.runway) problems.push(`${un}: quote at least one of revenue, burn and runway`);
       via(un, o.update, u.via);
       // Cash in the bank, when the founder gives it: the page sets it beside burn to see if the stated runway holds.
+      unit(un, o.update, u.unit, u.file);
       for (const k of ["revenue", "burn", "cash", "runway"]) {
         const f = u[k]; if (!f) continue;
-        const q = quote(un + " " + k, { text: f.quote, file: u.file }, "the quote");
-        if (k === "runway") { const n = +f.months; if (!(n > 0 && n < 200)) problems.push(`${un}: runway is a number of months`); else if (q && q.text && !saysMonths(n, q.text)) problems.push(`${un}: the runway quote does not say ${n}`); o.update.runway = { months: n, quote: q && q.text }; }
-        else { const value = need(un + " " + k, f.value, k, 30); if (q && q.text && value && !numberIn(value, q.text)) problems.push(`${un}: the ${k} ${value} is not in its quote`); o.update[k] = { value, quote: q && q.text }; }
+        // A correction sent after the update is a mail of its own: a figure can name the file it stands in.
+        const other = f.file && f.file !== u.file ? { file: f.file } : {}, q = quote(un + " " + k, { text: f.quote, file: f.file || u.file }, "the quote");
+        if (k === "runway") { const n = +f.months; if (!(n > 0 && n < 200)) problems.push(`${un}: runway is a number of months`); else if (q && q.text && !saysMonths(n, q.text)) problems.push(`${un}: the runway quote does not say ${n}`); o.update.runway = Object.assign({ months: n, quote: q && q.text }, other); }
+        else { const value = need(un + " " + k, f.value, k, 30); if (q && q.text && value && !numberIn(value, q.text)) problems.push(`${un}: the ${k} ${value} is not in its quote`); o.update[k] = Object.assign({ value, quote: q && q.text }, other); }
       }
     }
     logo(name, o, x.logo);
@@ -299,7 +314,7 @@ export function build(given, loose) {
         const hn = `${name} ${h && h.month}`;
         if (!h || !/^\d{4}-\d\d$/.test(h.month || "") || had.has(h.month)) { problems.push(`${hn}: an older month is YYYY-MM, used once`); continue; }
         if (o.update && h.month >= o.update.month) continue;
-        had.add(h.month); const e = { month: h.month }; if (h.file) e.file = h.file;
+        had.add(h.month); const e = { month: h.month }; if (h.file) e.file = h.file; unit(hn, e, h.unit, h.file);
         for (const k of ["revenue", "cash"]) { const f = h[k]; if (!f) continue; const value = need(`${hn} ${k}`, f.value, k, 30), q = quote(`${hn} ${k}`, { text: f.quote, file: h.file }, "the quote"); if (q && q.text && value && !numberIn(value, q.text)) problems.push(`${hn}: the ${k} ${value} is not in its quote`); e[k] = { value, quote: q && q.text }; }
         if (e.revenue || e.cash) o.history.push(e);
       }
@@ -424,7 +439,7 @@ export function build(given, loose) {
     if (o.last || o.due) l.letterPlan = o;
   }
   l.meetings.sort((a, b) => String(a.day).localeCompare(String(b.day)) || String(a.time || "").localeCompare(String(b.time || "")));
-  l.intros.sort((a, b) => String(b.day).localeCompare(String(a.day)));
+  l.intros.sort((a, b) => String(b.day || "").localeCompare(String(a.day || "")));
   l.companies.sort((a, b) => a.name.localeCompare(b.name));
   return { l, problems, counts: counts(l) };
 }
@@ -438,7 +453,7 @@ export function companyFigure(text, companies) {
     if (u.runway && u.runway.quote && t.includes(words(u.runway.quote).toLowerCase())) return `it quotes ${c.name}'s runway`;
     // A figure is only a company's when the paragraph names it: a fund's own fee can be the same amount.
     if (!new RegExp("(?<![\\p{L}\\d])" + rx(words(c.name).toLowerCase()) + "(?![\\p{L}\\d])", "u").test(t)) continue;
-    for (const [k, v] of [["burn", u.burn], ["cash", u.cash], ["revenue", u.revenue]]) if (v && v.value && numberIn(v.value, t)) return `it gives ${c.name}'s ${k}`;
+    for (const [k, v] of [["burn", u.burn], ["cash", u.cash], ["revenue", u.revenue]]) if (v && v.value && (numberIn(v.value, t) || (/^\d+$/.test(v.value) && numberIn(Number(v.value).toLocaleString("en-US"), t)))) return `it gives ${c.name}'s ${k}`;
     for (const k of ["cost", "value", "owned"]) if (p[k] && numberIn(p[k], t)) return `it gives what the fund holds in ${c.name}`;
     if (PRIVATE.test(t)) return `it gives ${c.name}'s burn, cash or runway`;
   }
@@ -531,7 +546,8 @@ export function merge(cur, incoming, list) {
     } else if (list === "companies") {
       // A newer update moves the month before it into the history, so the page can draw the months one after the other.
       const was = e.update, now = g.update, older = [];
-      if (was && now && was.month < now.month) older.push(Object.assign({ month: was.month, file: was.file }, was.revenue ? { revenue: was.revenue } : {}, was.cash ? { cash: was.cash } : {}));
+      // A month in the history has one file, so a figure corrected in another mail goes with the mail it stands in.
+      if (was && now && was.month < now.month) { const own = ["cash", "revenue"].filter((k) => was[k]), file = (was.cash && was.cash.file) || was.file, h = { month: was.month, file, ...(was.unit && file === was.file ? { unit: was.unit } : {}) }; for (const k of own) if ((was[k].file || was.file) === file) h[k] = { value: was[k].value, quote: was[k].quote }; older.push(h); }
       if (was && now && now.month < was.month) { kept.push(`${e.name}: kept its ${was.month} update, newer than ${now.month}`); g.update = was; }
       const months = new Map(); for (const h of [].concat(e.history || [], older.filter((h) => h.revenue || h.cash), g.history || [])) if (h && h.month) months.set(h.month, h);
       // The board brief was written from the update before: its quotes stay tied to that one.
@@ -556,6 +572,29 @@ export function mergeLetter(cur, g) {
   const paras = (g.paras || []).map((p) => { const e = was.paras.find((x) => x.id === p.id); if (e && e.hand) { if (p.text !== e.text) kept.push(`paragraph ${e.id}: kept the words ${e.handBy || "the person"} wrote`); return e; } return { id: p.id, text: p.text }; });
   for (const e of was.paras) if (e.hand && !paras.some((p) => p.id === e.id)) paras.push(e);
   return { letter: Object.assign({}, g, { paras, askedOn: undefined, sentOn: was.sentOn }), kept };
+}
+
+/* ── Files the person adds on the page ──
+   A mail goes to mail/, a calendar file to calendar/ and the rest to data-room/, where the agents read them. Nothing is
+   ever written over: the same file twice stays one, and another file with the same name gets a number. */
+export const MAX_FILE = 50 * 1024 * 1024;
+export function fileName(given) {
+  const name = String(given || "").normalize("NFC").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().replace(/^[.\s]+/, "");
+  if (!DOCUMENT.test(name) || !name.replace(DOCUMENT, "").trim()) throw no(400, "That kind of file cannot be read here. Add a PDF, Word, PowerPoint, Excel, CSV, text, .eml or .ics file.");
+  if (/\[DEMO\]/i.test(name)) throw no(400, "That name is kept for the example. Rename the file first.");
+  const ext = path.extname(name); let stem = name.slice(0, -ext.length); while (Buffer.byteLength(stem + ext) > 180) stem = [...stem].slice(0, -1).join("");
+  return stem.trim() + ext;
+}
+export function addFile(given, buf) {
+  const name = fileName(given), ext = path.extname(name), dir = /^\.eml$/i.test(ext) ? "mail" : /^\.ics$/i.test(ext) ? "calendar" : "data-room", at = path.join(root, dir);
+  fs.mkdirSync(at, { recursive: true });
+  const inside = path.relative(fs.realpathSync(root), fs.realpathSync(at)); if (inside.startsWith("..") || path.isAbsolute(inside)) throw no(409, `The ${dir} folder is a link to another place. Put the file there yourself.`);
+  for (let k = 1; k < 200; k++) {
+    const as = k === 1 ? name : `${name.slice(0, -ext.length)} (${k})${ext}`, full = path.join(at, as);
+    try { fs.writeFileSync(full, buf, { flag: "wx" }); return { file: `${dir}/${as}`, folder: dir }; }
+    catch (e) { if (e.code !== "EEXIST") throw e; const st = fs.lstatSync(full); if (st.isFile() && st.size === buf.length && fs.readFileSync(full).equals(buf)) return { file: `${dir}/${as}`, folder: dir, same: true }; }
+  }
+  throw no(409, "There are too many files with that name. Rename it first.");
 }
 
 /** Saves a desk after a change, or says why not. */
@@ -649,7 +688,7 @@ function command(argv) {
     // A changed file's old words go first, so nothing is quoted from the version before.
     if (status === "UPDATED") fs.rmSync(path.join(root, rel + ".txt"), { force: true });
     if (status !== "UNCHANGED") { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, buf); fs.utimesSync(dest, st.atime, st.mtime); }
-    const res = { ok: true, status, file: rel, modified: new Date(st.mtime.getTime() - st.mtime.getTimezoneOffset() * 60000).toISOString().slice(0, 10) };
+    const res = { ok: true, status, file: rel };
     if (SOURCE.test(base)) return out(Object.assign(res, { note: "Quote it as " + rel }));
     const txt = path.join(root, rel + ".txt");
     if (text != null) {
@@ -664,7 +703,9 @@ function command(argv) {
     const v = json(rest[0], cmd);
     if (!v) return fail(`Give them as JSON: ${cmd} @${cmd}.json, shaped { "${cmd}": [...] }`);
     const m = merge(cur, v, cmd);
-    return done(m.next, { kept: m.kept });
+    // A number with no currency shows as "currency not given" on the page. Often the sheet's heading does name it.
+    const bare = cmd !== "companies" ? [] : v.companies.filter((c) => c && c.update && !(c.update.unit && c.update.unit.currency) && ["revenue", "burn", "cash"].some((k) => c.update[k] && /^[\d.,\s]+(k|m|mm|bn?)?$/i.test(String(c.update[k].value || "")))).map((c) => c.id);
+    return done(m.next, Object.assign({ kept: m.kept }, bare.length ? { noCurrency: `No currency with the numbers of ${bare.join(", ")}. When the file's heading names it, save the update again with unit. When nothing names it, leave it: the page says so.` } : {}));
   }
   if (cmd === "meetings") {
     const v = json(rest[0], "meetings"); if (!v) return fail('Give them as JSON: meetings @meetings.json, shaped { "meetings": [...] }');
