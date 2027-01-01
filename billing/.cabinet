@@ -1,0 +1,48 @@
+schemaVersion: 1
+id: billing
+name: Money Drawer
+kind: root
+version: 0.3.2
+description: A drawer for every job. See who owes you, invoice the ones you forgot, and know what you kept each month.
+entry: index.md
+domain: Finance
+app: billing
+
+# What this cabinet connects to. References only: accounts and keys never appear here.
+# Gmail is the one it needs: invoices, replies, bills and receipts all arrive there.
+connectors:
+  - id: gmail
+    need: better-with
+    access: [read, send]
+    why: Finds invoices, replies, bills and receipts, and sends invoices and reminders you approve.
+    usedBy: [agents/billing-assistant, agents/bookkeeper, jobs/morning-check, jobs/evening-receipts]
+  - id: google-calendar
+    need: better-with
+    access: [read]
+    why: Finds jobs you finished and never invoiced. It never changes your calendar.
+    usedBy: [agents/billing-assistant, jobs/morning-check]
+  - id: google-drive
+    need: better-with
+    access: [read]
+    why: Reads receipts and bills you keep in a Drive folder. It never changes a file.
+    usedBy: [agents/billing-assistant, agents/bookkeeper, jobs/morning-check, jobs/evening-receipts]
+  # Open: the page's "Add a connection" can also offer every other service Cabinet connects.
+  - anyOf: [dropbox, onedrive]
+    open: true
+    need: better-with
+    access: [read]
+    why: Reads any other app you add on the page, for invoices, payments and receipts. Read-only.
+    usedBy: [agents/billing-assistant, agents/bookkeeper, jobs/morning-check, jobs/evening-receipts]
+
+# Things to try in this cabinet: at most 16, each at most 80 characters.
+prompts:
+  - text: Who owes me money right now?
+  - text: Invoice the job I just finished
+  - text: Which jobs did I finish and never invoice?
+    connector: google-calendar
+  - text: Which bills are due this week?
+    connector: gmail
+  - text: Find this month's receipts in my email
+    connector: gmail
+  - text: How much did I make last month after costs?
+  - text: Make the reminder to my most overdue client warmer

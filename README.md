@@ -35,6 +35,7 @@ Each top-level directory in this repo is a complete cabinet template you can ins
 
 | Cabinet | Domain | Agents | Jobs | Children | Description |
 |---------|--------|--------|------|----------|-------------|
+| [billing](./billing) | Finance | 2 | 3 | 0 | A drawer for every job. See who owes you, invoice the ones you forgot, and know what you kept each month. |
 | [confluence-digest](./confluence-digest) | Operations | 1 | 1 | 0 | Every morning, what changed in your team's wiki and which of it you need to read |
 | [gmail-inbox](./gmail-inbox) | Operations | 1 | 2 | 0 | Every morning, a plain-English summary of the email that arrived overnight |
 | [good-morning](./good-morning) | Operations | 1 | 1 | 0 | One morning page from everything you've connected — mail, calendar, money, whatever you add next |
