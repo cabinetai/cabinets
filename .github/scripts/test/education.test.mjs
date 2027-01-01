@@ -81,6 +81,20 @@ test("a syllabus added on the page is kept in the cabinet and waits to be read",
   } finally { s.close(); }
 });
 
+test("a class takes time only between its first and last day, and a syllabus with no dates can say why", () => {
+  const d = filled(), wd = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], cls = (x) => ({ classes: [{ id: "hist", code: "HIST 104", title: "Modern Europe", meets: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ day: wd[n], start: "09:00", end: "10:00" })), ...x }] });
+  const block = (id, n) => ({ plan: [{ id, class: "hist", for: "essay", title: "Outline", what: "Outline the essay", day: day(n), start: "09:00", end: "10:00" }] });
+  saved(d.run("classes", cls({ starts: day(3) })));
+  saved(d.run("plan", block("before", 2)));
+  assert.equal(d.run("plan", block("during", 4)).ok, false);
+  assert.equal(d.run("classes", cls({ starts: day(3), ends: day(1) })).ok, false);
+  const file = { id: "s-hist", class: "hist", name: "HIST 104", kind: "syllabus", file: "syllabi/hist.txt", text: "syllabi/hist.txt" };
+  saved(d.run("files", { files: [{ ...file, result: "No due dates in it yet" }] }));
+  assert.equal(d.read().files[0].result, "No due dates in it yet");
+  saved(d.run("files", { files: [file] }));
+  assert.equal(d.read().files[0].result, undefined);
+});
+
 test("the page carries everything itself, as Cabinet Cloud needs", () => {
   const html = fs.readFileSync(path.join(SRC, "index.html"), "utf8");
   assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+href="(?!https:)/);

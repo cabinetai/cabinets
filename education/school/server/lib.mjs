@@ -185,10 +185,13 @@ export function schedule(review, grade, day) {
 }
 const FRESH = () => ({ due: today(), interval: 0, ease: 2.5, reps: 0, lapses: 0 });
 
+/** False on a day before a class starts or after it ends. A class without those days always counts. */
+const inTerm = (c, day) => !(c.starts && day < c.starts) && !(c.ends && day > c.ends);
+
 /** Where a block of time on a day runs into a class, a busy time or another study block; null when it is free. */
 export function clash(l, day, start, end, skipId) {
   const a = mins(start), b = mins(end), over = (s, e) => a < mins(e) && mins(s) < b;
-  for (const c of l.classes) for (const m of c.meets || []) if (m.day === weekday(day) && over(m.start, m.end)) return `${c.code} meets then (${m.start} to ${m.end})`;
+  for (const c of l.classes) if (inTerm(c, day)) for (const m of c.meets || []) if (m.day === weekday(day) && over(m.start, m.end)) return `${c.code} meets then (${m.start} to ${m.end})`;
   for (const x of l.busy) if (x.day === day && over(x.start, x.end)) return `your calendar is busy then (${x.what}, ${x.start} to ${x.end})`;
   for (const p of l.plan) if (p.id !== skipId && p.day === day && over(p.start, p.end)) return `another study block is then (${p.title}, ${p.start} to ${p.end})`;
   return null;
@@ -224,6 +227,8 @@ export function build(given) {
     if (line(x.hours, 200)) o.hours = need(name, x.hours, "the office hours", 90);
     if (COLOURS.includes(x.colour)) o.colour = x.colour;
     if (PICTURES.includes(x.picture)) o.picture = x.picture;
+    for (const k of ["starts", "ends"]) if (x[k]) { if (isDay(x[k])) o[k] = x[k]; else problems.push(`${name}: ${k} is a day like 2027-01-11`); }
+    if (o.starts && o.ends && o.starts > o.ends) problems.push(`${name}: it ends before it starts`);
     for (const m of x.meets || []) {
       if (!m || !WEEKDAYS.includes(m.day) || !isClock(m.start) || !isClock(m.end) || mins(m.end) <= mins(m.start)) { problems.push(`${name}: each meeting has a day (mon to sun), a start and an end like 09:00`); continue; }
       o.meets.push({ day: m.day, start: m.start, end: m.end, where: line(m.where, 60) });
@@ -452,6 +457,7 @@ export function merge(cur, incoming, list) {
     }
     if (list === "files") {
       if (e.by !== "Study Buddy") { delete n.name; delete n.file; delete n.by; }
+      if (!n.result) delete e.result;
       Object.assign(e, n);
     } else if (list === "dates") {
       if (e.own) { kept.push(`${e.id}: the student wrote this one in, only its steps and topics were added`); for (const k of ["steps", "covers"]) if (n[k]) e[k] = n[k]; continue; }
