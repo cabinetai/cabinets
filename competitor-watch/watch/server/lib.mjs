@@ -39,7 +39,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { wordsIn, FILE_TYPES } from "./files.mjs";
-import { parsePrice, unitOf } from "./price.mjs";
+import { parsePrice, tidyPrices, unitOf } from "./price.mjs";
 import os from "node:os";
 import net from "node:net";
 import dns from "node:dns/promises";
@@ -127,6 +127,7 @@ export function current(example) {
     no(409, "The saved watchlist has an invalid format. Restore a valid copy before saving changes.");
   }
   for (const k of Object.keys(base)) if (l[k] == null) l[k] = base[k];
+  tidyPrices(l.prices);
   return l;
 }
 /** The apps the owner added on the page with "Add a connection". Only these are read. */
@@ -150,9 +151,11 @@ function ownWatch(data, example) {
   if (!demoIds.size && suggestions.length === (data.suggestions || []).length && !tagged(data.business?.name)) return null;
   const keep = row => !demoIds.has(row.competitor);
   const entries = (dict, allowed) => Object.fromEntries(Object.entries(dict || {}).filter(([key]) => allowed(key)));
+  // While the business is still the example, what stands on its own side and nobody typed in is the example's too.
+  const ours = mine => mine && !tagged(mine.by) && (mine.by || !tagged(data.business?.name)) ? mine : null;
   const live = rows => (rows || []).map(row => {
     const theirs = entries(row.theirs, id => !demoIds.has(id));
-    const mine = row.mine && !tagged(row.mine.by) ? row.mine : null;
+    const mine = ours(row.mine);
     if (!mine && !Object.keys(theirs).length && (!row.addedBy || tagged(row.addedBy))) return null;
     const result = { ...row, theirs };
     if (!mine) delete result.mine;
@@ -162,7 +165,7 @@ function ownWatch(data, example) {
   const examples = new Set((example.briefings || []).map(b => b.headline));
   const numbers = {};
   for (const [key, row] of Object.entries(data.numbers || {})) {
-    const theirs = entries(row.theirs, id => !demoIds.has(id)), mine = row.mine && !tagged(row.mine.by) ? row.mine : null;
+    const theirs = entries(row.theirs, id => !demoIds.has(id)), mine = ours(row.mine);
     if (mine || Object.keys(theirs).length) numbers[key] = mine ? { theirs, mine } : { theirs };
   }
   const own = { ...data, numbers, business: tagged(data.business?.name) ? null : data.business,
@@ -197,15 +200,21 @@ function without(t, open, close) {
   for (;;) { const a = low.indexOf(open, at); if (a < 0) return out + t.slice(at); const b = low.indexOf(close, a + open.length); if (b < 0) return out + t.slice(at, a); out += t.slice(at, a) + " "; at = b + close.length; }
 }
 const MAX_TEXT = 3e6, MAX_LINES = 5000;
+// Letters nobody sees, which some site builders leave inside words: "Pric\u200bing".
+const unseen = (t) => t.replace(/[\u200B\u2060\uFEFF\u00AD]/g, "");
 function htmlToText(html) {
   let t = String(html).slice(0, MAX_TEXT); for (const x of ["script", "style", "noscript"]) t = without(t, "<" + x, `</${x}>`);
-  return decode(without(t, "<!--", "-->")
+  return unseen(decode(without(t, "<!--", "-->")
     .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|section|article|tr|td|th|header|footer|nav|ul|ol|table|main|blockquote)>/gi, "\n")
-    .replace(/<[^<>]+>/g, " "))
+    .replace(/<[^<>]+>/g, " ")))
     .split("\n").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, MAX_LINES).join("\n");
 }
 // These anti-spam fields rotate their labels even when the public page stays the same.
-const comparisonText = text => text.replace(/^[^\n]*\nThis field is for validation purposes and should be left unchanged\.?$/gim, "").trim();
+// Nor is it a change when only the spacing or a mark's coding moved, when "2 months ago" became 3, or when a news page counts one more like.
+const AGO = /^(posted |updated )?(\d+|an?|one) (second|minute|hour|day|week|month|year)s? ago$/i, TALLY = /^\d[\d,.]*\s?[km]?( (likes?|views?|repl(y|ies)|comments?|votes?))?$/i;
+const COUNTED = /^(?!.*\b(version|release|build|v\d))[^\d]{3,40}\s(?!20\d\d$)\d{3,6}$/i; // a topic with its number of posts: "Admin and settings 168"
+const comparisonText = (text, page) => unseen(decode(text.replace(/^[^\n]*\nThis field is for validation purposes and should be left unchanged\.?$/gim, "")))
+  .split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => x && !AGO.test(x) && !(page === "offers" && TALLY.test(x))).map((x) => page === "offers" && COUNTED.test(x) ? x.replace(/\s\d+$/, "") : x).join("\n");
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
 // Line by line, the lines that went and the lines that came. Pages here are a few hundred lines, 5,000 at most.
@@ -255,7 +264,7 @@ async function fetchPage(url) {
       if (to) { await res.body?.cancel(); u = new URL(to, u); continue; }
       if (!res.ok) { await res.body?.cancel(); return { ok: false, reason: res.status === 403 || res.status === 429 ? "the site turned the check away" : `the site answered ${res.status}` }; }
       const html = await textOf(res);
-      return html == null ? { ok: false, reason: "the page is too big to read" } : { ok: true, html };
+      return html == null ? { ok: false, reason: "the page is too big to read" } : { ok: true, html, url: u.href }; // where it really is: a company that moved sends the check on
     }
     return { ok: false, reason: "the site kept sending the check to another address" };
   } catch (e) {
@@ -318,9 +327,9 @@ function writeCopy(l, c, day, page, url, at, text) {
 // that was replaced is reported at once; anything smaller must still be there the next day. The versions are remembered
 // for a week: when a test ends and one version stays, that is a change after all.
 const AGAIN = 5, VERSION_DAYS = 7, AMOUNT = /[$€£¥₪]\s?\d|\d\s?[€£¥₪]/;
-async function others(url) {
+async function others(url, page) {
   const out = [];
-  for (let i = 0; i < AGAIN; i++) { const got = await fetchPage(url); if (!got.ok) continue; const t = comparisonText(htmlToText(got.html)); if (!emptyPage(t)) out.push(t); }
+  for (let i = 0; i < AGAIN; i++) { const got = await fetchPage(url); if (!got.ok) continue; const t = comparisonText(htmlToText(got.html), page); if (!emptyPage(t)) out.push(t); }
   return out;
 }
 // A page that opens but holds nothing, or only asks "are you a person", was not read.
@@ -350,23 +359,26 @@ async function check(l, { only = null, pictures = true } = {}) {
       l.checks = l.checks.filter((k) => !(k.day === day && k.competitor === c.id && k.page === page));
       const before = l.last[key], text = got.ok ? htmlToText(got.html) : "", reason = got.ok && emptyPage(text, before && captureBody(before.path)); if (reason) Object.assign(got, { ok: false, reason });
       if (!got.ok) { l.checks.push({ day, at, competitor: c.id, page, url, result: "blocked", reason: got.reason }); out.blocked.push(`${line(c.name)} ${PAGES[page]}: ${got.reason}`); continue; }
-      html[page] = { url, html: got.html };
-      const comparable = comparisonText(text), h = hash(comparable);
+      html[page] = { url: got.url, html: got.html };
+      const comparable = comparisonText(text, page), h = hash(comparable);
       // The copy kept earlier today is the one replaced; the one to compare with is the one before it.
       // A copy that is gone from this computer leaves nothing to compare with, so the page is read as new.
       const last = before && before.day === day ? before.prev || null : before || null, prev = last && (last.hash === h || captureBody(last.path) != null) ? last : null;
       const previousText = prev && prev.hash !== h ? captureBody(prev.path) : null;
-      let same = prev && (prev.hash === h || (previousText != null && comparisonText(previousText) === comparable)), d = null, versions = {};
+      let same = prev && (prev.hash === h || (previousText != null && comparisonText(previousText, page) === comparable)), d = null, versions = {};
       if (prev && !same) {
         for (const [k, seen] of Object.entries(prev.versions || {})) if (seen > addDays(day, -VERSION_DAYS)) versions[k] = seen;
         if (versions[h]) same = true;
         else {
-          const more = await others(url), sets = more.map(linesOf);
-          d = diffLines(comparisonText(previousText || ""), comparable);
+          const more = await others(url, page), sets = more.map(linesOf);
+          d = diffLines(comparisonText(previousText || "", page), comparable);
           d.added = d.added.filter((x) => sets.every((t) => t.has(x))); d.removed = d.removed.filter((x) => !sets.some((t) => t.has(x)));
+          // Words that only moved on the page were there before. A line with a number in it always counts.
+          const moved = (x, text) => !/\d/.test(x) && x.split(" ").length > 2 && plain(text).includes(plain(x)), old = comparisonText(previousText || "", page);
+          d.added = d.added.filter((x) => !moved(x, old)); d.removed = d.removed.filter((x) => !moved(x, comparable));
           const mixed = more.some((t) => hash(t) !== h);
           const none = !d.added.length && !d.removed.length, price = d.added.some((x) => AMOUNT.test(x)) && d.removed.some((x) => AMOUNT.test(x));
-          same = mixed && (none || (!price && !(prev.waiting && prev.waiting < day)));
+          same = none || (mixed && (!price && !(prev.waiting && prev.waiting < day)));
           if (mixed && (none || !same)) for (const t of [comparable, ...more]) versions[hash(t)] = day;
           if (same && !none) prev.waiting = prev.waiting || day; else delete prev.waiting;
         }
@@ -410,7 +422,7 @@ async function check(l, { only = null, pictures = true } = {}) {
 
 // ---- The first read ----
 // The pages of a company, from the links on its own home page. A guess is kept only when the page opens.
-const FIND = { prices: /\/(pricing|plans|prices|plans-(and-)?pricing)(\/|$|\?|\.)/i, careers: /\/(careers?|jobs|join-us|work-with-us)(\/|$|\?|\.)/i, offers: /\/(changelog|whats-new|what-is-new|releases|updates|newsroom|news|press|blog)(\/|$|\?|\.)/i };
+const FIND = { prices: /\/((product-|our-)?pricing(-(and-)?plans)?|plans|prices|plans-(and-)?pricing)(\/|$|\?|\.)/i, careers: /\/(careers?|jobs|join-us|work-with-us)(\/|$|\?|\.)/i, offers: /\/(changelog|whats-new|what-is-new|releases|updates|newsroom|news|press|blog)(\/|$|\?|\.)/i };
 // The page that says what is new in the product says more than a blog or a press page, so it wins when both are linked.
 const UPDATES = /\/(changelog|whats-new|what-is-new|release-notes|releases|updates)(\/|$|\?|\.)/i;
 const site = (h) => { const p = h.replace(/^www\./, "").split("."); return p.slice(p.length > 2 && /^(co|com|org|net|ac|gov|edu)$/.test(p[p.length - 2]) ? -3 : -2).join("."); }; // northfield.co.uk is a company, co.uk is not
@@ -444,17 +456,20 @@ function datedLines(text, url) {
   const L = text.split("\n");
   return L.flatMap((x, n) => DATED.test(x) && L[n + 1] && !DATED.test(L[n + 1]) && /\S\s+\S/.test(L[n + 1]) && L[n + 1].length <= 120 ? [{ title: bare(L[n + 1]), url, date: dayOf(isDay(x) ? x : x + " UTC") }] : []);
 }
+// Lessons for buyers, and the words on a link, are not news about the company.
+const LESSON = /^(?:(read|learn|see|find out|show) more\b.{0,3}$|(the |an? )?(\w+ ){0,2}guide to|how (to|do|does|can|much|many)\b|what (is|are|does)\b(?! new)|why (you|your|is|are|do)\b|\d+ (\w+ ){0,3}(ways|tips|steps|ideas|examples|reasons|questions|mistakes)\b)/i;
 async function readPast(l, c, home, news) {
   const own = (u, base) => { try { const x = new URL(u, base); return /^https?:$/.test(x.protocol) && site(x.hostname) === site(new URL(base).hostname) ? x.href : null; } catch { return null; } };
   const linked = [home, news].map((p) => p && linksIn(p.html, p.url).offers).find((u) => u && UPDATES.test(u)), pages = [];
   if (news && UPDATES.test(new URL(news.url).pathname)) pages.push(news);
-  else { if (linked) { const got = await fetchPage(linked); if (got.ok) pages.push({ url: linked, html: got.html }); } if (news) pages.push(news); }
+  else { if (linked) { const got = await fetchPage(linked); if (got.ok) pages.push({ url: got.url, html: got.html }); } if (news) pages.push(news); }
   const start = c.addedAt ? today(new Date(c.addedAt)) : today(), from = addDays(start, -PAST_DAYS);
   for (const p of pages) {
+    const at = new URL(p.url).pathname; if (/\/blog(\/|$)/i.test(at) && !UPDATES.test(at)) continue; // advice for buyers, mostly: Competitor Scout picks what is news there
     const tag = [...p.html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).find((x) => /application\/(rss|atom)\+xml/i.test(x)), href = tag && (/\bhref=["']([^"']+)/i.exec(tag) || [])[1];
     const feed = href && own(href.replace(/&amp;/g, "&"), p.url), got = feed ? await fetchPage(feed) : null;
     let items = got && got.ok ? feedItems(got.html) : []; if (!items.length) items = datedLines(htmlToText(p.html), p.url);
-    const seen = new Set();
+    const seen = new Set(); items = items.filter((x) => !LESSON.test(x.title || ""));
     items = items.map((x) => ({ ...x, title: whole(x.title, 120), url: /^https?:\/\//i.test(x.url) ? x.url : own(x.url, p.url) })).filter((x) => x.title && x.url && x.date && x.date >= from && x.date <= start && !seen.has(x.title) && seen.add(x.title)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, PAST_MAX);
     if (!items.length) continue;
     // Items read from a page itself share its address, so the headline is part of their name.
@@ -465,8 +480,8 @@ async function readPast(l, c, home, news) {
 const sortNews = (l) => l.news.sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? 1 : -1));
 
 async function findPages(home, have = {}) {
-  const got = await fetchPage(home), out = got.ok ? linksIn(got.html, home) : {};
-  if (!out.prices && !have.prices) { const u = new URL("/pricing", home).href, p = await fetchPage(u); if (p.ok && AMOUNT.test(htmlToText(p.html))) out.prices = u; }
+  const got = await fetchPage(home), at = got.ok ? got.url : home, out = got.ok ? linksIn(got.html, at) : {};
+  if (!out.prices && !have.prices) { const u = new URL("/pricing", at).href, p = await fetchPage(u); if (p.ok && (AMOUNT.test(htmlToText(p.html)) || /pric|plans/i.test(new URL(p.url).pathname) && !/not found|\b404\b/i.test(htmlToText(p.html).slice(0, 300)))) out.prices = u; } // one without prices is watched too: the day they show one is news
   return { pages: out, home: got };
 }
 // The lines a number could be quoted from, each with the lines just before it that say what it is.
@@ -528,7 +543,7 @@ async function keepCopy(l, who, address) {
 
 // ---- Quotes ----
 // Compared without dashes and the commas they become in a saved line, so "Pro \u2014 $49" is found as it stands on the page.
-const plain = (s) => String(s || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[\u2013\u2014]/g, " ").replace(/\s+/g, " ").replace(/(^|\s)-(?=\s)/g, " ").replace(/,(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+const plain = (s) => unseen(String(s || "")).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[\u2013\u2014]/g, " ").replace(/\s+/g, " ").replace(/(^|\s)-(?=\s)/g, " ").replace(/,(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
 // A value stands in a quote as a whole: "$9" is not in "$99", and "4" is not in "4.6".
 const standsIn = (q, v) => new RegExp(`(?<!\\d|\\d[.,])${plain(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d|[.,]\\d)`, "u").test(plain(q));
 // The numbers written in a line: "12,000 companies" is 12000, "$88 million" is 88000000.
@@ -566,6 +581,12 @@ function copyOf(c, p, what, page) {
 }
 
 /** A competitor to watch: its name, its website and, when known, its prices, offers and reviews pages. */
+// The owner's price list often holds bare numbers: "Team | 47", with "GBP" in its heading or only on their website.
+function ownSign(l, cp, q, price) {
+  const p = parsePrice(price), bare = (/\d[\d.,]*/.exec(price) || [""])[0].replace(/[.,]$/, ""); if (!p || !p.cur || !bare || !fromFile(cp.r) || !standsIn(q, bare)) return false;
+  const code = { $: "USD", "€": "EUR", "£": "GBP" }[p.cur], has = (t) => t != null && (t.includes(p.cur) || !!code && new RegExp(`\\b${code}\\b`).test(t));
+  return !/\p{Sc}/u.test(q) && (has(cp.body) || has(captureBody((l.last["you/prices"] || {}).path || "")));
+}
 export function track(l, g, by) {
   const name = line(g && g.name, 80); if (!name) no(400, "Give the competitor's name.");
   const pages = { home: urlOf(g.site || g.home, name + "'s website") };
@@ -689,13 +710,13 @@ function read(l, given) {
     const q = line(p.quote, 200); if (!q) no(400, `${item}: quote the words on the page that give the price.`);
     const cp = copyOf(c, p.path, item);
     if (!quoteIn(cp.body, q)) no(400, `${item}: these words are not in ${cp.r}: "${q.slice(0, 80)}". Copy them exactly.`);
-    if (!standsIn(q, price)) no(400, `${item}: the quote does not show ${price}.`);
+    if (!standsIn(q, price) && !(c.id === "you" && ownSign(l, cp, q, price))) no(400, `${item}: the quote does not show ${price}.`);
     let row = rowOf(l, item);
     if (!row) { row = { item, theirs: {} }; l.prices.push(row); }
     if (row.removed) continue; // the person took this row off the comparison
     // Said beside that one price: yearly billing, how many seats it is for, who can have it, and what it is for when that is
     // not what the row is for ("a seat each month").
-    const per = line(p.per, 40).replace(/,?\s*\(?(when |if )?(billed|paid) (yearly|annually|monthly)\)?/i, ""), more = p.billed === "yearly" ? { yearly: true } : {};
+    const per = line(p.per, 60).replace(/,?\s*\(?(when |if )?(billed|paid) (yearly|annually|monthly)\)?/i, ""), more = p.billed === "yearly" ? { yearly: true } : {};
     if (per && !row.per) row.per = per; else if (per && unitOf(per) !== unitOf(row.per)) more.per = per;
     for (const k of ["seats", "terms"]) { const v = line(p[k], 40); if (!v) continue; const odd = numbersIn(v).find((n) => !numbersIn(cp.body).includes(n)); if (odd != null) no(400, `${item}: "${v}" is not on the page, it does not show ${odd}.`); more[k] = v; }
     if (c.id === "you") {
@@ -1053,7 +1074,7 @@ function tally(l) {
 
 export function build(cur = current()) { const l = JSON.parse(JSON.stringify(cur)); l.generatedAt = cur.generatedAt || null; return { l }; }
 export function commit(l) {
-  tally(l); l.generatedAt = now(); l.changes.sort((a, b) => (a.day === b.day ? (a.id < b.id ? -1 : 1) : a.day < b.day ? 1 : -1));
+  tidyPrices(l.prices); tally(l); l.generatedAt = now(); l.changes.sort((a, b) => (a.day === b.day ? (a.id < b.id ? -1 : 1) : a.day < b.day ? 1 : -1));
   fs.mkdirSync(dataDir, { recursive: true });
   const tmp = LATEST + ".tmp-" + process.pid;
   fs.writeFileSync(tmp, JSON.stringify(l)); fs.renameSync(tmp, LATEST);

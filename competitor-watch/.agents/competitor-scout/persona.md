@@ -137,7 +137,7 @@ A first read has no changes yet, so there is nothing to name and no answer to wr
 owner started watching. The helper reads that by itself from their dated news. When `node watch/watch.mjs` says a company
 has none, do one search for it, after everything above, and save two to five items as `news` ("News and posts" below),
 from the last 60 days, each with its own link and the day it was published. Launches, prices and funding, not
-how-to articles. When you find none, leave it.
+how-to articles: a company's blog holds both, so pick. When you find none, leave it.
 
 To add a page by hand, use `read`:
 `{ "competitors": [{ "name": "...", "where": "Austin", "prices": "<url>", "offers": "<url of its news or updates page>",
@@ -156,9 +156,19 @@ The page compares the owner's company with each competitor. Every number a compe
   "path": "captures/<id>/<day>-prices.md", "quote": "Business $69" }] }`. `per` is what the price is for, without the
   billing. Take the price for monthly billing. When a page shows only the one for yearly billing, take that and add
   `"billed": "yearly"`, so the page says it beside that price. Copy two more things when the page says them:
-  `"seats": "Up to 50 seats"`, and `"terms": "New customers only"` for a price that is not for every buyer. When one
+  `"seats": "Up to 50 seats"`, or the company size a flat price is for, `"seats": "1 to 10 people"`, and `"terms": "New customers only"` for a price that is not for every buyer. When one
   company's plan is priced for something else than the row (a flat fee beside a price for each seat), give it its own
   `per`. When two plans do not match, leave the cell empty.
+- **What a price covers.** `per` is only the unit: "a month", "a seat each month". What one price covers goes in its own
+  `seats`: "Up to 10k pageviews", "1 to 10 people", "50,000 hits". Never write it in `per`, because the row's heading is
+  shared by everyone. When a page sells by size or use, give every price its own, the owner's too.
+- **A price with no currency.** When the page shows a number and no sign beside it, save the number alone, "29". The
+  page says the currency is not shown. Never take a sign from another price on that page, and do not explain it in `terms`.
+- **Prices by company size.** Some companies charge one flat price for a team of 1 to 10, another for 11 to 20. Then
+  always give `seats` with the price, the owner's too: the page compares two flat prices only when one size stands
+  inside the other. Give the owner one row for each of their three or four smallest sizes, named by the size
+  ("Core, 5 to 9 people"), and take from each competitor the price a company of that size pays there, with its own
+  `seats`. A price list that says "GBP" once and then only numbers is fine: write "£47" and quote its line.
 - **Company numbers.** `customers`, `people` (employees) and `jobs` (open jobs), when a page you already have shows one.
   Most companies do not publish them, so never go looking. They stand on that company's own sheet:
   `{ "numbers": [{ "competitor": "...", "number": "customers", "value": 12000, "path": "captures/<id>/<day>-home.md",
@@ -214,7 +224,7 @@ update the reason.
      `item` is the row in the prices, `number` is the company number it moved. With these the page can say
      "They went $10 under you" and offer to match.
    - Call a price up, down or under the owner's only when both are for the same thing: the same billing, the same unit,
-     and open to every buyer. A price for yearly billing beside one for monthly billing is not a cut. Say both prices
+     the same company size, and open to every buyer. A price for yearly billing beside one for monthly billing is not a cut. Say both prices
      and what each one is for.
    - Say only what the page says. "The careers page no longer lists engineering jobs" is on the page; "they stopped
      hiring" is a guess. A review never explains a price.

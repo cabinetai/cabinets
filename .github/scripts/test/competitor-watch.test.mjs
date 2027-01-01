@@ -278,3 +278,67 @@ test("saves at the same moment all stay", async () => {
     assert.ok(r.every((x) => x.status === 200), JSON.stringify(r.find((x) => x.status !== 200))); assert.equal(d.now().prices.filter((x) => /^Plan /.test(x.item) && x.mine).length, 6);
   } finally { s.close(); }
 });
+
+// ---- Found by using it on real companies ----
+const later = async (d, change) => { d.yesterday(); change(d.pages); saved(await d.run("check")); return d.now().changes; };
+
+test("nothing the example's company says about itself is left on the owner's side", async () => {
+  const d = await desk(), s = await server(d); try {
+    assert.equal((await s.go("intake", { name: "Harbor Desk" })).status, 200); const l = d.now();
+    assert.deepEqual([...l.prices, ...l.facts, ...Object.values(l.numbers)].filter((r) => r.mine), []);
+  } finally { s.close(); }
+});
+
+test("punctuation, letters nobody sees, ages and counters are not a change", async () => {
+  const d = await watching(); d.pages["/news"] = "Community news\nIt&amp;#x27;s here\nPri\u200bcing  help\n2 months ago\n240\nAdmin and settings 168\nWe opened an office in Leeds";
+  saved(await d.read({ competitors: [{ name: "Northfield", offers: d.url + "/news" }] })); saved(await d.run("check"));
+  assert.deepEqual(await later(d, (p) => { p["/news"] = "Community news\nIt's here\nPricing help\n3 months ago\n242\nAdmin and settings 169\nWe opened an office in Leeds"; }), []);
+  const more = await later(d, (p) => { p["/news"] += "\nWe raised $20 million"; }); assert.deepEqual(more[0].added, ["We raised $20 million"]);
+});
+
+test("a sentence that only moved is not a change, a price that moved is", async () => {
+  const d = await watching(); d.pages["/pricing"] = "Plans\nTeam $45\nBusiness $85\nStart with Free today\nEvery plan includes chat"; saved(await d.run("check"));
+  assert.deepEqual(await later(d, (p) => { p["/pricing"] = "Every plan includes chat\nPlans\nTeam $45\nBusiness $85\nStart with Free today"; }), []);
+  const l = await later(d, (p) => { p["/pricing"] = "Every plan includes chat\nPlans\nTeam $85\nBusiness $85\nStart with Free today"; }); assert.deepEqual([l[0].removed, l[0].added], [["Team $45"], ["Team $85"]]);
+});
+
+test("a bare number on a pricing page is still a price that changed", async () => {
+  const d = await watching(); d.pages["/pricing"] = "Plans\nTeam\n45\nBusiness\n85"; saved(await d.run("check"));
+  const l = await later(d, (p) => { p["/pricing"] = "Plans\nTeam\n45\nBusiness\n69"; }); assert.deepEqual([l[0].removed, l[0].added], [["85"], ["69"]]);
+});
+
+test("a company that moved to another address is read there", async () => {
+  const pages = { "/uk": '<a href="blog">News</a> Welcome', "/pricing": "From $5" };
+  const s = http.createServer((q, r) => { if (q.url === "/") { r.writeHead(301, { location: "/uk/" }); return r.end(); } const ok = { "/uk/": '<a href="blog/">Blog</a><p>Welcome to our home page</p>', "/uk/blog/": "<p>Our blog</p>", "/uk/pricing-plans": "<p>Plans: ask us for a quote</p>" }[q.url]; if (q.url === "/pricing") { r.writeHead(301, { location: "/uk/pricing-plans" }); return r.end(); } r.writeHead(ok ? 200 : 404); r.end(ok || ""); });
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); servers.push(s);
+  const d = await desk(); saved(await d.run("own", "Harbor Desk")); saved(await d.run("track", "Moved", open(s))); saved(await d.run("first"));
+  const c = d.now().competitors[0]; assert.match(c.pages.offers, /\/uk\/blog\/$/); assert.match(c.pages.prices, /\/pricing$/); assert.equal(d.now().checks.some((k) => k.result === "blocked"), false);
+});
+
+test("a price list from Excel on Windows keeps its signs, and its bare numbers count once the currency is known", async () => {
+  const { wordsIn } = await import(pathToFileURL(path.join(SRC, "server/files.mjs"))); assert.match(wordsIn("a.csv", Buffer.from("Core;47,00;\xa3;add-on for teams", "latin1")), /£/);
+  const d = await watching(), s = await server(d); try {
+    fs.mkdirSync(path.join(d.root, "captures/you"), { recursive: true });
+    const list = "captures/you/2026-01-02-abc-file.md", none = "captures/you/2026-01-02-def-file.md";
+    fs.writeFileSync(path.join(d.root, list), "---\nx: y\n---\nPrices (GBP)\nCore 5 to 9 | 47 | 42.3\n"); fs.writeFileSync(path.join(d.root, none), "---\nx: y\n---\nCore 5 to 9 | 47\n");
+    const p = { competitor: "you", item: "Core", price: "£47", per: "a month", seats: "5 to 9 people", path: list, quote: "Core 5 to 9 | 47" };
+    assert.equal((await d.read({ prices: [{ ...p, price: "$47" }] })).ok, false); assert.equal((await d.read({ prices: [{ ...p, path: none }] })).ok, false); assert.equal((await d.read({ prices: [{ ...p, price: "£48" }] })).ok, false);
+    saved(await d.read({ prices: [p] })); assert.equal(d.now().prices[0].mine.price, "£47");
+  } finally { s.close(); }
+});
+
+// The page alone compares sizes, so its own function is the one tested.
+const pageSameSize = async () => { const { unitOf } = await import(pathToFileURL(path.join(SRC, "server/price.mjs"))), html = fs.readFileSync(path.join(SRC, "index.html"), "utf8"); return new Function("unitOf", html.match(/function sizeOf\([\s\S]*?\n}\n[\s\S]*?function sameSize\([\s\S]*?\n}\n/)[0] + "return sameSize;")(unitOf); };
+test("flat prices compare only for companies of the same size", async () => {
+  const { unitOf } = await import(pathToFileURL(path.join(SRC, "server/price.mjs"))), sameSize = await pageSameSize();
+  assert.equal(sameSize("1-4 team members", "1 to 10 people"), true); assert.equal(sameSize("15 to 29 people", "21 to 50 people"), false); assert.equal(sameSize("25 employees or fewer", "250+"), false);
+  assert.equal(sameSize("1-4 team members", undefined), false); assert.equal(sameSize(undefined, ""), true); assert.equal(unitOf("per employee per month"), unitOf("a user each month"));
+});
+
+test("what a price covers stays with that price, and never heads the whole row", async () => {
+  const { tidyPrices } = await import(pathToFileURL(path.join(SRC, "server/price.mjs"))), sameSize = await pageSameSize();
+  const [r] = tidyPrices([{ per: "a month, up to 10k pageviews", mine: { price: "$9" }, theirs: { a: { price: "$15", per: "a month, up to 100,000 pageviews" }, b: { price: "$20", per: "a month, 100k pageviews", seats: "Includes 1 user" }, c: { price: "$5", per: "a seat each month" }, d: { price: "$1", per: "per 1,000 emails" } } }]);
+  assert.equal(r.per, "a month"); assert.equal(r.mine.seats, "Up to 10k pageviews"); assert.deepEqual(r.theirs.a, { price: "$15", seats: "Up to 100,000 pageviews" }); assert.equal(r.theirs.b.seats, "100k pageviews. Includes 1 user"); assert.equal(r.theirs.c.per, "a seat each month"); assert.equal(r.theirs.d.per, "per 1,000 emails");
+  assert.equal(JSON.stringify(tidyPrices(structuredClone([r]))), JSON.stringify([r]));
+  assert.equal(sameSize("Up to 10k pageviews", "100k pageviews. Includes 1 user"), true); assert.equal(sameSize("Up to 10k pageviews", "50,000 hits"), false);
+});

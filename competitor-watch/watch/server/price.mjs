@@ -13,4 +13,17 @@ export function parsePrice(s) {
   return Number.isFinite(v) ? { v: +v.toFixed(6), cur: { USD: "$", EUR: "€", GBP: "£" }[cur] || cur } : null;
 }
 // What a price is for, so "a seat each month" and "per user / month" are one thing, and "per 100 answers" is not.
-export const unitOf = (s) => [...new Set(String(s || "").toLowerCase().replace(/monthly/g, "month").replace(/yearly|annually|annual/g, "year").replace(/\b(users?|agents?|teammates?|members?|person|people|seats)\b/g, "seat").match(/[\p{L}\p{N}]+/gu) || [])].filter((w) => !/^(a|an|per|each|every|the|for|of|and|one)$/.test(w)).sort().join(" ");
+export const unitOf = (s) => [...new Set(String(s || "").toLowerCase().replace(/monthly/g, "month").replace(/yearly|annually|annual/g, "year").replace(/\b(users?|employees?|agents?|teammates?|members?|person|people|seats)\b/g, "seat").match(/[\p{L}\p{N}]+/gu) || [])].filter((w) => !/^(a|an|per|each|every|the|for|of|and|one)$/.test(w)).sort().join(" ");
+// What a price is for stays short, "a month". The rest of it ("up to 10k pageviews") belongs to that one price, never to the whole row.
+export function tidyPrices(rows) {
+  const cut = (per) => { const m = /^(.*?)(?:,\s+|\s+\(|\s+(?=for (?:up to )?\d))(.+?)\)?$/.exec(per || ""); return m && m[1] ? [m[1], m[2].replace(/^for /, "")] : [per, ""]; };
+  for (const row of rows || []) {
+    const [unit, rest] = cut(row.per); if (rest) row.per = unit;
+    for (const c of [row.mine, ...Object.values(row.theirs || {})]) {
+      if (!c) continue; const [own, more] = c.per ? cut(c.per) : ["", c.heard ? "" : rest];
+      if (c.per) { if (row.per && unitOf(own) === unitOf(row.per)) delete c.per; else c.per = own; }
+      if (more && !String(c.seats || "").toLowerCase().includes(more.toLowerCase())) c.seats = [more[0].toUpperCase() + more.slice(1), c.seats].filter(Boolean).join(". ");
+    }
+  }
+  return rows;
+}

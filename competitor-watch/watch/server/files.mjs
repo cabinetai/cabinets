@@ -24,9 +24,26 @@ function unzip(buf, want) {
 }
 const texts = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`, "g"))].map((m) => unxml(m[1])).join("");
 const paragraphs = (xml, p, t) => xml.split(`</${p}>`).map((x) => texts(x, t)).join("\n");
+// Each tab under its own name, so a tab of old prices is not read as today's, and an empty cell keeps its place.
 function sheets(buf) {
-  const shared = (unzip(buf, /^xl\/sharedStrings\.xml$/)[0] || [0, ""])[1].split("</si>").map((s) => texts(s, "t"));
-  return unzip(buf, /^xl\/worksheets\/sheet\d+\.xml$/).map(([, xml]) => xml.split("</row>").map((row) => [...row.matchAll(/<c\b([^>]*[^>\/])>([\s\S]*?)<\/c>/g)].map(([, a, v]) => /t="s"/.test(a) ? shared[+texts(v, "v")] || "" : texts(v, "v") || texts(v, "t")).filter(Boolean).join(" ")).join("\n")).join("\n");
+  const part = (re) => (unzip(buf, re)[0] || [0, ""])[1], attr = (t, a) => unxml((new RegExp(`\\s${a}="([^"]*)"`).exec(t) || [0, ""])[1]);
+  const shared = part(/^xl\/sharedStrings\.xml$/).split("</si>").map((s) => texts(s, "t"));
+  const files = new Map((part(/^xl\/_rels\/workbook\.xml\.rels$/).match(/<Relationship\s[^>]*>/g) || []).map((t) => [attr(t, "Id"), attr(t, "Target").replace(/^\/?(xl\/)?/, "xl/")]));
+  const tabs = new Map((part(/^xl\/workbook\.xml$/).match(/<sheet\s[^>]*>/g) || []).map((t) => [files.get(attr(t, "r:id")), attr(t, "name") + (/hidden/i.test(attr(t, "state")) ? " (hidden)" : "")]));
+  // A cell keeps a bare number, its look is kept apart: the sign of its money, a percent, or a date.
+  const styles = part(/^xl\/styles\.xml$/), codes = new Map((styles.match(/<numFmt\s[^>]*>/g) || []).map((t) => [attr(t, "numFmtId"), attr(t, "formatCode")]));
+  const looks = ((/<cellXfs[\s\S]*?<\/cellXfs>/.exec(styles) || [""])[0].match(/<xf\s[^>]*>/g) || []).map((t) => { const id = attr(t, "numFmtId"); return codes.get(id) || (/^(9|10)$/.test(id) ? "0%" : /^(1[4-7]|22)$/.test(id) ? "yyyy" : ""); });
+  const shown = (a, v) => {
+    const f = looks[+(/\ss="(\d+)"/.exec(a) || [0, -1])[1]] || "", n = Number(v), sign = (/\p{Sc}/u.exec(f) || [])[0]; if (!f || !v || !Number.isFinite(n)) return v;
+    if (sign) return sign + (Number.isInteger(n) ? n : n.toFixed(2)); if (/%/.test(f)) return +(n * 100).toFixed(2) + "%";
+    return /yy|mmm|d\W?m|m\W?d/i.test(f.replace(/"[^"]*"|\[[^\]]*\]/g, "")) && n > 20000 && n < 80000 ? new Date(Math.round((n - 25569) * 864e5)).toISOString().slice(0, 10) : v;
+  };
+  const column = (a) => [...(/\sr="([A-Z]+)/.exec(a) || [0, ""])[1]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  return unzip(buf, /^xl\/worksheets\/sheet\d+\.xml$/).map(([name, xml]) => (tabs.get(name) ? `Tab: ${tabs.get(name)}\n` : "") + xml.split("</row>").map((row) => {
+    const cells = [];
+    for (const [, a, v] of row.matchAll(/<c\b([^>]*[^>\/])>([\s\S]*?)<\/c>/g)) { const at = column(a), t = /t="s"/.test(a) ? shared[+texts(v, "v")] || "" : /\st="(?!n")/.test(a) ? texts(v, "v") || texts(v, "t") : shown(a, texts(v, "v")); if (t.trim()) cells[at >= 0 && at < 200 ? at : cells.length] = t.trim(); }
+    return Array.from(cells, (x) => x || "").join(" | ").replace(/^[\s|]+/, "");
+  }).join("\n")).join("\n");
 }
 // A PDF's text when its pages hold plain strings. Many do not: then null.
 function pdf(buf) {
@@ -51,6 +68,9 @@ function pdf(buf) {
   return /[\x00-\x08\x0e-\x1f\x7f-\x9f]/.test(text) ? null : text;
 }
 
+// A list saved by Excel on Windows is not UTF-8: read as such, its £ and € would be lost.
+function plainText(buf) { try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("windows-1252").decode(buf); } }
+
 export function wordsIn(name, buf) {
   let t = null;
   try {
@@ -58,7 +78,7 @@ export function wordsIn(name, buf) {
     else if (/\.docx$/i.test(name)) t = unzip(buf, /^word\/document\.xml$/).map(([, x]) => paragraphs(x, "w:p", "w:t")).join("\n");
     else if (/\.pptx$/i.test(name)) t = unzip(buf, /^ppt\/slides\/slide\d+\.xml$/).map(([, x]) => paragraphs(x, "a:p", "a:t")).join("\n");
     else if (/\.xlsx$/i.test(name)) t = sheets(buf);
-    else if (!buf.includes(0)) t = buf.toString("utf8").replace(/^\uFEFF/, "");
+    else if (!buf.includes(0)) t = plainText(buf);
   } catch { return null; }
   t = (t || "").split(/\r?\n/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 400000);
   return (t.match(/[\p{L}\p{N}]/gu) || []).length > 10 ? t : null;
