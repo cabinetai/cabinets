@@ -28,7 +28,7 @@ import { apply, keepExample, appDir, current, build, commit, isExample, own, loc
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
 const LIMIT = 64 * 1024;
-const ROUTES = ["/stage", "/line", "/prep", "/listing", "/asked", "/search-prefs", "/match-save", "/match-skip", "/match-back", "/example", "/own", "/remove", "/memo", "/interview", "/answered", "/offer", "/ended", "/cv-doc"];
+const ROUTES = ["/stage", "/line", "/prep", "/listing", "/asked", "/search-prefs", "/match-save", "/match-skip", "/match-back", "/found-add", "/found-skip", "/found-back", "/example", "/own", "/remove", "/memo", "/interview", "/answered", "/offer", "/ended", "/cv-doc"];
 const MAX_FILE = 15 * 1024 * 1024, TYPES = ["pdf", "docx", "doc", "odt", "rtf", "txt", "md"];
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };

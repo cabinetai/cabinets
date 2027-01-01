@@ -177,3 +177,25 @@ test("a run that ends does not close another one or delete its files", () => {
   p("start", "find"); fs.writeFileSync(path.join(h.root, "hunt/data/.work/matches.json"), "{}"); p("start", "mail"); p("push", "One"); p("done", "mail");
   assert.equal(read().done, false); assert.ok(fs.existsSync(path.join(h.root, "hunt/data/.work/matches.json"))); p("push", "Two"); p("done", "find"); assert.equal(read().done, true); assert.equal(read().lines.length, 2);
 });
+
+/* ── Someone who starts in the middle of a search ── */
+const soonAt = (n) => new Date(Date.now() + n * 864e5).toISOString();
+const INVITE = () => ({ id: "brightwater", company: "Brightwater Ltd", title: "Senior Bookkeeper", mail: [{ id: "mail-bw", kind: "invite", who: "Priya Nair", subject: "Interview for Senior Bookkeeper", at: ago(1), text: "Can you come on the 7th?", answerBy: soonAt(4).slice(0, 10) }], interviews: [{ id: "iv-bw", at: soonAt(6), kind: "in person", from: "Your Gmail" }] });
+test("an interview invite for a job that is not on the list waits for them, and is added only when they say so", () => {
+  const h = hunt(); assert.equal(h.cli(["save"], { found: [INVITE()] }).ok, true);
+  let d = h.data(); assert.deepEqual([d.jobs.length, d.mail.length, d.interviews.length, d.found.length], [0, 0, 0, 1]);
+  assert.equal(h.cli(["show"]).found[0].id, "brightwater");
+  // The next morning it comes back under another id: still one.
+  h.cli(["save"], { found: [{ ...INVITE(), id: "other-id", mail: [{ ...d.found[0].mail[0], id: "mail-two" }] }] }); assert.equal(h.data().found.length, 1);
+  const f = h.data().found[0]; assert.equal(h.page("found-add", { id: "brightwater", job: "job-bw" }).ok, true);
+  d = h.data(); assert.deepEqual([d.found.length, d.jobs[0].stage, d.jobs[0].applied, d.mail[0].job, d.mail[0].answerBy, d.interviews[0].job], [0, "interview", dayAgo(1), "job-bw", INVITE().mail[0].answerBy, "job-bw"]);
+  const again = h.cli(["save"], { found: [INVITE()] }); assert.equal(again.ok, false); assert.match(again.problems[0], /on the list already, as job-bw/);
+  assert.equal(h.page("found-back", { found: f, job: "job-bw" }).ok, true); d = h.data(); assert.deepEqual([d.jobs.length, d.mail.length, d.interviews.length, d.found.length], [0, 0, 0, 1]);
+  assert.equal(h.cli(["add-found", "brightwater"]).ok, true); assert.equal(h.data().jobs[0].id, "brightwater");
+});
+test("one that is not theirs stays away, and Undo brings it back", () => {
+  const h = hunt(); h.cli(["save"], { found: [INVITE()] }); const f = h.data().found[0];
+  assert.equal(h.page("found-skip", { id: f.id }).ok, true); const r = h.cli(["save"], { found: [{ ...INVITE(), id: "new-id" }] }); assert.equal(r.ok, true); assert.match(r.kept[0], /not theirs/); assert.equal(h.data().found.length, 0);
+  assert.equal(h.page("found-back", { found: f }).ok, true); assert.equal(h.data().found.length, 1);
+  for (const bad of [{ ...INVITE(), id: "no-mail", company: "X", mail: [], interviews: [] }, { ...INVITE(), id: "no-co", company: "", title: "Y", mail: [{ ...INVITE().mail[0], id: "mail-z", at: ago(3) }], interviews: [] }]) assert.equal(h.cli(["save"], { found: [bad] }).ok, false);
+});
