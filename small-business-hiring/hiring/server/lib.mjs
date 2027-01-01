@@ -35,7 +35,7 @@ import { codeOf, keepCv, sumOf, unreadFiles } from "./cv.mjs";
 export const C = createRequire(import.meta.url)("./core.js");
 
 const fromEnv = process.env.CABINET_APP_DIR;
-export const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const appDir = fromEnv && path.isAbsolute(fromEnv) ? fromEnv : path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const root = path.dirname(appDir);
 export const dataDir = path.join(appDir, "data");
 const workDir = path.join(dataDir, ".work");
@@ -111,7 +111,7 @@ export function locked(work) {
   try { return work(); } finally { if (mine()) fs.rmSync(LOCK, { force: true }); }
 }
 
-export const readText = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
+const readText = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return null; } };
 export const day = (d = new Date()) => C.dayOf(d);
 /** Now, for these records: the example keeps its own clock, so nothing in it is ever late. */
 export const clock = (l, now = new Date()) => (l && l.sample ? `${l.today}T08:30` : C.wallOf(now, l && l.zone));
@@ -144,10 +144,10 @@ export const meOf = (l) => ({ name: str(l.name, 60), business: str(l.business, 8
 export const waiting = (c) => arr(c.mails).find((m) => !m.sent) || null;
 
 /* Interview times: the cabinet's local wall time, "YYYY-MM-DDTHH:MM". */
-export const HOURS = { from: "09:00", to: "17:00", mins: 45 };
+const HOURS = { from: "09:00", to: "17:00", mins: 45 };
 export const hoursOf = (l) => Object.assign({}, HOURS, l.hours || {});
 const WALL = /^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/, HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const isWall = (s) => WALL.test(String(s || "")) && !isNaN(Date.parse(s));
+const isWall = (s) => WALL.test(String(s || "")) && !isNaN(Date.parse(s));
 /** Why an interview cannot be at this time, or null. The person may choose a time outside their usual hours. */
 export function slotProblem(l, cid, at, now = clock(l)) {
   if (!isWall(at)) return "Give the time as a day and an hour";
@@ -330,7 +330,7 @@ const READ = ["name", "email", "phone", "now", "applied", "from", "board", "file
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const readChecks = (checks, disk = {}) => Object.fromEntries(Object.entries(checks && typeof checks === "object" ? checks : {}).filter(([, e]) => e).map(([m, e]) => [m, { mark: e.mark, quote: e.quote, where: e.where, ...(disk[m] && disk[m].hand ? { hand: disk[m].hand } : {}) }]));
 /** The assistant's copy laid over what is saved. Returns { l, kept }: kept says what stayed as the person left it. */
-export function merge(given, disk) {
+function merge(given, disk) {
   const kept = [], l = JSON.parse(JSON.stringify(disk));
   l.schema = 4;
   for (const k of ["business", "name", "mail"]) if (!l.meBy && str(given[k])) l[k] = given[k]; else if (given[k] && !same(given[k], l[k])) kept.push(`${k}, as the person wrote it`);
@@ -359,7 +359,7 @@ export function merge(given, disk) {
 }
 
 /** The approval card for emails the person approved on the page: one SEND_EMAIL each, and their interviews with event. */
-export function cardOf(l, ids, event) {
+function cardOf(l, ids, event) {
   const actions = [];
   for (const id of ids) {
     const c = arr(l.candidates).find((x) => x.id === id);

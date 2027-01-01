@@ -16,10 +16,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const MAX_FILE = 15 * 1024 * 1024;
 const MAX_PART = 30 * 1024 * 1024, MAX_PAGES = 30;
 /** What the page can show and the assistant can look at. */
-export const EXT = ["pdf", "docx", "doc", "odt", "rtf", "txt", "jpg", "png", "webp"];
+const EXT = ["pdf", "docx", "doc", "odt", "rtf", "txt", "jpg", "png", "webp"];
 
 /** What the file really is, from its first bytes: a web page saved as "cv.pdf" is not a CV. */
-export function kindOf(buf, name = "") {
+function kindOf(buf, name = "") {
   const head = buf.subarray(0, 1024).toString("latin1"), ext = path.extname(name).slice(1).toLowerCase();
   if (head.includes("%PDF-")) return "pdf";
   if (head.startsWith("PK\x03\x04")) { try { const z = unzip(buf); return z("word/document.xml") ? "docx" : z("content.xml") && ext !== "ods" && ext !== "odp" ? "odt" : null; } catch { return null; } }
