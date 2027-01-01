@@ -1369,8 +1369,8 @@ export function unread(l) {
 
 // ── keep: a copy of a file from a connected account, under read/<service>/. ──────────────────────────
 // The helper makes the copy, so the words a quote is checked against are the file's own, never retyped. Text files are
-// copied as they are. A Word file's text is read out of the file. A PDF's text is read out when it is plain enough;
-// when it is not, Brain reads the PDF itself and hands the text in with --text, and the copy says so on its second line.
+// copied as they are. A Word file's text is read out of the file. A PDF's text is read out with PDF.js;
+// when it holds none, like a scan, Brain reads the PDF itself and hands the text in with --text, and the copy says so on its second line.
 import zlib from "node:zlib";
 import crypto from "node:crypto";
 const TEXTY = /\.(md|markdown|txt|text|csv|tsv|eml|json|html?|rtf|log|ics|vcf|yaml|yml)$/i;
@@ -1398,38 +1398,30 @@ function docxText(buf) {
   const text = paras.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return text || null;
 }
-// A PDF's text when its pages hold plain strings (most office exports of short documents do not: then null).
-function pdfText(buf) {
-  const s = buf.toString("latin1"), lines = []; let i = 0;
-  const unesc = (t) => t.replace(/\\([nrtbf()\\]|[0-7]{1,3}|\r?\n)/g, (m, c) => c === "n" ? "\n" : c === "r" || c === "b" || c === "f" ? "" : c === "t" ? " " : /^[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8)) : /^\r?\n$/.test(c) ? "" : c);
-  while ((i = s.indexOf("stream", i)) >= 0) {
-    const dict = s.slice(Math.max(0, s.lastIndexOf("<<", i)), i), start = i + (s[i + 6] === "\r" ? 8 : 7), end = s.indexOf("endstream", start); if (end < 0) break;
-    i = end + 9;
-    if (/\/Subtype\s*\/Image|\/FontFile|\/Length1/.test(dict)) continue;
-    let body = buf.slice(start, end);
-    if (/\/FlateDecode/.test(dict)) { try { body = zlib.inflateSync(body); } catch { try { body = zlib.inflateSync(body, { finishFlush: zlib.constants.Z_SYNC_FLUSH }); } catch { continue; } } } else if (/\/Filter/.test(dict)) continue;
-    const c = body.toString("latin1"); if (!/\bBT\b/.test(c)) continue;
-    let cur = "";
-    const re = /\((?:\\[\s\S]|[^\\()])*\)\s*(?:Tj|'|")|\[((?:\((?:\\[\s\S]|[^\\()])*\)|[^\]()])*)\]\s*TJ|\bT\*|-?[\d.]+\s+-?[\d.]+\s+T[dD]\b|\bET\b|<[0-9a-fA-F\s]+>\s*Tj/g; let m;
-    while ((m = re.exec(c))) {
-      const t = m[0];
-      if (/^</.test(t)) return null; // strings in a font's own code: not readable here
-      if (/^\[/.test(t)) { if (/<[0-9a-fA-F]{4,}>/.test(m[1])) return null; cur += [...m[1].matchAll(/\(((?:\\[\s\S]|[^\\()])*)\)|(-?\d+(?:\.\d+)?)/g)].map((x) => x[1] != null ? unesc(x[1]) : Number(x[2]) < -200 ? " " : "").join(""); }
-      else if (/^\(/.test(t)) { cur += unesc(t.slice(1, t.lastIndexOf(")"))); if (/['"]$/.test(t)) { lines.push(cur); cur = ""; } }
-      else { if (cur.trim() || /^T\*$/.test(t)) lines.push(cur); cur = ""; }
-    }
-    if (cur.trim()) lines.push(cur);
-  }
-  const text = lines.map((l) => l.replace(/\s+$/, "")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  const letters = (text.match(/[A-Za-z]/g) || []).length;
-  // Too little, or not words: a scanned page, or letters in a code only the PDF's own font knows.
-  if (count(text) < 5 || letters < text.replace(/\s/g, "").length * 0.6 || /[\x00-\x08\x0e-\x1f\x7f-\x9f]/.test(text)) return null;
-  return text;
+// A PDF's text, read with Mozilla's PDF.js (brain/server/vendor/pdfjs, the same copy the Education template ships). Null
+// when it holds no words: a scan, a locked file, or letters its font cannot name. Brain reads those itself.
+export async function pdfText(buf) {
+  let doc; const say = console.warn, log = console.log;
+  try {
+    console.warn = console.log = () => { }; // it only draws with parts that are not here, and says so
+    let js; try { js = await import("./vendor/pdfjs/pdf.min.js"); } finally { console.warn = say; console.log = log; }
+    js.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.min.js", import.meta.url).href;
+    doc = await js.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
+    const pages = []; for (let n = 1; n <= doc.numPages; n++) { const page = await doc.getPage(n); pages.push((await page.getTextContent()).items.map((x) => (x.str || "") + (x.hasEOL ? "\n" : "")).join("")); page.cleanup(); }
+    const text = pages.join("\n\n").split("\n").map((l) => l.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim(), ink = text.replace(/\s/g, "");
+    return count(text) < 5 || (text.match(/[\p{L}\p{N}]/gu) || []).length < ink.length * 0.6 || /[\x00-\x08\x0e-\x1f\x7f-\x9f\ufffd\p{Co}]/u.test(text) ? null : text;
+  } catch { return null; } finally { if (doc) await doc.loadingTask.destroy().catch(() => { }); }
 }
+// The words of every PDF named, by path. Read before keep, which takes the lock and never waits.
+export async function pdfTexts(files) {
+  const out = new Map(); for (const f of files) { const p = path.resolve(f); if (out.has(p)) continue; let buf; try { if (fs.statSync(p).size > 20 * 1024 * 1024) continue; buf = fs.readFileSync(p); } catch { continue; } if (isPdf(p, buf)) out.set(p, await pdfText(buf)); }
+  return out;
+}
+const isPdf = (name, buf) => /\.pdf$/i.test(name) || buf.slice(0, 5).toString("latin1") === "%PDF-";
 const SERVICE_NAMES = { files: "Your files", "google-drive": "Google Drive", gmail: "Gmail", notion: "Notion", slack: "Slack", dropbox: "Dropbox", onedrive: "OneDrive", sharepoint: "SharePoint", "microsoft-365": "Microsoft 365", outlook: "Outlook" };
 // The copy keep replaced last, for compare. A hidden folder: no page can open it.
 const beforeDir = path.join(appDir, ".data", "before");
-export function keep(args, out, fail) {
+export function keep(args, out, fail, pdfs = new Map()) {
   const di = args.indexOf("--date"), dated = di >= 0 ? String(args[di + 1]) : ""; if (di >= 0) args = args.slice(0, di).concat(args.slice(di + 2));
   if (dated && !/^20\d\d-\d\d-\d\d$/.test(dated)) fail("--date is the day the file was last changed, as YYYY-MM-DD, copied from the account");
   const ti = args.indexOf("--text"), typed = ti >= 0 ? args[ti + 1] : null; if (ti >= 0) args = args.slice(0, ti).concat(args.slice(ti + 2));
@@ -1470,7 +1462,7 @@ export function keep(args, out, fail) {
     const buf = fs.readFileSync(abs); let text = null, how = "";
     if (typed) { try { text = fs.readFileSync(path.resolve(typed), "utf8"); } catch { fail(`${typed} is not there`); } how = `Typed out by Brain from ${base}, which could not be copied word for word. Check the file itself before relying on a figure.`; }
     else if (/\.docx$/i.test(base)) text = docxText(buf);
-    else if (/\.pdf$/i.test(base) || buf.slice(0, 5).toString("latin1") === "%PDF-") text = pdfText(buf);
+    else if (isPdf(base, buf)) text = pdfs.get(abs) ?? null;
     else if (TEXTY.test(base) || !/\.[a-z0-9]{1,5}$/i.test(base)) text = decode(buf);
     if (text == null || !text.trim()) { out(`READ_IT_YOURSELF ${base} cannot be copied word for word here. Open it with your Read tool, write its text exactly as it reads to a file under ${appName}/data/.work/, then run: node ${appName}/brain.mjs keep ${service} ${ids.has(given) ? `--id "${id0(key)}" ` : ""}"${given}" --text <that file>`); bad++; continue; }
     if (Buffer.byteLength(text) > 2 * 1024 * 1024) { out(`TOO_BIG ${base} holds over 2 MB of text. Leave it out and say so`); bad++; continue; }
@@ -1491,7 +1483,8 @@ export function keep(args, out, fail) {
 }
 
 // ── The agent's commands. ───────────────────────────────────────────────────────────────
-export function cli(argv) {
+export function cli(argv, pdfs) {
+  if (argv[0] === "keep" && !pdfs) return pdfTexts(argv.slice(2)).then((texts) => cli(argv, texts));
   const [cmd, ...rest] = argv, out = (s) => console.log(s);
   const fail = (m) => { console.error("brain: " + m); process.exit(1); };
   let l; if (cmd === "put" || cmd === "own" || cmd === "keep") { process.on("exit", unlock); try { lock(30000); } catch (e) { if (e && e.code === "busy") fail(e.message); if (!e || e.code !== "unreadable-index") throw e; } }
@@ -1527,7 +1520,7 @@ export function cli(argv) {
     if (aside) out(`SET_ASIDE What people changed while the example was open is kept in ${aside}. Tell the owner.`);
     return out("CLEARED The made-up example company is out of the index: its answers, team answers, questions, customers and owner. LAST_READ never. Its [DEMO] files stay in the cabinet and are refused as sources from now on.");
   }
-  if (cmd === "keep") return keep(rest, out, fail);
+  if (cmd === "keep") return keep(rest, out, fail, pdfs);
   if (cmd === "questions") {
     const days = Math.min(60, Math.max(1, parseInt(rest[0], 10) || 7)), rows = questionMessages(l, days), fresh = rows.filter((r) => !r.seen);
     if (!rows.length) return out(`NONE No message of the last ${days} days in the chat and mail files of this cabinet asks anything.`);

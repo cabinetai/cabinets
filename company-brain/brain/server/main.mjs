@@ -57,7 +57,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { startDue, seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, managersOnly, trueName, decode, demoFile, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
+import { startDue, seedExample, lookup, itemsOf, viewFor, canon, at, vault, idFor, lineFor, isExample, empty, ruleCheck, audioFile, memos, build, changeAct, commit, current, lastEdit, line, logEdit, now, sourceText, undoable, undoEdit, pdfText, managersOnly, trueName, decode, demoFile, forManagers, ownerName, privatePath, norm, lock, unlock, fullFile, openFlag, flagTarget, root, appName, fileList, keep, corrections, toldNow, byChat } from "./lib.mjs";
 
 const TOKEN = process.env.CABINET_APP_TOKEN || "";
 const APP = process.env.CABINET_APP_PATH || "";
@@ -128,13 +128,14 @@ async function addFile(req, res, url) {
   const bytes = Buffer.concat(chunks), text = /\.(pdf|docx)$/i.test(name) ? "" : decode(bytes);
   if (text == null || (!/\.(pdf|docx)$/i.test(name) && !text.trim())) return refuse(res, 400, "Brain cannot read words in that file. Save it as plain text or PDF, then add it again.");
   if (demoFile(name, text)) return refuse(res, 400, "Files marked [DEMO] belong to the example company. Take that word out and add it again.");
+  const pdf = /\.pdf$/i.test(name) ? await pdfText(bytes) : null; // read before the lock: nobody waits for it
   lock(); // the caller lets go
   // It goes where staff cannot open it, until a manager says who sees it. Its path is files/<name> either way.
   const dir = path.join(vault, "files"); fs.mkdirSync(dir, { recursive: true });
   const dot = name.lastIndexOf("."); let as = name, n = 2; while (fs.existsSync(at("files/" + as))) as = `${name.slice(0, dot)} ${n++}${name.slice(dot)}`;
   fs.writeFileSync(path.join(dir, as), text ? text.replace(/^\uFEFF/, "") : bytes);
   let shown = "files/" + as;
-  if (/\.(pdf|docx)$/i.test(as)) { const code = process.exitCode, log = []; try { keep(["files", path.join(dir, as)], (x) => log.push(x), () => { }); } catch { } process.exitCode = code; shown = fs.existsSync(at("read/files/" + as + ".md")) ? `read/files/${as}.md` : null; }
+  if (/\.(pdf|docx)$/i.test(as)) { const code = process.exitCode, log = []; try { keep(["files", path.join(dir, as)], (x) => log.push(x), () => { }, new Map([[path.join(dir, as), pdf]])); } catch { } process.exitCode = code; shown = fs.existsSync(at("read/files/" + as + ".md")) ? `read/files/${as}.md` : null; }
   // The first file of a company's own begins its own index: the made-up example never comes back over it.
   const l = current(); if (isExample(l)) { const o = empty(); if (res.person.role === "owner" && res.person.named) o.settings.owner = res.person.name; return save(res, o, "Document added on the Brain", { file: "files/" + as, path: shown }); }
   return save(res, l, "Document added on the Brain", { file: "files/" + as, path: shown });

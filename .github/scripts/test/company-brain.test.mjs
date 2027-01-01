@@ -453,3 +453,20 @@ test("two added files with the same words are each read, copies made at once are
   await Promise.all(kids); const kept = JSON.parse(fs.readFileSync(path.join(d.dir, ".data/kept.json"), "utf8")); assert.equal(new Set(Object.values(kept).filter((x) => /^id:doc/.test(x))).size, 4);
   for (const bad of [[], { answers: [null] }, { answers: {} }, { bogus: [1] }]) assert.match(d.put(bad).text, /nothing was written/);
 });
+
+// A PDF the way Chrome and Word write one: each letter is a code of the font's own, and a table in the file says which letter it is.
+function printedPdf(lines) {
+  const code = (c) => c.charCodeAt(0).toString(16).padStart(4, "0"), own = (c) => (c.charCodeAt(0) + 100).toString(16).padStart(4, "0"), set = [...new Set(lines.join(""))];
+  const show = "BT /F1 12 Tf 50 700 Td " + lines.map((l) => "<" + [...l].map(own).join("") + "> Tj 0 -20 Td").join(" ") + " ET", map = "/CIDInit /ProcSet findresource begin begincmap 1 begincodespacerange <0000> <ffff> endcodespacerange " + set.length + " beginbfchar " + set.map((c) => "<" + own(c) + "> <" + code(c) + ">").join(" ") + " endbfchar endcmap end";
+  const stream = (s) => "<</Length " + s.length + ">>\nstream\n" + s + "\nendstream", objs = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>", stream(show), "<</Type/Font/Subtype/Type0/BaseFont/Own/Encoding/Identity-H/DescendantFonts[6 0 R]/ToUnicode 7 0 R>>", "<</Type/Font/Subtype/CIDFontType2/BaseFont/Own/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor 8 0 R/DW 600>>", stream(map), "<</Type/FontDescriptor/FontName/Own/Flags 4/FontBBox[0 0 1000 1000]/ItalicAngle 0/Ascent 800/Descent -200/CapHeight 700/StemV 80>>"];
+  let t = "%PDF-1.4\n"; const at = objs.map((o, i) => { const n = t.length; t += i + 1 + " 0 obj\n" + o + "\nendobj\n"; return n; }), x = t.length;
+  return t + "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n" + at.map((n) => String(n).padStart(10, "0") + " 00000 n \n").join("") + "trailer\n<</Size " + (objs.length + 1) + "/Root 1 0 R>>\nstartxref\n" + x + "\n%%EOF";
+}
+
+test("a printed PDF is read word for word, by the helper and when it is added on the page", async () => {
+  const d = filled(), lines = ["Our workmanship warranty is 10 years on a full roof.", "The customer calls their insurer first."], pdf = printedPdf(lines), f = path.join(d.root, "files/Warranty.pdf"); fs.writeFileSync(f, pdf);
+  const r = saved(d.run("keep", "files", f)); assert.match(r.text, /^KEPT read\/files\/Warranty\.pdf\.md/); assert.doesNotMatch(r.text, /canvas|Warning/);
+  saved(d.put({ answers: [{ id: "a-war", q: "How long is the warranty?", a: "10 years.", topic: "Work", sources: [{ path: "read/files/Warranty.pdf.md", quote: lines[0] }] }] }));
+  const s = await server(d);
+  try { const a = await s.go("file?name=Terms.pdf", pdf); assert.equal(a.body.path, "read/files/Terms.pdf.md"); const t = (await s.go("source?path=" + a.body.path)).body.text; for (const l of lines) assert.ok(t.includes(l), l); } finally { s.close(); }
+});
