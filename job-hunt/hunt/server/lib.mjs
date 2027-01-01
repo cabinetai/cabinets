@@ -16,11 +16,11 @@ const abs = (v) => (v && path.isAbsolute(v) ? v : null);
 export const appDir = abs(process.env.CABINET_APP_DIR) || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FILE = path.join(appDir, "data", "latest.json");
 
-export const STAGES = ["saved", "applied", "interview", "offer", "closed"];
-export const MAIL = ["reply", "invite", "rejection", "confirmation"];
-export const MEET = ["video", "phone", "in person"];
-export const QUIET_DAYS = 14, AFTER_MEETING = 7, THANKS_DAYS = 3;
-export const ENDS = ["no interview", "after an interview", "I said no", "never heard back"];
+const STAGES = ["saved", "applied", "interview", "offer", "closed"];
+const MAIL = ["reply", "invite", "rejection", "confirmation"];
+const MEET = ["video", "phone", "in person"];
+const QUIET_DAYS = 14, AFTER_MEETING = 7, THANKS_DAYS = 3;
+const ENDS = ["no interview", "after an interview", "I said no", "never heard back"];
 const ID = /^[a-z0-9][a-z0-9-]{2,59}$/;
 const LINE_ID = /^[a-z][a-z0-9-]{0,19}$/;
 const SRC_ID = /^[cn]\d{1,3}$/;
@@ -29,16 +29,16 @@ const DASH = /[–—]|\s-\s/;
 // Words that judge her. No field holds a score, a rank, a fit or a match percentage.
 const JUDGE = /^(score|scores|rank|ranking|rating|ratings|fit|fitscore|match(es)?percent|matchscore|percent|percentage|grade)$/i;
 
-export const isDay = (d) => { if (typeof d !== "string" || !DAY.test(d)) return false; const t = new Date(d + "T12:00:00Z"); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === d; };
-export const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-export const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const isDay = (d) => { if (typeof d !== "string" || !DAY.test(d)) return false; const t = new Date(d + "T12:00:00Z"); return !Number.isNaN(+t) && t.toISOString().slice(0, 10) === d; };
+const today = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const addDays = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 const localDay = (iso) => { const t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const between = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
 const line = (v, max) => String(v == null || typeof v === "object" ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
 const text = (v, max) => String(v == null || typeof v === "object" ? "" : v).replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim().slice(0, max);
 const plain = (s) => String(s || "").replace(/\s*\[DEMO\]/g, "");
 
-export function empty() { return { person: { name: "" }, cv: { from: "", lines: [] }, notes: [], jobs: [], mail: [], interviews: [], search: blankSearch() }; }
+function empty() { return { person: { name: "" }, cv: { from: "", lines: [] }, notes: [], jobs: [], mail: [], interviews: [], search: blankSearch() }; }
 
 /* ── Pay, as the post gives it ──
    { text, min, max, cur, per }: the post's own words, and the numbers in them so the page can place the job on its map.
@@ -82,7 +82,7 @@ function cleanAsks(list, ids, where, problems) {
   return out;
 }
 /** The same post has one address: tracking words, a trailing slash and a #place do not make it a new one. */
-export function linkKey(u) {
+function linkKey(u) {
   try {
     const x = new URL(String(u).trim()), li = /(^|\.)linkedin\.com$/.test(x.hostname) && ((x.pathname.match(/\/jobs\/view\/(?:.*-)?(\d{6,})/) || [])[1] || x.searchParams.get("currentJobId"));
     if (li) return "linkedin:" + li;
@@ -98,7 +98,7 @@ const KEEP_MATCH_DAYS = 30, KEEP_LINKS = 5000;
 /* ── The job search: what they want, and the openings the Job Coach found for them to save or skip ──
    Nothing here applies anywhere. A saved match becomes a saved job, and goes on like a link they pasted. */
 const SOURCES = ["web", "linkedin", "alert"];
-export function blankSearch() { return { prefs: null, matches: [], skipped: [], log: [] }; }
+function blankSearch() { return { prefs: null, matches: [], skipped: [], log: [] }; }
 function cleanSearch(g, cvIds, problems) {
   const o = blankSearch(), src = g || {};
   if (src.prefs && typeof src.prefs === "object") {
@@ -131,7 +131,7 @@ function cleanSearch(g, cvIds, problems) {
 /** They open a match's listing from the page, so its link has to be that listing and not the site's front page or a search. */
 function notOneListing(link) { try { const u = new URL(link); return (u.pathname === "/" && !u.search && !u.hash) || /\/(search|search-results|results)\/?$/i.test(u.pathname); } catch { return false; } }
 /** How many more matches this week may bring, under the number they chose. */
-export function room(l, day = today()) { const s = l.search || blankSearch(), from = addDays(day, -6); return Math.max(0, ((s.prefs && s.prefs.perWeek) || 10) - s.log.filter((d) => d >= from).length); }
+function room(l, day = today()) { const s = l.search || blankSearch(), from = addDays(day, -6); return Math.max(0, ((s.prefs && s.prefs.perWeek) || 10) - s.log.filter((d) => d >= from).length); }
 export function current() {
   try {
     const l = JSON.parse(fs.readFileSync(FILE, "utf8"));
@@ -185,7 +185,7 @@ function amounts(s) {
   return out;
 }
 /** The facts a line brings in that the given source text does not have. Empty when every fact is traced. */
-export function untraced(lineText, sourceText, employers = []) {
+function untraced(lineText, sourceText, employers = []) {
   const have = new Set(words(sourceText).map((w) => w.toLowerCase().replace(/'s$/, ""))), haveN = amounts(sourceText), out = [];
   const add = (w) => { if (!out.includes(w)) out.push(w); };
   for (const n of amounts(lineText)) if (!haveN.some((h) => h.pct === n.pct && (!n.cur || h.cur) && h.v.some((x) => n.v.includes(x)))) add(n.as);
@@ -206,10 +206,10 @@ export function untraced(lineText, sourceText, employers = []) {
   return out;
 }
 /** Every source a line may name: her CV lines (c1, c2 ...) and her own notes (n1, n2 ...). */
-export function sourceText(l, ids) { return ids.map((id) => { const s = (id[0] === "c" ? l.cv.lines : l.notes).find((x) => x.id === id); return s ? s.text : ""; }).join("\n"); }
+function sourceText(l, ids) { return ids.map((id) => { const s = (id[0] === "c" ? l.cv.lines : l.notes).find((x) => x.id === id); return s ? s.text : ""; }).join("\n"); }
 const employersOf = (l) => [...new Set(l.jobs.map((j) => j.company).filter(Boolean))];
 /** What in a line is not traced now: ["source"] when it names no line, or lines that are gone; else the facts. */
-export function lineCheck(l, ln, job, part) {
+function lineCheck(l, ln, job, part) {
   const bad = traceProblem(l, ln, job, part);
   if (!bad) return [];
   if (/^names|^a CV line/.test(bad)) return ["source"];
@@ -219,7 +219,7 @@ export function lineCheck(l, ln, job, part) {
 }
 const SELF = /\b(i|i'm|i've|me|my|mine|myself|we|our|us)\b/i;
 /** Why this line can't stand, or null. `post` lets a cover letter line also name the job it is written for. */
-export function traceProblem(l, ln, job, part) {
+function traceProblem(l, ln, job, part) {
   const from = Array.isArray(ln.from) ? ln.from.map(String) : [];
   const own = from.filter((id) => id !== "post");
   // One kind of letter line needs no line of theirs: a sentence about the employer, from the post, that says nothing about the person.
@@ -238,7 +238,7 @@ export function traceProblem(l, ln, job, part) {
 
 /* ── Which job each line of the CV belongs to ──
    A line with a year and another year, or "now", is the line that names a job. What follows it is what they did there. */
-export const isHead = (t) => /\b(19|20)\d\d\b[\s\S]*\b((19|20)\d\d|now|today|present|current)\b/i.test(ascii(plain(t)));
+const isHead = (t) => /\b(19|20)\d\d\b[\s\S]*\b((19|20)\d\d|now|today|present|current)\b/i.test(ascii(plain(t)));
 const isWork = (sec) => /experience|employment|work|career/i.test(sec || "");
 /** The line of their CV that names the job this one was done in, or null. */
 function jobLineOf(l, id) { let head = null; for (const c of l.cv.lines) { if (!isWork(c.section)) { head = null; if (c.id === id) return null; continue; } if (isHead(c.text)) head = c; if (c.id === id) return head; } return null; }
@@ -411,24 +411,24 @@ export function build(given) {
 /* ── The numbers and lists the page shows, worked out the same way ── */
 const findJob = (l, id) => l.jobs.find((j) => j.id === id) || null;
 /** Ready to apply to: saved, its post saved, a tailored CV made, not closed, not already in the chat for an OK. */
-export function ready(l, day = today()) {
+function ready(l, day = today()) {
   return l.jobs.filter((j) => j.stage === "saved" && j.post && j.cv && j.cv.lines.length && !j.asked && !(j.closes && j.closes < day))
     .sort((a, b) => (a.closes || "9999").localeCompare(b.closes || "9999") || String(a.saved).localeCompare(String(b.saved)));
 }
-export function gaps(j) { return !j || !j.post ? [] : j.post.must.filter((m) => !(j.cv && j.cv.matches.some((x) => x.must === m.id))); }
+function gaps(j) { return !j || !j.post ? [] : j.post.must.filter((m) => !(j.cv && j.cv.matches.some((x) => x.must === m.id))); }
 /** Interviews of one job that are over, the last one first. */
 const metOn = (l, j) => l.interviews.filter((v) => v.job === j.id && Date.parse(v.at) < Date.now()).map((v) => localDay(v.at)).sort().reverse();
 /** The day of the last thing that happened: the employer wrote, they met, or the person wrote again. */
-export function lastWord(l, j) {
+function lastWord(l, j) {
   let d = j.applied || localDay(j.saved);
   for (const m of l.mail) if (m.job === j.id && localDay(m.at) > d) d = localDay(m.at);
   for (const x of [j.followedOn, j.thankedOn, metOn(l, j)[0]]) if (x && x > d) d = x;
   return d;
 }
 /** The day silence is counted from. Nobody answers an application while the post is still open, so not before it closes. */
-export function quietFrom(l, j) { const d = lastWord(l, j); return j.stage === "applied" && j.closes && j.closes > d ? j.closes : d; }
+function quietFrom(l, j) { const d = lastWord(l, j); return j.stage === "applied" && j.closes && j.closes > d ? j.closes : d; }
 /** What needs them: a reply or an invite to answer, a no to close, a thank-you after an interview, a long silence. */
-export function followUps(l, day = today()) {
+function followUps(l, day = today()) {
   const rows = [];
   for (const m of l.mail) {
     if (m.done) continue;
@@ -449,7 +449,7 @@ export function followUps(l, day = today()) {
   const order = { rejection: 0, invite: 1, reply: 2, thanks: 3, quiet: 4, silent: 5 };
   return rows.sort((a, b) => order[a.kind] - order[b.kind] || String(b.at || "").localeCompare(String(a.at || "")) || (b.days || 0) - (a.days || 0));
 }
-export function counts(l, day = today()) {
+function counts(l, day = today()) {
   const r = ready(l, day), by = {};
   for (const s of STAGES) by[s] = l.jobs.filter((j) => j.stage === s).length;
   const now = Date.now();
@@ -509,7 +509,7 @@ function write(l) {
 const zoned = (t) => /T.*(Z|[+-]\d\d:?\d\d)$/i.test(String(t)) && isDay(String(t).slice(0, 10)) && !Number.isNaN(Date.parse(t));
 const HAND = "Added by you", UP = ["applied", "interview", "offer"];
 const listOf = (v) => (Array.isArray(v) ? v : []);
-export function merge(cur, incoming) {
+function merge(cur, incoming) {
   const kept = [], refused = [], inc = incoming || {}, out = JSON.parse(JSON.stringify(cur));
   for (const k of ["jobs", "mail", "interviews", "found"]) if (inc[k] !== undefined && !Array.isArray(inc[k])) refused.push(`"${k}" is a list`);
   if (inc.person && typeof inc.person === "object") out.person = Object.assign({}, out.person, inc.person);
@@ -584,7 +584,7 @@ export function merge(cur, incoming) {
 }
 
 /** A tailored CV and cover letter for one job. Every line is traced before anything is kept; lines she edited stay hers. */
-export function tailor(cur, t, now = new Date().toISOString()) {
+function tailor(cur, t, now = new Date().toISOString()) {
   const out = JSON.parse(JSON.stringify(cur)), kept = [], refused = [];
   const j = out.jobs.find((x) => x.id === (t && t.job));
   if (!j) return { refused: ["tailor names a job that is not on the list. Run show to see the ids"] };
@@ -623,7 +623,7 @@ export function tailor(cur, t, now = new Date().toISOString()) {
 }
 
 /** Her CV and notes from her own files. Lines are numbered in order; tailored lines that named a changed line are listed. */
-export function importCv(cur, c) {
+function importCv(cur, c) {
   const out = JSON.parse(JSON.stringify(cur));
   out.cv = { from: line(c.from, 120), imported: new Date().toISOString(), lines: (c.lines || []).map((x, i) => ({ id: "c" + (i + 1), section: x && x.section, text: x && x.text })) };
   // A newer file they added while this one was being read still waits.
@@ -645,12 +645,12 @@ export function importCv(cur, c) {
 }
 
 /** The jobs and openings nobody compared with the CV yet, or that a new CV may show more of. */
-export function toCompare(l) {
+function toCompare(l) {
   if (!l.cv.lines.length) return { jobs: [], matches: [] };
   return { jobs: l.jobs.filter((j) => j.stage !== "closed" && j.post && !j.cv && !j.shows).map((j) => j.id), matches: ((l.search || {}).matches || []).filter((m) => !m.asks).map((m) => m.id) };
 }
 /** What each job or opening asks for beside the CV: { jobs: [{ id, shows }], matches: [{ id, asks, pay }] }. */
-export function compare(cur, c) {
+function compare(cur, c) {
   const out = JSON.parse(JSON.stringify(cur)), refused = [], ids = new Set([...out.cv.lines, ...out.notes].map((x) => x.id));
   const known = (from, name) => { for (const id of from || []) if (!ids.has(String(id))) refused.push(`${name}: names ${id}, not a line of the CV or notes`); };
   for (const g of c.jobs || []) {
@@ -914,7 +914,7 @@ export function cvFile(l, id) {
   const file = ((name ? name + " CV" : "CV") + ", " + plain(j.company || "")).replace(/[^\p{L}\p{N} ,._-]+/gu, "").replace(/[ ,.]+$/, "").slice(0, 90) + ".docx";
   return { file, data: docx(body), letter: j.cv.letter.map((x) => plain(x.text)), reach: /@|\d[\d\s().-]{6,}\d/.test(top.concat(j.cv.lines).map((x) => x.text).join(" ")), had: /@/.test(all) };
 }
-export function exportFiles(l, id, root) {
+function exportFiles(l, id, root) {
   const c = cvFile(l, id); if (c.error) return c;
   const dir = path.join(root, "applications", id), at = path.posix.join("applications", id);
   fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, c.file), c.data); const files = [path.posix.join(at, c.file)];
