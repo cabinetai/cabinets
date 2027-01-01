@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 const abs = (v) => (v && path.isAbsolute(v) ? v : null);
 const appDir = abs(process.env.CABINET_APP_DIR) || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FILE = path.join(appDir, "data", "latest.json");
+/** Where the files the team adds on the page go: incoming/, beside hr/. */
+export const INCOMING = path.join(path.dirname(appDir), "incoming");
 
 const VIA = ["slack", "teams", "email"];
 // Time off can also wait in the team's own time off list, asked for there and not in a message.

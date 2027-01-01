@@ -15,7 +15,7 @@ const ago = (hours) => new Date(Date.now() - hours * 36e5).toISOString();
 const HANDBOOK = { sections: [{ id: "vacation", title: "Vacation", text: "You get 20 days a year. You keep 15 unused days, and earn 2.5 days a month. Each desk has a €50 budget." }] };
 
 function desk() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hr-")); dirs.push(dir);
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), "hr-")), dir = path.join(top, "hr"); dirs.push(top);
   fs.cpSync(SRC, dir, { recursive: true });
   const env = { ...process.env, CABINET_APP_DIR: dir }, file = path.join(dir, "data/latest.json");
   const arg = (json) => { const f = path.join(dir, `in-${Math.random()}.json`); fs.writeFileSync(f, JSON.stringify(json)); return "@" + f; };
@@ -35,7 +35,11 @@ async function server(d) {
     const r = await fetch(`http://127.0.0.1:${port}/${route}`, { method: "POST", headers: { connection: "close", "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Yael", role })) }, body: JSON.stringify(body) });
     return { status: r.status, ...(await r.json()) };
   };
-  return { post, close: () => kid.kill() };
+  const file = async (name, text, role = "owner", type = "application/octet-stream") => {
+    const r = await fetch(`http://127.0.0.1:${port}/file?name=${encodeURIComponent(name)}`, { method: "POST", headers: { connection: "close", "content-type": type, "x-cabinet-app-token": "t", "x-cabinet-user": encodeURIComponent(JSON.stringify({ name: "Yael", role })) }, body: text });
+    return { status: r.status, ...(await r.json()) };
+  };
+  return { post, file, close: () => kid.kill() };
 }
 
 test("a quote is whole words and numbers from the handbook", () => {
@@ -203,12 +207,34 @@ test("leave with no end, public holidays, a Japanese quote, and a new cabinet th
   refused(d.run(["save"], { questions: {} }), /is a list/); refused(d.run(["save"], { people: [{ id: "p-ann", name: "Ann Lee", kind: "start", day: day(1), items: [null] }] }), /list of steps/);
 });
 
+test("a file added on the page is kept in incoming/, and nothing there is written over", async () => {
+  const d = desk(), s = await server(d), dir = path.join(d.dir, "../incoming"), has = () => fs.readdirSync(dir).sort();
+  try {
+    assert.equal((await s.file("Team handbook.md", "# Vacation")).name, "Team handbook.md");
+    assert.equal((await s.file("copy.md", "# Vacation")).same, "Team handbook.md");
+    assert.equal((await s.file("Team handbook.md", "# Vacation 2027")).name, "Team handbook-2.md");
+    assert.equal((await s.file("../../hr/data/latest.json", "{}")).name, "latest.json");
+    for (const [name, text] of [["run.sh", "x"], [".csv", "x"], ["empty.csv", ""], ["login.pdf", "<!doctype html><p>Sign in"]]) assert.equal((await s.file(name, text)).status, 400, name);
+    assert.equal((await s.file("roster.csv", "name", "viewer")).status, 403);
+    assert.equal((await s.file("roster.csv", "name", "owner", "text/plain")).status, 415);
+    assert.equal((await s.file("big.csv", Buffer.alloc(25 * 1024 * 1024 + 1, 97))).status, 413);
+    assert.deepEqual(has(), ["Team handbook-2.md", "Team handbook.md", "latest.json"]);
+    assert.equal(fs.readFileSync(path.join(dir, "Team handbook.md"), "utf8"), "# Vacation");
+    assert.equal(fs.existsSync(d.file), false);
+  } finally { s.close(); }
+});
+
 test("a desk with a row that misses its days is damaged, and left alone", () => {
   const d = desk(); fs.mkdirSync(path.dirname(d.file), { recursive: true }); const bad = JSON.stringify({ requests: [{ id: "r-ann", who: "Ann Lee", asked: ago(1) }] }); fs.writeFileSync(d.file, bad);
   refused(d.run(["save"], question({})), /could not be read/); assert.equal(fs.readFileSync(d.file, "utf8"), bad);
 });
 
 test("nothing from outside loads in a tool's frame", () => assert.match(fs.readFileSync(path.join(SRC, "index.html"), "utf8"), /Content-Security-Policy" content="frame-src 'none'"/));
+
+test("no button asks with the word notes: Cabinet would hold the ask until Notion is connected", () => {
+  const asks = fs.readFileSync(path.join(SRC, "index.html"), "utf8").split("\n").filter((l) => /\bask\([`"]/.test(l));
+  assert.ok(asks.length > 5); assert.deepEqual(asks.filter((l) => /\bnotes?\b/i.test(l)), []);
+});
 
 test("the page loads no file beside it: on Cabinet Cloud only the owner could", () => {
   const page = fs.readFileSync(path.join(SRC, "index.html"), "utf8");

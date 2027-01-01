@@ -1,7 +1,7 @@
 ---
 title: HR
 created: '2026-11-25T00:00:00Z'
-modified: '2026-12-30T00:00:00Z'
+modified: '2027-01-01T00:00:00Z'
 tags: [hr, people, handbook, onboarding, offboarding, time off, compliance]
 order: 1
 ---
@@ -15,8 +15,9 @@ Open the [HR desk](hr/). It starts on the calendar, and Today shows everything t
 - **Onboarding**: where each new hire is on the way to 90 days, who owes the next step, how many steps are done in each stage, and who is leaving.
 - **Handbook**: your policies, with the words each answer quotes marked. Edit them here; your own file is not changed, and when the two differ the page shows both. What changed lists every edit with who made it and the words before and after.
 
-Two buttons under **Add**, at the top, make the desk your own:
+Three buttons under **Add**, at the top, make the desk your own:
 
+- **Add files**: your handbook, HR export, time off list or saved emails. They are kept in the [incoming](incoming/) folder, and the HR Partner reads them right away. Dropping a file on the page works too.
 - **Add a tool**: describe a page you need, such as a policy sign-off list. The HR Partner builds it, and it stays in the menu.
 - **Add a connection**: pick another app for the HR Partner to read, such as Notion. It only reads there.
 

@@ -229,7 +229,7 @@ mark{background:var(--hi);color:inherit;border-radius:4px;padding:1px 3px;box-de
 .out1{align-self:flex-end;max-width:84%;background:var(--acc);color:#fff;border-radius:22px 22px 6px 22px;padding:14px 19px;line-height:1.55;white-space:pre-line}.sent{align-self:flex-end;font-size:12.5px;color:var(--mut);margin-top:-8px;display:flex;gap:6px;align-items:center}.sent .ic{width:15px}
 .foot{padding:16px 26px 22px;border-top:1px solid var(--line);display:grid;gap:14px}.foot .field{max-height:150px;overflow:auto}.foot .acts{justify-content:flex-end}.foot .pri{order:2}.foot .note{font-size:12.5px;color:var(--mut);margin-bottom:-6px}
 .pad .foot{padding:0;border:0}.pad .foot .acts{justify-content:flex-start}.pad .foot .pri{order:0}.pad .att{box-shadow:none;padding:0}.pad .quo{align-self:auto;width:auto;max-width:560px}
-.talk .blank{margin:auto}.first{padding:56px 24px 64px;margin-top:8px}.first .blank{margin:auto}
+.talk .blank{margin:auto}.blank .acts{justify-content:center}.first{padding:56px 24px 64px;margin-top:8px}.first .blank{margin:auto}
 /* People */
 .tools{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}.find{display:flex;align-items:center;gap:9px;height:44px;padding:0 16px;border-radius:99px;background:var(--card);box-shadow:var(--sh);flex:1 1 210px;color:var(--mut)}.find input{border:0;outline:0;background:none;width:100%;color:var(--ink)}.find input::placeholder{color:var(--mut)}.find:focus-within{outline:2px solid var(--acc)}
 .seg{display:flex;gap:2px;padding:4px;border-radius:99px;background:var(--card);box-shadow:var(--sh);overflow-x:auto;scrollbar-width:none;max-width:100%}.seg button{height:36px;padding:0 14px;border-radius:99px;font-weight:500;white-space:nowrap}.seg [aria-pressed=true]{background:var(--ink);color:var(--card)}
@@ -334,6 +334,7 @@ html :is(.cxn,.cft){border-radius:var(--r)}html :is(.cxn,.cft) h2{font:500 25px/
   <section class="reading" id="reading" aria-live="polite" hidden></section>
   <main id="page" tabindex="-1"></main>
 </div></div>
+<input type="file" id="files" multiple hidden accept=".pdf,.docx,.doc,.xlsx,.xls,.csv,.tsv,.txt,.md,.rtf,.eml,.json,.ics" />
 <div id="toast"></div>
 <p id="said" class="sr" role="status"></p>
 <script>
@@ -1462,8 +1463,8 @@ window.hrSample = function (t) {
   const demo = () => B.example();
   const noAsk = () => demo() ? "This is the example. Press Update now to fill it with your own." : !cab ? "Open this in Cabinet to ask the HR Partner." : !mayAsk() ? "Only the owner and editors can ask the HR Partner." : "";
   /** Resolves "sent", "box" (written in the chat box, for the person to send), or false when the chat did not open. */
-  function ask(text, done) {
-    const why = noAsk(); if (why) { say(why); return Promise.resolve(false); }
+  function ask(text, done, early) {
+    const why = early && mayAsk() ? "" : noAsk(); if (why) { say(why); return Promise.resolve(false); }
     return cab.ask(text, { agent: AGENT }).then((r) => { const sent = !!(r && r.conversationId); if (!sent) say("It is in the chat box. Press Send there."); else if (done) say(done); return sent ? "sent" : "box"; }, (e) => { say((e && e.message) || "The chat did not open. Try again.", null, true); return false; });
   }
 
@@ -1643,9 +1644,13 @@ window.hrSample = function (t) {
       <div class="msgs" tabindex="0" role="region" aria-label="What ${esc(first(cur.who))} asked"><span class="stamp">${esc(stamp(cur))}</span>${cur.k === "paper" ? "" : `<div class="in">${av(cur.who)}<p dir="auto">${esc(line(cur))}</p></div>`}${open ? context(cur) : answered(cur)}</div>${open ? foot(cur) : answeredFoot(cur)}`; }
     return `${recs()}<section class="card talk"><div class="list"><h1>${todo.length ? `${todo.length} to answer` : "All answered"}</h1>${todo.map((i) => row(i)).join("")}${group("chat", "In the chat for your OK")}${group("later", "Coming up")}${group("done", "Answered today")}</div><div class="thread">${body}</div></section>`;
   }
+  /** The two ways a handbook gets here: as a file added on the page, or from where it already is. */
+  const startButtons = () => { const add = canWrite(), h = (add ? btn("add-files", "", S.up ? "Adding\u2026" : "Add files", "plus", "pri", S.up) : "") + (mayAsk() ? btn("import", "", add ? "It is already in a drive" : "Bring in our handbook", "book", add ? "" : "pri") : ""); return h && `<div class="acts">${h}</div>`; };
+  /** Where a file goes: an editor on cloud cannot save from the page, and uses the folder. */
+  const addWords = (it) => canWrite() ? `add ${it} with Add, at the top` : `put ${it} in the incoming folder`;
   /** Nothing waits. A new desk says what is missing and the one thing that fills it. */
   function empty() {
-    if (!S.handbook.length) return `<div class="blank"><h2>Start with your handbook</h2><p>Questions people send HR show here, each with an answer that quotes your handbook. Bring it in first.</p><p class="mut">Share this cabinet with your HR team only. Everyone who can open it can read the whole desk.</p>${mayAsk() ? btn("import", "", "Bring in our handbook", "book", "pri") : ""}</div>`;
+    if (!S.handbook.length) return `<div class="blank"><h2>Start with your handbook</h2><p>Questions people send HR show here, each with an answer that quotes your handbook. ${canWrite() ? "Add it first, with your HR export and time off list if you have them." : "Bring it in first."}</p><p class="mut">Share this cabinet with your HR team only. Everyone who can open it can read the whole desk.</p>${startButtons()}</div>`;
     return `<div class="blank"><span class="faces lg">${items().filter((i) => i.state === "done").slice(0, 8).map((i) => av(i.who)).join("")}</span><h2>Everyone has an answer</h2><p>New questions and time off requests are read at 8:30 every weekday.</p></div>`;
   }
 
@@ -1698,7 +1703,7 @@ window.hrSample = function (t) {
     ${toRecord().length ? `<div style="margin-top:16px">${recs()}</div>` : ""}
     ${sel ? `<section class="card pop" id="pop">${monthArt(sel.o)}<div><h2>${esc(title(sel))}</h2><p class="mut">${esc(`Asked ${how(sel.o.via)}${sel.o.via === "list" ? "" : " " + came(sel.o.asked)}. ${others(sel.o)}`)}</p>${cover(sel.o)}${facts(sel.o)}${reader() ? "" : `<div class="acts">${btn("approve", sel.key, "Approve and tell " + first(sel.who), "check", "pri", S.busy)}${btn("dec", sel.key, "Decline")}<button type="button" class="btn" data-act="open" data-id="${esc(sel.key)}">See the reply</button></div>`}</div></section>` : ""}`;
   }
-  const emptyAway = () => S.away.length || demo() ? "Nobody is away in these three weeks." : "Nobody is away in these three weeks, as far as the desk knows. It fills from your time off list or HR export: drop the file in incoming/, or connect the drive it is in.";
+  const emptyAway = () => S.away.length || demo() ? "Nobody is away in these three weeks." : "Nobody is away in these three weeks, as far as the desk knows. It fills from your time off list or HR export: " + addWords("the file") + ", or connect the drive it is in.";
   /** The month of a request, with its days filled in. */
   function monthArt(r) {
     const m1 = r.first.slice(0, 8) + "01", pad = weekday(m1), days = new Date(Date.UTC(+r.first.slice(0, 4), +r.first.slice(5, 7), 0)).getUTCDate(), last = m1.slice(0, 8) + String(days).padStart(2, "0"), to = r.last < last ? r.last : last;
@@ -1719,7 +1724,7 @@ window.hrSample = function (t) {
     const q = nk(S.q), wait = new Map(items().filter((i) => i.state === "todo").map((i) => [nk(i.who), i])), out = outOn(today());
     const team = (p) => p.team || "No team yet", ts = [...TEAMS, ...([...DIR.values()].some((p) => !p.team) ? ["No team yet"] : [])], pick = ts.includes(S.team) ? S.team : "All";
     const l = [...DIR.values()].filter((p) => (pick === "All" || team(p) === pick) && nk(p.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name)), few = pick === "All" && !q ? 8 : 1e4;
-    if (!DIR.size) return `<div class="ph"><h1>People</h1></div><section class="card blank"><h2>Nobody here yet</h2><p>People come from your HR export: a file with names, roles, teams and managers. Drop it in incoming/, or connect the drive it is in, then press Update now.</p></section>`;
+    if (!DIR.size) return `<div class="ph"><h1>People</h1></div><section class="card blank"><h2>Nobody here yet</h2><p>People come from your HR export: a file with names, roles, teams and managers. ${canWrite() ? "Add it here, or connect the drive it is in." : "Put it in the incoming folder, or connect the drive it is in, then press Update now."}</p>${canWrite() ? btn("add-files", "", S.up ? "Adding\u2026" : "Add files", "plus", "pri", S.up) : ""}</section>`;
     return `<div class="ph"><h1>People</h1><p>${some(DIR.size, "person", "people")}</p></div><div class="tools"><label class="find">${ic("search")}<input id="find" type="search" placeholder="Find a person" aria-label="Find a person" value="${esc(S.q)}"></label>${ts.length > 1 ? `<div class="seg" role="group" aria-label="Team">${["All", ...ts].map((t) => `<button type="button" data-act="team" data-id="${esc(t)}" aria-pressed="${pick === t}">${esc(t)}</button>`).join("")}</div>` : ""}</div>
     <div class="teams">${ts.map((t) => { const m = l.filter((p) => team(p) === t); return m.length ? `<section class="card tm"><h2>${esc(t)}</h2>${m.slice(0, few).map((p) => { const k = nk(p.name), w = wait.get(k); return `<button type="button" class="pr" data-act="who" data-id="${esc(k)}">${av(p.name)}<span><b>${esc(p.name)}</b><small>${esc(p.role || "")}</small></span>${w ? `<em>${KIND[w.k][1]}</em>` : out.includes(k) ? '<em class="aw">Away</em>' : p.started > today() ? `<em class="aw">Starts ${short(p.started)}</em>` : ""}</button>`; }).join("")}${m.length > few ? `<button type="button" class="lk" data-act="team" data-id="${esc(t)}">All ${m.length} in ${esc(t)}</button>` : ""}</section>` : ""; }).join("") || '<p class="mut">No one by that name.</p>'}</div>`;
   }
@@ -1760,7 +1765,7 @@ window.hrSample = function (t) {
   function handbookPage() {
     const log = S.sec === LOG && !S.adding, s = S.adding ? { id: NEW, title: "", text: "" } : section(S.sec) || S.handbook[0], w = canWrite() || (!cab && !reader());
     const head = `<div class="ph"><h1>Handbook</h1><p>Answers to your team quote these pages</p>${w && S.handbook.length ? btn("add-section", "", "Add a page", "plus") : ""}</div>`;
-    if (!s) return `${head}<section class="card blank"><h2>No handbook yet</h2><p>The HR Partner brings it in from the file you name, one page per heading. Your file is never changed.</p>${mayAsk() ? btn("import", "", "Bring in our handbook", "book", "pri") : ""}</section>`;
+    if (!s) return `${head}<section class="card blank"><h2>No handbook yet</h2><p>The HR Partner brings it in from the file you name, one page per heading. Your file is never changed.</p>${startButtons()}</section>`;
     const quoting = (id) => S.questions.filter((q) => q.quote && q.quote.section === id && q.status !== "elsewhere").sort((a, b) => b.asked.localeCompare(a.asked)), live = quoting(s.id).slice(0, 6), gone = live.filter((q) => (q.status === "drafted" || q.status === "asked") && quoteState(q) === "gone"), chat = gone.filter((q) => q.status === "asked");
     const st = { "new": "Waiting for you", drafted: "Waiting for you", asked: "In the chat for your OK", answered: "Answered" };
     const page = log ? changesPage() : S.edit || S.adding ? `<form id="sec-form"><label class="fl">Name of the page<input class="field" data-k="s-${esc(s.id)}:title" maxlength="80" value="${esc(typed(`s-${s.id}:title`, s.title))}" required /></label><label class="fl">The policy, in plain words${area(`s-${s.id}:text`, s.text, "The policy", 6000)}</label><div class="two"><label class="fl">Who it is for<input class="field" data-k="s-${esc(s.id)}:for" maxlength="30" list="audiences" value="${esc(typed(`s-${s.id}:for`, s.for || "Everyone"))}" /></label><label class="fl">${S.adding ? "Why it is new" : "Why it changed"}, for the changelog<input class="field" data-k="s-${esc(s.id)}:note" maxlength="160" value="${esc(typed(`s-${s.id}:note`, ""))}" placeholder="Optional" /></label></div><datalist id="audiences"><option value="Everyone"><option value="Managers"><option value="New hires"></datalist><div class="acts"><button type="submit" class="btn pri"${S.busy ? " disabled" : ""}>${ic("check")}Save</button>${btn("sec-cancel", s.id, "Cancel")}${S.adding ? "" : btn("sec-delete", s.id, "Delete this page", "", "del", S.busy)}</div><p class="src">Saved in this cabinet only. Change your own handbook file too, so everyone reads the same words.</p></form>`
@@ -1772,7 +1777,7 @@ window.hrSample = function (t) {
 
   /* ── Drawing: written only when it changed, with the focus, the typing place and the scroll kept ── */
   /** The first update stopped to ask the team something: every page says so, until there is a desk. */
-  const askedFirst = () => S.asked && !demo() && !B.firstRead() ? `<section class="card blank" style="margin-top:14px">${av("HR").replace("av t0", "av t1")}<h2>The HR Partner needs your answer first</h2><p>It asked you a few short questions in the chat, like where people send HR questions and which file is your handbook. Answer there, and this page fills with your own team.</p></section>` : "";
+  const askedFirst = () => S.asked && !demo() && !B.firstRead() ? `<section class="card blank" style="margin-top:14px">${av("HR").replace("av t0", "av t1")}<h2>The HR Partner needs your answer first</h2><p>It asked you a few short questions in the chat, like where people send HR questions and which file is your handbook. Answer there, and this page fills with your own team.</p>${mayAsk() ? btn("setup-chat", "", "Answer in the chat", "chat", "pri") : ""}</section>` : "";
   const PAGE_NAME = { calendar: "Calendar", today: "Today", people: "People", onboarding: "Onboarding", handbook: "Handbook" };
   const PAGES = { calendar: calendarPage, today: todayPage, people: peoplePage, onboarding: onboardingPage, handbook: handbookPage };
   const grow = () => document.querySelectorAll("#page textarea").forEach((t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; });
@@ -1787,7 +1792,7 @@ window.hrSample = function (t) {
     const tool = TOOLS.on(); document.body.dataset.p = tool ? "tool" : askedFirst() ? "" : S.page; document.title = `${tool ? tool.name : PAGE_NAME[S.page]}, HR`;
     if (S.loaded) {
       const fail = demo() && B.canRun() ? B.failure() : null;
-      const h = (S.asked && demo() && !B.firstRead() ? `<div class="runline miss"><b>The HR Partner needs your answer first.</b> It asked you a few short questions in the chat, like which file is your handbook. The example stays until you answer.</div>` : "") + (fail ? `<div class="runline bad"><b>${esc(fail.head)}</b> ${esc(fail.why)} The example stays until an update works. ${B.failButtons(false)}</div>` : "") + (S.missed && S.missed.length && !S.exampleData ? `<div class="runline miss"><b>Not read in the last update.</b> ${S.missed.map(esc).join(" ")}</div>` : "") + (askedFirst() || PAGES[S.page]());
+      const h = (S.asked && demo() && !B.firstRead() ? `<div class="runline miss"><b>The HR Partner needs your answer first.</b> It asked you a few short questions in the chat, like which file is your handbook. The example stays until you answer.${mayAsk() ? " " + btn("setup-chat", "", "Answer in the chat", "chat", "sec") : ""}</div>` : "") + (fail ? `<div class="runline bad"><b>${esc(fail.head)}</b> ${esc(fail.why)} The example stays until an update works. ${B.failButtons(false)}</div>` : "") + (S.missed && S.missed.length && !S.exampleData ? `<div class="runline miss"><b>Not read in the last update.</b> ${S.missed.map(esc).join(" ")}</div>` : "") + (askedFirst() || PAGES[S.page]());
       if (h !== last) {
         const a = document.activeElement, inside = a && $("page").contains(a), sel = inside && (a.id ? "#" + a.id : [...a.attributes].filter((x) => /^data-(act|id|k|n|person|page)$/.test(x.name)).map((x) => `[${x.name}="${CSS.escape(x.value)}"]`).join(""));
         let caret = null; try { caret = inside && "selectionStart" in a ? [a.selectionStart, a.selectionEnd] : null; } catch (e) { }
@@ -1891,7 +1896,7 @@ window.hrSample = function (t) {
   }
   function paintAdd() {
     const on = addable(), tool = on && TOOLS.tabs("").includes('data-cft="open"'), conn = on && !!ADD.button("mini"), m = $("addl");
-    const h = (tool ? `<button type="button" data-cft="open" aria-haspopup="dialog">${ic("tool")}Add a tool</button>` : "") + (conn ? `<button type="button" data-cxn="open" aria-haspopup="dialog">${ic("link")}Add a connection</button>` : "");
+    const h = (on && canWrite() ? `<button type="button" data-act="add-files">${ic("plus")}Add files</button>` : "") + (tool ? `<button type="button" data-cft="open" aria-haspopup="dialog">${ic("tool")}Add a tool</button>` : "") + (conn ? `<button type="button" data-cxn="open" aria-haspopup="dialog">${ic("link")}Add a connection</button>` : "");
     if (m._h !== h) { m._h = h; m.innerHTML = h; } $("addw").hidden = !h; if (!h) addMenu(false);
   }
   function addMenu(on, focus) { const m = $("addl"); if (m.hidden === !on) return; m.hidden = !on; $("addb").setAttribute("aria-expanded", String(!!on)); if (on) { m.style.right = ""; const x = m.getBoundingClientRect().left; if (x < 12) m.style.right = x - 12 + "px"; } if (focus) $("addb").focus(); }
@@ -1916,7 +1921,7 @@ window.hrSample = function (t) {
     isExample: (l) => /\[DEMO\]/.test(l.company || ""), hasData: (l) => !!(l && typeof l === "object"), updatedOf: (l) => l.updated,
     sample: useSample, show: (l) => apply(l || {}), load: () => loadDesk(), loaded: () => render(),
     readingWhenEmpty: () => !S.questions.length && !S.requests.length && !S.roster.length,
-    reading: { title: "Reading your HR questions", lead: "New questions and time off requests from what you connected, each answer drafted from your handbook. About a minute. You don't need to do anything." },
+    reading: { title: "Reading your HR questions", lead: "New questions and time off requests from what you connected or added, each answer drafted from your handbook. About a minute. You don't need to do anything.", opening: "Opening what you connected or added\u2026" },
   });
 
   /* ── Loading. A read that fails, or a file that is not a desk (half written, damaged), never turns the team's page
@@ -2076,7 +2081,10 @@ window.hrSample = function (t) {
     remind: (b, id, i) => ask(`Draft a short, kind reminder to ${plain(i.who)} that their ${i.o.what} is due ${mDayY(i.o.due)} (paper id ${i.o.id}). Say what HR needs from them and by when. For ID papers, never say which document to bring: they choose. It goes to them alone, never in a channel. Show it to me here first. Nothing is sent without my OK.`, "Asked. The draft comes in the chat for your OK."),
     tick: (b, id) => post("tick", { person: b.dataset.person, item: id, done: b.getAttribute("aria-checked") !== "true" }).then((ok) => { if (ok) render(); }),
     "write-to": (b, k) => { const p = person(k); ask(`I want to write to ${p.name}${p.email ? ` (${p.email})` : ""}. Ask me what it is about, then draft a short, kind message and show it to me here. Nothing is sent without my OK.`, "Asked. Say what it is about in the chat."); },
-    import: () => ask("Bring in our handbook, one section per heading. Ask me which file if notes.md does not say.", "Asked. The pages show here once they are in."),
+    "add-files": () => { if (!S.up) $("files").click(); },
+    // No ask says "notes": Cabinet takes that word for Notion, and holds the ask until it is connected.
+    "setup-chat": () => ask("Set up my HR desk. Look at which files are here and ask me the questions you still need in one message, each with your best guess, so I can just say yes. When I answer, write it down for later, then do everything Read new questions does.", "Asked. Answer in the chat, and this page fills.", true),
+    import: () => ask("Bring in our handbook, one section per heading. Ask me which file if you do not know yet.", "Asked. The pages show here once they are in."),
     // What the page said when the edit began goes along with the save, so a colleague's newer words are never lost.
     "sec-edit": (b, id) => { const s = section(id), k = `s-${id}:base`; if (!(k in TXT)) keep(k, { title: s.title, text: s.text, for: s.for || "" }); S.edit = true; render(); const t = document.querySelector("#sec-form textarea"); if (t) t.focus({ preventScroll: true }); },
     "sec-cancel": (b, id) => { formKeys(id).forEach((k) => keep(k, null)); S.edit = S.adding = false; render(); },
@@ -2085,6 +2093,29 @@ window.hrSample = function (t) {
     "file-take": (b, id) => post("section", { id, file: "take" }).then((ok) => { if (ok) { render(); say("This page has the file's words again."); } }),
     "file-keep": (b, id) => post("section", { id, file: "keep" }).then((ok) => { if (ok) { render(); say("Kept. Change your handbook file too, so everyone reads the same words."); } }),
   };
+  /** Files of the team's own, kept in incoming/. Then the HR Partner reads them, unless it is busy or waits for an answer. */
+  async function addFiles(picked) {
+    const l = [...picked].slice(0, 20), kept = [], same = [], bad = []; if (!l.length || S.up) return;
+    if (!canWrite()) return say(cab ? "Only the owner can add files here. Put them in the incoming folder." : "Open this in Cabinet to add files.");
+    S.up = true; render(); say(l.length === 1 ? `Adding ${l[0].name}` : `Adding ${l.length} files`);
+    for (const f of l) {
+      if (f.size > 25 * 1024 * 1024) { bad.push(`${f.name}: that file is larger than 25 MB.`); continue; }
+      const stop = new AbortController(), late = setTimeout(() => stop.abort(), 120000);
+      const j = await fetch(serverUrl("file?name=" + encodeURIComponent(f.name)), { signal: stop.signal, method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream" }, body: f }).then((r) => r.json().catch(() => ({}))).catch(() => ({}));
+      clearTimeout(late);
+      if (j.code === "app-not-allowed") { bad.push("Press Allow at the top of this page first, then add the files again."); break; }
+      if (j.ok) (j.same ? same : kept).push(j.same || j.name); else bad.push(`${f.name}: ${j.error || "it was not added. Try again."}`);
+    }
+    S.up = false; render();
+    const n = kept.length, words = n ? [n === 1 ? `${kept[0]} is added.` : `${n} files are added.`] : same.length ? [same.length === 1 ? `${same[0]} is already here.` : "Those files are already here."] : [], run = n && !S.running && !S.asked && B.canRun();
+    if (n) words.push(run ? "The HR Partner reads them now." : S.asked ? "Answer the HR Partner's questions in the chat next." : "They are read on the next update.");
+    say([...words, ...bad].join(" "), null, !!bad.length); if (run) B.runNow();
+  }
+  $("files").addEventListener("change", (e) => { const l = [...e.target.files]; e.target.value = ""; addFiles(l); });
+  // A file dropped anywhere on the page is added too, and never opened in its place.
+  const carries = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  addEventListener("dragover", (e) => { if (carries(e)) e.preventDefault(); });
+  addEventListener("drop", (e) => { if (!carries(e)) return; e.preventDefault(); if (!FILMING) addFiles(e.dataTransfer.files); });
   const NEEDS = ["answer", "approve", "decline", "policy", "draft", "redraft", "elsewhere", "sent", "checked", "renew", "remind", "on-cal", "reply-only", "ask-lead", "handled", "renew-started"];
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-act]"), act = b && b.dataset.act; if (!act || !DO[act]) return;
